@@ -32,7 +32,9 @@ declares:
 * its **growth** (``grows``): for a cell it keeps clear or one of its own
   blocks, the blocks that may stand there besides what the rule lays, by
   block id whatever their properties -- the cane that grows into a farm's
-  clear cells, the attached stem the game swaps a stem for;
+  clear cells, the attached stem the game swaps a stem for, and a crop's
+  own plant in its cell (:meth:`~.parts.Part.crop`), which the circuit
+  names itself;
 * its **tiles** (:class:`Tiles`): the copies of one unit it is made of,
   each a step on from the last, between a head and a tail.
 
@@ -54,8 +56,9 @@ is one at every count, and :meth:`Circuit.tiling_digest` and
 **A stroke is intent**, as a port, a net and the volume are: no layout
 text and no digest reads one. A circuit holds each stroke, as it is made,
 to its own cells alone -- every cell its extension enters is a cell it
-moves or one the volume keeps clear for ``sweep``, and it moves no more
-than a piston pushes -- and asks nothing of whether the game would move
+moves, one the volume keeps clear for ``sweep`` or a crop's, which the
+stroke cuts (:meth:`Circuit.cuts`), and it moves no more than a piston
+pushes -- and asks nothing of whether the game would move
 those blocks, which is the writer's check against the motion model. A
 piston with no stroke is allowed, and said: a circuit read off a world or
 a file cannot know its strokes. :meth:`Circuit.pose` is the geometry of a
@@ -345,6 +348,7 @@ _KIND_WORDS = {
     "lectern": ("lectern", "lecterns"),
     "bulb": ("copper bulb", "copper bulbs"),
     "note": ("note block", "note blocks"),
+    "crop": ("crop", "crops"),
 }
 
 #: The memo entries that do not depend on where a circuit is placed, which
@@ -871,6 +875,8 @@ def _noun(part: Part, state: BlockState) -> str:
         return "a water source"
     if part.kind == "note":
         return "a note block"
+    if part.kind == "crop":
+        return f"a crop of {_bare(part.intent['plant'])}"
     if part.contents is not None:
         return noun(part.contents.kind)
     article = "an" if part.kind[0] in "aeiou" else "a"
@@ -1287,7 +1293,8 @@ def _facing_step(state: BlockState) -> tuple:
     return _STEP[state.properties["facing"]]
 
 
-def _strokes(strokes, blocks: dict, space, name: str) -> tuple:
+def _strokes(strokes, blocks: dict, space, name: str,
+             crops=frozenset()) -> tuple:
     """``strokes`` as a tuple of :class:`Stroke` in name order, each one's
     piston a tuple of three whole numbers and its moves sorted. Refused: a
     value that is no Stroke (a ``TypeError``); a name that is no non-empty
@@ -1297,9 +1304,11 @@ def _strokes(strokes, blocks: dict, space, name: str) -> tuple:
     the piston itself, a single cell given for the moves, and more moves
     than a piston pushes (``MAX_PUSH_DEPTH``); ``returns`` not a bool; and
     the closure: with ``f`` the step of the piston's ``facing``, the cell
-    ``piston + f`` and each ``move + f`` is a cell of the moves or a volume
-    cell kept for ``sweep``. Nothing here asks whether the game would move
-    those blocks: that is the writer's check, against the motion model."""
+    ``piston + f`` and each ``move + f`` is a cell of the moves, a volume
+    cell kept for ``sweep`` or a crop's cell (``crops``), which the stroke
+    cuts; and a crop's cell among the moves, since a stroke cuts a crop and
+    never moves one. Nothing here asks whether the game would move those
+    blocks: that is the writer's check, against the motion model."""
     found: dict = {}
     owned: dict = {}
     for stroke in _iterated(strokes, f"the strokes of circuit {name!r}"):
@@ -1351,6 +1360,11 @@ def _strokes(strokes, blocks: dict, space, name: str) -> tuple:
             if cell in moves:
                 raise NBTError(f"circuit {name!r} has stroke {label!r} move "
                                f"{cell} twice")
+            if cell in crops:
+                raise NBTError(f"circuit {name!r} has stroke {label!r} move "
+                               f"{cell}, which holds {blocks[cell]}, a crop: "
+                               f"a stroke cuts a crop and never moves one, "
+                               f"so leave it out of the moves")
             moves.append(cell)
         if len(moves) > MAX_PUSH_DEPTH:
             raise NBTError(f"circuit {name!r} has stroke {label!r} move "
@@ -1369,7 +1383,7 @@ def _strokes(strokes, blocks: dict, space, name: str) -> tuple:
             if into in moves:
                 continue
             kind = space.get(into)
-            if kind == "sweep":
+            if kind == "sweep" or into in crops:
                 continue
             if into == piston:
                 raise NBTError(f"circuit {name!r} has stroke {label!r} move "
@@ -1402,6 +1416,22 @@ def _stroke_cells(stroke: Stroke, blocks) -> tuple:
         cells.add(cell)
         cells.add(_plus(cell, step))
     return tuple(sorted(cells))
+
+
+def _cuts(stroke: Stroke, blocks, crops) -> tuple:
+    """The crop cells ``stroke`` enters, sorted: each of ``crops`` that its
+    arm or a block it moves goes into, which the extension cuts. No crop
+    is among the moves: :func:`_strokes` refuses one."""
+    step = _facing_step(blocks[stroke.piston])
+    entered = {_plus(cell, step) for cell in (stroke.piston, *stroke.moves)}
+    return tuple(sorted(cell for cell in entered if cell in crops))
+
+
+def _crop_cells(parts) -> dict:
+    """``{local cell: plant id}`` of every crop among ``parts``, in cell
+    order."""
+    return dict(sorted((part.at, part.intent["plant"]) for part in parts
+                       if part.kind == "crop"))
 
 
 #: Each unit step, a flight's ``step`` one block along one axis.
@@ -1769,7 +1799,7 @@ _NEVER_GROWN = {
 }
 
 
-def _growth(grows, blocks: dict, space, name: str):
+def _growth(grows, blocks: dict, space, name: str, crops=None):
     """``grows`` as a read-only ``{cell: (block id, ...)}`` in cell order,
     each cell's ids sorted and once each. Refused (``NBTError``): a value
     that is no mapping; a malformed cell; a cell that is neither one the
@@ -1780,9 +1810,15 @@ def _growth(grows, blocks: dict, space, name: str):
     no growth brings; and lava or a structure void (``_NEVER_GROWN``). An
     id the game lacks is the registry's
     :class:`~heaton_voxel.craft.errors.IllegalBlock`, which names the
-    nearest real ones; a value that is no block id is a ``TypeError``."""
+    nearest real ones; a value that is no block id is a ``TypeError``.
+
+    Each crop's cell (``crops``, ``{cell: plant id}``) grows its own plant
+    without being told, so a caller need not name it, and one naming
+    anything else there -- another block, or its plant beside another --
+    is refused (``NBTError``)."""
+    crops = crops or {}
     if grows is None:
-        return MappingProxyType({})
+        grows = {}
     try:
         items = list(grows.items())
     except AttributeError:
@@ -1837,6 +1873,15 @@ def _growth(grows, blocks: dict, space, name: str):
                                f"{_NEVER_GROWN[whole]}")
             held.add(whole)
         found[cell] = tuple(sorted(held))
+    for cell, plant in crops.items():
+        named = found.get(cell)
+        if named is not None and named != (plant,):
+            raise NBTError(f"circuit {name!r} names {', '.join(named)} among "
+                           f"the blocks that grow at {cell}, which holds a "
+                           f"crop of {plant}: a crop's cell grows its own "
+                           f"plant and nothing else, and the circuit names "
+                           f"it there itself")
+        found[cell] = (plant,)
     return MappingProxyType(dict(sorted(found.items())))
 
 
@@ -2840,9 +2885,10 @@ class Circuit:
         occupants = _occupants(hung, blocks, owners, space, name)
         found = _ports(ports, blocks, occupants, name)
         declared = _nets(nets, blocks, occupants, found, name)
-        stated = _strokes(strokes, blocks, space, name)
+        crops = _crop_cells(kept)
+        stated = _strokes(strokes, blocks, space, name, frozenset(crops))
         flown = _flights(flights, blocks, space, found, name)
-        grown = _growth(grows, blocks, space, name)
+        grown = _growth(grows, blocks, space, name, crops)
         tiled = _tiling(tiles, owners, hung, space, grown, name)
         set_ = object.__setattr__
         set_(self, "_name", name)
@@ -3031,6 +3077,16 @@ class Circuit:
         in."""
         return _stroke_cells(self.stroke(name), self._blocks)
 
+    def cuts(self, name: str) -> tuple:
+        """The local cells of crops (:meth:`~.parts.Part.crop`) stroke
+        ``name`` enters, sorted: each its arm or a block it moves goes
+        into, which its extension cuts and its return leaves empty. Intent,
+        as the stroke is: no digest reads it, though the crop's part is in
+        a tiling's text. ``()`` for a stroke that cuts nothing; an
+        ``NBTError`` for a name it has no stroke of."""
+        return _cuts(self.stroke(name), self._blocks,
+                     _crop_cells(self._parts))
+
     def pose(self, *out: str) -> dict:
         """``{local cell: BlockState}`` in cell order: its blocks with the
         strokes named in ``out`` out, each state complete and canonical --
@@ -3113,8 +3169,10 @@ class Circuit:
         """``{local cell: (block id, ...)}`` in cell order: for each cell it
         keeps clear or puts a block in, the blocks that may stand there
         besides what the rule lays, each by its id whatever its properties.
-        Intent, as a stroke is: no digest reads it. Read-only, and empty
-        for a circuit where nothing grows."""
+        Intent, as a stroke is: no layout digest reads it, though a
+        tiling's text says it (:meth:`tiling_text`), so a crop's own plant,
+        which it names, moves a tiling digest as the crop's part does.
+        Read-only, and empty for a circuit where nothing grows."""
         return self._grows
 
     def world_grows(self) -> dict:
@@ -3341,6 +3399,12 @@ class Circuit:
             piston=self._lay(stroke.piston),
             moves=tuple(sorted(map(self._lay, stroke.moves))))
             for stroke in self._strokes)
+
+    def world_cuts(self, name: str) -> tuple:
+        """:meth:`cuts` of the placed circuit, each cell the world cell the
+        frame puts it at, sorted. ``NBTError`` for a circuit not placed."""
+        self._placed()
+        return tuple(sorted(self._lay(cell) for cell in self.cuts(name)))
 
     def world_stroke_cells(self, name: str) -> tuple:
         """The world cells stroke ``name`` touches, sorted:
@@ -4614,6 +4678,8 @@ class Circuit:
             word = _bare(part.intent["block"])
         elif part.kind == "note":
             word = "note block"
+        elif part.kind == "crop":
+            word = _bare(part.intent["plant"])
         else:
             word = part.kind
         return f"{word} at {cell}"
@@ -4660,9 +4726,11 @@ class Circuit:
         """Its strokes in words, one a line in name order, then each piston
         that declares none, in cell order: ``stroke deck: the sticky piston
         at (0, -3, 0) pushes up 1 block -- (0, -2, 0) -- and brings it
-        back``, and ``the piston at (0, 0, 0) declares no stroke: what it
-        moves is not judged``, but for a piston a flight carries. A circuit
-        with no piston says nothing."""
+        back``, a stroke that cuts a crop saying so after, ``stroke cut0:
+        the piston at (1, 1, 0) pushes west nothing, and cuts the
+        nether_wart at (0, 1, 0)``, and ``the piston at (0, 0, 0) declares
+        no stroke: what it moves is not judged``, but for a piston a flight
+        carries. A circuit with no piston says nothing."""
         def piston(cell) -> str:
             sticky = _ARM_TYPES[self._blocks[cell].name] == "sticky"
             return f"the {'sticky piston' if sticky else 'piston'} at {cell}"
@@ -4681,6 +4749,11 @@ class Circuit:
                 cells = ", ".join(str(cell) for cell in stroke.moves)
                 text += (f"{facing} {_count(n, 'block')} -- {cells} -- and "
                          f"{after}")
+            cut = _cuts(stroke, self._blocks, _crop_cells(self._parts))
+            if cut:
+                text += ", and cuts " + ", ".join(
+                    f"the {_bare(self._blocks[cell].name)} at {cell}"
+                    for cell in cut)
             lines.append(text)
         # A piston a flight carries is the flight's to say, not a stroke's.
         declared = ({stroke.piston for stroke in self._strokes}
@@ -4932,7 +5005,11 @@ class Circuit:
         as every cell is. Every :meth:`world_volume` cell must be empty,
         but one of a stroke found out or moving, or of an engine in a pose
         of a flight, and every :meth:`world_expects` cell hold what it
-        expects.
+        expects. A crop's cell (:meth:`~.parts.Part.crop`) found empty, the
+        row after a harvest, is at rest: with ``at_rest=True`` one line,
+        ``"cut: <cell> is empty, where its rule plants <plant>"``, and
+        otherwise nothing, as its plant at another age is one ``grown:``
+        line or nothing.
 
         Each cell an entity of the rule stands or hangs in
         (:meth:`world_entities`) must hold no block, and exactly one entity

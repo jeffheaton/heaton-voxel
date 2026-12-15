@@ -105,17 +105,20 @@ def shipped(name: str):
 #: group, elevators, bolts and the big door, added; and ``notes.json``,
 #: NoteSequencer and its twin, ``shows.json``, FireworkShow and its twin,
 #: and ``bamboos.json``, BambooFarm and its twin, which the later track's
-#: eighth group, music, fireworks and bamboo, added.
+#: eighth group, music, fireworks and bamboo, added; and ``droppers.json``,
+#: DropperElevator and its twin, and ``harvesters.json``, PistonHarvester
+#: and its twin, which the later track's ninth group, up and across a row,
+#: added.
 #: A phase that vendors a family adds it here.
 FAMILY_FILES = ("adders.json", "amenities.json", "bamboos.json", "bench.json",
                 "bolts.json", "bookkeys.json", "canes.json", "clocks.json",
                 "displays.json", "doors.json", "doors3.json", "doors4.json",
-                "entrances.json", "flipflops.json", "flyers.json", "gourds.json",
-                "itemways.json", "jebs.json", "lifts.json", "lights.json",
-                "locks.json", "memories.json", "motion.json", "notes.json",
-                "paintings.json", "parts.json", "pistons.json", "rams.json",
-                "sensors.json", "shows.json", "smelters.json", "sorters.json",
-                "vaults.json")
+                "droppers.json", "entrances.json", "flipflops.json", "flyers.json",
+                "gourds.json", "harvesters.json", "itemways.json", "jebs.json",
+                "lifts.json", "lights.json", "locks.json", "memories.json",
+                "motion.json", "notes.json", "paintings.json", "parts.json",
+                "pistons.json", "rams.json", "sensors.json", "shows.json",
+                "smelters.json", "sorters.json", "vaults.json")
 
 
 def shipped_names() -> list:
@@ -3775,8 +3778,8 @@ class VerdictTests(unittest.TestCase):
         PistonDoor3, CombinationLock, SmelterArray, CaneFarm, GourdFarm,
         FlyingMachine, SevenSegment, JebDoor, VaultDoor, PaintingDoor,
         BookKey, TFlipFlop, MemoryArray, Ram, Calculator, PistonElevator,
-        PistonDoor4, PistonBolt, NoteSequencer, FireworkShow and BambooFarm
-        -- so a fixture
+        PistonDoor4, PistonBolt, NoteSequencer, FireworkShow, BambooFarm,
+        DropperElevator and PistonHarvester -- so a fixture
         lost, or the whole
         directory, fails here rather than reading as nothing to hold:
         silence is never approval. A phase that vendors a family adds it

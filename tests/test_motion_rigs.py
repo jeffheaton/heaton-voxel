@@ -89,7 +89,8 @@ IDS = (
 #: 3), every layout of which lays one; and group 5's three, the waxed copper
 #: bulb in ``JebDoor`` (``jebs``), the lectern in ``BookKey``
 #: (``bookkeys``) and the painting in ``PaintingDoor`` (``paintings``);
-#: and group 8's note block in ``NoteSequencer`` (``notes``). A
+#: group 8's note block in ``NoteSequencer`` (``notes``); and group 9's
+#: crop in ``PistonHarvester`` (``harvesters``). A
 #: rig would make the parts family's 146 cases be vendored again. ``tests/test_machine_parts.py``
 #: reads it too, and each family's vendored fixture is held to it (group
 #: 1's segment S10 for its three; group 2's S9 for ``entrances``, whose
@@ -102,7 +103,8 @@ SLICE_MET = MappingProxyType({"observer": ("ObserverTap",),
                               "bulb": ("JebDoor",),
                               "lectern": ("BookKey",),
                               "painting": ("PaintingDoor",),
-                              "note": ("NoteSequencer",)})
+                              "note": ("NoteSequencer",),
+                              "crop": ("PistonHarvester",)})
 
 #: The six faces, in the order the rigs take them.
 FACES = ("down", "up", "north", "south", "west", "east")
@@ -480,8 +482,8 @@ class MotionRigTests(unittest.TestCase):
         part meets it, every kind but the plain block, whose rig is the
         lever's on east, through a rig -- but the observer, the daylight
         detector, the trapdoor, still water, the waxed copper bulb, the
-        lectern, the painting and the note block, which no rig of either
-        family holds:
+        lectern, the painting, the note block and the crop, which no rig of
+        either family holds:
         they are met in the catalog slices ``SLICE_MET`` names, and are the
         only kinds so met. A piston's every side and both of its kinds meet it
         in a rig that holds."""
@@ -493,7 +495,7 @@ class MotionRigTests(unittest.TestCase):
                          set(PART_KINDS) - {"found", "block"} - sliced)
         self.assertEqual(sliced, {"observer", "detector", "trapdoor",
                                   "water", "bulb", "lectern", "painting",
-                                  "note"})
+                                  "note", "crop"})
         self.assertLessEqual(sliced, set(PART_KINDS))
         self.assertEqual(dict(SLICE_MET),
                          {"observer": ("ObserverTap",),
@@ -503,7 +505,8 @@ class MotionRigTests(unittest.TestCase):
                           "bulb": ("JebDoor",),
                           "lectern": ("BookKey",),
                           "painting": ("PaintingDoor",),
-                          "note": ("NoteSequencer",)})
+                          "note": ("NoteSequencer",),
+                          "crop": ("PistonHarvester",)})
         self.assertEqual({case.part for case in self.cases
                           if case.outcome == "pass"},
                          {"piston", "slime", "honey"})

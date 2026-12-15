@@ -1380,12 +1380,15 @@ class FarmTagsTests(unittest.TestCase):
 
     #: Appended for the farms (core set, group 3), in this order.
     FARM_TAGS = ["maintains_farmland", "does_not_block_hoppers"]
+    #: Appended after them for the harvester (later track, group 9).
+    HARVESTER_TAGS = ["supports_nether_wart"]
 
     def test_the_farms_tags_are_appended_after_the_rest(self):
         from fixtures import FIXTURE_BLOCK_SHAPES
 
         names = list(probe.VENDORED_TAGS)
-        self.assertEqual(names[-len(self.FARM_TAGS):], self.FARM_TAGS)
+        tail = self.FARM_TAGS + self.HARVESTER_TAGS
+        self.assertEqual(names[-len(tail):], tail)
         with open(FIXTURE_BLOCK_SHAPES, encoding="utf-8") as handle:
             vendored = list(json.load(handle)["tags"])
         held = names[:len(vendored)]
@@ -1393,12 +1396,21 @@ class FarmTagsTests(unittest.TestCase):
                          "a tag is appended, never put among the vendored")
 
     def test_the_fixture_vendors_every_tag_in_order(self):
-        """Red until run G-shapes appends the farms' two tags."""
+        """Red until run G-S appends the harvester's tag,
+        ``supports_nether_wart``."""
         from fixtures import FIXTURE_BLOCK_SHAPES
 
         with open(FIXTURE_BLOCK_SHAPES, encoding="utf-8") as handle:
             vendored = list(json.load(handle)["tags"])
         self.assertEqual(vendored, list(probe.VENDORED_TAGS))
+
+    def test_wart_is_vendored_and_no_footing_tag(self):
+        """The harvester's tag is vendored for survey's copy of it, and is
+        no footing tag: a footing rule may not change for the game it was
+        read from, so ``block_facts`` keeps wart unmodeled."""
+        self.assertIn("supports_nether_wart", probe.VENDORED_TAGS)
+        self.assertNotIn("supports_nether_wart", probe.FOOTING_TAGS)
+        self.assertNotIn("#supports_nether_wart", probe.FOOTING_KINDS)
 
     def test_solid_is_the_games_is_solid(self):
         """The Java run sets ``solid`` from ``state.isSolid()`` -- what

@@ -121,7 +121,11 @@ direction by intent, and a raw property keyword (``facing=``, ``face=``,
   ``note`` ``p``, 0 to 24, its ``instrument`` ``i``, one of the twenty the
   block under a note block gives, and ``powered=false``. A head's
   instrument is refused: a note block sounds one only with the head
-  standing over it, a cell the rule keeps clear.
+  standing over it, a cell the rule keeps clear;
+* ``Part.crop(at, plant, age=None)``: one plant of :data:`CROPS` -- nether
+  wart on soul sand, and wheat, carrots, potatoes and beetroots on
+  farmland -- at ``age``, ripe (its last age) when left out: a plant the
+  writer lays and the machine's own work removes.
 
 A piston is written retracted, at rest, always: no argument names its
 ``extended``, and no part writes a piston's arm or a moving piston. Its arm
@@ -150,6 +154,13 @@ names it. Its ``instrument`` is what the block under it gives
 (``NoteBlock.setInstrument``), which one cell cannot see: a rule lays the
 right block under each note, and a note block stored with another
 instrument is not at rest, which the writer's rest check refuses.
+A crop is the one part a machine's own work takes away: a piston's arm
+pops it (its push reaction is ``POPPED``), and its drop is the harvest. So
+a circuit holding one keeps its cell's growth without being told -- its
+own plant, at any age (:attr:`~.circuit.Circuit.grows`) -- lets a stroke's
+arm enter its cell and cut it (:meth:`~.circuit.Circuit.cuts`), and reads
+the cell empty, the row after a harvest, as at rest. Its ``age`` is the
+age the writer plants it at; what it grows to after is play.
 A detector's ``power`` is what the sky and the clock give it, re-read every
 20 game ticks (``DaylightDetectorBlock.tickEntity``), so it is declared as
 a lamp's ``lit`` is, and it needs the sky over it (:attr:`.Circuit.needs`).
@@ -248,7 +259,9 @@ bulb and the painting, which no rig holds and which meet the game in group
 5's rules: the bulb in ``JebDoor``, the lectern in ``BookKey`` and the
 painting in ``PaintingDoor``, besides the contents cases the probe asks of
 the lectern and the painting; and for the note block, which no rig holds
-and which meets the game in group 8's ``NoteSequencer``.
+and which meets the game in group 8's ``NoteSequencer``; and for the crop,
+which no rig holds and which meets the game in group 9's
+``PistonHarvester``.
 
 A part read off a world or a schematic is the part its state is, with its
 contents where its block keeps a block entity (:func:`_inferred`), and an
@@ -283,7 +296,7 @@ from ...style import FROM_PALETTE
 from .._common import _derived, _empty
 from .casing import rows as _role_rows
 
-__all__ = ["PART_KINDS", "Part"]
+__all__ = ["CROPS", "PART_KINDS", "Part"]
 
 #: Every kind of part, in the order :meth:`Circuit.describe` counts them.
 #: Append-only: a later phase adds a kind at the end.
@@ -296,7 +309,8 @@ PART_KINDS = ("block", "dust", "repeater", "torch", "lever", "button",
               "trapdoor",
               "water",
               "lectern", "bulb", "painting",
-              "note")
+              "note",
+              "crop")
 
 #: What a torch stands or hangs on: the block below it, or one beside it.
 _TORCH_ON = ("down", "north", "south", "east", "west")
@@ -482,6 +496,11 @@ _TAKES = {
         "it gives",
         "a note block has no side to aim",
         "pitch= and instrument="),
+    "crop": (
+        "the plant, one of the crops a machine cuts, and age=",
+        "a crop stands on the block below it and has no side to aim, and "
+        "its age is age=",
+        "the plant and age="),
 }
 
 #: Each intent argument at the default a part's repr leaves out: the rest
@@ -643,6 +662,47 @@ _NOTE_INSTRUMENTS = tuple(
 
 #: The pitches a note block holds, its ``note``: two octaves of semitones.
 _PITCHES = range(25)
+
+
+class _Crop(tuple):
+    """What a crop of :data:`CROPS` is: ``(ripe, soil)``, its last age and
+    the block it stands on."""
+
+    __slots__ = ()
+
+    def __new__(cls, ripe: int, soil: str):
+        return tuple.__new__(cls, (ripe, soil))
+
+    @property
+    def ripe(self) -> int:
+        """Its last age: what ``Part.crop`` plants when no age is given."""
+        return self[0]
+
+    @property
+    def soil(self) -> str:
+        """The block it stands on, by the game's own footing tag."""
+        return self[1]
+
+    def __repr__(self) -> str:
+        return f"Crop(ripe={self[0]}, soil={self[1]!r})"
+
+
+#: The plants :meth:`Part.crop` lays, by block id, each with its last age
+#: and the block it stands on: nether wart, 0 to 3 on soul sand (the game's
+#: ``supports_nether_wart``, 26.4), and for tranche C's fields wheat,
+#: carrots and potatoes, 0 to 7, and beetroots, 0 to 3, on farmland
+#: (``supports_crops``). By id, never by class: ``CropBlock`` is also the
+#: torchflower crop's class, which is no crop here, and the pitcher crop is
+#: a double plant; both are read back as the plain blocks they are. A
+#: farmland crop is never cut by an arm or a block left over its farmland,
+#: which turns it to dirt (``Part.crop``).
+CROPS = MappingProxyType({
+    "minecraft:nether_wart": _Crop(3, "minecraft:soul_sand"),
+    "minecraft:wheat": _Crop(7, "minecraft:farmland"),
+    "minecraft:carrots": _Crop(7, "minecraft:farmland"),
+    "minecraft:potatoes": _Crop(7, "minecraft:farmland"),
+    "minecraft:beetroots": _Crop(3, "minecraft:farmland"),
+})
 
 #: The signal readers a later phase brings a part for, by a class in each
 #: one's chain: the part and the phase.
@@ -921,7 +981,7 @@ def _plain(state) -> str | None:
        a part writes a piston retracted, and a copper trapdoor or a copper
        bulb that is not waxed told, by its own class and before the part is
        looked up through its chain, why no part writes it
-       (:func:`_weathering`);
+       (:func:`_weathering`), and a crop of :data:`CROPS`, by its id;
     6. any other block that reads a signal (``family_of``), with the part
        and phase that bring one where one is planned;
     7. a signal source the game aims: one with a ``facing``, ``face``,
@@ -957,6 +1017,8 @@ def _plain(state) -> str | None:
     weathers = _weathering(name, classes)
     if weathers is not None:
         return weathers
+    if name in CROPS:
+        return "use Part.crop"
     part = next((_PART_CLASSES[simple] for simple in classes
                  if simple in _PART_CLASSES), None)
     if part is not None:
@@ -1039,7 +1101,7 @@ class Part:
     :meth:`comparator`, :meth:`frame`, :meth:`cart`, :meth:`piston`,
     :meth:`slime`, :meth:`honey`, :meth:`observer`, :meth:`detector`,
     :meth:`trapdoor`, :meth:`water`, :meth:`lectern`, :meth:`bulb`,
-    :meth:`painting` and :meth:`note` -- each writing
+    :meth:`painting`, :meth:`note` and :meth:`crop` -- each writing
     exactly one cell, ``at``, a local ``(across, up, out)`` of the circuit,
     with one complete canonical state, or, for :meth:`frame`,
     :meth:`painting` and :meth:`cart`, putting one entity in that cell and
@@ -1087,7 +1149,7 @@ class Part:
                         "Part.frame, Part.cart, Part.piston, Part.slime, "
                         "Part.honey, Part.observer, Part.detector, "
                         "Part.trapdoor, Part.water, Part.lectern, "
-                        "Part.bulb, Part.painting or Part.note")
+                        "Part.bulb, Part.painting, Part.note or Part.crop")
 
     def __setattr__(self, name, value):
         raise AttributeError("a Part is immutable")
@@ -1293,6 +1355,12 @@ class Part:
         if kind == "note":
             return (f"note block at {at}, {intent['instrument']}, pitch "
                     f"{intent['pitch']}")
+        if kind == "crop":
+            word = _bare(intent["plant"]).replace("_", " ")
+            ripe = CROPS[intent["plant"]].ripe
+            if intent["age"] == ripe:
+                return f"ripe {word} at {at}"
+            return f"{word} at {at}, age {intent['age']} of {ripe}"
         return f"{_bare(intent['state'])} at {at}, as found"
 
     def __repr__(self) -> str:
@@ -1304,6 +1372,11 @@ class Part:
                 continue
             if self._kind in ("block", "trapdoor", "bulb") and key == "block":
                 shown.append(repr(value))
+            elif self._kind == "crop" and key == "plant":
+                shown.append(repr(value))
+            elif (self._kind == "crop" and key == "age"
+                  and value == CROPS[self._intent["plant"]].ripe):
+                continue
             elif self._kind == "block" and key == "role":
                 continue
             elif (self._kind == "block" and key == "casing"
@@ -2038,6 +2111,69 @@ class Part:
         return _made("note", cell, state,
                      {"pitch": pitch, "instrument": instrument})
 
+    @classmethod
+    def crop(cls, at, plant=_NEEDED, *, age=None, **raw) -> "Part":
+        """A crop at ``at``: ``plant``, one of :data:`CROPS` by its id --
+        ``minecraft:nether_wart``, or ``nether_wart`` -- at ``age``, a
+        whole number from 0 to its last age, or None, the default, for
+        ripe, its last age. Its state is complete,
+        ``minecraft:nether_wart[age=3]``, and its intent the plant, by its
+        whole id, and the age, so a ripe plant named either way is one
+        part.
+
+        A crop is the plant a machine's own work cuts: a circuit holding
+        one lets it grow in its cell at any age, lets a stroke's arm cut
+        it, and reads its cell empty as at rest (the module docstring). A
+        part knows one cell, so it cannot see the block under it: the rule
+        lays the crop's :attr:`~_Crop.soil` there, and the writer's
+        footing audit judges it. A farmland crop is cut by something that
+        never stands over its farmland -- an arm or a block left in its
+        cell is solid and no block ``maintains_farmland`` names, so the
+        game turns the farmland to dirt (read off the tag, not run), which
+        neither the motion check nor a footing audit of the rest sees --
+        while nether wart on soul sand asks nothing of what stands in its
+        cell.
+
+        Refused: a plant that is no crop of the table -- the torchflower
+        crop and the pitcher crop among them, which a machine here cuts
+        none of -- and one given with its properties, whose age is age=
+        (``NBTError``); an age that is no whole number in its plant's range
+        (``NBTError``); and any other keyword, ``facing=`` among them
+        (``TypeError``), as every part refuses one."""
+        _refuse_raw("crop", raw)
+        _needed(plant, "crop", "plant", f"one of {_listed_crops()}")
+        cell = _cell(at, "a part's cell")
+        if isinstance(plant, BlockState) or (isinstance(plant, str)
+                                             and "[" in plant):
+            raise NBTError(f"Part.crop's plant is a crop by its id, and "
+                           f"{str(plant)!r} names its properties: a crop's "
+                           f"age is age=")
+        if not isinstance(plant, str):
+            raise NBTError(f"Part.crop's plant is one of {_listed_crops()} "
+                           f"-- a crop a machine cuts, by its id -- not "
+                           f"{plant!r}")
+        name = plant if ":" in plant else f"minecraft:{plant}"
+        if name not in CROPS:
+            raise NBTError(f"Part.crop's plant is one of {_listed_crops()} "
+                           f"-- a crop a machine cuts, by its id -- not "
+                           f"{plant!r}")
+        ripe = CROPS[name].ripe
+        if age is None:
+            age = ripe
+        elif isinstance(age, bool) or not isinstance(age, int) \
+                or not 0 <= age <= ripe:
+            raise NBTError(f"{_bare(name)} grows from age 0 to {ripe}, so "
+                           f"Part.crop's age is a whole number in that "
+                           f"range, or None for ripe, not {age!r}")
+        state = BlockState(name, {"age": str(age)}).canonical()
+        return _made("crop", cell, state, {"plant": name, "age": age})
+
+
+def _listed_crops() -> str:
+    """The ids of :data:`CROPS`, in words."""
+    names = list(CROPS)
+    return ", ".join(names[:-1]) + " or " + names[-1]
+
 
 def _sticky(kind: str, block: str, at, raw: dict) -> Part:
     """A slime or a honey block (``kind``, writing ``block``): the one
@@ -2408,6 +2544,9 @@ def _inferred(at, state, contents=None) -> Part:
        trapdoor or a bulb.
     10a. still water, a source: :meth:`Part.water`. Flowing water, lava and
         a wet state of any other block are no part's, and kept as found.
+    10b. a crop of :data:`CROPS`, by its block id and never its class:
+        :meth:`Part.crop` at the age it stands at. A torchflower crop and a
+        pitcher crop are no crop of the table, and stay what they were.
     11. a plain block (:func:`_plain`), once the properties a block update
         derives are left to the circuit: :meth:`Part.block`.
     12. anything else: :func:`_found`.
@@ -2431,6 +2570,8 @@ def _inferred(at, state, contents=None) -> Part:
     _refuse_out(cell, state, classes)
     if state == _SOURCE:
         return Part.water(cell)
+    if state.name in CROPS:
+        return Part.crop(cell, state.name, age=int(state.properties["age"]))
     if "RedstoneWireBlock" in classes:
         properties = state.properties
         return Part.dust(cell, dot=all(properties[side] == "none"

@@ -4432,6 +4432,17 @@ them:
    counted in `MachineResult.grown`, asked before `dig=` and `overwrite=`
    are: cane, a pumpkin and a melon are vegetation to `dig=`, and asked
    the other way round a second write over a farm would take its harvest.
+   A crop's cell (`Part.crop`) is a part's cell like any other: found
+   holding its plant at another age it is left as it stands -- a young
+   nether wart as *already standing*, since `proven.PLAYED` holds the
+   wart's `age`, and not counted in `grown`; a farmland crop, whose age no
+   trace has played, by its growth, and counted there -- and found empty,
+   the row after a harvest, it is planted as the part says. So a harvester
+   laid again over itself keeps what is growing and replants what was
+   cut, which is the way to replant it, since a cut leaves each plant's
+   cell empty and every plant is walled in: by hand, the gutter's glass
+   wall beside a plant is broken, the plant set on the soul sand through
+   the gutter and the glass put back (`PistonHarvester.describe()`).
    Then every other cell: each holds its block already, which is left as
    it stands -- a running machine's lit lamp and thrown lever stay as they
    are, compared modulo play -- or air. `dig=True` takes what an earthwork
@@ -4497,7 +4508,8 @@ them:
     finding its faults (`motion.check`, claimed the circuit's `claim()`,
     popping only what grows: each cell of `world_grows()` holding a block
     its rule lets grow there, which a farm's piston cuts as the rule's own
-    work, while a pop of anything else, or anywhere else, stays a fault):
+    work -- a crop's plant among them, which a stroke enters to cut --
+    while a pop of anything else, or anywhere else, stays a fault):
     a travel the game does not make, one that writes a
     cell the machine does not claim, and one that pops a block, each a fault
     opened `stroke '<name>': ` for a declared stroke. What its own cell
@@ -4508,8 +4520,13 @@ them:
     a push set other than its `moves`, the cells the extension leaves other
     than `world_pose(name)`, a block the return pulls back that the
     extension did not move, and, with `returns`, the stroke's cells after it
-    other than the rest -- without it, each moved block not standing where
-    the extension left it -- each a fault naming the first cell. A piston
+    other than the rest -- each crop's cell the stroke cuts
+    (`world_cuts(name)`) expected empty, the rest having the plant there,
+    so **a cutting stroke comes back with its cut cell empty and is still a
+    stroke that returns**; declared `returns=False` instead, gate 8 would
+    stop asking the game for the retraction -- without it, each moved block
+    not standing where the extension left it -- each a fault naming the
+    first cell. A piston
     with no stroke is named, what it would move not judged; a travel the
     model cannot judge is named; two pistons whose cells meet are named
     once a pair, since the order strokes fire in is not judged. One
@@ -4714,7 +4731,11 @@ or `... is mid-stroke, a moving piston at (x, y, z)`); **a machine found
 grown** likewise, each cell its rule lets grow holding what grows there
 one line (`"machine '<name>': not at rest: grown: (x, y, z) holds
 minecraft:sugar_cane[age=0]"`), never compared nor held empty, and its
-other cells held as in play; **a flying machine away from its rest dock**
+other cells held as in play; **a crop's cell found empty** (`Part.crop`),
+the row after a harvest, likewise at rest, one line in cell order among
+the grown, as `verify(at_rest=True)` says it (`"machine '<name>': not at
+rest: cut: (x, y, z) is empty, where its rule plants
+minecraft:nether_wart"`), the cell neither compared nor asked for; **a flying machine away from its rest dock**
 likewise, by the whole pose its engine stands in, one line, `"machine
 '<name>': not at rest: flight 'out': the engine stands 3 blocks out along
 'out'"`, or `its engine is mid-flight, a moving piston at (x, y, z)`, its
@@ -5285,6 +5306,7 @@ property keyword -- `facing=`, `face=`, `axis=`, `rotation=`,
 | `Part.bulb(at, block="minecraft:waxed_copper_bulb", *, lit=False)` | a waxed copper bulb, any of the four, its own class `CopperBulbBlock`, `lit` as declared and `powered=false`. There is no `powered=`: the game sets a bulb's `powered` to the signal that reaches it, in the same update that flips its light where the signal rises (`CopperBulbBlock.checkAndFlip`, javap 26.3), so `lit` is its rest value, the toggle's state, and the writer's rest check judges `powered`. A copper bulb that is not waxed is refused by its own class, `WeatheringCopperBulbBlock`, which no rest here judges and each stage of which but the oxidized one weathers into the next on a random tick, the refusal naming its waxed form |
 | `Part.painting(at, *, variant, on)` | a painting one block square, `variant` one of `contents.PAINTING_VARIANTS` by id or bare name, hanging in `at` on the block to its side `on`, one of the four sides, facing away from it: no block. It hangs where `HangingEntity.survives` keeps it -- nothing colliding in its cell, and the block behind it solid or a repeater or a comparator -- which the circuit holds as it holds a frame's, and the writer over the world |
 | `Part.note(at, *, pitch, instrument)` | `minecraft:note_block` holding `pitch`, 0 to 24, as its `note`, and `instrument`, one of the twenty instruments the block under a note block gives it, written `powered=false`. There is no `powered=`: the game sets a note block's `powered` to the signal that reaches it at its neighbor update, in that tick with no tick scheduled (`NoteBlock.neighborChanged`, javap 26.4), so a machine writes one unpowered and the writer's rest check judges it; and no `note=`, which is `pitch` (`TypeError` naming the one to use). A head's instrument is refused: a note block sounds one only with the head standing over it, a cell a rule keeps clear. A part knows one cell, so it cannot see the block under it: the rule lays the block that gives `instrument`, and a note block stored with another instrument is not at rest, which the writer refuses. It meets the game in `NoteSequencer`, no rig of its own |
+| `Part.crop(at, plant, *, age=None)` | one plant of `parts.CROPS` -- a plant the writer lays and the machine's own work removes -- at `age`, a whole number from 0 to its last age, or None, the default, for ripe, its last age: `minecraft:nether_wart`, ages 0 to 3, standing on soul sand (the game's `supports_nether_wart`), and, for tranche C's fields, `minecraft:wheat`, `minecraft:carrots` and `minecraft:potatoes`, 0 to 7, and `minecraft:beetroots`, 0 to 3, on farmland (`supports_crops`). `CROPS` maps each id to its `ripe` age and its `soil`. `plant` is the id, whole or bare, so a ripe plant named either way is one part; its state is complete (`minecraft:nether_wart[age=3]`), its intent the plant by its whole id and the age, and its words `ripe nether wart at (0, 1, 0)` or `nether wart at (0, 1, 0), age 1 of 3`. Refused: a plant that is no crop of the table -- the torchflower crop and the pitcher crop among them -- or one given with its properties, whose age is `age=`, and an age that is no whole number in its range (`NBTError`); any other keyword, `facing=` among them (`TypeError`). A part knows one cell, so the rule lays the crop's `soil` under it and the writer's footing audit judges it. A farmland crop is cut by nothing that stands over its farmland: an arm or a block left in its cell is solid and no block `maintains_farmland` names, so the game turns the farmland to dirt (read off the tag, not run), which neither the motion check nor a footing audit of the rest sees; nether wart on soul sand asks nothing of what stands in its cell. It meets the game in `PistonHarvester`, no rig of its own |
 
 `on=` is the block a part stands or hangs on. `handle=` is which way a lever
 or button on a floor or ceiling lies, north when left out (its block's own
@@ -5335,8 +5357,9 @@ a copper one that is not waxed told by its own class why no part writes it,
 and a lectern and a waxed copper bulb to `Part.lectern` and `Part.bulb`, a
 copper bulb that is not waxed told by its own class as the trapdoor is; any
 other block that reads a signal -- a door, TNT, a rail --
-named with the part and phase that bring it where one is planned, and a
-note block to `Part.note`; a signal
+named with the part and phase that bring it where one is planned, a
+note block to `Part.note`, and a crop of `parts.CROPS`, by its block id,
+to `Part.crop`; a signal
 source the game aims (a lightning rod, a tripwire hook); a
 target holding the power a hit leaves it, which only a scheduled tick takes
 away again, so a target is written at power 0; a sticky block no part
@@ -5361,11 +5384,15 @@ found, since a circuit is read at rest. A shut, unpowered, dry trapdoor
 whose own class is `TrapDoorBlock` reads back as its part; an open, a
 powered or a waterlogged one is kept as found, and so is a copper trapdoor
 that is not waxed, turned away by its own class before a part is looked up.
+A crop of `parts.CROPS` reads back as `Part.crop` at the age it stands at,
+known **by its block id**, never its class: `CropBlock` is also the class
+of the torchflower crop, which is no crop of the table, and it and the
+pitcher crop stay what they were.
 `PART_KINDS` is `("block", "dust", "repeater", "torch", "lever", "button",
 "plate", "lamp", "found", "hopper", "dropper", "dispenser", "chest",
 "barrel", "furnace", "comparator", "frame", "cart", "piston", "slime",
 "honey", "observer", "detector", "trapdoor", "water", "lectern", "bulb",
-"painting", "note")`, append-only. A part has `.kind`, `.at`, `.cells` (`{at: state}`,
+"painting", "note", "crop")`, append-only. A part has `.kind`, `.at`, `.cells` (`{at: state}`,
 empty for an entity part), `.casing`, `.role` (the casing role named, None
 for `casing=True`, for no casing and for every other kind), `.intent` (as
 given and defaulted, a role kept as `intent["role"]` only where one is
@@ -5440,28 +5467,35 @@ twice; a `piston` that is no cell of it holding a piston; two strokes of
 one piston; a move that is no block cell of it, named twice or the piston
 itself; more than `block_facts.MAX_PUSH_DEPTH` moves; `returns` not a bool;
 and the **closure** rule -- with `f` the step of the piston's facing, the
-cell `piston + f` and each `move + f` must be a move or a volume cell kept
-for `sweep` -- a value that is no `Stroke` being a `TypeError`. Whether the
+cell `piston + f` and each `move + f` must be a move, a volume cell kept
+for `sweep` or the cell of a crop (`Part.crop`), which the stroke cuts --
+and a crop's cell among the moves, since a stroke cuts a crop and never
+moves one, a value that is no `Stroke` being a `TypeError`. Whether the
 game would move those blocks is not asked here: that is the writer's motion
 check, against the model, so a twin whose stroke cannot happen is still a
 circuit. **A piston with no stroke is allowed**, since a circuit read off a
 world cannot know its strokes; the writer names each such piston as not
 judged. `.strokes` is the strokes in name order, each one's moves sorted;
 `.stroke(name)` one of them; `.stroke_cells(name)` the piston, the cell its
-arm enters, each move and the cell it lands in, sorted; and
+arm enters, each move and the cell it lands in, sorted; **`.cuts(name)`**
+the cells of crops the stroke enters, sorted -- each its arm or a block it
+moves goes into, which its extension cuts and its return leaves empty --
+`()` for a stroke that cuts nothing, intent no digest reads; and
 **`.pose(*out)`** `{local cell: state}` -- its blocks with the named strokes
 out, `pose()` its blocks: for each, the base `extended=true`, the arm
 (`piston_head`, facing its way, `short=false`, its `type` the piston's) in
 `piston + f`, each move's state in `move + f`, and no block in a moved cell
 nothing lands in. That is geometry, never the model; strokes whose cells
-meet cannot both be out. Placed, `.world_strokes()`, `.world_stroke_cells(name)`
-and `.world_pose(*out)` answer the same in world cells, turned by the frame
-and canonical. Composed, `mirrored`, `moved`, `joined`, `tiled` and
+meet cannot both be out. Placed, `.world_strokes()`, `.world_stroke_cells(name)`,
+`.world_cuts(name)` and `.world_pose(*out)` answer the same in world cells,
+turned by the frame and canonical. Composed, `mirrored`, `moved`, `joined`, `tiled` and
 `relabeled(*, ports=None, nets=None, strokes=None)` carry strokes as they
 carry nets, a tiled copy's named `name[k]` and two strokes of one name
 refused by a join. `describe()` says, a stroke, `stroke deck: the sticky
 piston at (0, -3, 0) pushes up 1 block -- (0, -2, 0) -- and brings it back`,
-and, a piston with none, that it declares no stroke and what it moves is not
+a stroke that cuts saying so after, `stroke cut0: the piston at (1, 1, 0)
+pushes west nothing, and cuts the nether_wart at (0, 1, 0)`, and, a piston
+with none, that it declares no stroke and what it moves is not
 judged.
 
 **Flights: a machine that moves itself.** `Flight(name, port, cycle,
@@ -5535,7 +5569,12 @@ never a block that stands. An id the game lacks is the registry's
 `IllegalBlock`, naming the nearest real ones; a growth given as a bare
 string, or an id that is no string, a `TypeError`. `describe()` says it,
 `grows:` and a line a set of blocks, `sugar_cane at (0, 1, 0), (1, 1, 0)
-and (2, 1, 0)`.
+and (2, 1, 0)`. **A crop's cell grows its own plant without being told**
+(`Part.crop`): `.grows` names the crop's block for it, and a caller's
+`grows` naming anything else there -- another block, or its plant beside
+another -- is refused, an `NBTError` naming the cell and the plant. Since a
+tiling's text says its growth, the crop's plant moves a tiling digest as
+the crop's part does, and no layout digest.
 
 **Tiles: the copies of one unit a rule is made of.** `tiles=Tiles(count,
 step, unit, tail=(), items=())` declares a rule a row of `count` copies of
@@ -6058,7 +6097,16 @@ Own("SAMPLE")), ("casing", "minecraft:stone")),), "F", ("fireworks
 displays",))`; and `RuleEntry("BambooFarm", "bamboo", "bamboos", ...)`,
 its samples counts 1, 2, 3 and 7, at depth `F (tiled)`, `("sugar cane,
 bamboo",)`, the row `CaneFarm` answers for sugar cane ("Music, fireworks
-and bamboo", below). `RULES` holds thirty-four entries. `rule_class(entry)` and
+and bamboo", below). The later track's ninth group adds two, each in a
+family of its own, every sample on `minecraft:stone`:
+`RuleEntry("DropperElevator", "droppers", "droppers", ...)`, its samples
+counts 1, 2 and 3, at depth `F (tiled)`, `("water streams, item
+elevators",)`, a row it answers for the item elevator alone, its
+`ItemStream` and `BubbleLift` tranche C's; and
+`RuleEntry("PistonHarvester", "harvester", "harvesters", ...)`, its samples
+counts 1, 2, 3 and 14, at depth `F (tiled)`, `("piston over a row",)`
+("Up, and across a row", below). Both rows name their class, so `ANSWERS`
+gains nothing. `RULES` holds thirty-six entries. `rule_class(entry)` and
 `samples(entry)` reach a rule's module only when asked. A value among a
 sample's keyword arguments may be an `Own(name)`, a value its rule holds
 as a class attribute -- `("tune", Own("SAMPLE"))` builds the sample with
@@ -6191,8 +6239,10 @@ each a furnace's with a `cookingtime` of 200 -- its first ore `SMELTABLE`
 and its first ingot `SMELTED`. The sorted kinds and the strays are five different
 items, none of them `FILTER`, each stacking to 64 in 26.2, 26.3 and 26.4
 and none sharing its id with a block, so a count of one in a chest is an item
-moved (`tests/test_machine_parts.py`'s `StockTests`). The module holds item
-ids alone, one a name: the trio as a tuple is `ItemSorter.SAMPLE`, and the
+moved (`tests/test_machine_parts.py`'s `StockTests`). `WART` is what
+PistonHarvester's chest gathers, `minecraft:nether_wart`: the item a cut
+plant drops, which is also the plant's own block id, the crop `Part.crop`
+lays. The module holds item ids alone, one a name: the trio as a tuple is `ItemSorter.SAMPLE`, and the
 filter's custom name `ItemSorter.FILTER_NAME`.
 
 ### Scenarios: what the game is asked
@@ -6740,8 +6790,13 @@ ran all twenty-seven families at 26.4, 941,206 bytes, and recomposed that
 night by the later track's seventh group's runs, `--family lifts`,
 `--family doors4` and `--family bolts`, to 1,003,046 bytes, and on
 2026-12-11 by the eighth group's, `--family notes`, `--family shows` and
-`--family bamboos`, to 1,053,964 bytes -- it names 26.4 at DataVersion
-5136 and holds 1,493 verdicts over 366 layouts. Of
+`--family bamboos`, to 1,053,964 bytes, and on 2026-12-14 by harness
+H1's `--all --heap 24G`, every family run again under the frozen driver,
+to 1,102,833 bytes and 1,564 verdicts over 437 layouts, every one of the
+1,573 committed records keeping its verdict, measures and digests, and the
+same day by the ninth group's, `--family droppers` and `--family
+harvesters`, to 1,128,483 and then 1,159,486 bytes -- it names 26.4 at
+DataVersion 5136 and holds 1,636 verdicts over 446 layouts. Of
 them, the `--all`'s 1,341 over 347 hold each verdict, held count, measure,
 class set, pin and placed digest as the families' runs at 26.3 left it:
 only the game, the seamed residues, which each run plans anew, and what is
@@ -6749,11 +6804,14 @@ chance (spreads, and five NightLights twins' fields at `midnight`) moved.
 The seventh group's are `lifts`' 32 over 4, `doors4`' 16 over 2 and
 `bolts`' 32 over 4, each run at 26.4, and none of the 1,341 moved under
 them; the eighth group's are `notes`' 16 over 2, `shows`' 16 over 2 and
-`bamboos`' 40 over 5, and none of the 1,421 moved under them. `PLAYED`
-holds twenty entries, a note block's `powered` and a dispenser's
-`triggered` the eighth group's, `CLASSES` two classes and `TILINGS`
-sixteen tilings, the elevator's, the bolt's and the bamboo farm's the
-last. The runs of the fourth, fifth and sixth groups, at 26.3,
+`bamboos`' 40 over 5, and none of the 1,421 moved under them; H1's are
+the bench's 71 new self-tests, 71 over 71; and the ninth group's are
+`droppers`' 32 over 4 and `harvesters`' 40 over 5, and none of the 1,564
+moved under them. `PLAYED` holds twenty-one entries, a note block's
+`powered` and a dispenser's `triggered` the eighth group's and nether
+wart's `age` H1's, from `bench.grow_until_state`, `CLASSES` two classes and
+`TILINGS` eighteen tilings, the elevator's, the bolt's, the bamboo farm's,
+the lift's and the row's the last. The runs of the fourth, fifth and sixth groups, at 26.3,
 are recorded under each rule below. As the core
 set's third group shipped it -- written on 2026-12-01 by `python
 tools/probe_machines.py --version 26.3 --all`, which ran the fourteen
@@ -7110,7 +7168,9 @@ did not judge is one, as `"not judged: ..."`.
 cells are read first (`standing.stroke_poses(placed, view)`, `{stroke name:
 (pose, cell or None)}`): `moving` where a cell holds a moving piston, with
 that cell; else `rest` where every cell holds what the rule lays there, as
-it may stand in play, and every other cell of it is empty; else `out` where
+it may stand in play, and every other cell of it is empty -- a crop's cell
+at rest empty, the row after a harvest, or holding its plant at any age;
+else `out` where
 every cell holds what the stroke's pose (`world_pose(name)`) has there;
 else `neither`, with the first cell that holds neither. Geometry against
 the rule, never the game. A stroke at `rest` or `neither` is compared cell
@@ -7161,7 +7221,11 @@ there), is no complaint: with `at_rest=True` it is one line, `"grown:
 (x, y, z) holds minecraft:sugar_cane[age=0], which its rule lets grow
 there"`, as a stroke found out is one line, and with `at_rest=False`
 nothing. A cane's `age` is play (`proven.PLAYED`), so a first cane read at
-any age is the rule's.
+any age is the rule's. **A crop's cell found empty**, the row after a
+harvest, is no complaint either: with `at_rest=True` it is one line, `"cut:
+(x, y, z) is empty, where its rule plants minecraft:nether_wart"`, and with
+`at_rest=False` nothing; its plant at another age is a growth, the line
+above.
 
 A piston with no stroke is compared cell by cell, its `extended` a property
 play moves. Complaints come in a total order: cells sorted, then each
@@ -10882,6 +10946,297 @@ and every count and sameness asked holding, 180,396 bytes
 (`tests/test_bench_machine.py`'s `ShowsWorldTests`,
 `tests/test_group8_runs.py`'s `SeededTests`).
 
+### Up, and across a row: the later track's ninth group
+
+Two rules, two families: `DropperElevator` (`machines/droppers.py`,
+family `droppers`, `fixtures/machines/droppers.json`) and
+`PistonHarvester` (`machines/harvester.py`, family `harvesters`,
+`fixtures/machines/harvesters.json`), each exported from `machines` as well
+as its module, the first of tranche B and the first on the driver H1 froze
+(`Bench.java`'s sha256 `65a6f7373fb8...`), used as frozen: no driver step
+was added and nothing was queued for the next one, so each family's run
+left the thirty-three committed families byte for byte. Each by `python
+tools/probe_machines.py --version 26.4 --family <family>` on 2026-12-14,
+`droppers` first. Each is a value in `ItemSorter`'s mold -- `circuit()`,
+`twin()`, `scenarios()`, `cases()`, `at(x, y, z)` and `turned(frame)` --
+immutable and hashable, and each says what it is honest about in
+`describe()`. Three pieces of groundwork came with them: `Part.crop` and a
+stroke that cuts it (above, under the parts and `Stroke`), nether wart's
+footing in `survey.unsupported` (below, under the audit) with the game's
+`supports_nether_wart` tag vendored to hold it, and a dropper's pass in
+`redstone.item_routes`, an edge never judged (below, under the routes).
+
+```python
+from heaton_voxel.craft.build.machines import DropperElevator, PistonHarvester
+
+DropperElevator(2, casing="minecraft:stone")        # 1, 2, 3 run; 4 to 20 tiled
+PistonHarvester(6, casing="minecraft:stone")        # 1, 2, 3, 14 run; 4 to 13 tiled
+PistonHarvester(3, crop="minecraft:wheat")          # NBTError: the arm turns its farmland to dirt
+```
+
+Both hold dust, so both ran at all 256 hash classes and 16 seamed
+residues, 2,720 copies a case, and a site at any other residue is
+`static`, the refusal naming the shifts onto an interior one.
+
+#### `DropperElevator`
+
+`DropperElevator(count, *, casing="minecraft:stone")`, the item elevator of
+"water streams, item elevators" (its `ItemStream` and `BubbleLift` are
+tranche C's, and the row stays partly answered): a column of `3 count`
+droppers firing up into a chest, `count` units of three levels, 1 to 20
+(`MOST`, sixty levels: a choice, since its arithmetic has no limit), fed by
+a held `RepeaterClock((1, 1))` moved ten blocks west of the column, its
+lamp read by one more repeater into the chain. The clock's square wave, 6
+ticks on and 6 off, climbs a chain round the column, 8 ticks a level: at
+each level a repeater `R` powers one block of casing beside that level's
+dropper, its **tap**, and a second repeater `C` reads the tap and hands the
+wave up a level. Three levels, west, north and east, are one turn of the
+chain and one tile, and from the east module a return run of dust goes
+round the south side three cells out to the next unit's feed. `30 + 48
+count` cells (78, 126, 174) in a box 14 by `3 count + 2` by 8, its casing
+of role `line` throughout, as the clock's own is; its floor course is
+`up=-1`.
+
+**Why it works.** A dropper reads what powers its own cell or the cell over
+it, and acts only when something updates it: rising with `triggered` false
+it schedules its shot 4 ticks on, falling it clears `triggered`
+(`DispenserBlock.neighborChanged`, javap 26.4). Each tap is strongly
+powered by its `R`, touches no other dropper, and `R`'s change updates the
+tap's neighbors, of which its own dropper is the only one, so **a dropper
+hears its own tap and nothing else**. Tap `L` rises `12 + 8 L` ticks after
+the pull and every 12 after; it falls 6 after it rose, when tap `L + 1` is
+off, its last pulse ended 4 ticks before and its next 2 away, so the
+dropper reads nothing, clears `triggered` and fires again next period. A
+chain lagging 6 ticks or less would have the tap above still on when a tap
+fell, and every dropper would fire once and never again: the lag must be
+more than half the period and less than the whole, and 8 of 12 is that
+with 2 and 4 ticks to spare. So one item enters the column a period and
+each climbs a level every 8 ticks: the first of a stack in the chest `8 H
++ 8` ticks after the pull, `H = 3 count`, the `k`-th `12 (k - 1)` later,
+100 items a minute at any height, and the box still `8 H + 6` ticks after
+the push back (`arithmetic()`: 32, 212 and 30 at 1 unit; 56, 236 and 54
+at 2; 80, 260 and 78 at 3).
+
+**What it refuses** of its own parts, as its circuit is made, each naming
+the cell -- the one thing all four keep is that a dropper is powered and
+updated by its own tap's repeater and by nothing else that changes: (1) a
+repeater or a comparator facing into a dropper; (2) a tap that touches a
+second dropper, or a repeater or a comparator other than a dropper's own
+tap repeater facing a cell beside one, since a diode that changes updates
+the neighbors of the block it faces; (3) a redstone torch within taxicab
+distance 2 of a dropper, which updates as far as dust does, or a block of
+redstone beside one; (4) any dust within taxicab distance 2 of a dropper,
+since dust that changes updates every cell within taxicab distance 2 of it
+(`DefaultRedstoneWireEvaluator.updatePowerStrength`, a `HashSet` of the
+cell and its six neighbors, each updating its own). The top dropper also
+reads the cell over it, which is the chest, so rules 2 to 4 each hold the
+chest's cell to what could power it as well. The layout meets them all:
+its nearest dust to a dropper is at taxicab 3 and its nearest torch at 9.
+The design's first development run had the return run two cells from the
+column, its dust in a straight line two from a dropper, and left one
+dropper a unit `triggered=true` after the stop in every copy at 2 and 3
+units; moved a cell out, the fault went.
+
+**Ports**: `enable`, the clock's lever at `(-10, 0, -4)`, met from the
+north, a player standing on `(-10, -1, -5)` (`STAND`); `in`, `item_in`
+at the bottom dropper's south face; `out`, `item_out` at the chest's south
+face. The cell south of the bottom dropper is a pocket entered only from
+the north, between the clock and the column, over the feed dust or the
+repeater just west of the column, which walking breaks neither of; the
+dropper's other faces cannot be stood at. **Nets**: `wave`, the lever to
+every dropper, and `lift`, items, the bottom dropper to the chest, neither
+judged by the static checks -- the first runs through the clock's loop
+(`a loop through ...: a clock or a latch`, a line a dropper), the second
+through droppers, in the routes' words -- so the lift is written at `run`
+or `tiled` and `proof="static"` writes none. No stroke; every dropper and
+the chest written empty. It declares a tiling of one unit of three levels,
+step `(0, 3, 0)`, the chest its tail and the clock its head, run at counts
+1, 2 and 3 (`UNITS`), so 4 to 20 units are `tiled` at an interior site.
+`twin()` turns unit 0's first `C`, at `(-1, 0, -1)`, round: tap 1 never
+rises, the stack sits in dropper 1 and the chest stays empty. Nothing
+spills, no static check refuses it, and it declares no tiles.
+
+**Scenarios.** `lift`, at every count: at rest after a wake, 16 iron ingots
+(`stock.SORTED_FIRST`) put in the bottom dropper and the lever pulled; the
+chest holding 1 within `8 H + 8` (`first`) and 16 within `8 H + 188`
+(`all`), both the arithmetic to the tick; every dropper empty and nothing
+lying in the box grown by one; the lever pushed back, the box still within
+`8 H + 26` (`stopped`), and as at rest. `restart`, at 2 units alone: 8
+ingots, the lever pushed back 67 ticks after the pull with items in the
+column, still (`halted`) and its states as at rest, pulled again, the chest
+holding all 8 within 400 (`all`), stopped and as at rest again. The samples
+lift 16, not a whole stack: a case's ticks are what a launch costs, and
+the sixteenth item proves what the sixty-fourth does. The twin is asked
+`lift` at 1 unit.
+
+**The game answered** in `--family droppers` on 2026-12-14: 40 cases over
+4 layouts, the lift of 1, 2 and 3 units asked `lift`, the lift of 2 asked
+`restart` beside it, and the twin at 1, in eight turns, two launches of
+five repeats at every class and residue. Every rule case held in 2,720 of
+2,720 in every frame, wake 0, one trace a frame, `first`, `all` and
+`stopped` at 32, 212 and 30, 56, 236 and 54, and 80, 260 and 78, and
+`restart`'s `all`, `halted` and `stopped` at 68, 55 and 54 in every copy.
+The twin failed in every copy at `first`. The command took 3,826 s,
+launches of 1,923.2 s and 1,841.4 s under bounds of 4,576 s and 4,568 s, 32
+batches each, 87,172 and 86,922 chunks, and wrote `droppers.json`
+(2,262,322 bytes); `proven.TILINGS` gained the lift's tiling at counts 1, 2
+and 3. **What it is honest about**: keep dust, torches and diodes away from
+the column and the chest, or a dropper may be left triggered after the
+stop or the top one held on; items go in at the bottom dropper and nowhere
+else; a mixed feed climbs whole, each item drawn from a random slot, so
+its order is chance (the design's `liftx1`, 20, 20 and 24 of three kinds,
+every kind's count whole in 32 of 32 copies, 25 traces); push the lever
+back once the stack is in; and the clock's box is named in `unjudged`
+where a chunk border crosses it.
+
+#### `PistonHarvester`
+
+`PistonHarvester(count, *, casing="minecraft:stone",
+crop="minecraft:nether_wart")`, "piston over a row": `count` plants of
+nether wart on soul sand (`Part.crop`), 1 to 14 (`MOST`), each one column
+along out -- the wart under a glowstone roof (`LAMP`), a plain piston east
+of it pushing west, and west of it a gutter, kept clear, over one straight
+line of hoppers into a chest at the row's end. One floor lever's line of
+dust on a bed of glass runs over every piston, each powered by
+quasi-connectivity from the glass cell over it, as `BambooFarm`'s are; the
+lever stands on a block of casing of role `line` three blocks up at the
+row's east end, and every other casing cell plays `course`. Nothing is
+written at `up=-1`: it stands on the ground as it is. `11 count + 12`
+cells (45 at 3, 166 at 14) in a box 5 by 4 by `count + 2`.
+
+**Why it works.** The lever gives the dust beside it 15 and each dust one
+less a cell, so plant 0's has `15 - count`: 1 at 14 plants and 0 at 15,
+where its piston never fires, so a count above 14 is refused in
+`BambooFarm`'s words: lay two rows. Every bed cell is glass, so no
+conductor stands beside a quasi cell -- one there leaves its piston out and
+armed by hash class as the line depowers, and the constructor refuses it
+naming the cell. The arm's plate crosses the whole plant cell, so the
+popped piece is carried into the gutter, falls onto the hopper and is
+taken; the neighbors' arms close the cell's sides and the glowstone its
+top. One line of hoppers to one chest, each with one pusher and no
+container over it but the gutter, so a pickup moves the tick an item enters
+the line and never where it goes. Glowstone over every plant gives its
+cell 14 and the gutter 13, since soul sand is a spawn floor and wart is
+room to spawn in. **The crop is nether wart**: its soil survives the arm
+and its survival asks no light, water or dimension. Wheat, carrots,
+potatoes and beetroots are refused by name, since `maintains_farmland`
+names the moving piston and not the arm, so an arm over farmland turns it
+to dirt; anything else is refused as no crop of `parts.CROPS`.
+
+**Ports**: `harvest`, the lever, a hand port nobody walks to (`walked=False`,
+reached from the ground beside the chest, the walk to it named not
+judged); `out`, `item_out` at the chest's west face. **Net** `harvest`,
+the lever to every piston: judged and reached at 1 plant, so
+`proof="static"` writes a row of one, and from 2 plants not judged, since
+another piston of the machine's stands in it, so a longer row is written at
+`run` or `tiled` and in no casing the game did not run. **Strokes**:
+`cut<k>`, one a piston, moving nothing, cutting its crop and returning
+(`returns=True`); check 13 lets the arm pop the plant, the crop's cell
+growing its own plant, and holds the return to the rest with the cut cell
+empty, which is the row at rest after a harvest. The hoppers at
+`TransferCooldown` 0 and the chest, all empty. It declares a tiling of one
+plant, step `(0, 0, 1)`, run at counts 1, 2, 3 and 14 (`UNITS`), so 4 to
+13 are `tiled`. `twin()` turns plant 0's piston to push east, away from
+the row, at 1 plant: its wart is never cut, and no static check refuses
+it.
+
+**Scenario** `harvest`, at every count `n`: at rest after a wake; two
+young rounds, each every plant placed at age 0 (`Place`), the lever used,
+`Still` (`cut_<r>`), the pose `out_<r>` and every piston extended, the
+lever used again, `Still` (`back_<r>`), the pose `home_<r>` and every plant
+cell air; a `Wait` of `60 + 32 n` and the chest holding exactly `2 n` wart
+(`counted`), every hopper empty and nothing lying loose; then every plant
+placed young, grown by a `Grow` of 300 until it is ripe, a `Wait(310)`,
+each ripe, cut and returned (`cut_2`, `out_2`, `back_2`, `home_2`), a
+`Wait` of `60 + 40 n` and the chest holding `4 n` to `6 n` (`ripe`), every
+hopper empty and nothing loose; every plant placed ripe, as written, and
+the box as at rest. **A young plant drops one piece, so a young cut is
+counted exactly, and a ripe one 2 to 4, so the ripe round is held to a
+range**; and since the tick a popped piece is picked up is chance, every
+count is read after a wait, never by a window. The `Grow` and the range
+make the case judged on its assertions, its trace free on a rerun. The twin
+is asked the same steps less the six poses, and fails at the first
+`Expect` of plant 0's cell as air, after `back_0`. It names no plan field,
+so gate 9's rule-2 clause holds for it.
+
+**The game answered** in `--family harvesters` on 2026-12-14: 40 cases over
+5 layouts, the row of 1, 2, 3 and 14 plants and its twin at 1, in eight
+turns, two launches of five repeats at every class and residue. Every rule
+case held in 2,720 of 2,720 in every frame, wake 0, every stroke out at
+`cut_<r>` and back at `back_<r>`, 3 ticks after each throw, three rounds,
+the chest holding exactly `2 n` after the young rounds and `4 n` to `6 n`
+after the ripe one, every hopper empty and nothing loose, its traces
+differing, as a popped piece's motion is the level's random. The twin
+failed in every copy, plant 0 still standing where its cell is asked for
+air. Gate 8 printed `960 travels of 32 cases replayed, 0 still poses with
+none`. The command took 2,608 s, launches of 763.0 s and 568.2 s under
+bounds of 3,356 s and 3,353 s, 14 batches each, 49,517 and 49,425 chunks,
+and wrote `harvesters.json` (241,362 bytes); `proven.TILINGS` gained the
+row's tiling, eighteen in all, so a row of 4 to 13 is `tiled` at an
+interior site. **What it is honest about**: the writer plants the row ripe
+and a cut leaves each plant's cell empty; every plant is walled in, so it
+is replanted by laying the machine again over itself, which plants what
+was cut and keeps what is growing, or by hand by breaking the gutter's
+glass wall beside a plant, planting on the soul sand through the gutter and
+putting the glass back; the lever is three blocks up with nothing to stand
+on beside it; leave the line's bed glass; and a farmland crop is no crop
+of this rule.
+
+**The examples** are `examples/dropper_elevator.py` and
+`piston_harvester.py`, each `lamp_switch.lay`'s with a line after the
+result and no `--proof`, a casing the game did not run refused.
+`dropper_elevator.py <world> --at X Z [--y Y] [--facing F] [--mirrored]
+[--count N] [--casing BLOCK] [--name NAME] [--write]`, name
+`dropper-elevator`, `--at` the bottom dropper's column and `--y` its floor
+block, `--count` 2 by default, its doorstep the clock's stand; its line
+says by world cells, its compass words turned with the lift, how the
+bottom dropper is reached, how to fill it, pull the lever and find the
+stack in the chest, and the `--y` a second session names, the low y of
+the box the first line printed. Its lever stands ten blocks west and four
+north of `--at` and the writer reads the chunks sixteen blocks round a
+lever, so a lift laid near a world's generated edge is refused for the
+ungenerated chunk first. `piston_harvester.py <world> --at X Z [--y Y]
+[--facing F] [--mirrored] [--count N] [--crop CROP] [--casing BLOCK]
+[--name NAME] [--write]`, name `piston-harvester`, `--at` the first
+plant's soul sand's column and `--y` the ground under it, `--count` 6 by
+default, a count above 14 and a farmland crop refused in the rule's words;
+its line names the plants, the lever, the chest and the gutter's wall by
+world cells and the `--y` to lay it again by, one under the low y of the
+box the first line printed. `tests/test_group9_examples.py` holds each on
+the suite's 26.4 stone scene: the lift at `--at 20 20`, class 11, `proof:
+run, 26.4` at two units and `tiled` at five, a second session with `--y`
+writing nothing and one without it refused, standing on the first lift's
+chest; the row at `--at 8 8`, class 13, `run` at three plants and `tiled`
+at six, a second session with `--y` writing a cut plant ripe and leaving a
+young one standing; and each refused at a seamed site, the lift's in the
+scene widened with finished air chunks so that its refusal is the seam's.
+
+**In place.** `fixtures/machines/seeded/harvests.json` is the game's own
+read-back of a world `Builder.machine` wrote: a copy of `fixtures/v26_4/`
+padded with finished air chunks, holding the lift of 2 units at `run` and
+of 5 at `tiled`, and the row of 3 plants at `run` and of 6 at `tiled`,
+each at an interior class, 1, 5, 4 and 3, checked before anything is
+written; then `finish()`, which left 34 findings not judged -- each lift's
+nets (8 and 17) and each row's net (3 and 6) -- and the save
+(`tools/bench_machine.py --make-harvests`, `harvests_world`). The
+`--seeded` command it prints (`harvests_command`, `harvests_steps`) feeds
+each lift 16 ingots, pulls its lever and reads its chest holding 15 a tick
+before the arithmetic's tick and 16 at it, 235 and 236 at 2 units and 307
+and 308 at 5 -- which no record holds, so the seeded run is what holds the
+arithmetic at a tiled height to the tick -- then stops it and reads every
+dropper untriggered and empty and its clock's box as at `first`; and cuts
+each row as written, ripe, reading every piston out at 3 ticks and every
+plant cell air 3 ticks after the push back, then, after the ripe round's
+wait, its chest holding `2 n` to `4 n` wart by `--holds-between` and every
+hopper empty. No row is replanted: a seeded run places no block at a cell.
+It was vendored on 2026-12-14: one launch, the server 5.2 s, 8 boxes, 2
+of them read only first and last, over 1 region file, 2 puts and 32 steps
+after them, every count, block and sameness asked holding, 195,226 bytes,
+the same bytes as the two development runs before it -- the rows' chests
+holding 11 of 3 plants and 14 of 6 in all three, and no entity read in any
+(`tests/test_bench_machine.py`'s `HarvestsWorldTests`,
+`tests/test_group9_runs.py`'s `SeededHarvestsTests`).
+
 ## `heaton_voxel.craft.contents` — items, and what a block or an entity holds
 
 ```python
@@ -12137,9 +12492,15 @@ The questions a render never asks:
   carrots, potatoes, beetroots, the torchflower crop, a pitcher crop's lower
   half -- off `supports_crops` (farmland), a melon or pumpkin stem, attached
   or not, off `supports_melon_stem` or `supports_pumpkin_stem` (farmland),
-  and bamboo or a bamboo shoot off `supports_bamboo` (the soil, sand and
-  gravel, and bamboo itself; never farmland), each copied in
-  `craft.survey`'s `_FARM_FOOTING` and held to the vendored tag. These are
+  bamboo or a bamboo shoot off `supports_bamboo` (the soil, sand and
+  gravel, and bamboo itself; never farmland), and nether wart off
+  `supports_nether_wart` (soul sand alone; since the later track's ninth
+  group, whose run of `tools/probe_block_shapes.py` on 2026-12-14 vendored
+  the tag, `"nether wart grows only on soul sand, not on <block>"`), each
+  copied in `craft.survey`'s `_FARM_FOOTING` and held to the vendored tag.
+  Wart's generated `block_facts.footing` stays unmodeled, since a footing
+  rule may not change for the game it was read from, so the copy is what
+  judges it. These are
   read by this audit alone: `scatter` decides what it plants by tables that
   name none of them, and refuses each as it always has. A crop's light,
   which its `canSurvive` reads off the light engine before its tag, is
@@ -12981,7 +13342,19 @@ reach and can leave neither toward a sink nor out of the machine
 `"stranded"`; and every edge it does not judge -- into or out of a
 container whose slots take items by side (a furnace, a shulker box, a
 composter), past an entity, through a hopper whose lock cannot be said --
-`"unjudged"`, never a fault and never dropped. `ROUTED_CONTAINERS` are the
+`"unjudged"`, never a fault and never dropped. A dropper among the cells
+makes an edge of its own, never judged: into the container it faces,
+among the cells or not, or into the open where it faces none, since a
+dropper passes an item on only when it is fired, and what fires it is not
+followed. So a sink only a dropper might lead to is `"unjudged"`, and the
+dropper is never `"stranded"`, nor one facing a container outside the
+cells `"escapes"`. The pass is named only where it can matter: at a dropper the net's items
+reach, where no judged edge carries them on from it to a sink, or where a
+source whose items reach it falls short of a sink. A dropper that is a
+sink of the net is where its items end, and its pass is no part of that
+net; one a judged route already carries on from toward every sink is one
+more way out, as a second hopper under a chest is, and is not named. A
+dispenser makes no edge. `ROUTED_CONTAINERS` are the
 classes a route runs through with no slot rule: a hopper, a chest, a barrel,
 a dispenser and a dropper. `unreached_items(view, nets, *, cells)` is the
 writer's form, its findings sorted by net, cell, kind and reason. What a

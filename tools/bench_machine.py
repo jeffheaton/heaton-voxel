@@ -403,6 +403,41 @@ differs from run to run in exactly those entity reads, their positions,
 motion and UUIDs being the level's random; ``first`` and ``last``, which
 hold every entity a box stores to what it stores, find none in flight.
 
+**Making the harvests' world** (``--make-harvests DIR``,
+:func:`harvests_world`): a copy of ``fixtures/v26_4/`` padded as the shows'
+world is (:data:`HARVESTS_PADDING`), and the catalog's dropper elevator of
+2 units, written at ``run``, the same rule at 5 units, written at
+``tiled`` on its tiling's verdicts, its piston harvester of 3 plants,
+written at ``run``, and the same rule at 6 plants, written at ``tiled``,
+each by ``Builder.machine`` at the default ``proof=`` at an interior site,
+chosen and checked by ``scenario.site_class``, in air and apart, or
+refused as the writer refuses, then ``finish()`` and the save, made in a
+new directory. Each box, the cells its run works and its site are
+printed, with the ``--seeded`` command that works them in place
+(:func:`harvests_command`, :func:`harvests_steps`): each lift fed 16 iron
+ingots at its bottom dropper (``--put``), its lever pulled and its chest
+read holding 15 a tick before its rule's ``arithmetic()`` says the
+sixteenth arrives and 16 at that tick, both reads moved by
+:data:`HARVESTS_OFFSET`, then the lever pushed back and, once its
+scenario's ``stopped`` window is past, every dropper read untriggered and
+empty and the clock's box as at ``first``; each row, written ripe, cut by
+its lever and read with every piston out, the lever pushed back and every
+plant cell read air, and, once its scenario's wait for a ripe harvest is
+past, its chest read holding ``2 n`` to ``4 n`` wart (``--holds-between``,
+since a ripe plant drops 2 to 4) and every hopper empty: the one
+``fixtures/machines/seeded/harvests.json`` is vendored by. A lift is three
+boxes, as the memories' world gives its large machines theirs: its whole
+box read only at ``first`` and ``last`` (``--box-ends``), and its clock's
+cells and its column -- the droppers and the chest -- each a ``--box``
+read at every read, since ``--same`` takes only a ``--box`` box between.
+The lift of 5 units stands where no record holds it, so its two reads are
+what hold its arithmetic in the game to the tick. No row is replanted: a
+seeded run places no block at a cell (protocol 1), and replanting is the
+bench's scenario's. How many wart a ripe row drops is chance by its loot
+table, so the rows' chests are held to a range (``--holds-between``),
+though the three runs of 2026-12-14 wrote the same bytes, the chests 11
+and 14 in each and no entity in any read.
+
 Usage::
 
     python tools/bench_machine.py <world> --box X0 Y0 Z0 X1 Y1 Z1 \\
@@ -418,6 +453,7 @@ Usage::
          | --then press X Y Z ...]
         [--wait TICKS] [--holds X Y Z ITEM COUNT ...]
         [--holds-at NAME X Y Z ITEM COUNT ...]
+        [--holds-between NAME X Y Z ITEM LOW HIGH ...]
         [--expect NAME X Y Z STATE ...] [--same NAME OTHER X0 Y0 Z0 X1 Y1 Z1 ...]
         [--box-ends X0 Y0 Z0 X1 Y1 Z1 ...] [--vendor PATH]
     python tools/bench_machine.py --make-seeded DIR [--away]
@@ -431,6 +467,7 @@ Usage::
     python tools/bench_machine.py --make-memories DIR
     python tools/bench_machine.py --make-lifts DIR
     python tools/bench_machine.py --make-shows DIR
+    python tools/bench_machine.py --make-harvests DIR
 
 Exit 0: every scenario held in every copy and the model agrees with the game
 where it judges (seeded: nothing found); 1: a disagreement (its reproduction
@@ -440,8 +477,8 @@ written), a fault gate 8 found, a scenario that did not hold, or one
 nothing judged (``--make-seeded``, ``--make-slices``, ``--make-machines``,
 ``--make-clocks``, ``--make-doors``, ``--make-farms``, ``--make-flyers``,
 ``--make-passages``, ``--make-memories``, ``--make-lifts``,
-``--make-shows``: a directory that is there and holds something, or a
-refusal while the world was made).
+``--make-shows``, ``--make-harvests``: a directory that is there and holds
+something, or a refusal while the world was made).
 
 Development tooling, as the probes beside it: it needs the game installed,
 and nothing in the test suite or the package runs it; ``--quick`` (one
@@ -484,6 +521,8 @@ from heaton_voxel.craft.build.machines.amenities import LampSwitch  # noqa: E402
 from heaton_voxel.craft.build.machines.adders import (  # noqa: E402
     shown as calculator_shown)
 from heaton_voxel.craft.build.machines.bookkey import BookKey  # noqa: E402
+from heaton_voxel.craft.build.machines.droppers import DropperElevator  # noqa: E402
+from heaton_voxel.craft.build.machines.harvester import PistonHarvester  # noqa: E402
 from heaton_voxel.craft.build.machines.itemways import HopperRun, ItemSorter  # noqa: E402
 from heaton_voxel.craft.build.machines.memory import MemoryArray  # noqa: E402
 from heaton_voxel.craft.build.machines.pistons import (  # noqa: E402
@@ -495,7 +534,8 @@ from heaton_voxel.craft.build.machines.scenario import (  # noqa: E402
     Scenario, Snapshot, Still, Unchanged, Use, Wait, Wake, hash_class, layout_cells,
     read_local_verdicts)
 from heaton_voxel.craft.build.machines.displays import GRAY, LEVER_VALUES  # noqa: E402
-from heaton_voxel.craft.build.machines.timing import DaylightClock  # noqa: E402
+from heaton_voxel.craft.build.machines.timing import (  # noqa: E402
+    DaylightClock, RepeaterClock)
 from heaton_voxel.craft.contents import (  # noqa: E402
     MINECART_KINDS, Contents, Occupant, kind_of)
 from heaton_voxel.craft.errors import Refused  # noqa: E402
@@ -1946,7 +1986,7 @@ def _press_faults(events, save, dimension) -> list:
 
 
 def seeded_faults(result, save, boxes, *, holds=(), dimension=None, then=(),
-                  expects=(), same=(), counts=(), ends=()) -> list:
+                  expects=(), same=(), counts=(), ends=(), ranges=()) -> list:
     """What a seeded run's protocol-1 ``result`` shows standing otherwise
     than ``save`` stores it, or otherwise than it was asked to, each in
     words; empty where nothing differs.
@@ -1959,10 +1999,12 @@ def seeded_faults(result, save, boxes, *, holds=(), dimension=None, then=(),
     triples, ``state`` a :class:`~heaton_voxel.blocks.BlockState`; ``same``
     ``(name, other, box)`` triples, ``box`` one of ``boxes``; ``counts``
     ``(name, cell, item, count)``, a count as ``holds`` asks one, of the
-    read ``name`` in place of the last; ``ends`` the boxes read whole only
-    at ``first`` and ``last`` (:func:`read_boxes`), every one judged as a
-    box of ``boxes`` is at those two reads, and a read between asked
-    nothing of one. Each stored
+    read ``name`` in place of the last; ``ranges`` ``(name, cell, item, low,
+    high)``, a count in the read ``name`` held to ``low`` to ``high``, both
+    counted, as a count that is chance is asked (``--holds-between``);
+    ``ends`` the boxes read whole only at ``first`` and ``last``
+    (:func:`read_boxes`), every one judged as a box of ``boxes`` is at
+    those two reads, and a read between asked nothing of one. Each stored
     thing is read at the DataVersion of the chunk that stores it, the
     running game's, which the run required.
 
@@ -2004,11 +2046,13 @@ def seeded_faults(result, save, boxes, *, holds=(), dimension=None, then=(),
     * where the result keeps the corner the test server drew for its own
       token test, a token that meets a box, since its fence would stand
       in the machine;
-    * each of ``expects``, ``same`` and ``counts`` naming a read the steps
-      do not take, which is judged no further: a name no step takes is
-      counted nowhere else, and an expectation nothing judged never passes;
+    * each of ``expects``, ``same``, ``counts`` and ``ranges`` naming a
+      read the steps do not take, which is judged no further: a name no
+      step takes is counted nowhere else, and an expectation nothing
+      judged never passes;
     * each of ``counts``, as each of ``holds`` is, in the game's snapshot
-      of the read it names;
+      of the read it names, and each of ``ranges`` so, its count outside
+      its range found;
     * each of ``expects``: the cell in no box the read takes -- a cell
       only a box of ``ends`` holds, asked of a read between, said so -- and
       the block the read ``name`` holds there another than ``state``
@@ -2202,6 +2246,12 @@ def seeded_faults(result, save, boxes, *, holds=(), dimension=None, then=(),
                           f"do not take: {taken}")
         else:
             asked_counts.append((name, cell, item, count))
+    for name, cell, item, low, high in ranges:
+        if name not in names:
+            faults.append(f"--holds-between asks the read {name!r}, which the run's "
+                          f"steps do not take: {taken}")
+        else:
+            asked_counts.append((name, cell, item, (low, high)))
     faults += _count_faults(snapshots, boxes, asked_counts, ends)
     return faults
 
@@ -2220,9 +2270,11 @@ def _count_faults(snapshots, boxes, counts, ends=()) -> list:
     more, as ``probe_machines`` tells a container), so a comparator's or
     any other block entity with no ``Items`` is never read as a container
     holding nothing -- and a count other than the one asked, ``item`` None
-    for every item together. A snapshot the run did not take is found once,
-    where the run's reads are counted, and not again here. ``ends`` are the
-    boxes read only at ``first`` and ``last`` (:func:`read_boxes`)."""
+    for every item together; a count given as ``(low, high)`` is a range,
+    both counted, and a count outside it is found. A snapshot the run did
+    not take is found once, where the run's reads are counted, and not
+    again here. ``ends`` are the boxes read only at ``first`` and ``last``
+    (:func:`read_boxes`)."""
     faults = []
     read_states = {}
     for name, cell, item, count in counts:
@@ -2239,7 +2291,9 @@ def _count_faults(snapshots, boxes, counts, ends=()) -> list:
         if shot is None:
             continue
         text = (shot.get("block_entities") or {}).get(",".join(str(c) for c in cell))
-        asked = f"{count} {'of any item' if item is None else item}"
+        bounds = count if isinstance(count, tuple) else (count, count)
+        asked = (f"{count[0]} to {count[1]}" if isinstance(count, tuple) else f"{count}")
+        asked += f" {'of any item' if item is None else item}"
         try:
             if (name, where) not in read_states:
                 read_states[(name, where)] = _snapshot_cells(shot)
@@ -2261,7 +2315,7 @@ def _count_faults(snapshots, boxes, counts, ends=()) -> list:
         except (NBTError, TypeError, ValueError, AttributeError) as error:
             faults.append(f"{cell}: what the game holds there does not read: {error}")
             continue
-        if total != count:
+        if not bounds[0] <= total <= bounds[1]:
             faults.append(f"{cell}: {asked} was asked, and the game's {name} snapshot "
                           f"holds {total}")
     return faults
@@ -6256,6 +6310,439 @@ def shows_command(directory, made, measures) -> str:
 
 
 # --------------------------------------------------------------------------
+# The harvests' world: two dropper elevators and two piston harvesters as
+# the writer writes them, fed, lifted and cut in place
+# --------------------------------------------------------------------------
+
+#: Each machine the harvests' world holds, in the order it is written and
+#: worked, by the label it is written under (``Builder.machine(name=)``),
+#: with the floor block it stands on, unturned -- for a row, which writes
+#: nothing at ``up=-1``, the block under plant 0's soul sand. The two lifts
+#: are one rule whose circuits share a name, and so are the two rows, so
+#: each is written under a label of its own, which ``finish()`` names it
+#: by. Every one floats in air over the padding south of the 26.4
+#: fixture's ground (:data:`HARVESTS_PADDING`): each box lies at z 18 to
+#: 42, in chunks the fixture does not hold, at y 72 or more; each stands 16
+#: blocks or more inside the chunks the copy stores, since the writer reads
+#: that far round a machine whose lever a calibrated sculk sensor could
+#: hear; three cells of air or more lie between the boxes; and each, holding
+#: dust and the rows pistons too, stands at an interior hash class -- the
+#: lift of 2 units' 1, the lift of 5 units' 5, the row of 3 plants' 4 and
+#: the row of 6 plants' 3 -- where its verdicts, run at all 256, cover it,
+#: the lift of 5 and the row of 6 by their tilings'. Every box lies in the
+#: region ``r.-1.0``, the one file a run seeds.
+HARVESTS_AT = (("lift of 2", (-495, 72, 22)),
+               ("lift of 5", (-475, 72, 22)),
+               ("row of 3", (-500, 72, 36)),
+               ("row of 6", (-485, 72, 36)))
+#: The rule each label writes, by its catalog name, the count of the
+#: catalog sample it is read off, and the count it is written at: the lift
+#: of 2 units and the row of 3 plants are catalog samples the game ran, and
+#: the lift of 5 and the row of 6 the same rules in those samples' casing
+#: (and crop) at a count the game did not run, which the writer writes at
+#: ``tiled``.
+HARVEST_RULES = {"lift of 2": ("DropperElevator", 2, 2),
+                 "lift of 5": ("DropperElevator", 2, 5),
+                 "row of 3": ("PistonHarvester", 3, 3),
+                 "row of 6": ("PistonHarvester", 3, 6)}
+#: The proof each machine is written at, by label: ``run`` where the game
+#: ran its layout, ``tiled`` where it ran the tiling at 1, 2 and 3 units
+#: (the lift, ``proven.TILINGS``) or at 1, 2, 3 and 14 plants (the row).
+HARVESTS_LEVELS = {"lift of 2": "run", "lift of 5": "tiled", "row of 3": "run",
+                   "row of 6": "tiled"}
+#: The prefix of the reads each machine's steps take, by label.
+HARVESTS_PREFIXES = {"lift of 2": "lift2", "lift of 5": "lift5", "row of 3": "row3",
+                     "row of 6": "row6"}
+#: What ``finish()`` may leave not judged of each machine, by kind
+#: (:func:`_passage_finding`): a lift's two nets, ``wave`` through the
+#: clock's loop, a line a dropper, and ``lift`` through droppers, which the
+#: static checks do not follow; a row's net, which from 2 plants holds
+#: another piston of the machine's. The seeded run asks each of the game.
+HARVESTS_LEFT = {"lift of 2": ("net",), "lift of 5": ("net",), "row of 3": ("net",),
+                 "row of 6": ("net",)}
+#: The finished air chunks the harvests' world is padded with round the
+#: fixture's own: as the shows' world's, so each box stands 16 blocks or
+#: more inside them.
+HARVESTS_PADDING = ((-528, 0, -16), (-433, 0, 63))
+#: The delays of the clock a lift holds at its head, its rule's
+#: ``RepeaterClock((1, 1))``: what :func:`_lift_clock_box` places to find
+#: the clock's own cells, which the lift's tests hold to the lift's.
+HARVESTS_CLOCK_DELAYS = (1, 1)
+#: The ticks the seeded run's reads of a lift's chest stand from its rule's
+#: ``arithmetic()``: the chest is read holding 15 at ``all + offset - 1``
+#: and 16 at ``all + offset``, ticks after the pull. A seeded run counts its
+#: ticks from its own ``--then use``, and the smelter's seeded reads once
+#: came a tick apart from the bench's measures, so the development run of
+#: the printed command (G-D2) is what fixes it; one offset for both lifts.
+HARVESTS_OFFSET = 0
+#: Where the harvests' seeded run is vendored, from the repository's root.
+HARVESTS_VENDOR = "fixtures/machines/seeded/harvests.json"
+
+
+def harvest_rule(label: str) -> tuple:
+    """``(entry, rule)``: the catalog entry of the rule ``label`` writes
+    (:data:`HARVEST_RULES`), and the rule -- the catalog's sample of the
+    count :data:`HARVEST_RULES` reads it off, rebuilt at the count it is
+    written at in that sample's casing (and, for a row, its crop). Refused
+    (``NBTError``): a rule the catalog has no entry for, or an entry with
+    no such sample, or more than one."""
+    rule_name, sample, count = HARVEST_RULES[label]
+    entry = next((entry for entry in catalog.RULES if entry.rule == rule_name), None)
+    if entry is None:
+        raise NBTError(f"the catalog has no entry for {rule_name}, which the "
+                       f"harvests' world writes as its {label}")
+    found = [rule for rule in catalog.samples(entry) if rule.count == sample]
+    if len(found) != 1:
+        raise NBTError(f"the catalog has {len(found)} samples of {rule_name} the "
+                       f"harvests' world could write as its {label}, and it writes one")
+    (rule,) = found
+    if count != rule.count:
+        if isinstance(rule, PistonHarvester):
+            rule = PistonHarvester(count, casing=rule.casing, crop=rule.crop)
+        else:
+            rule = DropperElevator(count, casing=rule.casing)
+    return entry, rule
+
+
+def _is_lift(label: str) -> bool:
+    return HARVEST_RULES[label][0] == "DropperElevator"
+
+
+def _lift_clock_box(rule, placed) -> tuple:
+    """The box of a placed lift's clock: the smallest box holding the cells
+    of ``RepeaterClock(HARVESTS_CLOCK_DELAYS)`` in the lift's casing, placed
+    where the lift's head stands it -- its lamp the lift's lamp. Every cell
+    of it is the lift's, and no other cell of the lift lies in the box
+    (the harvests' tests hold both)."""
+    clock = RepeaterClock(HARVESTS_CLOCK_DELAYS, casing=rule.casing)
+    x, y, z = placed.world_cell(tuple(a - b for a, b in zip(rule.LAMP,
+                                                            RepeaterClock.LAMP)))
+    return clock.at(x, y - 1, z).box(volume=False)
+
+
+def _harvest_cells(label: str, placed, rule) -> dict:
+    """The world cells of a placed machine of the harvests' world its seeded
+    run names, by role: a lift's ``lever``, its ``bottom`` dropper, every
+    dropper (``droppers``, the bottom one first) and its ``chest``; a row's
+    ``lever``, its ``plants``, ``pistons`` and ``hoppers``, plant 0's first,
+    and its ``chest``. A role of several cells is a tuple."""
+    if _is_lift(label):
+        local = {"lever": rule.LEVER, "bottom": rule.BOTTOM, "droppers": rule.droppers,
+                 "chest": rule.chest}
+    else:
+        local = {"lever": rule.lever, "plants": rule.plants, "pistons": rule.pistons,
+                 "hoppers": rule.hoppers, "chest": rule.chest}
+    return {role: (placed.world_cell(cells) if isinstance(cells[0], int)
+                   else tuple(placed.world_cell(cell) for cell in cells))
+            for role, cells in local.items()}
+
+
+def harvests_world(directory) -> dict:
+    """The harvests' world, made in ``directory``, which must not be there
+    or must be an empty directory (``NBTError`` otherwise):
+    ``fixtures/v26_4/``'s ``level.dat`` and region, padded with finished
+    air chunks (:data:`HARVESTS_PADDING`) and saved; then, loaded afresh,
+    the dropper elevator of 2 units and of 5 and the piston harvester of 3
+    plants and of 6 -- each its rule of :func:`harvest_rule` -- written by
+    ``Builder.machine`` at the default ``proof=`` on its floor block of
+    :data:`HARVESTS_AT`, unturned, under its label (``name=``), its walk
+    left out (the walk to a lever, and into the pocket south of a lift's
+    bottom dropper, is the hand test's question); the session finished, and
+    saved.
+
+    Gives ``{label: machine}`` in :data:`HARVESTS_AT` order, each machine a
+    dict: ``label``, ``rule``, ``family`` its catalog family, ``placed``
+    the placed circuit, ``result`` the writer's result, ``box`` the placed
+    circuit's box, volume and all, ``read`` the boxes the run reads at
+    every read -- for a lift its clock's box (:func:`_lift_clock_box`) and
+    its column's, the bottom dropper to the chest, its whole box then read
+    only at ``first`` and ``last``; for a row its whole box -- ``cells``
+    the world cells its seeded run names (:func:`_harvest_cells`),
+    ``positional`` whether it holds dust or a piston, ``site`` its site's
+    hash class, and ``unjudged`` what ``finish()`` left not judged of it,
+    each finding in words, of the kinds :data:`HARVESTS_LEFT` names.
+
+    Refused as the writer refuses -- a machine the verdict table does not
+    hold at a level the default ``proof=`` takes is the writer's
+    :class:`~heaton_voxel.craft.errors.Refused` -- and, as an ``NBTError``,
+    before any machine is written: one holding dust or a piston at a seamed
+    site, naming the shifts onto an interior one, and one whose box
+    overlaps another's, reaches a chunk the copy does not store or holds
+    anything but air there (:func:`_check_sites`); then a machine written
+    at another level than :data:`HARVESTS_LEVELS` names, naming the family
+    to vendor, since the run that works it in place asks the game of what
+    the game ran -- the lift of 5 and the row of 6 of their tilings; and
+    anything ``finish()`` found but what it leaves not judged of a kind
+    :data:`HARVESTS_LEFT` names: a block the game will not keep, a machine
+    fault, one not at rest, and any other finding not judged. A refusal
+    leaves what was made before it in ``directory``, and no machine
+    saved."""
+    fault = _not_new(directory, "the harvests' world")
+    if fault is not None:
+        raise NBTError(fault)
+    region = os.path.join(directory, "dimensions", "minecraft", "overworld", "region")
+    os.makedirs(region)
+    shutil.copyfile(os.path.join(_MODERN, "level.dat"),
+                    os.path.join(directory, "level.dat"))
+    shutil.copyfile(os.path.join(_MODERN, "r.-1.0.mca"),
+                    os.path.join(region, "r.-1.0.mca"))
+    save = MinecraftSave.load(directory)
+    save.create_chunks(*HARVESTS_PADDING, dimension=OVERWORLD)
+    save.save()
+    save = MinecraftSave.load(directory)
+    rules = {label: harvest_rule(label) for label, _ in HARVESTS_AT}
+    _check_sites(save, [(label, at, rules[label][1].at(*at)) for label, at in HARVESTS_AT],
+                 "the harvests' world")
+    b = Builder(save, dimension=OVERWORLD)
+    made = {}
+    for label, at in HARVESTS_AT:
+        entry, rule = rules[label]
+        placed = rule.at(*at)
+        result = b.machine(placed, walk=False, name=label)
+        wanted = HARVESTS_LEVELS[label]
+        if result.proof.level != wanted:
+            raise NBTError(f"the {label} machine was written at {result.proof}, and the "
+                           f"harvests' seeded run asks it of the game only written at "
+                           f"{wanted}: vendor its family first (python "
+                           f"tools/probe_machines.py --version {proven.GAME_VERSION} "
+                           f"--family {entry.family})")
+        positional, site = _site_of(placed)
+        cells = _harvest_cells(label, placed, rule)
+        box = placed.box()
+        if _is_lift(label):
+            read = (_lift_clock_box(rule, placed), (cells["bottom"], cells["chest"]))
+        else:
+            read = (box,)
+        made[label] = {"label": label, "rule": rule, "family": entry.family,
+                       "placed": placed, "result": result, "box": box, "read": read,
+                       "cells": cells, "positional": positional, "site": site,
+                       "unjudged": []}
+    finished = b.finish()
+    found = [*(f"the game will not keep {fault}" for fault in finished.unsupported),
+             *(f"a machine fault: {fault}" for fault in finished.machines),
+             *(f"not at rest: {fault}" for fault in finished.machines_not_at_rest)]
+    for line in (str(fault) for fault in finished.machines_unjudged):
+        owner = next((label for label, _ in HARVESTS_AT
+                      if _passage_finding(line, made[label]) in HARVESTS_LEFT[label]),
+                     None)
+        if owner is None:
+            found.append(f"not judged: {line}")
+        else:
+            made[owner]["unjudged"].append(line)
+    if found:
+        raise NBTError("finish() found what a harvests' world must not hold: "
+                       + "; ".join(str(line) for line in found))
+    save.save()
+    for machine in made.values():
+        machine["unjudged"] = tuple(machine["unjudged"])
+    return made
+
+
+#: The measures of its own scenario a row's run waits by: its ripe round's
+#: cut and return, the third of its scenario's.
+_ROW_MEASURES = ("cut_2", "back_2")
+
+
+def harvests_measures(made) -> dict:
+    """``{label: {measure: ticks}}``: for each machine of the harvests'
+    world (:func:`harvests_world` gave ``made``) the ticks its steps wait
+    by: for each lift its rule's own ``arithmetic()``, at 2 units the
+    figures the vendored record of its layout measured to the tick and at
+    5, which no record holds, the figures the records of its tiling met at
+    1, 2 and 3; for the row of 3 plants what the vendored record of its
+    layout, at the turn and hand it stands at, measured of the ripe round's
+    stroke, ``cut_2`` and ``back_2``; for the row of 6, written at
+    ``tiled``, its rule's own ``measures()`` of the same two. Refused
+    (``NBTError``) as :func:`machine_measures` refuses, a family not
+    vendored among it."""
+    found = {}
+    for label, _ in HARVESTS_AT:
+        machine = made[label]
+        rule = machine["rule"]
+        if _is_lift(label):
+            found[label] = dict(rule.arithmetic())
+        elif HARVESTS_LEVELS[label] == "tiled":
+            (scenario,) = rule.scenarios()
+            own = rule.measures()[scenario.name]
+            found[label] = {measure: own[measure] for measure in _ROW_MEASURES}
+        else:
+            (scenario,) = rule.scenarios()
+            found[label] = _vendored_measures(label, machine["placed"], scenario,
+                                              machine["family"], _ROW_MEASURES)
+    return found
+
+
+def _lift_harvest_steps(machine, measures, puts, then, expects, counts, holds,
+                        same) -> None:
+    """A lift's steps, from its scenario ``lift``: its stack put in the
+    bottom dropper (``--put``, the scenario's own item and count); the
+    lever used and the chest read a tick before the arithmetic's ``all``
+    and at it, each moved by :data:`HARVESTS_OFFSET` -- holding one fewer
+    than the stack, then the stack, of the item and of any; the lever used
+    again and, once the scenario's ``stopped`` window is past (by when the
+    clock rests in whatever phase it was stopped), every dropper read
+    untriggered and empty and the clock's box as at ``first``. At
+    ``last`` the chest holds the stack and every dropper nothing, and the
+    clock's box is as at ``first``. Refused (``NBTError``): the lift turned
+    or mirrored; a scenario with no one put, no ``all`` count of the whole
+    stack or no ``stopped`` window; and a read that would come before the
+    pull."""
+    rule, placed = machine["rule"], machine["placed"]
+    label, prefix = machine["label"], HARVESTS_PREFIXES[machine["label"]]
+    _unturned(label, placed)
+    scenario = next(scenario for scenario in rule.scenarios() if scenario.name == "lift")
+    steps = scenario.steps
+    fed = [step for step in steps if isinstance(step, Put)]
+    every = [step for step in steps if isinstance(step, Holds) and step.name == "all"]
+    stopped = [step for step in steps
+               if isinstance(step, Still) and step.name == "stopped"]
+    if (len(fed) != 1 or len(every) != 1 or len(stopped) != 1
+            or every[0].count != fed[0].count or every[0].item != fed[0].item):
+        raise NBTError(f"the {label} scenario {scenario.name} has no one put, no all "
+                       f"count of the whole put or no stopped window for the harvests' "
+                       f"run to ask")
+    (put,), (window,) = fed, stopped
+    item, count = put.item, put.count
+    arrived = measures["all"] + HARVESTS_OFFSET
+    if arrived - 1 < 1:
+        raise NBTError(f"the {label}'s chest would be read {arrived - 1} ticks after "
+                       f"the pull, and a read comes 1 tick after it or later")
+    states = placed.world_cells()
+    cells = machine["cells"]
+    lever, chest, droppers = cells["lever"], cells["chest"], cells["droppers"]
+    clock = machine["read"][0]
+    puts.append((placed.world_cell(put.at), item, count, put.slot))
+    before, at, still = (f"{prefix}_{k}" for k in (1, 2, 3))
+    then += [("use", lever), ("wait", arrived - 1), ("read", before),
+             ("wait", 1), ("read", at),
+             ("use", lever), ("wait", window.timeout), ("read", still)]
+    for read, held in ((before, count - 1), (at, count)):
+        counts += [(read, chest, item, held), (read, chest, None, held)]
+    counts += [(still, cell, None, 0) for cell in droppers]
+    expects += [(still, cell, _expected(states[cell], {"triggered": "false"}))
+                for cell in droppers]
+    same += [("first", still, clock), ("first", "last", clock)]
+    _uncounted(holds, chest, item, count)
+    _uncounted(holds, chest, None, count)
+    for cell in droppers:
+        _uncounted(holds, cell, None, 0)
+
+
+def _row_harvest_steps(machine, measures, then, expects, counts, ranges,
+                       holds) -> None:
+    """A row's steps, from its scenario ``harvest``'s ripe round, the row
+    cut as written, ripe: the lever used and the row read at ``cut_2``,
+    every piston extended; used again and read at ``back_2``, every plant
+    cell air; then, once the scenario's wait before its ``ripe`` count is
+    past, the chest read holding what one ripe harvest drops -- the
+    scenario's range less its young rounds' exact count, ``2 n`` to ``4
+    n`` wart, of the item and of any (``--holds-between``, the count being
+    chance) -- and every hopper empty, as at ``last``. Nothing is
+    replanted. Refused (``NBTError``): the row turned or mirrored, and a
+    scenario with no ``counted`` count, no ``ripe`` range or no wait just
+    before it."""
+    rule, placed = machine["rule"], machine["placed"]
+    label, prefix = machine["label"], HARVESTS_PREFIXES[machine["label"]]
+    _unturned(label, placed)
+    (scenario,) = rule.scenarios()
+    steps = scenario.steps
+    named = {step.name: index for index, step in enumerate(steps)
+             if isinstance(step, Holds) and step.name}
+    ripe = named.get("ripe")
+    if ("counted" not in named or ripe is None or ripe == 0
+            or not isinstance(steps[ripe - 1], Wait)
+            or steps[ripe].at_least is None or steps[ripe].at_most is None):
+        raise NBTError(f"the {label} scenario {scenario.name} has no counted count, no "
+                       f"ripe range or no wait before it for the harvests' run to ask")
+    young = steps[named["counted"]].count
+    harvest, settle = steps[ripe], steps[ripe - 1]
+    low, high = harvest.at_least - young, harvest.at_most - young
+    states = placed.world_cells()
+    cells = machine["cells"]
+    lever, chest = cells["lever"], cells["chest"]
+    out, back, counted = (f"{prefix}_{k}" for k in (1, 2, 3))
+    then += [("use", lever), ("wait", measures["cut_2"]), ("read", out),
+             ("use", lever), ("wait", measures["back_2"]), ("read", back),
+             ("wait", settle.ticks), ("read", counted)]
+    expects += [(out, cell, _expected(states[cell], {"extended": "true"}))
+                for cell in cells["pistons"]]
+    expects += [(back, cell, "minecraft:air") for cell in cells["plants"]]
+    ranges += [(counted, chest, harvest.item, low, high),
+               (counted, chest, None, low, high)]
+    counts += [(counted, cell, None, 0) for cell in cells["hoppers"]]
+    for cell in cells["hoppers"]:
+        _uncounted(holds, cell, None, 0)
+
+
+def harvests_steps(made, measures) -> tuple:
+    """``(puts, then, expects, counts, ranges, holds, same)`` of the
+    harvests' run, each machine of :data:`HARVESTS_AT` worked in turn, its
+    reads prefixed by :data:`HARVESTS_PREFIXES`, in the forms the bench's
+    readers give (:func:`_puts`, :func:`_then`, :func:`_expects` less the
+    state's parse, :func:`_holds_at`, :func:`_holds_between`,
+    :func:`_holds`, :func:`_sames`): each lift fed, lifted, read and
+    stopped (:func:`_lift_harvest_steps`), then each row cut and counted
+    (:func:`_row_harvest_steps`), every tick its rule's arithmetic, its
+    scenario's own or a vendored measure (:func:`harvests_measures`).
+    Refused (``NBTError``) as each of the two refuses."""
+    puts, then, expects, counts, ranges, holds, same = [], [], [], [], [], [], []
+    for label, _ in HARVESTS_AT:
+        machine = made[label]
+        if _is_lift(label):
+            _lift_harvest_steps(machine, measures[label], puts, then, expects, counts,
+                                holds, same)
+        else:
+            _row_harvest_steps(machine, measures[label], then, expects, counts, ranges,
+                               holds)
+    return puts, then, expects, counts, ranges, holds, same
+
+
+def harvests_boxes(made) -> tuple:
+    """``(boxes, ends)`` of the harvests' run: the boxes each machine of
+    :data:`HARVESTS_AT` is read at at every read, in order -- a lift's
+    clock and column, a row's whole box -- and each lift's whole box, read
+    only at ``first`` and ``last`` (``--box-ends``)."""
+    return ([box for label, _ in HARVESTS_AT for box in made[label]["read"]],
+            [made[label]["box"] for label, _ in HARVESTS_AT if _is_lift(label)])
+
+
+def harvests_command(directory, made, measures) -> str:
+    """The ``--seeded`` command of the harvests' run over the world in
+    ``directory`` (:func:`harvests_world` gave ``made``;
+    :func:`harvests_measures` ``measures``): the boxes of
+    :func:`harvests_boxes`, each lift's whole box read only at ``first``
+    and ``last``; each lift's stack put in; the steps of
+    :func:`harvests_steps` -- each lift's lever pulled, its chest read a
+    tick before its sixteenth item and at it, the lever pushed back and the
+    lift read stopped; each row's lever pulled, the row read out, pushed
+    back, read cut and, after its wait, its chest read -- with their
+    counts, ranges, expectations and sameness; a wait of
+    :data:`SEEDED_WAIT`; vendored at :data:`HARVESTS_VENDOR`. Beside the
+    verbs every seeded run uses it asks ``--holds-between``, a count held
+    to a range."""
+    puts, then, expects, counts, ranges, holds, same = harvests_steps(made, measures)
+    boxes, ends = harvests_boxes(made)
+    words = []
+    for cell, item, count, slot in puts:
+        words += ["--put", *cell, item, count, slot]
+    words += _then_words(then)
+    words += ["--wait", SEEDED_WAIT]
+    for cell, item, count in holds:
+        words += ["--holds", *cell, "any" if item is None else item, count]
+    for name, cell, item, count in counts:
+        words += ["--holds-at", name, *cell, "any" if item is None else item, count]
+    for name, cell, item, low, high in ranges:
+        words += ["--holds-between", name, *cell, "any" if item is None else item,
+                  low, high]
+    for name, cell, text in expects:
+        words += ["--expect", name, *cell, text]
+    for name, other, (low, high) in same:
+        words += ["--same", name, other, *low, *high]
+    words += ["--vendor", HARVESTS_VENDOR]
+    return _seeded_command(directory, boxes, *words, ends=ends)
+
+
+# --------------------------------------------------------------------------
 # The command line
 # --------------------------------------------------------------------------
 #
@@ -6335,6 +6822,11 @@ def _parser() -> argparse.ArgumentParser:
                         metavar=("NAME", "X", "Y", "Z", "ITEM", "COUNT"),
                         help="with --seeded: a container's count in the read NAME, "
                              "ITEM 'any' for every item")
+    parser.add_argument("--holds-between", nargs=7, action="append", default=[],
+                        metavar=("NAME", "X", "Y", "Z", "ITEM", "LOW", "HIGH"),
+                        help="with --seeded: a container's count in the read NAME, "
+                             "LOW to HIGH, both counted, ITEM 'any' for every item: "
+                             "a count that is chance")
     parser.add_argument("--expect", nargs=5, action="append", default=[],
                         metavar=("NAME", "X", "Y", "Z", "STATE"),
                         help="with --seeded: the cell holds that block in the read "
@@ -6397,6 +6889,11 @@ def _parser() -> argparse.ArgumentParser:
                              "print the --seeded command that plays the note "
                              "sequencer, fires the firework show twice and grows and "
                              "cuts the bamboo farm twice in place")
+    parser.add_argument("--make-harvests", metavar="DIR",
+                        help="make the harvests' world in DIR, a new directory, and "
+                             "print the --seeded command that lifts a stack up each "
+                             "of the two dropper elevators and cuts each of the two "
+                             "piston harvesters in place")
     return parser
 
 
@@ -6574,6 +7071,28 @@ def _holds_at(values, names, parser) -> list:
                          f"take: its reads are {', '.join(names)}")
         ((cell, item, count),) = _holds([given])
         found.append((name, cell, item, count))
+    return found
+
+
+def _holds_between(values, names, parser) -> list:
+    """``--holds-between`` quintuples ``(name, cell, item, low, high)``,
+    ``item`` None for ``any``: a count held to the range ``low`` to
+    ``high``, both counted. A read the run does not take is a parser error;
+    an item the game does not have, a bound that is no whole number, a low
+    bound below 0 and a high one below the low are refused."""
+    found = []
+    for name, *given in values:
+        if name not in names:
+            parser.error(f"--holds-between names the read {name!r}, which the run does "
+                         f"not take: its reads are {', '.join(names)}")
+        cell = tuple(_whole_number(v, "--holds-between's cell") for v in given[:3])
+        item = _checked_item(given[3], "--holds-between")
+        low = _whole_number(given[4], "--holds-between's low count")
+        high = _whole_number(given[5], "--holds-between's high count")
+        if not 0 <= low <= high:
+            raise NBTError(f"--holds-between: a range is LOW to HIGH, 0 or more and the "
+                           f"high one no lower than the low, not {low} to {high}")
+        found.append((name, cell, item, low, high))
     return found
 
 
@@ -7290,6 +7809,82 @@ def run_make_shows(args, parser) -> int:
     return 0
 
 
+def run_make_harvests(args, parser) -> int:
+    """``--make-harvests DIR``: the harvests' world made in ``DIR``
+    (:func:`harvests_world`), each machine's boxes, the cells its run
+    works, its site and what ``finish()`` left to the game printed, and the
+    ``--seeded`` command that works them in place
+    (:func:`harvests_command`), from the repository's root, its ticks each
+    machine's measures (:func:`harvests_measures`). It goes with no other
+    mode or option."""
+    for action in parser._actions:
+        if action.dest in ("help", "make_harvests"):
+            continue
+        if getattr(args, action.dest) != parser.get_default(action.dest):
+            given = (action.dest if not action.option_strings
+                     else action.option_strings[0])
+            parser.error(f"--make-harvests makes a world and goes with nothing else, "
+                         f"not {given}")
+    directory = args.make_harvests
+    fault = _not_new(directory, "the harvests' world")
+    if fault is not None:
+        return _refused([fault])
+    try:
+        made = harvests_world(directory)
+    except (NBTError, Refused) as error:
+        print(f"refused: {error}")
+        print(f"what was made before the refusal is in {directory}; nothing "
+              f"else written")
+        return 2
+    try:
+        measures = harvests_measures(made)
+        command = harvests_command(directory, made, measures)
+    except (NBTError, Refused) as error:
+        print(f"refused: {error}")
+        print(f"the harvests' world is made and saved in {directory}, every machine "
+              f"in it; only the --seeded command, whose ticks are the vendored "
+              f"measures, is not printed")
+        return 2
+    levels = ", ".join(f"the {label} at {made[label]['result'].proof.level}"
+                       for label, _ in HARVESTS_AT)
+    unjudged = sum(len(made[label]["unjudged"]) for label, _ in HARVESTS_AT)
+    print(f"made the harvests' world in {directory}: {levels}; finish() found "
+          f"nothing it refuses, and left {_count(unjudged, 'finding', 'findings')} "
+          f"not judged: a lift's nets, through its clock's loop and through "
+          f"droppers, and a row's net, which holds more than one of its pistons, "
+          f"all of which the seeded run asks of the game")
+    for label, _ in HARVESTS_AT:
+        machine = made[label]
+        low, high = machine["box"]
+        cells = ", ".join(
+            f"its {role} at {cell}" if isinstance(cell[0], int)
+            else f"its {role} at {', '.join(str(c) for c in cell)}"
+            for role, cell in machine["cells"].items())
+        if _is_lift(label):
+            clock, column = machine["read"]
+            boxes = (f"--box-ends {' '.join(str(v) for v in (*low, *high))}, read "
+                     f"whole only first and last, --box "
+                     f"{' '.join(str(v) for v in (*clock[0], *clock[1]))} its clock "
+                     f"and --box {' '.join(str(v) for v in (*column[0], *column[1]))} "
+                     f"its column")
+        else:
+            boxes = f"--box {' '.join(str(v) for v in (*low, *high))}"
+        ticks = ", ".join(f"{measure} {value}"
+                          for measure, value in measures[label].items())
+        source = ("its rule's arithmetic" if _is_lift(label)
+                  else "its rule's own" if HARVESTS_LEVELS[label] == "tiled"
+                  else "measured")
+        left = _count(len(machine["unjudged"]), "finding", "findings")
+        print(f"  the {label}: {boxes}; {cells}; hash class {machine['site']}; "
+              f"{source} {ticks} ticks; {left} not judged")
+    if HARVESTS_OFFSET:
+        print(f"  each lift's chest is read {HARVESTS_OFFSET:+d} ticks from its "
+              f"arithmetic (HARVESTS_OFFSET)")
+    print("run it in the game's test server, from the repository's root:")
+    print(f"  {command}")
+    return 0
+
+
 def run_seeded(args, parser) -> int:
     """``--seeded``: the world's files seeded into the test world, every box
     read back in place (:func:`seeded_case`), and the result held by
@@ -7324,6 +7919,7 @@ def run_seeded(args, parser) -> int:
         expects = _expects(args.expect, names, parser)
         same = _sames(args.same, names, parser)
         counts = _holds_at(args.holds_at, names, parser)
+        ranges = _holds_between(args.holds_between, names, parser)
     except (NBTError, Refused, ValueError) as error:
         return _refused([str(error)])
     every = boxes + ends
@@ -7356,6 +7952,14 @@ def run_seeded(args, parser) -> int:
                                  f"a --box-ends box, which the run reads only at "
                                  f"first and last"])
             return _refused([f"--holds-at {name} at {cell}: the cell lies in no box"])
+    for name, cell, *_ in ranges:
+        if _read_index(boxes, ends, name, cell) is None:
+            if _end_only(boxes, ends, name, cell):
+                return _refused([f"--holds-between {name} at {cell}: the cell lies only "
+                                 f"in a --box-ends box, which the run reads only at "
+                                 f"first and last"])
+            return _refused([f"--holds-between {name} at {cell}: the cell lies in no "
+                             f"box"])
     for name, cell, _ in expects:
         if _read_index(boxes, ends, name, cell) is None:
             if _end_only(boxes, ends, name, cell):
@@ -7442,7 +8046,7 @@ def run_seeded(args, parser) -> int:
     else:
         faults += seeded_faults(results[0], save, boxes, holds=holds,
                                 dimension=dimension, then=then, expects=expects,
-                                same=same, counts=counts, ends=ends)
+                                same=same, counts=counts, ends=ends, ranges=ranges)
     if faults:
         for fault in faults:
             print(f"  found: {fault}")
@@ -7469,7 +8073,7 @@ def _check_arguments(args, parser) -> None:
                      "own frame")
     if args.mirrored and not args.frame:
         parser.error("--mirrored goes with --frame")
-    for flag in ("put", "holds", "holds_at", "then", "expect", "same"):
+    for flag in ("put", "holds", "holds_at", "holds_between", "then", "expect", "same"):
         if getattr(args, flag):
             parser.error(f"--{flag.replace('_', '-')} goes with --seeded")
     if args.wait is not None or args.vendor:
@@ -7571,6 +8175,8 @@ def main(argv=None) -> int:
         return run_make_lifts(args, parser)
     if args.make_shows is not None:
         return run_make_shows(args, parser)
+    if args.make_harvests is not None:
+        return run_make_harvests(args, parser)
     if args.seeded:
         return run_seeded(args, parser)
     _check_arguments(args, parser)

@@ -558,13 +558,15 @@ def shipped(*parts: str):
 #: track's group 7 added; and ``notes``, NoteSequencer's sample tune and its
 #: twin, ``shows``, FireworkShow's sample show and its twin, and
 #: ``bamboos``, BambooFarm at 1, 2, 3 and 7 units and its twin at 1, which
-#: the later track's group 8 added. A phase that vendors a family adds it
-#: here.
+#: the later track's group 8 added; and ``droppers``, DropperElevator at 1,
+#: 2 and 3 units and its twin at 1, and ``harvesters``, PistonHarvester at
+#: 1, 2, 3 and 14 plants and its twin at 1, which the later track's group 9
+#: added. A phase that vendors a family adds it here.
 FAMILIES = ("adders", "amenities", "bamboos", "bench", "bolts", "bookkeys", "canes",
-            "clocks", "displays", "doors", "doors3", "doors4", "entrances", "flipflops",
-            "flyers", "gourds", "itemways", "jebs", "lifts", "lights", "locks",
-            "memories", "motion", "notes", "paintings", "parts", "pistons", "rams",
-            "sensors", "shows", "smelters", "sorters", "vaults")
+            "clocks", "displays", "doors", "doors3", "doors4", "droppers", "entrances",
+            "flipflops", "flyers", "gourds", "harvesters", "itemways", "jebs", "lifts",
+            "lights", "locks", "memories", "motion", "notes", "paintings", "parts",
+            "pistons", "rams", "sensors", "shows", "smelters", "sorters", "vaults")
 
 #: The families the core set's first group vendored, and how many verdicts
 #: each added to the shipped table over how many layouts: ObserverTap's
@@ -746,8 +748,39 @@ def before_h1(found) -> bool:
 #: holds the table to this is red by design.
 AFTER_H1 = (AFTER_GROUP8[0] + H1_BENCH[0], AFTER_GROUP8[1] + H1_BENCH[1])
 
+#: The families the later track's group 9 vendored, and how many verdicts
+#: each added to the shipped table over how many layouts, in eight frames
+#: each: DropperElevator at 1, 2 and 3 units -- its tiling's three counts --
+#: and its twin at 1, the lift of 2 units carrying its ``lift`` and
+#: ``restart`` scenarios in one verdict a frame; and PistonHarvester at 1,
+#: 2, 3 and 14 plants -- its tiling's four counts -- and its twin at 1.
+#: ``tests/test_group9_runs.py`` holds each record.
+GROUP9_FAMILIES = {"droppers": (32, 4), "harvesters": (40, 5)}
+
+#: The families vendored before group 9, written out as
+#: :data:`FAMILIES_BEFORE_GROUP8` is: those and group 8's three. The bench
+#: is among them, H1's self-tests and all: H1's cascade came before the
+#: group.
+FAMILIES_BEFORE_GROUP9 = frozenset({
+    "adders", "amenities", "bamboos", "bench", "bolts", "bookkeys", "canes", "clocks",
+    "displays", "doors", "doors3", "doors4", "entrances", "flipflops", "flyers",
+    "gourds", "itemways", "jebs", "lifts", "lights", "locks", "memories", "motion",
+    "notes", "paintings", "parts", "pistons", "rams", "sensors", "shows", "smelters",
+    "sorters", "vaults"})
+
+#: The shipped table's size once group 9's families were vendored (``--family
+#: droppers`` and ``harvesters``): the 1,564 verdicts over 437 layouts H1's
+#: cascade left, and their 72 over 9. Fixed, as :data:`AFTER_GROUP8` is.
+AFTER_GROUP9 = (AFTER_H1[0] + 72, AFTER_H1[1] + 9)
+
+
+def before_group9(found) -> bool:
+    """Whether a pin's verdicts stood in the shipped table before group 9:
+    every family's named before it, :data:`FAMILIES_BEFORE_GROUP9`."""
+    return {verdict.family for verdict in found} <= FAMILIES_BEFORE_GROUP9
+
 #: The shipped table's size as it stands: the whole of ``proven.VERDICTS``.
-SHIPPED_VERDICTS, SHIPPED_LAYOUTS = AFTER_H1
+SHIPPED_VERDICTS, SHIPPED_LAYOUTS = AFTER_GROUP9
 
 
 def shipped_families() -> dict:
@@ -8702,7 +8735,8 @@ class PinTests(unittest.TestCase):
                    if not {v.family for v in found}
                    & (set(GROUP2_FAMILIES) | set(GROUP3_FAMILIES) | set(GROUP4_FAMILIES)
                       | set(GROUP5_FAMILIES) | set(GROUP6_FAMILIES)
-                      | set(GROUP7_FAMILIES) | set(GROUP8_FAMILIES))
+                      | set(GROUP7_FAMILIES) | set(GROUP8_FAMILIES)
+                      | set(GROUP9_FAMILIES))
                    and not {v.rule for v in found} & set(GROUP3_BENCH_RULES)
                    and before_h1(found)}
         self.assertEqual((sum(len(found) for found in earlier.values()), len(earlier)),
@@ -8805,9 +8839,21 @@ class PinTests(unittest.TestCase):
             (AFTER_GROUP7[0] + sum(n for n, _ in GROUP8_FAMILIES.values()),
              AFTER_GROUP7[1] + sum(n for _, n in GROUP8_FAMILIES.values())))
         self.assertEqual(AFTER_GROUP8, (1493, 366))
+        self.assertEqual(AFTER_H1,
+                         (AFTER_GROUP8[0] + H1_BENCH[0], AFTER_GROUP8[1] + H1_BENCH[1]))
+        self.assertEqual(
+            AFTER_GROUP9,
+            (AFTER_H1[0] + sum(n for n, _ in GROUP9_FAMILIES.values()),
+             AFTER_H1[1] + sum(n for _, n in GROUP9_FAMILIES.values())))
+        self.assertEqual(AFTER_GROUP9, (1636, 446))
         self.assertEqual(
             (sum(len(found) for found in proven.VERDICTS.values()), len(proven.VERDICTS)),
-            (AFTER_GROUP8[0] + H1_BENCH[0], AFTER_GROUP8[1] + H1_BENCH[1]))
+            AFTER_GROUP9)
+        # What stood before group 9 is H1's cascade's table.
+        before = {pin: found for pin, found in proven.VERDICTS.items()
+                  if before_group9(found)}
+        self.assertEqual((sum(len(found) for found in before.values()), len(before)),
+                         AFTER_H1)
         self.assertEqual({v.rule for vs in proven.VERDICTS.values() for v in vs
                           if v.rule in GROUP3_BENCH_RULES}, set(GROUP3_BENCH_RULES))
         # H1's self-tests are every bench verdict but the twelve rules
@@ -8819,11 +8865,12 @@ class PinTests(unittest.TestCase):
         self.assertEqual({v.family for found in added.values() for v in found}, {"bench"})
         self.assertLessEqual(BENCH_BEFORE_H1,
                              {v.rule for vs in proven.VERDICTS.values() for v in vs})
-        before = {pin: found for pin, found in proven.VERDICTS.items() if before_h1(found)}
+        before = {pin: found for pin, found in proven.VERDICTS.items()
+                  if before_h1(found) and before_group9(found)}
         self.assertEqual((sum(len(found) for found in before.values()), len(before)),
                          AFTER_GROUP8)
-        self.assertEqual((SHIPPED_VERDICTS, SHIPPED_LAYOUTS), AFTER_H1)
-        self.assertEqual((SHIPPED_VERDICTS, SHIPPED_LAYOUTS), (1564, 437))
+        self.assertEqual((SHIPPED_VERDICTS, SHIPPED_LAYOUTS), AFTER_GROUP9)
+        self.assertEqual((SHIPPED_VERDICTS, SHIPPED_LAYOUTS), (1636, 446))
         self.assertEqual((proven.GAME_VERSION, proven.DATA_VERSION), ("26.4", 5136))
 
     def test_the_shipped_table_names_the_third_groups_three_rules_at_26_4(self):
@@ -8916,7 +8963,8 @@ class PinTests(unittest.TestCase):
         earlier = {pin: found for pin, found in proven.VERDICTS.items()
                    if not {v.family for v in found}
                    & (set(GROUP4_FAMILIES) | set(GROUP5_FAMILIES) | set(GROUP6_FAMILIES)
-                      | set(GROUP7_FAMILIES) | set(GROUP8_FAMILIES))
+                      | set(GROUP7_FAMILIES) | set(GROUP8_FAMILIES)
+                      | set(GROUP9_FAMILIES))
                    and before_h1(found)}
         self.assertEqual((sum(len(found) for found in earlier.values()), len(earlier)),
                          BEFORE_GROUP4)
@@ -8991,7 +9039,7 @@ class PinTests(unittest.TestCase):
         earlier = {pin: found for pin, found in proven.VERDICTS.items()
                    if not {v.family for v in found}
                    & (set(GROUP5_FAMILIES) | set(GROUP6_FAMILIES) | set(GROUP7_FAMILIES)
-                      | set(GROUP8_FAMILIES))
+                      | set(GROUP8_FAMILIES) | set(GROUP9_FAMILIES))
                    and before_h1(found)}
         self.assertEqual((sum(len(found) for found in earlier.values()), len(earlier)),
                          BEFORE_GROUP5)
@@ -9040,6 +9088,20 @@ class PinTests(unittest.TestCase):
             AFTER_GROUP8,
             (AFTER_GROUP7[0] + sum(n for n, _ in GROUP8_FAMILIES.values()),
              AFTER_GROUP7[1] + sum(n for _, n in GROUP8_FAMILIES.values())))
+        # Group 9 the same way, over the families named before it, the
+        # bench with H1's self-tests among them.
+        self.assertEqual(FAMILIES_BEFORE_GROUP9,
+                         FAMILIES_BEFORE_GROUP8 | set(GROUP8_FAMILIES))
+        self.assertEqual(FAMILIES_BEFORE_GROUP9 & set(GROUP9_FAMILIES), set())
+        self.assertEqual(FAMILIES_BEFORE_GROUP9 | set(GROUP9_FAMILIES), set(FAMILIES))
+        earlier = {pin: found for pin, found in proven.VERDICTS.items()
+                   if before_group9(found)}
+        self.assertEqual((sum(len(found) for found in earlier.values()), len(earlier)),
+                         AFTER_H1)
+        self.assertEqual(
+            AFTER_GROUP9,
+            (AFTER_H1[0] + sum(n for n, _ in GROUP9_FAMILIES.values()),
+             AFTER_H1[1] + sum(n for _, n in GROUP9_FAMILIES.values())))
         self.assertEqual(
             (sum(len(found) for found in proven.VERDICTS.values()), len(proven.VERDICTS)),
             (SHIPPED_VERDICTS, SHIPPED_LAYOUTS))
@@ -9202,8 +9264,11 @@ class PinTests(unittest.TestCase):
         # casing of the role ``course``, and of ``bamboos``, the farm's
         # casing of the roles ``line`` and ``course``. Harness H1's cascade
         # adds 71 that mark none and none cased: its self-tests, the bench's
-        # every one.
-        self.assertEqual((carried[True], carried[False]), (1096, 477 + H1_BENCH[0]))
+        # every one. Its group 9 adds 80 cased and none that mark none:
+        # every record of ``droppers``, the lift's casing of the roles
+        # ``line`` and ``course``, and of ``harvesters``, the row's casing.
+        self.assertEqual((carried[True], carried[False]),
+                         (1096 + 80, 477 + H1_BENCH[0]))
 
     def test_every_records_travels_are_what_its_first_traces_poses_show(self):
         """Every record of every family fixture whose case's scenario reads
@@ -9241,7 +9306,12 @@ class PinTests(unittest.TestCase):
         (``probe_machines.record_travels``) -- gate 8 replayed each of their
         strokes in the run, every piston out at ``out_<r>`` and home at
         ``home_<r>``, and nothing vendored keeps what it replayed. Its twin
-        reads no pose. The sequencer and the show read none."""
+        reads no pose. The sequencer and the show read none. The later
+        track's group 9's PistonHarvester is the second: six poses a case,
+        ``out_<r>`` and ``home_<r>``, its ``Grow`` making which trace a copy
+        leaves chance, so its 32 passing records in ``harvesters`` keep no
+        trace and no travels, gate 8 having replayed every stroke; its twin
+        reads no pose. DropperElevator reads none."""
         compiled = compiled_cases()
         counted: dict = {}
         untraced: dict = {}
@@ -9281,7 +9351,7 @@ class PinTests(unittest.TestCase):
         self.assertEqual(counted, {"bolts": 416, "doors": 128, "entrances": 64,
                                    "flyers": 0, "jebs": 128, "lifts": 0, "motion": 79,
                                    "pistons": 32, "vaults": 256})
-        self.assertEqual(untraced, {"bamboos": 32})
+        self.assertEqual(untraced, {"bamboos": 32, "harvesters": 32})
 
     def test_a_record_that_keeps_no_trace_is_refused_by_name(self):
         """A pass that may differ by chance and left several traces keeps
@@ -9302,8 +9372,10 @@ class PinTests(unittest.TestCase):
         the ten of H1's self-tests whose pass is chance, and
         every passing record of the third group's farms -- CaneFarm's
         forty and GourdFarm's forty-eight -- and of the later track's group
-        8's BambooFarm, thirty-two, whose growth the level's random times
-        copy by copy; their twins, a fail each, keep theirs."""
+        8's BambooFarm, thirty-two, and group 9's PistonHarvester,
+        thirty-two, whose growth the level's random times copy by copy, and
+        whose popped pieces it moves; their twins, a fail each, keep
+        theirs."""
         def bare(rule, verdict=None):
             key = (rule, "south", False, "rig")
             record = dict(shipped_case(shipped("parts.json"), *key[:3]),
@@ -9351,7 +9423,9 @@ class PinTests(unittest.TestCase):
             + [("canes", f"cane_farm_{n}", "staggered") for n in (2, 3)]
             + [("gourds", f"gourd_farm_{gourd}_{n}", "harvest")
                for gourd in ("melon", "pumpkin") for n in (1, 2, 3)]
-            + [("bamboos", f"bamboo_farm_{n}", "harvest") for n in (1, 2, 3, 7)])
+            + [("bamboos", f"bamboo_farm_{n}", "harvest") for n in (1, 2, 3, 7)]
+            + [("harvesters", f"piston_harvester_{n}", "harvest")
+               for n in (1, 2, 3, 14)])
         # H1's self-tests whose pass is chance: a growth, a spawn, a
         # sample, a turning clock, a raid and a structure's start.
         h1 = [("bench", f"bench.{rule}", name) for rule, name in (

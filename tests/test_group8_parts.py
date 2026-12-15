@@ -147,9 +147,11 @@ class NotePartTests(unittest.TestCase):
                     self.assertFalse(part.casing)
 
     def test_the_kind_and_the_class(self):
-        self.assertEqual(PART_KINDS[-1], "note",
+        self.assertEqual(PART_KINDS[-2], "note",
                          "appended after group 5's painting")
-        self.assertEqual(PART_KINDS[-2], "painting")
+        self.assertEqual(PART_KINDS[-3], "painting")
+        self.assertEqual(PART_KINDS[-1], "crop",
+                         "group 9's crop, appended after it")
         self.assertEqual(parts._PART_CLASSES["NoteBlock"], "note")
         self.assertNotIn("NoteBlock", parts._READERS_PLANNED,
                          "a note block's part has come")

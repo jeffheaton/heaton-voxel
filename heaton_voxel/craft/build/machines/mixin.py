@@ -98,9 +98,10 @@ from .circuit import (_PLACEHOLDER, HAND, Circuit, _holds_frame, _meets_frame,
 from .parts import _cell, _flag
 from .proof import PROOF_LEVELS, proof_of, refuse_proof, unit_fillings
 from .standing import (_FRAMES, _as_ruled, _at, _beings, _called,
-                       _conserved, _entity_word, _flight_kind, _held_as,
-                       _hung_in, _occupants_said, _rests, flight_poses,
-                       motion_check, played, signal_check, stroke_poses)
+                       _conserved, _crops, _entity_word, _flight_kind,
+                       _held_as, _hung_in, _occupants_said, _rests,
+                       flight_poses, motion_check, played, signal_check,
+                       stroke_poses)
 
 __all__ = ["MachineMixin", "MachineResult"]
 
@@ -2179,7 +2180,12 @@ class MachineMixin:
         ``"grown: <cell> holds <block>"``, in cell order after the strokes,
         and is neither compared nor held empty; a machine found grown is in
         play, as one found with a stroke out is, and its other cells are
-        held so.
+        held so. A crop's cell (``Part.crop``) found empty, the row after a
+        harvest, is at rest, as ``Circuit.verify`` and ``stroke_poses``
+        read it, and is said the way ``verify(at_rest=True)`` says it: one
+        ``not_at_rest`` entry, ``"cut: <cell> is empty, where its rule
+        plants <plant>"``, in cell order among the grown, the cell neither
+        compared nor asked for.
 
         A flying machine's engine is read by the whole pose it stands in
         (:func:`~.standing.flight_poses`): in a pose of a flight, away from
@@ -2290,16 +2296,26 @@ class MachineMixin:
                 posed.update(cells)
                 posed.update(placed.world_volume())
         grown: set = set()
+        said = []
+        crops = _crops(placed)
         for cell, ids in placed.world_grows().items():
             if cell in posed:
                 continue
             found = self._peek(cell)
+            if found is not None and cell in crops and _empty(found):
+                # A crop's cell after a harvest: at rest, and its plant
+                # neither compared nor asked for.
+                grown.add(cell)
+                said.append((cell, f"cut: {cell} is empty, where its rule "
+                                   f"plants {crops[cell]}"))
+                continue
             if (found is None or found.name not in ids
                     or (cell in cells and _same_standing(
                         found, cells[cell], played(cells[cell].name)))):
                 continue
             grown.add(cell)
-            not_at_rest.append(f"grown: {cell} holds {found}")
+            said.append((cell, f"grown: {cell} holds {found}"))
+        not_at_rest += [line for _, line in sorted(said)]
         in_play = bool(posed or grown)
         for cell in sorted(cells):
             if cell in posed or cell in grown:

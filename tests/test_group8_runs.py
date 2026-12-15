@@ -504,15 +504,22 @@ class RecordTests(unittest.TestCase):
                          (BEFORE[0] + VERDICTS, BEFORE[1] + LAYOUTS))
         self.assertEqual(probe_tests.AFTER_GROUP8, AFTER)
         self.assertLessEqual(set(FAMILIES), set(probe_tests.FAMILIES))
-        # The whole table as it stands, which harness H1's cascade moved by
-        # its 71 self-tests, one verdict a layout, and the next group moves.
+        # The table harness H1's cascade left, which moved it by its 71
+        # self-tests, one verdict a layout: counted over the families named
+        # before group 9, which came after it, so a family a later group
+        # vendors moves nothing here; its tilings counted the same way.
         self.assertEqual(probe_tests.AFTER_H1, (AFTER[0] + probe_tests.H1_BENCH[0],
                                                 AFTER[1] + probe_tests.H1_BENCH[1]))
-        self.assertEqual((sum(len(found) for found in proven.VERDICTS.values()),
-                          len(proven.VERDICTS), len(proven.TILINGS)),
-                         (*probe_tests.AFTER_H1, TILINGS))
-        self.assertEqual((probe_tests.SHIPPED_VERDICTS, probe_tests.SHIPPED_LAYOUTS),
+        upto = {pin: found for pin, found in proven.VERDICTS.items()
+                if probe_tests.before_group9(found)}
+        self.assertEqual((sum(len(found) for found in upto.values()), len(upto)),
                          probe_tests.AFTER_H1)
+        self.assertEqual(len([tiling for tiling in proven.TILINGS.values()
+                              if families_of(tiling) <= probe_tests.FAMILIES_BEFORE_GROUP9]),
+                         TILINGS)
+        self.assertEqual((sum(len(found) for found in proven.VERDICTS.values()),
+                          len(proven.VERDICTS)),
+                         (probe_tests.SHIPPED_VERDICTS, probe_tests.SHIPPED_LAYOUTS))
         self.assertEqual(len(proven.CLASSES), 2)
 
 
@@ -1016,20 +1023,24 @@ class EarlierTests(unittest.TestCase):
 
     def test_the_thirty_families_before_stand_as_they_were(self):
         """The thirty families named before the group are the committed
-        families but the group's three, each fixture there and naming 26.4;
+        families but the group's three and the later track's group 9's two,
+        each fixture there and naming 26.4;
         their verdicts are the 1,421 over 357 the table held after group 7,
         each group's families adding what its own pins count, no layout of
         theirs pinned by a family of the group; and each of their verdicts
         is one its own family's fixture still records."""
         before = probe_tests.FAMILIES_BEFORE_GROUP8
         self.assertEqual(len(before), 30)
-        self.assertEqual(before, set(probe_tests.FAMILIES) - set(FAMILIES))
+        self.assertEqual(before, set(probe_tests.FAMILIES) - set(FAMILIES)
+                         - set(probe_tests.GROUP9_FAMILIES))
         families = probe_tests.shipped_families()
         self.assertEqual(set(families), set(probe_tests.FAMILIES))
         counted: dict = {}
         for pin, found in proven.VERDICTS.items():
             if not probe_tests.before_h1(found):
                 continue  # harness H1's self-tests, which came after the group
+            if not probe_tests.before_group9(found):
+                continue  # group 9's families, which came after the group
             names = {verdict.family for verdict in found}
             if names <= before:
                 for verdict in found:

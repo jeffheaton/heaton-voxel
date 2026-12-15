@@ -53,6 +53,10 @@ a sample or an example imports these names and spells no item id itself.
   with.
 * :data:`BAMBOO`, what BambooFarm's chest gathers: bamboo, the item a cut
   stalk drops, which is also the stalk's own block id.
+* :data:`WART`, what PistonHarvester's chest gathers: nether wart, the
+  item a cut plant drops -- one stack a plant, 2 to 4 ripe and 1 young
+  (``loot_table/blocks/nether_wart.json``, 26.4) -- which is also the
+  plant's own block id, the crop :meth:`~.parts.Part.crop` lays.
 
 Imports nothing. Part of :mod:`heaton_voxel.craft.build.machines`.
 """
@@ -60,7 +64,7 @@ Imports nothing. Part of :mod:`heaton_voxel.craft.build.machines`.
 __all__ = ["BAMBOO", "BOOK", "CARGO", "COUNTER", "DISPENSED", "FILTER",
            "FRAMED", "FUEL", "HELD", "PAINTING", "ROCKET", "SMELTABLE",
            "SMELTED", "SMELTS", "SORTED_FIRST", "SORTED_SECOND",
-           "SORTED_THIRD", "STRAY", "STRAY_ELSE"]
+           "SORTED_THIRD", "STRAY", "STRAY_ELSE", "WART"]
 
 #: What HopperRun carries: stacks to 64, and no block shares its id.
 CARGO = "minecraft:iron_ingot"
@@ -127,3 +131,7 @@ ROCKET = "minecraft:firework_rocket"
 
 #: What BambooFarm's chest gathers: bamboo, the item a cut stalk drops.
 BAMBOO = "minecraft:bamboo"
+
+#: What PistonHarvester's chest gathers: nether wart, the item a cut plant
+#: drops, which is also the plant's own block id.
+WART = "minecraft:nether_wart"

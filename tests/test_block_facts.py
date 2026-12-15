@@ -428,7 +428,8 @@ class SupportTagTests(unittest.TestCase):
             "supports_dry_vegetation", "supports_sugar_cane",
             "supports_sugar_cane_adjacently"],
             "appended after the tags vendored before them")
-        self.assertEqual(vendored[footings + 5:-2], [
+        machines = footings + 5
+        self.assertEqual(vendored[machines:machines + 11], [
             "unstable_bottom_center", "enables_bubble_column_push_up",
             "enables_bubble_column_drag_down", "supports_crops",
             "supports_bamboo", "supports_melon_stem",
@@ -436,9 +437,13 @@ class SupportTagTests(unittest.TestCase):
             "supports_pumpkin_stem_fruit", "supports_stem_crops",
             "supports_stem_fruit"],
             "and the machines' tags appended after those")
-        self.assertEqual(vendored[-2:], ["maintains_farmland",
-                                         "does_not_block_hoppers"],
+        farms = machines + 11
+        self.assertEqual(vendored[farms:farms + 2], ["maintains_farmland",
+                                                    "does_not_block_hoppers"],
                          "and the farms' tags appended after those")
+        self.assertEqual(vendored[farms + 2:], ["supports_nether_wart"],
+                         "and the harvester's tag appended last (red "
+                         "until run G-S)")
 
     def test_the_machines_tags_are_vendored_as_the_jar_defines_them(self):
         """The tags the machines' footings and bubble columns read, each

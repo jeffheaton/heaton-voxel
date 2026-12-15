@@ -1939,7 +1939,9 @@ class RuleEntryTests(unittest.TestCase):
                       if entry.family == family] for family in families},
             {"notes": ["NoteSequencer"], "shows": ["FireworkShow"],
              "bamboos": ["BambooFarm"]})
-        self.assertEqual([entry.rule for entry in RULES][-3:],
+        names = [entry.rule for entry in RULES]
+        start = names.index("PistonBolt") + 1
+        self.assertEqual(names[start:start + 3],
                          ["NoteSequencer", "FireworkShow", "BambooFarm"])
 
     def test_the_package_lists_the_groups_modules(self):
@@ -2184,6 +2186,266 @@ class RuleEntryTests(unittest.TestCase):
                 "left to a rule of its own, ``BambooFarm``"):
             with self.subTest(words=words):
                 self.assertIn(words, doc)
+
+    #: The later track's group 9 item elevator (its design, sections 4.1
+    #: and 5): in the module ``droppers`` and the family ``droppers``,
+    #: sampled at the rule's :attr:`UNITS`, 1, 2 and 3, cased in stone.
+    DROPPERS = RuleEntry("DropperElevator", "droppers", "droppers",
+                         tuple((("count", count),
+                                ("casing", "minecraft:stone"))
+                               for count in (1, 2, 3)), "F (tiled)",
+                         ("water streams, item elevators",))
+
+    #: The same group's harvester (its design, sections 4.2 and 5): in the
+    #: module ``harvester`` and the family ``harvesters``, sampled at the
+    #: rule's :attr:`UNITS`, 1, 2, 3 and 14, cased in stone.
+    HARVESTER = RuleEntry("PistonHarvester", "harvester", "harvesters",
+                          tuple((("count", count),
+                                 ("casing", "minecraft:stone"))
+                                for count in (1, 2, 3, 14)), "F (tiled)",
+                          ("piston over a row",))
+
+    def test_the_dropper_elevator_entry(self):
+        """The item elevator follows the bamboo farm, in a family no other
+        entry writes to. It answers "water streams, item elevators", whose
+        row names it, so :data:`ANSWERS` gains nothing; the row stays
+        partly answered, since its ``ItemStream`` and ``BubbleLift`` are
+        tranche C's and no entry answers either. Built tiled, it is written
+        at "F (tiled)" under the row's "F"; its samples are the rule's own
+        :attr:`UNITS`."""
+        from heaton_voxel.craft.build.machines.droppers import (
+            DropperElevator)
+
+        names = [entry.rule for entry in RULES]
+        self.assertEqual(names.index("DropperElevator"),
+                         names.index("BambooFarm") + 1)
+        entry, = [found for found in RULES
+                  if found.rule == "DropperElevator"]
+        self.assertEqual(entry, self.DROPPERS)
+        self.assertEqual([found.rule for found in RULES
+                          if found.family == "droppers"], ["DropperElevator"])
+        self.assertNotIn("DropperElevator", ANSWERS)
+        found = row("DropperElevator")
+        self.assertEqual(found.requested, "water streams, item elevators")
+        self.assertEqual(found.rules,
+                         ("ItemStream", "DropperElevator", "BubbleLift"))
+        self.assertEqual(found.depth, "F")
+        self.assertIs(row("ItemStream"), found)
+        self.assertIs(row("BubbleLift"), found)
+        self.assertEqual([found.rule for found in RULES
+                          if "water streams, item elevators"
+                          in found.requested], ["DropperElevator"])
+        for unbuilt in ("ItemStream", "BubbleLift"):
+            with self.subTest(unbuilt=unbuilt):
+                self.assertNotIn(unbuilt, names)
+                self.assertNotIn(unbuilt, ANSWERS)
+                self.assertFalse(any(unbuilt in expressions
+                                     for expressions in ANSWERS.values()))
+        self.assertIs(rule_class(entry), DropperElevator)
+        self.assertEqual(DropperElevator.UNITS, (1, 2, 3))
+        self.assertEqual(DropperElevator.MOST, 20)
+        self.assertEqual(
+            samples(entry),
+            tuple(DropperElevator(count, casing="minecraft:stone")
+                  for count in DropperElevator.UNITS))
+
+    def test_the_dropper_elevator_cases_take_the_rules_own(self):
+        """What the probe runs of the lift are each sample's own
+        ``cases()``: each count its case to pass, asked ``lift``, at 2
+        units alone ``restart`` beside it, and at 1 unit its twin to fail,
+        asked the rule's ``twin_scenarios()``. So the family is 24 lift
+        cases, 8 restarts and 8 twins, 40 in eight frames over four
+        layouts; each count's circuit declares the one tiling at a count of
+        its units, and the twin none."""
+        made = [(sample, case) for sample in samples(self.DROPPERS)
+                for case in sample.cases()]
+        self.assertEqual(
+            [(case, expect, tuple(found.name for found in scenarios))
+             for _, (case, _, scenarios, expect) in made],
+            [("dropper_elevator_1", "pass", ("lift",)),
+             ("dropper_elevator_1_twin", "fail", ("lift",)),
+             ("dropper_elevator_2", "pass", ("lift", "restart")),
+             ("dropper_elevator_3", "pass", ("lift",))])
+        tilings = set()
+        for sample, (case, circuit, scenarios, expect) in made:
+            with self.subTest(case=case):
+                if expect == "fail":
+                    self.assertEqual(scenarios, sample.twin_scenarios())
+                    self.assertEqual(circuit.layout_digest(),
+                                     sample.twin().layout_digest())
+                    self.assertIsNone(circuit.tiles)
+                    continue
+                self.assertEqual(scenarios, sample.scenarios())
+                self.assertEqual(circuit.tiles.count, sample.count)
+                tilings.add(circuit.tiling_digest())
+        self.assertEqual(len(tilings), 1)
+        compiled = [case for case in _compiled()
+                    if case.family == "droppers"]
+        self.assertEqual(len(compiled), 40)
+        self.assertEqual(len({case.pin for case in compiled}), 4)
+        self.assertEqual(
+            Counter((case.local.name, case.expect) for case in compiled),
+            {("lift", "pass"): 24, ("restart", "pass"): 8,
+             ("lift", "fail"): 8})
+        self.assertEqual(
+            {case.rule for case in compiled
+             if case.local.name == "restart"}, {"dropper_elevator_2"})
+        self.assertEqual(
+            {case.rule for case in compiled if case.expect == "fail"},
+            {"dropper_elevator_1_twin"})
+        self.assertEqual(len({(case.facing, case.mirrored)
+                              for case in compiled}), 8)
+        self.assertTrue(all(case.positional for case in compiled))
+
+    def test_the_harvester_entry(self):
+        """The harvester follows the item elevator, in a family no other
+        entry writes to, answering "piston over a row", whose row names it,
+        so :data:`ANSWERS` gains nothing; built tiled, it is written at
+        "F (tiled)" under the row's "F". Its samples are the rule's own
+        :attr:`UNITS`, the far end 14, its :attr:`MOST`, among them, each
+        of nether wart, the rule's default crop."""
+        from heaton_voxel.craft.build.machines.harvester import (
+            PistonHarvester)
+
+        names = [entry.rule for entry in RULES]
+        self.assertEqual(names.index("PistonHarvester"),
+                         names.index("DropperElevator") + 1)
+        entry, = [found for found in RULES
+                  if found.rule == "PistonHarvester"]
+        self.assertEqual(entry, self.HARVESTER)
+        self.assertEqual([found.rule for found in RULES
+                          if found.family == "harvesters"],
+                         ["PistonHarvester"])
+        self.assertNotIn("PistonHarvester", ANSWERS)
+        found = row("PistonHarvester")
+        self.assertEqual(found.requested, "piston over a row")
+        self.assertEqual(found.rules, ("PistonHarvester",))
+        self.assertEqual(found.depth, "F")
+        self.assertIs(rule_class(entry), PistonHarvester)
+        self.assertEqual(PistonHarvester.UNITS, (1, 2, 3, 14))
+        self.assertEqual(PistonHarvester.UNITS[-1], PistonHarvester.MOST)
+        self.assertEqual(
+            samples(entry),
+            tuple(PistonHarvester(count, casing="minecraft:stone",
+                                  crop="minecraft:nether_wart")
+                  for count in PistonHarvester.UNITS))
+
+    def test_the_harvester_cases_take_the_rules_own(self):
+        """What the probe runs of the harvester are each sample's own
+        ``cases()``: each count its case to pass, asked ``harvest`` with a
+        pose of every arm out and home in each of its three rounds, and at
+        1 plant its twin to fail, asked the rule's ``twin_scenarios()``,
+        the same steps less the six poses. So the family is 32 cases and 8
+        twins, 40 in eight frames over five layouts."""
+        made = [(sample, case) for sample in samples(self.HARVESTER)
+                for case in sample.cases()]
+        self.assertEqual(
+            [(case, expect, tuple(found.name for found in scenarios))
+             for _, (case, _, scenarios, expect) in made],
+            [("piston_harvester_1", "pass", ("harvest",)),
+             ("piston_harvester_1_twin", "fail", ("harvest",)),
+             ("piston_harvester_2", "pass", ("harvest",)),
+             ("piston_harvester_3", "pass", ("harvest",)),
+             ("piston_harvester_14", "pass", ("harvest",))])
+        poses = [f"{kind}_{r}" for r in range(3) for kind in ("out", "home")]
+        tilings = set()
+        for sample, (case, circuit, scenarios, expect) in made:
+            with self.subTest(case=case):
+                taken = [step.name for scenario in scenarios
+                         for step in scenario.steps
+                         if isinstance(step, Snapshot)]
+                if expect == "fail":
+                    self.assertEqual(scenarios, sample.twin_scenarios())
+                    self.assertNotEqual(scenarios, sample.scenarios())
+                    self.assertEqual(taken, ["rest"])
+                    self.assertEqual(circuit.layout_digest(),
+                                     sample.twin().layout_digest())
+                    self.assertIsNone(circuit.tiles)
+                    continue
+                self.assertEqual(scenarios, sample.scenarios())
+                self.assertEqual(taken, ["rest"] + poses)
+                self.assertEqual(circuit.tiles.count, sample.count)
+                tilings.add(circuit.tiling_digest())
+        self.assertEqual(len(tilings), 1)
+        compiled = [case for case in _compiled()
+                    if case.family == "harvesters"]
+        self.assertEqual(len(compiled), 40)
+        self.assertEqual(len({case.pin for case in compiled}), 5)
+        self.assertEqual(Counter(case.expect for case in compiled),
+                         {"pass": 32, "fail": 8})
+        self.assertEqual(len({(case.facing, case.mirrored)
+                              for case in compiled}), 8)
+        self.assertTrue(all(case.positional for case in compiled))
+        self.assertEqual({case.local.name for case in compiled},
+                         {"harvest"})
+
+    def test_the_groups_two_families_are_80_cases_over_9_layouts(self):
+        """The group's catalog adds two families, ``droppers`` and
+        ``harvesters``, written to by no other entry and appended last in
+        that order: 40 and 40 cases, 80 in all, over 4 and 5 layouts, 9 in
+        all -- the counts the group's design gives its runs."""
+        families = ("droppers", "harvesters")
+        compiled = [case for case in _compiled() if case.family in families]
+        self.assertEqual(Counter(case.family for case in compiled),
+                         {"droppers": 40, "harvesters": 40})
+        self.assertEqual(len(compiled), 80)
+        self.assertEqual(len({case.pin for case in compiled}), 9)
+        self.assertEqual(
+            {family: [entry.rule for entry in RULES
+                      if entry.family == family] for family in families},
+            {"droppers": ["DropperElevator"],
+             "harvesters": ["PistonHarvester"]})
+        self.assertEqual([entry.rule for entry in RULES][-2:],
+                         ["DropperElevator", "PistonHarvester"])
+
+    def test_the_package_lists_the_ninth_groups_modules(self):
+        """The machines package imports the item elevator and the
+        harvester and exports each, and its docstring lists each module
+        with its rule."""
+        for module, rule in (("droppers", "DropperElevator"),
+                             ("harvester", "PistonHarvester")):
+            with self.subTest(module=module):
+                self.assertIn(rule, machines.__all__)
+                self.assertIs(getattr(machines, rule), getattr(
+                    importlib.import_module(
+                        f"heaton_voxel.craft.build.machines.{module}"), rule))
+                self.assertRegex(" ".join(machines.__doc__.split()),
+                                 rf"\* ``{module}`` -- [^*]*``{rule}``")
+
+    def test_the_module_docstring_says_what_the_ninth_group_answers(self):
+        """What the item elevator and the harvester answer, that the first
+        row stays partly answered and why, their samples, that their cases
+        are the rules' own, at what proof each is written, and that
+        ANSWERS gains nothing for either."""
+        doc = " ".join(catalog.__doc__.split())
+        for words in (
+                "The later track's group 9 adds ``DropperElevator``, in the "
+                "module ``droppers`` and the family ``droppers``, which "
+                'answers "water streams, item elevators" for the item '
+                "elevator",
+                "The row stays partly answered: its ``ItemStream`` and "
+                "``BubbleLift`` need captured water and are tranche C's, "
+                "and no entry answers them yet",
+                ":attr:`~.droppers.DropperElevator.UNITS`, 1, 2 and 3 "
+                "units cased in stone",
+                "at 2 units alone ``restart`` beside it",
+                "unit 0's first chain repeater turned round",
+                "it is written only at ``run`` or ``tiled``",
+                "The same group adds ``PistonHarvester``, in the module "
+                "``harvester`` and the family ``harvesters``, which "
+                'answers "piston over a row"',
+                ":attr:`~.harvester.PistonHarvester.UNITS`, 1, 2, 3 and 14 "
+                "plants cased in stone",
+                "4 to 13 are ``tiled``",
+                "its piston pushing away from the row",
+                '``proof="static"`` writes it at 1 plant only'):
+            with self.subTest(words=words):
+                self.assertIn(words, doc)
+        group = doc[doc.index("The later track's group 9"):
+                    doc.index(":data:`ANSWERS` is where a written rule")]
+        self.assertEqual(
+            group.count(":data:`ANSWERS` gains nothing for it: its row names "
+                        "its class"), 2)
 
     def test_a_request_an_entry_answers_names_its_rule(self):
         """Each request an entry says it answers is a row of the catalog

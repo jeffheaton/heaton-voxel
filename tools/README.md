@@ -16,8 +16,8 @@ runtime.
 | `probe_redstone.py` | `fixtures/redstone.json`, written only when `craft.redstone` gives the game's own answer to every one of the questions it asks (below) |
 | `probe_level.py` | `fixtures/level_stage.json`, written only when `craft.motion` and the piston's rules in `craft.redstone` give the game's own answer to every question it asks, over the grid level and inside the test server, and the re-asked cases of `fixtures/redstone.json` come back as committed (the level stage, below) |
 | `probe_contents.py` | `fixtures/contents.json` and `heaton_voxel/craft/contents_facts.py`, from 26.2, 26.3 and 26.4: what each block-entity kind holds empty, every case of the corpus parsed and saved twice, the comparator sweep, the newest game's fixer's reading of every older game's case, and, in the newest game's test server, item frames, minecarts and paintings; written only when every gate holds, `contents_facts.py` last (below) |
-| `probe_machines.py` | `fixtures/machines/<family>.json` -- `bench`, the rig families `parts` and `motion`, and the catalog's `adders`, `amenities`, `bamboos`, `bolts`, `bookkeys`, `canes`, `clocks`, `displays`, `doors`, `doors3`, `doors4`, `entrances`, `flipflops`, `flyers`, `gourds`, `itemways`, `jebs`, `lifts`, `lights`, `locks`, `memories`, `notes`, `paintings`, `pistons`, `rams`, `sensors`, `shows`, `smelters`, `sorters` and `vaults` -- and `heaton_voxel/craft/build/machines/proven.py`, from machines run in the game's test server, written only when every gate holds (the machine bench, below), and, with `--canned`, `fixtures/machines/canned/` |
-| `bench_machine.py` | `fixtures/machines/seeded/` (`hopper_run.json`, `away.json`, `slices.json`, `machines.json`, `clocks.json`, `doors.json`, `farms.json`, `flyers.json`, `passages.json`, `memories.json`, `lifts.json`, `shows.json`), with `--seeded --vendor` over a world `--make-seeded`, `--make-slices`, `--make-machines`, `--make-clocks`, `--make-doors`, `--make-farms`, `--make-flyers`, `--make-passages`, `--make-memories`, `--make-lifts` or `--make-shows` made; otherwise nothing of the repository: a machine standing in a world, or a schematic, run in the test server beside the signal model's reading of it, held to gate 8 where it moves, and with `--record` a bench file a session's Builder reads (the machine bench, below) |
+| `probe_machines.py` | `fixtures/machines/<family>.json` -- `bench`, the rig families `parts` and `motion`, and the catalog's `adders`, `amenities`, `bamboos`, `bolts`, `bookkeys`, `canes`, `clocks`, `displays`, `doors`, `doors3`, `doors4`, `droppers`, `entrances`, `flipflops`, `flyers`, `gourds`, `harvesters`, `itemways`, `jebs`, `lifts`, `lights`, `locks`, `memories`, `notes`, `paintings`, `pistons`, `rams`, `sensors`, `shows`, `smelters`, `sorters` and `vaults` -- and `heaton_voxel/craft/build/machines/proven.py`, from machines run in the game's test server, written only when every gate holds (the machine bench, below), and, with `--canned`, `fixtures/machines/canned/` |
+| `bench_machine.py` | `fixtures/machines/seeded/` (`hopper_run.json`, `away.json`, `slices.json`, `machines.json`, `clocks.json`, `doors.json`, `farms.json`, `flyers.json`, `passages.json`, `memories.json`, `lifts.json`, `shows.json`, `harvests.json`), with `--seeded --vendor` over a world `--make-seeded`, `--make-slices`, `--make-machines`, `--make-clocks`, `--make-doors`, `--make-farms`, `--make-flyers`, `--make-passages`, `--make-memories`, `--make-lifts`, `--make-shows` or `--make-harvests` made; otherwise nothing of the repository: a machine standing in a world, or a schematic, run in the test server beside the signal model's reading of it, held to gate 8 where it moves, and with `--record` a bench file a session's Builder reads (the machine bench, below) |
 | `generate_wall_cover.py` | `heaton_voxel/wall_cover.py` and its C# twin |
 | `generate_connect_faces.py` | `heaton_voxel/connect_faces.py` and its C# twin, from the probe's output (no game needed) |
 | `generate_heightmap_blocks.py` | `heaton_voxel/heightmap_blocks.py` and its C# twin, from the probe's output (no game needed) |
@@ -55,6 +55,16 @@ nothing, until the game's own code under them was followed:
 `probe_legacy_chunks.py` and `probe_old_layout.py` take `--version 26.4` by
 default now, as `game_harness.run` does; every other tool here that starts
 the game is told its version.
+
+`probe_block_shapes.py` was run again at 26.4 on 2026-12-14, for the later
+track's ninth group, with `supports_nether_wart` appended to
+`VENDORED_TAGS`: 69.7 s, 37,840 states of 1,311 blocks, every old table
+byte for byte, and `fixtures/block_shapes.json` written with the tag last
+of 36 and every other section as it stood. `FOOTING_TAGS` was not touched,
+since a footing rule changed for the same game is refused, so
+`block_facts.footing` still calls wart's footing unmodeled, and
+`craft.survey`'s copy, `_WART_SOIL`, held to the vendored tag, is what
+judges it.
 
 Each of those finds the game as the launcher would put it together
 (`generate_block_defaults.game_classpath`, which they share): the version's
@@ -626,13 +636,15 @@ FlyingMachine`, `--rule SevenSegment`, and the later track's fifth group,
 BookKey`, and its sixth, `--rule TFlipFlop`, `--rule MemoryArray`, `--rule
 Ram`, `--rule Calculator`, and its seventh, `--rule PistonElevator`,
 `--rule PistonDoor4`, `--rule PistonBolt`, and its eighth, `--rule
-NoteSequencer`, `--rule FireworkShow`, `--rule BambooFarm`), or every case
+NoteSequencer`, `--rule FireworkShow`, `--rule BambooFarm`, and its ninth,
+`--rule DropperElevator`, `--rule PistonHarvester`), or every case
 whose rule id is
 NAME (a part or piston rig, `bench.lamp_line`,
 `lamp_switch`), `--facing` and `--mirrored` narrowing its frames;
 `--family` of a catalog family runs that family (`adders`, `amenities`,
 `bamboos`, `canes`, `bolts`, `bookkeys`, `clocks`, `displays`, `doors`, `doors3`,
-`doors4`, `entrances`, `flipflops`, `flyers`, `gourds`, `itemways`,
+`doors4`, `droppers`, `entrances`, `flipflops`, `flyers`, `gourds`,
+`harvesters`, `itemways`,
 `jebs`, `lifts`, `lights`, `locks`, `memories`, `notes`, `paintings`,
 `pistons`, `rams`, `sensors`, `shows`, `smelters`, `sorters`, `vaults`),
 vendoring
@@ -664,7 +676,11 @@ either, and on 2026-12-10, after the 26.4 rerun, `--family lifts`,
 twenty-seven before them byte for byte, since the seventh group added none
 either, and on 2026-12-11 `--family notes`, `--family shows` and `--family
 bamboos`, in that order, theirs, leaving the thirty before them byte for
-byte, since the eighth group added none either. **A driver
+byte, since the eighth group added none either, and on 2026-12-14, after
+H1's `--all` had run every family under the frozen driver, `--family
+droppers` and `--family harvesters`, in that order, theirs, leaving the
+thirty-three before them byte for byte, since the ninth group used the
+driver as frozen. **A driver
 change is vendored in that order**: `--family` cannot vendor until every
 other fixture names the driver it runs (`prelaunch_faults`), so after a
 change to `Bench.java` the committed families go first, together, by
@@ -1376,6 +1392,24 @@ The development runs wrote nothing.
 | `--family shows` | 41.5 s | two launches of 17.7 s and 21.9 s, 216 and 200 chunks, no players: 16 cases, 160 copies, the sample 10 of 10 in every frame, armed at `arm_<k>` 4, 10, 20, 28 and 42, a rocket fewer at `shot_<k>` 8, 14, 24, 32 and 46 and disarmed at `off_<k>` on each of two pulls, and its twin 0, failing at `arm_3`; wrote `fixtures/machines/shows.json` (867,585 bytes) and `proven.py`, `PLAYED` gaining a dispenser's `triggered` |
 | `--family bamboos` | 1,644.6 s | two launches of 746.2 s and 764.4 s under bounds of 3,242 s and 3,243 s, 9 batches each, 46,547 and 46,594 chunks, no players: 40 cases, 108,800 copies, the farm of 1, 2, 3 and 7 units 2,720 of 2,720 in every frame, each stroke out and back in 3 ticks and the chest gaining every piece inside `60 + 32 count` ticks of each push back, and its twin at 1 0, its pistons never out; `gate 8: 624 travels of 32 cases replayed, 0 still poses with none`; wrote `fixtures/machines/bamboos.json` (304,047 bytes) and `proven.py`, then 1,053,964 bytes: 1,493 verdicts over 366 layouts, the 1,421 before the group each as it was, `PLAYED` twenty entries, `CLASSES` two classes and `TILINGS` sixteen |
 
+The later track's ninth group's runs, on 2026-12-14, each through the
+game lock at `--version 26.4`, the first on the driver H1 froze
+(`65a6f7373fb8`), and each family vendored by its own run, `droppers`
+first. No driver step was added, so no family moved another: the
+steward's digests of the tree before and after each run found only the
+files that run writes changed. The development runs wrote nothing.
+
+| run | took | what ran |
+| --- | --- | --- |
+| `probe_redstone.py --check` | 41.1 s | the nineteen sweeps, 78,609 cases, every answer as committed with the dropper's pass in `item_routes`, which no sweep asks; nothing written |
+| `probe_block_shapes.py` | 69.7 s | 37,840 states of 1,311 blocks, every old table byte for byte; wrote `fixtures/block_shapes.json` with `supports_nether_wart` appended, 36 tags, 575,651 bytes to 575,702, and `block_facts.py` and `block_registry.py` byte for byte |
+| `--family droppers --launches 1 --repeats 1` | 394 s | one launch of 386.8 s under a bound of 2,352 s, 6 batches, 17,387 chunks: 40 cases at all 256 classes and 16 seams, 272 copies each, every rule case 272 of 272 in every frame at `first`, `all` and `stopped` 32, 212 and 30, 56, 236 and 54, and 80, 260 and 78, and its twin 0; nothing written |
+| `--family harvesters --launches 1 --repeats 1` | 228 s | one launch of 100.3 s under a bound of 2,121 s, 3 batches, 10,169 chunks: 40 cases, 272 copies each, every rule case 272 of 272 in every frame and its twin 0; `gate 8: 960 travels of 32 cases replayed, 0 still poses with none`; nothing written |
+| `--family droppers` | 3,826 s | two launches of 1,923.2 s and 1,841.4 s under bounds of 4,576 s and 4,568 s, 32 batches each, 87,172 and 86,922 chunks, no players: 40 cases, 108,800 copies, the lift of 1, 2 and 3 units 2,720 of 2,720 in every frame, one trace a frame, at the same `first`, `all` and `stopped`, its `restart` at 2 at `all` 68, `halted` 55 and `stopped` 54, and its twin at 1 0, failing at `first`; wrote `fixtures/machines/droppers.json` (2,262,322 bytes) and `proven.py`, 1,128,483 bytes: 1,596 verdicts over 441 layouts, `TILINGS` seventeen |
+| `--family harvesters` | 2,608 s | two launches of 763.0 s and 568.2 s under bounds of 3,356 s and 3,353 s, 14 batches each, 49,517 and 49,425 chunks, no players: 40 cases, 108,800 copies, the row of 1, 2, 3 and 14 plants 2,720 of 2,720 in every frame, every stroke out and back in 3 ticks, three rounds, the chest holding exactly `2 n` after the young rounds and `4 n` to `6 n` after the ripe one, its traces differing, and its twin at 1 0, plant 0 still standing where its cell is asked for air; `gate 8: 960 travels of 32 cases replayed, 0 still poses with none`; wrote `fixtures/machines/harvesters.json` (241,362 bytes) and `proven.py`, then 1,159,486 bytes: 1,636 verdicts over 446 layouts, the 1,564 before the group each as it was, `PLAYED` still twenty-one entries, `CLASSES` two classes and `TILINGS` eighteen |
+| `bench_machine.py --make-harvests`, then its `--seeded` | 0.66 s and 5.77 s | the world made, then one launch, the server 5.3 s, 8 boxes, 2 puts and 32 steps after them, every count, block and sameness asked holding; 195,226 bytes, to scratch |
+| the same, with `--vendor` | 0.67 s and 5.72 s | the server 5.2 s, the same boxes, steps and holds; wrote `fixtures/machines/seeded/harvests.json`, 195,226 bytes, byte for byte the run before it, the rows' chests holding 11 of 3 plants and 14 of 6 |
+
 ### `bench_machine.py`
 
 ```bash
@@ -1390,7 +1424,9 @@ python tools/bench_machine.py <world> --seeded --box ... [--box ...]
      | --then grow X0 Y0 Z0 X1 Y1 Z1 TICKS [X Y Z BLOCK]
      | --then press X Y Z ...]
     [--wait TICKS]
-    [--holds X Y Z ITEM COUNT ...] [--expect NAME X Y Z STATE ...]
+    [--holds X Y Z ITEM COUNT ...] [--holds-at NAME X Y Z ITEM COUNT ...]
+    [--holds-between NAME X Y Z ITEM LOW HIGH ...]
+    [--expect NAME X Y Z STATE ...]
     [--same NAME NAME X0 Y0 Z0 X1 Y1 Z1 ...]
     [--box-ends X0 Y0 Z0 X1 Y1 Z1 ...] [--vendor PATH]
 python tools/bench_machine.py --make-seeded DIR [--away]
@@ -1404,6 +1440,7 @@ python tools/bench_machine.py --make-passages DIR
 python tools/bench_machine.py --make-memories DIR
 python tools/bench_machine.py --make-lifts DIR
 python tools/bench_machine.py --make-shows DIR
+python tools/bench_machine.py --make-harvests DIR
 ```
 
 The shipped verdict table holds the layouts `probe_machines.py` vendored. A
@@ -2151,25 +2188,91 @@ launch, the server 5.4 s and 6.10 s for the whole command, 3 boxes over
 the one region file it seeded, 41 steps after no puts and a wait of 20
 ticks, its 80 `--expect`s and every count and sameness asked holding,
 180,396 bytes (`tests/test_group8_runs.py`'s `SeededTests`).
+`--make-harvests DIR` (`harvests_world(directory)`) makes a copy of
+`fixtures/v26_4/` padded with finished air chunks as the shows' world is
+(`HARVESTS_PADDING`), and writes, by `Builder.machine` at the default
+`proof=`, unturned, at `HARVESTS_AT`, the later track's ninth group's
+dropper elevator of 2 units at `run`, the same rule at 5 units at
+`tiled`, on its tiling's verdicts, its piston harvester of 3 plants at
+`run` and the same rule at 6 plants at `tiled`, each in air at an
+interior site -- classes 1, 5, 4 and 3 -- checked by
+`scenario.site_class` before anything is written; then `finish()` and the
+save. It is refused as the writer refuses, and for anything `finish()`
+finds but what each machine leaves to the game (`HARVESTS_LEFT`): a
+development making on 2026-12-14 left 34 findings not judged, a lift's
+nets, through its clock's loop and through droppers (8 and 17), and a
+row's net, which holds more than one of its pistons (3 and 6). It prints
+each box, the cells the run works, each site and the `--seeded` command
+that works them in place (`harvests_command`, `harvests_steps`): each
+lift fed 16 iron ingots at its bottom dropper (`--put`), its lever pulled
+and its chest read holding 15 a tick before its rule's `arithmetic()`
+says the sixteenth arrives and 16 at that tick -- 235 and 236 ticks at 2
+units, 307 and 308 at 5, which no record holds, so the seeded run is what
+holds the arithmetic at a tiled height to the tick -- both reads moved by
+`HARVESTS_OFFSET`, 0, then its lever pushed back and, once its
+scenario's `stopped` window is past, every dropper read untriggered and
+empty and its clock's box as at `first`; and each row, written ripe, cut
+by its lever and read with every piston extended at `cut_2`, 3 ticks,
+the lever pushed back and every plant cell read air at `back_2`, 3, and,
+once its scenario's wait for a ripe harvest is past, 180 ticks at 3
+plants and 300 at 6, its chest read holding `2 n` to `4 n` wart, 6 to 12
+and 12 to 24, and every hopper empty. A lift is three boxes, as the
+memories' world gives its large machines theirs: its whole box read only
+at `first` and `last` (`--box-ends`), and its clock's cells and its
+column, the droppers and the chest, each a `--box`, since `--same` takes
+only a `--box` box between. No row is replanted: a seeded run places no
+block at a cell, and replanting is the bench's scenario's.
+`--holds-between NAME X Y Z ITEM LOW HIGH` is new with it: a container's
+count in the read `NAME` held to `LOW` to `HIGH`, both counted, `ITEM`
+`any` for every item, read off the same stored block entity as
+`--holds-at`'s one count, in Python, the driver asked nothing new --
+since how many wart a ripe plant drops, 2 to 4, is chance. It goes with
+`--seeded`, and is refused naming a read the run does not take, a cell
+that lies in no box, an item the game lacks, a count that is no whole
+number, or a range whose low count is below 0 or above its high one.
+How many wart a ripe row drops is chance by the game's loot table, so
+the counts are held to a range, though no run has yet shown them move
+(below). A development
+run of the command on 2026-12-14, its `--vendor` sent to scratch, took
+one launch, the server 6.0 s, 8 boxes, 2 of them read only first and
+last, over the one region file it seeded, 2 puts and 32 steps after
+them and a wait of 20 ticks, every count, block and sameness asked
+holding, both lifts' chests among them at `HARVESTS_OFFSET` 0, and wrote
+195,226 bytes: 115 events and 14 reads, `first`, `lift2_1` to
+`lift2_3`, `lift5_1` to `lift5_3`, `row3_1` to `row3_3`, `row6_1` to
+`row6_3` and `last`. `tests/test_bench_machine.py`'s
+`HarvestsWorldTests` holds the world and the command.
+`fixtures/machines/seeded/harvests.json` is written by the same command
+with `--vendor fixtures/machines/seeded/harvests.json` (`HARVESTS_VENDOR`),
+as it was on 2026-12-14 over a world made afresh: one launch, the server
+5.2 s and 5.72 s for the whole command, the same 8 boxes and 32 steps,
+every count, block and sameness asked holding, 195,226 bytes, byte for
+byte what the development run above and a second development run, the
+server 5.3 s and its making 0.66 s, wrote -- the rows' chests holding 11 of 3 plants and 14 of 6
+in all three, and no entity read in any, which the wart's loot drawn from
+a named random sequence in a world made from one fixture would explain,
+though nobody has traced it in the bytecode; the rows are held to a range
+all the same (`tests/test_group9_runs.py`'s `SeededHarvestsTests`).
 `--make-seeded` and `--make-slices` go with no other mode, and never with a
 world argument that exists and is not empty; `--make-machines`,
 `--make-clocks`, `--make-doors`, `--make-farms`, `--make-flyers`,
-`--make-passages`, `--make-memories`, `--make-lifts` and `--make-shows` go with nothing
-else at all, a world argument included.
+`--make-passages`, `--make-memories`, `--make-lifts`, `--make-shows` and
+`--make-harvests` go with nothing else at all, a world argument included.
 
 **Exit** 0: every case passed, the model agrees with the game wherever it
 judges, and every case `--record` was asked for is written; a dry run that
 read and planned; seeded, nothing found; `--make-seeded`, `--make-slices`,
 `--make-machines`, `--make-clocks`, `--make-doors`, `--make-farms`,
-`--make-flyers`, `--make-passages`, `--make-memories`, `--make-lifts` or `--make-shows`, the world made. 1: a case whose verdict is not a
+`--make-flyers`, `--make-passages`, `--make-memories`, `--make-lifts`, `--make-shows` or
+`--make-harvests`, the world made. 1: a case whose verdict is not a
 pass, a disagreement (its reproduction written), a fault gate 8 found, or a
 case `--record` did not write; seeded, what `seeded_faults` found, nothing
 vendored. 2: refused, no bench file written -- before anything is run; on a
 harness fault, which leaves nothing judged; or where `--record` refuses
 after the run, as above; `--make-seeded`, `--make-slices`,
 `--make-machines`, `--make-clocks`, `--make-doors`, `--make-farms`,
-`--make-flyers`, `--make-passages`, `--make-memories`, `--make-lifts` or
-`--make-shows`, a directory that is there and holds something, or a refusal while the world
+`--make-flyers`, `--make-passages`, `--make-memories`, `--make-lifts`,
+`--make-shows` or `--make-harvests`, a directory that is there and holds something, or a refusal while the world
 was made, the partial world named, and for `--make-machines`,
 `--make-clocks`, `--make-doors` and `--make-farms` a world made whose
 `--seeded` command could not be printed, as above.
@@ -2274,10 +2377,12 @@ checkout's driver was then edited once more, at 00:53 that day, and is
 driver before it the edit that made `623082b50a40` gives that digest byte
 for byte, and its diff against the checkout is those 16 lines), so the
 code is the code P-refreeze ran, and `65a6f7373fb8` is the digest to be
-frozen; the final review's runs that day were made on it (P-final). No
-driver is frozen yet (the notes hold no `FREEZE.txt`); from the freeze
-on nobody edits `Bench.java`, its comments included, since any byte
-moves the digest every fixture will name.
+frozen; the final review's runs that day were made on it (P-final). It
+was frozen that day, at 01:18, before the cascade's first run: the
+notes' `later/harness/FREEZE.txt` holds its sha256 whole
+(`65a6f7373fb8...`), and from the freeze on nobody edits `Bench.java`,
+its comments included, since any byte moves the digest every fixture
+names.
 
 | run | driver | command | result |
 | --- | --- | --- | --- |
@@ -2294,8 +2399,9 @@ moves the digest every fixture will name.
 What the refused attempts taught is in CLAUDE.md's lessons, each naming
 its run.
 
-**The cascade.** After the freeze (the driver's sha256 to be written in
-the notes' `later/harness/FREEZE.txt`, which does not exist yet), only the steward runs, one JVM at a time:
+**The cascade.** After the freeze (the driver's sha256, `65a6f7373fb8...`,
+written whole in the notes' `later/harness/FREEZE.txt`), only the
+steward runs, one JVM at a time:
 `python3 K/hashes.py --snapshot DIR` and `probe_machines.py --version 26.4
 --all --heap 24G --dry-run`; `probe_contents.py --version 26.4 --version
 26.3 --version 26.2`; `probe_level.py --version 26.4 --older 26.3 --older
@@ -2651,7 +2757,11 @@ cases unasked, and wrote the file at 3,852,977 bytes, a sample of 2,216
 cases: 80 of `note_update` over 72 strata and 72 of `note_settle`, 24
 circuits over 37 strata. `python tools/probe_level.py --version 26.4
 --older 26.3 --older 26.2 --check` then asked the 672 re-asked cases inside
-the test server, every answer as committed, in 36.8 s. Phase 1's runs, over its five sweeps alone, took
+the test server, every answer as committed, in 36.8 s. On 2026-12-14, once
+the later track's ninth group had given `item_routes` a dropper's pass --
+an edge never judged, designed round and asked of no sweep -- `--check`
+took 41 s, the game answering all 78,609 cases again, gate 4 printing the
+nineteen sweeps as committed, and wrote nothing. Phase 1's runs, over its five sweeps alone, took
 17 to 19 s on 2026-11-23, the game answering in about 5 s; one that evening
 at a load average of 25 to 33 took 77 s.
 

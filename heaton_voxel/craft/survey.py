@@ -1370,11 +1370,11 @@ _CANE_SOIL = (_SOIL - {"farmland"}) | _SAND
 #: ice, the ice a Frost Walker leaves on water, and never plain ice.
 _CANE_WATER = frozenset(("frosted_ice",))
 
-# The farm's footings, in tables of their own: what a crop, a stem and
-# bamboo stand on. They are read by unsupported alone, through
-# _farm_footing, never by _footing or _fragile, which scatter reads to
-# decide what it may plant -- and a crop, a stem or bamboo is nothing it
-# plants. Each is a copy of its tag, held to the vendored one by
+# The farm's footings, in tables of their own: what a crop, a stem,
+# bamboo and nether wart stand on. They are read by unsupported alone,
+# through _farm_footing, never by _footing or _fragile, which scatter reads
+# to decide what it may plant -- and a crop, a stem, bamboo or wart is
+# nothing it plants. Each is a copy of its tag, held to the vendored one by
 # tests/test_survey.py as the tables above are.
 
 #: ``supports_crops`` (``CropBlock.mayPlaceOn``, and the pitcher crop's
@@ -1391,6 +1391,12 @@ _PUMPKIN_STEM_SOIL = frozenset(("farmland",))
 #: gravel, suspicious gravel, and bamboo and its shoot themselves.
 _BAMBOO_SOIL = ((_SOIL - {"farmland"}) | _SAND
                 | {"gravel", "suspicious_gravel", "bamboo", "bamboo_sapling"})
+#: ``supports_nether_wart`` (``NetherWartBlock.mayPlaceOn``): soul sand
+#: alone. Its survival asks no light and no dimension. The generated
+#: ``block_facts.footing`` leaves wart unmodeled, since a footing rule may
+#: not change for the game it was read from, so this copy is what judges
+#: it.
+_WART_SOIL = frozenset(("soul_sand",))
 #: Each farm block, bare, and its footing. A melon or a pumpkin is none of
 #: them: ``block_facts.footing`` asks nothing of the block under either.
 _FARM_FOOTING = {
@@ -1406,6 +1412,7 @@ _FARM_FOOTING = {
     "attached_pumpkin_stem": _PUMPKIN_STEM_SOIL,
     "bamboo": _BAMBOO_SOIL,
     "bamboo_sapling": _BAMBOO_SOIL,
+    "nether_wart": _WART_SOIL,
 }
 #: ``maintains_farmland`` (``FarmlandBlock.shouldMaintainFarmland``): what
 #: farmland keeps under it though it is solid -- the crops, the stems, a
@@ -1455,7 +1462,8 @@ def _footing(bare: str) -> frozenset[str] | None:
     something not copied here (cactus, a mushroom, a lily pad). A crop, a
     stem and bamboo are None here too: their footings are copied, in
     ``_FARM_FOOTING``, for :func:`unsupported` alone, since ``scatter``
-    plants what this answers and plants none of them. Of a tall plant,
+    plants what this answers and plants none of them -- nor nether wart,
+    whose footing is copied there too. Of a tall plant,
     only the lower half stands on anything."""
     if _plant(bare):
         return _SOIL
@@ -1469,21 +1477,21 @@ def _footing(bare: str) -> frozenset[str] | None:
 
 
 def _farm_footing(bare: str) -> frozenset[str] | None:
-    """What a crop, a stem or bamboo, named bare, must stand on: the copy
-    of its game tag in ``_FARM_FOOTING``, or None for any other block.
-    Of a pitcher crop, only the lower half stands on anything. A crop's
-    light, which ``CropBlock.canSurvive`` reads off the light engine before
-    its footing, is not judged. Read by :func:`unsupported` alone:
-    :func:`_footing` answers None for every one of these, so ``scatter``
-    refuses each as it always has."""
+    """What a crop, a stem, bamboo or nether wart, named bare, must stand
+    on: the copy of its game tag in ``_FARM_FOOTING``, or None for any
+    other block. Of a pitcher crop, only the lower half stands on
+    anything. A crop's light, which ``CropBlock.canSurvive`` reads off the
+    light engine before its footing, is not judged. Read by
+    :func:`unsupported` alone: :func:`_footing` answers None for every one
+    of these, so ``scatter`` refuses each as it always has."""
     return _FARM_FOOTING.get(bare)
 
 
 def _farm_candidate(name: str) -> bool:
     """Whether a block is one :func:`unsupported` judges by the farm's
-    rules -- a crop, a stem, bamboo or farmland -- which ``_fragile`` does
-    not name, and is not widened to name, since ``scatter`` and the
-    machine checks read it."""
+    rules -- a crop, a stem, bamboo, nether wart or farmland -- which
+    ``_fragile`` does not name, and is not widened to name, since
+    ``scatter`` and the machine checks read it."""
     bare = _bare(name)
     return bare in _FARM_FOOTING or bare == "farmland"
 
@@ -1844,8 +1852,9 @@ def _check(block_at, cell, state) -> list[Unsupported]:
                 reason = f"it grows only on dirt, grass and their kin, not on {below}"
             fault("off its soil", reason)
 
-    # The farm: a crop, a stem or bamboo on its own tag's copy, the lower
-    # half of a pitcher crop only; a crop's light is not judged.
+    # The farm: a crop, a stem, bamboo or nether wart on its own tag's
+    # copy, the lower half of a pitcher crop only; a crop's light is not
+    # judged.
     farm = _farm_footing(bare)
     if farm is not None and props.get("half", "lower") == "lower":
         below = block_at(x, y - 1, z)
@@ -1853,6 +1862,8 @@ def _check(block_at, cell, state) -> list[Unsupported]:
             if farm is _BAMBOO_SOIL:
                 reason = (f"bamboo needs sand, gravel, dirt and its kin or "
                           f"bamboo under it, not {below}")
+            elif farm is _WART_SOIL:
+                reason = f"nether wart grows only on soul sand, not on {below}"
             elif bare.endswith("_stem"):
                 reason = f"a stem grows only on farmland, not on {below}"
             else:
@@ -1928,8 +1939,10 @@ def unsupported(save, corner1, corner2, *, overlay=None,
     * a crop (wheat, carrots, potatoes, beetroots, the torchflower crop, a
       pitcher crop's lower half) off ``supports_crops``, a melon or pumpkin
       stem, attached or not, off its ``supports_*_stem`` tag, and bamboo or
-      its shoot off ``supports_bamboo`` -- each farmland but bamboo, which
-      takes sand, gravel and dirt and never farmland. A crop's light, which
+      its shoot off ``supports_bamboo``, and nether wart off
+      ``supports_nether_wart`` -- each farmland but bamboo, which takes
+      sand, gravel and dirt and never farmland, and wart, which takes soul
+      sand alone. A crop's light, which
       ``CropBlock.canSurvive`` reads off the light engine, is **not
       judged**: a crop in the dark is kept here and dropped by the game. A
       melon and a pumpkin ask nothing of what is under them;

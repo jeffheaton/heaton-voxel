@@ -64,6 +64,7 @@ from heaton_voxel.craft.build.machines.bookkey import BookKey
 from heaton_voxel.craft.build.machines.canes import CaneFarm
 from heaton_voxel.craft.build.machines.circuit import Circuit
 from heaton_voxel.craft.build.machines.displays import SevenSegment
+from heaton_voxel.craft.build.machines.droppers import DropperElevator
 from heaton_voxel.craft.build.machines.door3 import PistonDoor3
 from heaton_voxel.craft.build.machines.door4 import PistonDoor4
 from heaton_voxel.craft.build.machines.fireworks import FireworkShow
@@ -71,6 +72,7 @@ from heaton_voxel.craft.build.machines.flipflops import TFlipFlop
 from heaton_voxel.craft.build.machines.flush import JebDoor
 from heaton_voxel.craft.build.machines.flying import FlyingMachine
 from heaton_voxel.craft.build.machines.gourds import GourdFarm
+from heaton_voxel.craft.build.machines.harvester import PistonHarvester
 from heaton_voxel.craft.build.machines.hatches import HatchEntrance
 from heaton_voxel.craft.build.machines.hidden import HiddenDoor
 from heaton_voxel.craft.build.machines.itemways import HopperClock, HopperRun, ItemSorter
@@ -2406,6 +2408,55 @@ class SeededJudgeTests(MachineSceneCase):
                                           counts=[("lit", self.chest, CARGO, 12)]), [
             f"{self.chest}: 12 {CARGO} was asked, and the game's last snapshot holds 0"])
 
+    def test_a_count_held_to_a_range_is_judged_both_ways(self):
+        """``ranges``, ``--holds-between``: a container's count in the read it
+        names held to a range, both bounds counted, read off the stored block
+        entity as ``--holds-at`` reads it: 12 held to 6..12, 12..24 and
+        12..12, of the item and of any, finds nothing; held to 13..20 or to
+        0..11, found in this code's words naming the range and the read; a
+        read the steps do not take found, naming the reads they do; a cell
+        in no box, and one holding no container there, found as a count is
+        found."""
+        then, result = self.stepped()
+        key = ",".join(str(c) for c in self.chest)
+        result["snapshots"]["lit_0"]["block_entities"][key] = \
+            '{Items:[{Slot:0b,count:5,id:"%s"},{Slot:3b,count:7,id:"%s"}]}' % (
+                CARGO, CARGO)
+
+        def faults(ranges):
+            return bm.seeded_faults(result, self.save, self.boxes, holds=self.holds,
+                                    then=then, ranges=ranges)
+
+        self.assertEqual(faults([("lit", self.chest, CARGO, 6, 12),
+                                 ("lit", self.chest, None, 12, 24),
+                                 ("lit", self.chest, CARGO, 12, 12),
+                                 ("first", self.chest, None, 0, 0)]), [])
+        self.assertEqual(faults([("lit", self.chest, CARGO, 13, 20)]), [
+            f"{self.chest}: 13 to 20 {CARGO} was asked, and the game's lit snapshot "
+            f"holds 12"])
+        self.assertEqual(faults([("lit", self.chest, None, 0, 11)]), [
+            f"{self.chest}: 0 to 11 of any item was asked, and the game's lit snapshot "
+            f"holds 12"])
+        self.assertEqual(faults([("last", self.chest, CARGO, 1, 64)]), [
+            f"{self.chest}: 1 to 64 {CARGO} was asked, and the game's last snapshot "
+            f"holds 0"])
+        self.assertEqual(faults([("mid", self.chest, CARGO, 0, 12)]), [
+            "--holds-between asks the read 'mid', which the run's steps do not take: "
+            "its reads are first, lit, last"])
+        outside = (self.chest[0] + 40, self.chest[1], self.chest[2])
+        under = (self.chest[0], self.chest[1] - 1, self.chest[2])
+        self.assertEqual(faults([("lit", outside, CARGO, 0, 1),
+                                 ("lit", under, None, 0, 1)]), [
+            f"{outside}: a count is asked of a cell in no box",
+            f"{under}: 0 to 1 of any item was asked, and the game's lit snapshot holds "
+            f"no container there"])
+        # Beside a ``--holds-at`` count of the same read, each is held alone.
+        self.assertEqual(bm.seeded_faults(result, self.save, self.boxes,
+                                          holds=self.holds, then=then,
+                                          counts=[("lit", self.chest, CARGO, 11)],
+                                          ranges=[("lit", self.chest, CARGO, 2, 12)]), [
+            f"{self.chest}: 11 {CARGO} was asked, and the game's lit snapshot holds 12"])
+
     def test_a_first_read_state_other_than_the_world_stores_is_found(self):
         """Every cell of the game's first snapshot is held to what the world
         stores, its defaults filled in: one cell of air changed there is
@@ -3235,6 +3286,82 @@ class SeededStepTests(MachineSceneCase):
             bm._then([["wait", "0"]], parser)
         self.assertIn("--then wait is 1 tick or more, not 0", err.getvalue())
 
+    def test_holds_between_on_the_command_line_reaches_the_judge(self):
+        """``--holds-between NAME X Y Z ITEM LOW HIGH``: taken and handed to
+        :func:`bm.seeded_faults` as ``ranges``, ``any`` as None, beside the
+        ``--holds-at`` counts and never among them; a read the run does not
+        take a parser error, nothing seeded; a bound that is no whole number,
+        a range whose high bound is below its low or whose low is below 0,
+        an item the game lacks, a cell in no box, and one only in a
+        ``--box-ends`` box refused, nothing seeded; and the flag goes with
+        ``--seeded`` alone."""
+        directory, save = self.scene()
+        placed = laid(save, RUN.circuit(), ORIGIN)
+        save.save()
+        low, high = placed.box()
+        box = [*low, *high]
+        handed = {}
+
+        def judged(*args, **kwargs):
+            handed.update(kwargs)
+            return ["held aside"]
+
+        with mock.patch.object(bm, "seeded_faults", judged):
+            code, out, err, steps = self.run_main(
+                directory, low, high, "--then", "read", "lit",
+                "--holds-between", "lit", *low, CARGO, "2", "4",
+                "--holds-between", "last", *low, "any", "0", "0",
+                "--holds-at", "lit", *low, CARGO, "3", result={})
+        self.assertEqual(code, 1, out + err)
+        self.assertIn("  found: held aside\n", out)
+        self.assertNotEqual(steps, {})
+        self.assertEqual(handed["ranges"], [("lit", tuple(low), CARGO, 2, 4),
+                                            ("last", tuple(low), None, 0, 0)])
+        self.assertEqual(handed["counts"], [("lit", tuple(low), CARGO, 3)])
+        code, out, err, steps = self.run_main(
+            directory, low, high, "--holds-between", "lit", *low, CARGO, "1", "2")
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("error: --holds-between names the read 'lit', which the run does "
+                      "not take: its reads are first, last\n", err)
+        self.assertEqual(steps, {})
+        outside = (high[0] + 5, high[1], high[2])
+        for more, words in (
+                (["first", *low, CARGO, "two", "4"],
+                 "--holds-between's low count is a whole number, not 'two'"),
+                (["first", *low, CARGO, "2", "1"],
+                 "--holds-between: a range is LOW to HIGH, 0 or more and the high one "
+                 "no lower than the low, not 2 to 1"),
+                (["first", *low, CARGO, "-1", "1"],
+                 "--holds-between: a range is LOW to HIGH, 0 or more and the high one "
+                 "no lower than the low, not -1 to 1"),
+                (["first", *outside, CARGO, "0", "1"],
+                 f"--holds-between first at {outside}: the cell lies in no box")):
+            with self.subTest(more=more):
+                code, out, err, steps = self.run_main(directory, low, high,
+                                                      "--holds-between", *more)
+                self.assertEqual(code, 2, out + err)
+                self.assertIn(f"refused: {words}", out)
+                self.assertEqual(steps, {})
+        code, out, err, steps = self.run_main(directory, low, high, "--holds-between",
+                                              "first", *low, "minecraft:irn", "0", "1")
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("refused: ", out)
+        self.assertIn("minecraft:irn", out)
+        self.assertEqual(steps, {})
+        end = (low[0] - 4, low[1], low[2])
+        code, out, err, steps = self.run_main(
+            directory, low, high, "--box-ends", *end, *high, "--then", "read", "mid",
+            "--holds-between", "mid", *end, CARGO, "0", "1")
+        self.assertEqual(code, 2, out + err)
+        self.assertIn(f"refused: --holds-between mid at {end}: the cell lies only in a "
+                      f"--box-ends box, which the run reads only at first and last", out)
+        self.assertEqual(steps, {})
+        with quiet(), contextlib.redirect_stderr(io.StringIO()) as err, \
+                self.assertRaises(SystemExit):
+            bm.main([directory, "--box", *(str(v) for v in box), "--holds-between",
+                     "first", *(str(v) for v in low), CARGO, "0", "1"])
+        self.assertIn("--holds-between goes with --seeded", err.getvalue())
+
     def test_a_malformed_step_is_a_parser_error_and_nothing_is_seeded(self):
         directory, save = self.scene()
         placed = laid(save, RUN.circuit(), ORIGIN)
@@ -3364,9 +3491,11 @@ SEEDED_RESULT = os.path.join(SEEDED_DIR, "hopper_run.json")
 #: ``memories.json``, the run of the world ``bm.memories_world`` makes, by
 #: ``tests/test_group6_runs.py``'s ``SeededTests``, ``lifts.json``, the
 #: run of the world ``bm.lifts_world`` makes, by
-#: ``tests/test_group7_runs.py``'s ``SeededTests``, and ``shows.json``, the
+#: ``tests/test_group7_runs.py``'s ``SeededTests``, ``shows.json``, the
 #: run of the world ``bm.shows_world`` makes, by
-#: ``tests/test_group8_runs.py``'s ``SeededTests``.
+#: ``tests/test_group8_runs.py``'s ``SeededTests``, and ``harvests.json``,
+#: the run of the world ``bm.harvests_world`` makes, by
+#: ``tests/test_group9_runs.py``'s ``SeededHarvestsTests``.
 SEEDED_FILES = (os.path.basename(SEEDED_RESULT), os.path.basename(bm.AWAY_VENDOR),
                 os.path.basename(bm.SLICES_VENDOR), os.path.basename(bm.MACHINES_VENDOR),
                 os.path.basename(bm.CLOCKS_VENDOR), os.path.basename(bm.DOORS_VENDOR),
@@ -3374,7 +3503,8 @@ SEEDED_FILES = (os.path.basename(SEEDED_RESULT), os.path.basename(bm.AWAY_VENDOR
                 os.path.basename(bm.PASSAGES_VENDOR),
                 os.path.basename(bm.MEMORIES_VENDOR),
                 os.path.basename(bm.LIFTS_VENDOR),
-                os.path.basename(bm.SHOWS_VENDOR))
+                os.path.basename(bm.SHOWS_VENDOR),
+                os.path.basename(bm.HARVESTS_VENDOR))
 #: What a chunk stores of a block entity beside what the block entity saves
 #: of itself, which is all the driver's snapshot holds of one
 #: (``saveWithoutMetadata``): its id and cell, which
@@ -11775,6 +11905,620 @@ class ShowsWorldTests(unittest.TestCase):
                     bm.main(["--make-shows", new, *more])
                 self.assertEqual(stopped.exception.code, 2)
                 self.assertIn("makes a world and goes with nothing else",
+                              err.getvalue())
+            self.assertFalse(os.path.exists(new))
+
+
+_HARVESTS: dict = {}
+
+
+def _harvests_made() -> tuple:
+    """``(listing, given)``, made once a process, with
+    ``_HARVESTS["calls"]`` what each ``Builder.machine`` call of the making
+    was handed: whether its Builder has a worksite's guard, and its
+    ``name=``, ``allow_destruction=`` and ``walk=``."""
+    if not _HARVESTS:
+        made = tempfile.mkdtemp(prefix="bench-harvests-made-")
+        calls = []
+        real = Builder.machine
+
+        def recorded(builder, placed, **kwargs):
+            calls.append((builder.guard is not None, kwargs.get("name"),
+                          kwargs.get("allow_destruction"), kwargs.get("walk")))
+            return real(builder, placed, **kwargs)
+
+        try:
+            world = os.path.join(made, "world")
+            with mock.patch.object(Builder, "machine", recorded):
+                given = bm.harvests_world(world)
+            _HARVESTS["made"] = (_listing(world), given)
+            _HARVESTS["calls"] = tuple(calls)
+        finally:
+            shutil.rmtree(made, ignore_errors=True)
+    return _HARVESTS["made"]
+
+
+def harvests_copy(directory) -> dict:
+    """The harvests' world, as ``bm.harvests_world`` makes it under the
+    shipped tables, written into ``directory``, and what that call gave;
+    made once a process and written out afresh for every caller."""
+    (folders, files), given = _harvests_made()
+    for folder in folders:
+        os.makedirs(os.path.join(directory, folder), exist_ok=True)
+    for relative, data in files:
+        with open(os.path.join(directory, relative), "wb") as handle:
+            handle.write(data)
+    return given
+
+
+#: The rule each machine of the harvests' world is, by label, and the
+#: proof it is written at and the hash class it stands at.
+HARVEST_MACHINES = {"lift of 2": (DropperElevator(2), "run", 1),
+                    "lift of 5": (DropperElevator(5), "tiled", 5),
+                    "row of 3": (PistonHarvester(3), "run", 4),
+                    "row of 6": (PistonHarvester(6), "tiled", 3)}
+
+
+def _within(cell, box) -> bool:
+    low, high = box
+    return all(low[k] <= cell[k] <= high[k] for k in range(3))
+
+
+class HarvestsWorldTests(unittest.TestCase):
+    """``harvests_world`` and ``--make-harvests``, under the shipped tables,
+    which hold the droppers and harvesters verdicts: the dropper elevator
+    of 2 units at ``run`` and of 5 at ``tiled``, the piston harvester of 3
+    plants at ``run`` and of 6 at ``tiled``, each written by a plain
+    Builder at an interior site checked before anything is written, in air
+    and apart; ``finish()`` leaving every machine cell as written, each
+    verifying clean as its rule; each lift read as three boxes, its whole
+    box at ``first`` and ``last`` alone; the ``--seeded`` command printed --
+    each lift fed 16 ingots, its chest read holding 15 and then 16 a tick
+    apart at its rule's arithmetic, then stopped, every dropper read
+    untriggered and empty and its clock's box the same as at ``first``;
+    each row cut as written, read out and cut, and its chest held to ``2 n``
+    to ``4 n`` wart by ``--holds-between`` -- taken by the bench's own
+    readers of each argument, and its dry form planned with no game; and
+    refused as the writer refuses, or in this code's words."""
+
+    def setUp(self):
+        self.directory = tempfile.mkdtemp(prefix="bench-harvests-")
+        self.addCleanup(shutil.rmtree, self.directory, ignore_errors=True)
+
+    def test_each_is_written_at_its_proof_at_an_interior_site(self):
+        """Each machine is written by ``Builder.machine`` from a plain
+        Builder under its label, its walk left out, the lift of 2 units and
+        the row of 3 at ``run``, the lift of 5 and the row of 6 at
+        ``tiled``, each catalog sample or the same rule in its casing; each
+        at an interior hash class, 1, 5, 4 and 3; the boxes three cells
+        apart or more, in the one region file a run seeds, 16 blocks or
+        more inside the padding; only the machines' nets left not judged;
+        the cells each run works named; and each lift read at every read as
+        its clock's box, which holds the clock's 27 cells and no other cell
+        of the lift, and its column, its whole box read only at the ends."""
+        world = os.path.join(self.directory, "world")
+        given = harvests_copy(world)
+        self.assertEqual(_HARVESTS["calls"], tuple(
+            (False, label, None, False) for label in HARVEST_MACHINES))
+        self.assertEqual(list(given), list(HARVEST_MACHINES))
+        self.assertEqual(list(given), [label for label, _ in bm.HARVESTS_AT])
+        families = {"lift of 2": "droppers", "lift of 5": "droppers",
+                    "row of 3": "harvesters", "row of 6": "harvesters"}
+        left = {"lift of 2": 8, "lift of 5": 17, "row of 3": 3, "row of 6": 6}
+        for label, at in bm.HARVESTS_AT:
+            with self.subTest(machine=label):
+                made = given[label]
+                rule, level, index = HARVEST_MACHINES[label]
+                entry = next(e for e in catalog.RULES if e.rule == type(rule).__name__)
+                self.assertEqual(made["label"], label)
+                self.assertEqual(made["rule"], rule)
+                self.assertEqual(made["rule"] in catalog.samples(entry), level == "run")
+                self.assertEqual(made["family"], families[label])
+                self.assertEqual(entry.family, families[label])
+                self.assertEqual(made["placed"], rule.at(*at))
+                self.assertFalse(made["placed"].destructive)
+                self.assertEqual(made["result"].proof.level, level)
+                self.assertEqual(bm.HARVESTS_LEVELS[label], level)
+                self.assertEqual(made["box"], made["placed"].box())
+                low, high = made["placed"].box(volume=False)
+                size = tuple(b - a + 1 for a, b in zip(low, high))
+                site = hash_class(made["placed"].corner(), size)
+                self.assertTrue(made["positional"])
+                self.assertTrue(site.interior)
+                self.assertEqual(made["site"], site.index)
+                self.assertEqual(made["site"], index)
+                prefix = f"machine {label!r}: not judged: net "
+                for line in made["unjudged"]:
+                    self.assertTrue(line.startswith(prefix), line)
+                self.assertEqual(sorted(bm._passage_finding(line, made)
+                                        for line in made["unjudged"]),
+                                 ["net"] * left[label])
+                (x0, _, z0), (x1, _, z1) = made["box"]
+                self.assertEqual((x0 >> 9, x1 >> 9, z0 >> 9, z1 >> 9), (-1, -1, 0, 0))
+                (px0, _, pz0), (px1, _, pz1) = bm.HARVESTS_PADDING
+                self.assertGreaterEqual(x0 - 16, px0)
+                self.assertLessEqual(x1 + 16, px1)
+                self.assertGreaterEqual(z0 - 16, pz0)
+                self.assertLessEqual(z1 + 16, pz1)
+                placed = made["placed"]
+                if isinstance(rule, DropperElevator):
+                    self.assertEqual(made["cells"], {
+                        "lever": placed.world_cell(rule.LEVER),
+                        "bottom": placed.world_cell(rule.BOTTOM),
+                        "droppers": tuple(placed.world_cell(c) for c in rule.droppers),
+                        "chest": placed.world_cell(rule.chest)})
+                    self.assertEqual(len(made["cells"]["droppers"]), rule.height)
+                    clock, column = made["read"]
+                    self.assertEqual(column, (made["cells"]["bottom"],
+                                              made["cells"]["chest"]))
+                    cells = placed.world_cells()
+                    inside = {cell for cell in cells if _within(cell, clock)}
+                    self.assertEqual(len(inside), 27)
+                    self.assertEqual((tuple(min(c[k] for c in inside) for k in range(3)),
+                                      tuple(max(c[k] for c in inside) for k in range(3))),
+                                     clock)
+                    self.assertTrue(_within(made["cells"]["lever"], clock))
+                    self.assertTrue(all(_within(cell, made["box"])
+                                        for box in made["read"] for cell in box))
+                    self.assertEqual([cell for cell in cells if _within(cell, column)],
+                                     [*made["cells"]["droppers"], made["cells"]["chest"]])
+                else:
+                    self.assertEqual(made["cells"], {
+                        "lever": placed.world_cell(rule.lever),
+                        "plants": tuple(placed.world_cell(c) for c in rule.plants),
+                        "pistons": tuple(placed.world_cell(c) for c in rule.pistons),
+                        "hoppers": tuple(placed.world_cell(c) for c in rule.hoppers),
+                        "chest": placed.world_cell(rule.chest)})
+                    self.assertEqual(len(made["cells"]["plants"]), rule.count)
+                    self.assertEqual(made["read"], (made["box"],))
+        boxes = [given[label]["box"] for label, _ in bm.HARVESTS_AT]
+        for i, (a0, a1) in enumerate(boxes):
+            for b0, b1 in boxes[i + 1:]:
+                apart = max(max(b0[k] - a1[k], a0[k] - b1[k]) - 1 for k in range(3))
+                self.assertGreaterEqual(apart, 3, (a0, a1, b0, b1))
+        self.assertEqual(bm.harvests_boxes(given), (
+            [box for label, _ in bm.HARVESTS_AT for box in given[label]["read"]],
+            [given["lift of 2"]["box"], given["lift of 5"]["box"]]))
+        self.assertEqual(list_worksites(world), [])
+        save = MinecraftSave.load(world)
+        self.assertEqual(bm.seed_files(save, boxes, OVERWORLD),
+                         [os.path.join("dimensions", "minecraft", "overworld", "region",
+                                       "r.-1.0.mca")])
+
+    def test_each_stands_as_written_and_verifies_clean(self):
+        """Read back from what was saved, every cell of each box is the state
+        the circuit settled, air where it writes none; every dropper, chest
+        and hopper holds nothing, and the row's plants stand ripe; no entity
+        in any box; and each verifies clean as its rule, at rest and as it
+        stands."""
+        given = harvests_copy(self.directory)
+        save = MinecraftSave.load(self.directory)
+        dim = save.dimension(OVERWORLD)
+        for label, _ in bm.HARVESTS_AT:
+            placed = given[label]["placed"]
+            low, high = given[label]["box"]
+            written = placed.world_cells()
+            cells = given[label]["cells"]
+            with self.subTest(machine=label):
+                for y in range(low[1], high[1] + 1):
+                    for z in range(low[2], high[2] + 1):
+                        for x in range(low[0], high[0] + 1):
+                            standing = save.get_block(x, y, z, dimension=OVERWORLD)
+                            self.assertEqual(standing.canonical(),
+                                             written.get((x, y, z), _AIR).canonical(),
+                                             (x, y, z))
+                stored = {}
+                for chunk in bm._chunks(low, high):
+                    found, unplaced = bm._stored_block_entities(dim, chunk, low, high)
+                    self.assertEqual(unplaced, [])
+                    stored.update(found)
+                if "droppers" in cells:
+                    self.assertEqual(set(stored), {*cells["droppers"], cells["chest"]})
+                else:
+                    self.assertEqual(set(stored), {*cells["hoppers"], cells["chest"]})
+                    for cell in cells["plants"]:
+                        self.assertEqual(str(save.get_block(*cell, dimension=OVERWORLD)),
+                                         f"{stock.WART}[age=3]")
+                for cell, tag in stored.items():
+                    self.assertEqual(list(tag.get("Items") or []), [], cell)
+                self.assertEqual(save.entities_in(low, high, dimension=OVERWORLD).entities,
+                                 [])
+                self.assertEqual(placed.verify(save, dimension=OVERWORLD, at_rest=True), [])
+                self.assertEqual(placed.verify(save, dimension=OVERWORLD), [])
+
+    def test_the_measures_are_the_arithmetic_and_the_vendored_records(self):
+        """Each lift's measures are its rule's ``arithmetic()``, the lift of 2
+        units' the vendored record of its layout facing south to the tick;
+        the row of 3 plants' ripe round still 3 ticks after each throw, its
+        vendored record's, and the row of 6's its rule's own; refused, in
+        this code's words, where the row's family is not vendored."""
+        given = harvests_copy(self.directory)
+        measures = bm.harvests_measures(given)
+        self.assertEqual(measures, {
+            "lift of 2": {"first": 56, "all": 236, "stopped": 54},
+            "lift of 5": {"first": 128, "all": 308, "stopped": 126},
+            "row of 3": {"cut_2": 3, "back_2": 3},
+            "row of 6": {"cut_2": 3, "back_2": 3}})
+        for label in ("lift of 2", "lift of 5"):
+            height = HARVEST_MACHINES[label][0].height
+            self.assertEqual(measures[label]["all"], 8 * height + 188)
+        for label, family, name in (("lift of 2", "droppers", "lift"),
+                                    ("row of 3", "harvesters", "harvest")):
+            pin = HARVEST_MACHINES[label][0].circuit().layout_digest()
+            (record,) = [record for record in sc.read_cases(
+                os.path.join(_ROOT, "fixtures", "machines", f"{family}.json"))
+                if record.pin == pin and record.scenario_name == name
+                and (record.facing, record.mirrored) == ("south", False)]
+            self.assertEqual(measures[label],
+                             {key: record.measures[key] for key in measures[label]})
+        empty = os.path.join(self.directory, "fixtures")
+        os.makedirs(empty)
+        with mock.patch.object(bm, "_FIXTURES", empty), \
+                self.assertRaises(NBTError) as caught:
+            bm.harvests_measures(given)
+        self.assertEqual(str(caught.exception), (
+            f"fixtures/machines/harvesters.json is not there: the family has not been "
+            f"vendored, so no measure of it is known (python tools/probe_machines.py "
+            f"--version {proven.GAME_VERSION} --family harvesters)"))
+
+    def make_harvests(self, *more):
+        # The world is made before ``harvests_world`` is patched, or the
+        # mock's ``harvests_copy`` would call the mock again.
+        _harvests_made()
+        with quiet() as out, mock.patch.object(bm, "harvests_world",
+                                               side_effect=harvests_copy) as made:
+            code = bm.main(["--make-harvests", *more])
+        return code, out.getvalue(), made
+
+    def printed(self):
+        """``(world, given, args, then, out)``: the harvests' world written
+        to a directory, and the command ``--make-harvests`` printed for it,
+        read by the bench's own parser and ``--then`` reader."""
+        world = os.path.join(self.directory, "made")
+        code, out, made = self.make_harvests(world)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(made.call_args_list, [mock.call(world)])
+        given = harvests_copy(os.path.join(self.directory, "again"))
+        (line,) = [line.strip() for line in out.splitlines()
+                   if line.strip().startswith("python tools/bench_machine.py")]
+        self.assertEqual(line, bm.harvests_command(world, given,
+                                                   bm.harvests_measures(given)))
+        parser = bm._parser()
+        args = parser.parse_args(shlex.split(line)[2:])
+        return world, given, args, bm._then(args.then, parser), out
+
+    def test_make_harvests_lifts_and_cuts_in_place(self):
+        """The printed command: each lift's clock and column a ``--box`` and
+        its whole box a ``--box-ends``, each row's box a ``--box``; 16 iron
+        ingots put in each lift's bottom dropper's first slot; each lift's
+        lever used, its chest read holding 15 of the ingots and of any at
+        ``8 H + 188 - 1`` and 16 a tick later, the lever used again and the
+        lift read after its ``stopped`` window, ``8 H + 26``, every dropper
+        untriggered and empty and the clock's box as at ``first``, and as
+        at ``last``; each row's lever used and the row read at 3, every
+        piston extended, used again and read at 3, every plant cell air,
+        then read after the scenario's wait, ``60 + 40 n``, its chest
+        holding ``2 n`` to ``4 n`` wart and of any, every hopper empty; at
+        ``last`` each lift's chest 16 ingots and every dropper and hopper
+        empty; a wait of 20; vendored at ``harvests.json``. No verb but
+        use, wait and read; every use, count, range and expectation in a
+        box the run reads at that read."""
+        world, given, args, then, out = self.printed()
+        names = bm.read_names(then)
+        parser = bm._parser()
+        boxes = [bm._box(box[:3], box[3:]) for box in args.box]
+        ends = [bm._box(box[:3], box[3:]) for box in args.box_ends]
+        self.assertEqual((args.world, args.seeded, args.vendor, args.wait),
+                         (world, True, bm.HARVESTS_VENDOR, bm.SEEDED_WAIT))
+        self.assertEqual(args.vendor, "fixtures/machines/seeded/harvests.json")
+        self.assertEqual(os.path.normpath(os.path.join(_ROOT, args.vendor)),
+                         os.path.normpath(os.path.join(SEEDED_DIR, "harvests.json")))
+        self.assertEqual((boxes, ends), bm.harvests_boxes(given))
+        self.assertEqual(len(boxes), 6)
+        self.assertEqual(ends, [given["lift of 2"]["box"], given["lift of 5"]["box"]])
+        self.assertEqual({verb for verb, _ in then}, {"use", "wait", "read"})
+        ingot, wart = stock.SORTED_FIRST, stock.WART
+        self.assertEqual(bm._puts(args.put), [
+            (given[label]["cells"]["bottom"], ingot, 16, 0)
+            for label in ("lift of 2", "lift of 5")])
+        self.assertEqual(bm.HARVESTS_OFFSET, 0)
+        wanted_then = []
+        for label, prefix in (("lift of 2", "lift2"), ("lift of 5", "lift5")):
+            height = HARVEST_MACHINES[label][0].height
+            lever = given[label]["cells"]["lever"]
+            wanted_then += [("use", lever), ("wait", 8 * height + 187),
+                            ("read", f"{prefix}_1"), ("wait", 1), ("read", f"{prefix}_2"),
+                            ("use", lever), ("wait", 8 * height + 26),
+                            ("read", f"{prefix}_3")]
+        for label, prefix in (("row of 3", "row3"), ("row of 6", "row6")):
+            count = HARVEST_MACHINES[label][0].count
+            lever = given[label]["cells"]["lever"]
+            wanted_then += [("use", lever), ("wait", 3), ("read", f"{prefix}_1"),
+                            ("use", lever), ("wait", 3), ("read", f"{prefix}_2"),
+                            ("wait", 60 + 40 * count), ("read", f"{prefix}_3")]
+        self.assertEqual(then, wanted_then)
+        found = {}
+        for name, cell, state in bm._expects(args.expect, names, parser):
+            found.setdefault(name, {})[cell] = str(state)
+        wanted = {}
+        for label, prefix in (("lift of 2", "lift2"), ("lift of 5", "lift5")):
+            wanted[f"{prefix}_3"] = {cell: "minecraft:dropper[triggered=false]"
+                                     for cell in given[label]["cells"]["droppers"]}
+        for label, prefix in (("row of 3", "row3"), ("row of 6", "row6")):
+            cells = given[label]["cells"]
+            wanted[f"{prefix}_1"] = {cell: "minecraft:piston[extended=true]"
+                                     for cell in cells["pistons"]}
+            wanted[f"{prefix}_2"] = {cell: "minecraft:air" for cell in cells["plants"]}
+        self.assertEqual(found, wanted)
+        counts = bm._holds_at(args.holds_at, names, parser)
+        wanted_counts = []
+        for label, prefix in (("lift of 2", "lift2"), ("lift of 5", "lift5")):
+            chest = given[label]["cells"]["chest"]
+            wanted_counts += [(f"{prefix}_1", chest, ingot, 15),
+                              (f"{prefix}_1", chest, None, 15),
+                              (f"{prefix}_2", chest, ingot, 16),
+                              (f"{prefix}_2", chest, None, 16)]
+            wanted_counts += [(f"{prefix}_3", cell, None, 0)
+                              for cell in given[label]["cells"]["droppers"]]
+        for label, prefix in (("row of 3", "row3"), ("row of 6", "row6")):
+            wanted_counts += [(f"{prefix}_3", cell, None, 0)
+                              for cell in given[label]["cells"]["hoppers"]]
+        self.assertEqual(counts, wanted_counts)
+        ranges = bm._holds_between(args.holds_between, names, parser)
+        wanted_ranges = []
+        for label, prefix in (("row of 3", "row3"), ("row of 6", "row6")):
+            count = HARVEST_MACHINES[label][0].count
+            chest = given[label]["cells"]["chest"]
+            wanted_ranges += [(f"{prefix}_3", chest, wart, 2 * count, 4 * count),
+                              (f"{prefix}_3", chest, None, 2 * count, 4 * count)]
+        self.assertEqual(ranges, wanted_ranges)
+        holds = bm._holds(args.holds)
+        wanted_holds = []
+        for label in ("lift of 2", "lift of 5"):
+            cells = given[label]["cells"]
+            wanted_holds += [(cells["chest"], ingot, 16), (cells["chest"], None, 16)]
+            wanted_holds += [(cell, None, 0) for cell in cells["droppers"]]
+        for label in ("row of 3", "row of 6"):
+            wanted_holds += [(cell, None, 0) for cell in given[label]["cells"]["hoppers"]]
+        self.assertEqual(holds, wanted_holds)
+        same = bm._sames(args.same, names, parser)
+        self.assertEqual(same, [("first", "lift2_3", boxes[0]),
+                                ("first", "last", boxes[0]),
+                                ("first", "lift5_3", boxes[2]),
+                                ("first", "last", boxes[2])])
+        uses = [value for verb, value in then if verb == "use"]
+        self.assertTrue(all(bm._box_index(boxes, cell) is not None for cell in uses))
+        for name, cell, _ in bm._expects(args.expect, names, parser):
+            self.assertIsNotNone(bm._read_index(boxes, ends, name, cell), (name, cell))
+        for name, cell, *_ in (*counts, *ranges):
+            self.assertIsNotNone(bm._read_index(boxes, ends, name, cell), (name, cell))
+        for cell, *_ in holds:
+            self.assertIsNotNone(bm._read_index(boxes, ends, "last", cell), cell)
+        self.assertIn("the lift of 2 at run, the lift of 5 at tiled, the row of 3 at "
+                      "run, the row of 6 at tiled; finish() found nothing it refuses, and "
+                      "left 34 findings not judged", out)
+        self.assertIn("hash class 1; its rule's arithmetic first 56, all 236, stopped "
+                      "54 ticks; 8 findings not judged", out)
+        self.assertIn("hash class 3; its rule's own cut_2 3, back_2 3 ticks; 6 findings "
+                      "not judged", out)
+        self.assertNotIn("HARVESTS_OFFSET", out)
+
+    def test_the_offset_moves_both_lifts_reads_and_nothing_else(self):
+        """:data:`bm.HARVESTS_OFFSET` moves each lift's two chest reads by
+        its ticks, the wait between them a tick, and nothing of the rows;
+        the printed command says so; a read it would move to the pull or
+        before it is refused, naming the lift."""
+        given = harvests_copy(self.directory)
+        measures = bm.harvests_measures(given)
+        (_, then, *rest) = bm.harvests_steps(given, measures)
+        with mock.patch.object(bm, "HARVESTS_OFFSET", 2):
+            (_, moved, *still) = bm.harvests_steps(given, measures)
+        self.assertEqual(still, rest)
+        changed = [(a, b) for a, b in zip(then, moved) if a != b]
+        self.assertEqual(changed, [(("wait", 235), ("wait", 237)),
+                                   (("wait", 307), ("wait", 309))])
+        with mock.patch.object(bm, "HARVESTS_OFFSET", -235), \
+                self.assertRaises(NBTError) as caught:
+            bm.harvests_steps(given, measures)
+        self.assertEqual(str(caught.exception), (
+            "the lift of 2's chest would be read 0 ticks after the pull, and a read "
+            "comes 1 tick after it or later"))
+        _harvests_made()
+        world = os.path.join(self.directory, "offset")
+        with quiet() as out, mock.patch.object(bm, "harvests_world",
+                                               side_effect=harvests_copy), \
+                mock.patch.object(bm, "HARVESTS_OFFSET", 1):
+            code = bm.main(["--make-harvests", world])
+        self.assertEqual(code, 0, out.getvalue())
+        self.assertIn("each lift's chest is read +1 ticks from its arithmetic "
+                      "(HARVESTS_OFFSET)", out.getvalue())
+
+    def test_the_dry_form_of_the_printed_command_plans_without_a_game(self):
+        """The printed command with ``--dry-run``, the installed game's
+        version patched to the shipped table's: exit 0, every step of
+        :func:`bm.seeded_steps` printed, the two lifts' whole boxes read
+        only at the ends, and nothing launched or written."""
+        world, given, args, then, _ = self.printed()
+        line = bm.harvests_command(world, given, bm.harvests_measures(given))
+        listing = _listing(world)
+
+        def launched(*_, **__):
+            raise AssertionError("a dry run launched the game")
+
+        with mock.patch.object(pm, "read_version", return_value=dict(VERSION)), \
+                mock.patch.object(gh, "run", launched), quiet() as out:
+            code = bm.main(shlex.split(line)[2:] + ["--dry-run"])
+        self.assertEqual(code, 0, out.getvalue())
+        printed = [json.loads(text.strip()) for text in out.getvalue().splitlines()
+                   if text.startswith("  {")]
+        boxes, ends = bm.harvests_boxes(given)
+        self.assertEqual(printed, bm.seeded_steps(boxes, then=then, wait=args.wait,
+                                                  puts=bm._puts(args.put), ends=ends))
+        self.assertIn(f"seeded: 8 boxes (2 read only first and last) in {OVERWORLD}, "
+                      f"1 file seeded, 2 puts, {len(then)} steps after them, a wait of "
+                      f"20 ticks", out.getvalue())
+        self.assertTrue(out.getvalue().endswith("a dry run: nothing run, nothing written\n"))
+        self.assertEqual(_listing(world), listing)
+
+    def test_the_harvests_steps_refuse_what_the_run_cannot_take(self):
+        """In this code's words: a lift or a row turned; a lift's scenario
+        with no stopped window; a row's scenario with no ripe range."""
+        given = harvests_copy(self.directory)
+        measures = bm.harvests_measures(given)
+        for label in ("lift of 2", "row of 3"):
+            rule = HARVEST_MACHINES[label][0]
+            turned = dict(given[label], placed=rule.turned(Frame((-495, 72, 22), "east")))
+            with self.subTest(label=label), self.assertRaises(NBTError) as caught:
+                bm.harvests_steps(dict(given, **{label: turned}), measures)
+            self.assertIn(f"the {label}'s steps are its rule's, in the cells of the "
+                          f"unturned machine", str(caught.exception))
+        lift = next(scenario for scenario in HARVEST_MACHINES["lift of 2"][0].scenarios()
+                    if scenario.name == "lift")
+        bare = Scenario("lift", tuple(step for step in lift.steps
+                                      if not isinstance(step, Still)))
+        with mock.patch.object(DropperElevator, "scenarios", lambda self: (bare,)), \
+                self.assertRaises(NBTError) as caught:
+            bm.harvests_steps(given, measures)
+        self.assertEqual(str(caught.exception), (
+            "the lift of 2 scenario lift has no one put, no all count of the whole put "
+            "or no stopped window for the harvests' run to ask"))
+        (harvest,) = HARVEST_MACHINES["row of 3"][0].scenarios()
+        bare = Scenario("harvest", tuple(step for step in harvest.steps
+                                         if not (isinstance(step, Holds)
+                                                 and step.name == "ripe")))
+        with mock.patch.object(PistonHarvester, "scenarios", lambda self: (bare,)), \
+                self.assertRaises(NBTError) as caught:
+            bm.harvests_steps(given, measures)
+        self.assertEqual(str(caught.exception), (
+            "the row of 3 scenario harvest has no counted count, no ripe range or no "
+            "wait before it for the harvests' run to ask"))
+
+    def test_a_machine_written_at_another_proof_is_refused_naming_its_family(self):
+        real = Builder.machine
+
+        def lowered(builder, placed, **kwargs):
+            result = real(builder, placed, **kwargs)
+            if kwargs.get("name") == "lift of 5":
+                result.proof = result.proof._replace(level="run")
+            return result
+
+        world = os.path.join(self.directory, "world")
+        with mock.patch.object(Builder, "machine", lowered), \
+                self.assertRaises(NBTError) as caught:
+            bm.harvests_world(world)
+        self.assertTrue(str(caught.exception).startswith(
+            "the lift of 5 machine was written at run, "), str(caught.exception))
+        self.assertTrue(str(caught.exception).endswith(
+            f", and the harvests' seeded run asks it of the game only written at tiled: "
+            f"vendor its family first (python tools/probe_machines.py --version "
+            f"{proven.GAME_VERSION} --family droppers)"), str(caught.exception))
+        # Nothing of the lift of 5 or after it is written.
+        save = MinecraftSave.load(world)
+        for label, at in bm.HARVESTS_AT[1:]:
+            self.assertTrue(all(save.get_block(*cell).name in AIR_IDS
+                                for cell in HARVEST_MACHINES[label][0].at(
+                                    *at).world_cells()), label)
+
+    def test_a_seamed_site_or_a_taken_one_is_refused_before_a_write(self):
+        """Before any machine is written: the lift of 5 at a seamed site,
+        its origin checked by ``scenario.site_class``, naming the shifts onto
+        an interior one; and the row of 6's box over the row of 3's. Nothing
+        of any machine is written."""
+        at = dict(bm.HARVESTS_AT)
+        rule = HARVEST_MACHINES["lift of 5"][0]
+        # A seamed origin for the lift of 5: its box's low corner carries
+        # across a multiple of 2^16 in the hash's low bits.
+        size = tuple(b - a + 1 for a, b in zip(*rule.at(0, 0, 0).box(volume=False)))
+        seamed = next((x, 72, z) for z in range(0, 64) for x in range(-480, -470)
+                      if sc.site_class(rule.at(x, 72, z).corner(), size) is None)
+        placed = rule.at(*seamed)
+        shifts = ", ".join(str(shift)
+                           for shift in sc.nearest_interior(placed.corner(), size)[:3])
+        cases = (
+            ({"lift of 5": seamed},
+             (f"the lift of 5 machine holds dust or a piston and stands at {seamed}, a "
+              f"seamed site, and every such machine of the harvests' world stands at an "
+              f"interior hash class: shift it by one of {shifts}",)),
+            ({"row of 6": (-499, 72, 36)},
+             ("the row of 6 machine's box", "overlaps the row of 3 machine's")))
+        for count, (moved, words) in enumerate(cases):
+            sites = tuple((label, moved.get(label, at[label]))
+                          for label, _ in bm.HARVESTS_AT)
+            world = os.path.join(self.directory, f"world{count}")
+            with self.subTest(moved=moved):
+                with mock.patch.object(bm, "HARVESTS_AT", sites), \
+                        self.assertRaises(NBTError) as caught:
+                    bm.harvests_world(world)
+                for word in words:
+                    self.assertIn(word, str(caught.exception))
+                save = MinecraftSave.load(world)
+                for label, site in bm.HARVESTS_AT:
+                    self.assertTrue(all(
+                        save.get_block(*cell, dimension=OVERWORLD).name in AIR_IDS
+                        for cell in HARVEST_MACHINES[label][0].at(*site).world_cells()),
+                        label)
+
+    def test_what_finish_finds_is_refused_and_nothing_is_saved(self):
+        """What ``finish()`` finds -- a block the game will not keep, a
+        machine fault, one not at rest, a finding not judged of no
+        machine's, and one of a lift's that is no net -- is refused in this
+        code's words, and nothing is saved."""
+        real = Builder.finish
+
+        def finding(builder, *args, **kwargs):
+            found = real(builder, *args, **kwargs)
+            found.unsupported.append("a torch on air")
+            found.machines.append("a lamp unlit")
+            found.machines_unjudged.append("a cell nobody judged")
+            found.machines_unjudged.append(
+                "machine 'lift of 2': not judged: the walk from its stand")
+            found.machines_not_at_rest.append("machine 'row of 3': a stroke out")
+            return found
+
+        world = os.path.join(self.directory, "world")
+        with mock.patch.object(Builder, "finish", finding), \
+                self.assertRaises(NBTError) as caught:
+            bm.harvests_world(world)
+        self.assertTrue(str(caught.exception).startswith(
+            "finish() found what a harvests' world must not hold: the game will not "
+            "keep a torch on air; a machine fault: a lamp unlit; not at rest: machine "
+            "'row of 3': a stroke out; not judged: a cell nobody judged; not judged: "
+            "machine 'lift of 2': not judged: the walk from its stand"),
+            str(caught.exception))
+        save = MinecraftSave.load(world)
+        for label, at in bm.HARVESTS_AT:
+            self.assertTrue(all(save.get_block(*cell).name in AIR_IDS
+                                for cell in HARVEST_MACHINES[label][0].at(
+                                    *at).world_cells()), label)
+
+    def test_a_rule_the_catalog_lacks_is_refused_by_name(self):
+        """``harvest_rule`` refuses a rule with no catalog entry as an
+        ``NBTError`` naming it, never a bare ``StopIteration``."""
+        with mock.patch.object(catalog, "RULES", ()):
+            with self.assertRaises(NBTError) as caught:
+                bm.harvest_rule("lift of 2")
+        self.assertIn("the catalog has no entry for DropperElevator", str(caught.exception))
+
+    def test_a_directory_that_holds_something_or_another_option_is_refused(self):
+        with open(os.path.join(self.directory, "keep.txt"), "w", encoding="utf-8") as handle:
+            handle.write("kept")
+        listing = _listing(self.directory)
+        code, out, made = self.make_harvests(self.directory)
+        self.assertEqual(code, 2, out)
+        self.assertIn(f"refused: {self.directory} is there and is not empty: the "
+                      f"harvests' world is made in a new directory", out)
+        self.assertEqual(made.call_args_list, [])
+        self.assertEqual(_listing(self.directory), listing)
+        new = os.path.join(self.directory, "new")
+        for more in (["--seeded"], ["--wait", "100"], [self.directory],
+                     ["--away"],
+                     ["--holds-between", "last", "1", "2", "3", "any", "0", "1"]):
+            with self.subTest(more=more), quiet(), \
+                    contextlib.redirect_stderr(io.StringIO()) as err:
+                with self.assertRaises(SystemExit) as stopped:
+                    bm.main(["--make-harvests", new, *more])
+                self.assertEqual(stopped.exception.code, 2)
+                self.assertIn("--make-harvests makes a world and goes with nothing else",
                               err.getvalue())
             self.assertFalse(os.path.exists(new))
 

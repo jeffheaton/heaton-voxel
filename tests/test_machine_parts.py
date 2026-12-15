@@ -581,6 +581,24 @@ def every_note_part(at=AT):
                f"{NOTE_BLOCK}[instrument=harp,note={pitch},powered=false]")
 
 
+#: The crops :meth:`Part.crop` lays, written out here with each one's
+#: last age: nether wart, and tranche C's four field crops.
+CROP_AGES = {"minecraft:nether_wart": 3, "minecraft:wheat": 7,
+             "minecraft:carrots": 7, "minecraft:potatoes": 7,
+             "minecraft:beetroots": 3}
+
+
+def every_crop_part(at=AT):
+    """One part for every value of every intent argument of group 9's
+    constructor, with the state the parts module's docstring says it
+    writes: every crop at every age, and each ripe with the age left
+    out."""
+    for plant, ripe in CROP_AGES.items():
+        for age in range(ripe + 1):
+            yield Part.crop(at, plant, age=age), f"{plant}[age={age}]"
+        yield Part.crop(at, plant), f"{plant}[age={ripe}]"
+
+
 def every_entity_part(at=AT):
     """One part for every value of every intent argument of the two
     entity parts, with the occupant it puts in its cell, built here from
@@ -693,6 +711,15 @@ class ConstructorTests(unittest.TestCase):
                 self.assertEqual(part.occupant, occupant)
                 self.assertIsNone(part.contents)
         for part, state in every_note_part():
+            with self.subTest(part=part):
+                seen.add(part.kind)
+                self.assertEqual(list(part.cells), [AT])
+                self.assertEqual(str(part.cells[AT]), state)
+                self.assertIs(part.cells[AT].canonical(), part.cells[AT])
+                self.assertIsNone(part.contents)
+                self.assertIsNone(part.occupant)
+                self.assertFalse(part.casing)
+        for part, state in every_crop_part():
             with self.subTest(part=part):
                 seen.add(part.kind)
                 self.assertEqual(list(part.cells), [AT])
@@ -880,19 +907,22 @@ class ConstructorTests(unittest.TestCase):
             "trapdoor",
             "water",
             "lectern", "bulb", "painting",
-            "note"))
-        self.assertEqual(PART_KINDS[-11:-8], ("piston", "slime", "honey"),
+            "note",
+            "crop"))
+        self.assertEqual(PART_KINDS[-12:-9], ("piston", "slime", "honey"),
                          "phase 3's three, appended")
-        self.assertEqual(PART_KINDS[-8:-6], ("observer", "detector"),
+        self.assertEqual(PART_KINDS[-9:-7], ("observer", "detector"),
                          "group 1's two, appended after them")
-        self.assertEqual(PART_KINDS[-6:-5], ("trapdoor",),
+        self.assertEqual(PART_KINDS[-7:-6], ("trapdoor",),
                          "group 2's one, appended after those")
-        self.assertEqual(PART_KINDS[-5:-4], ("water",),
+        self.assertEqual(PART_KINDS[-6:-5], ("water",),
                          "group 3's one, appended after that")
-        self.assertEqual(PART_KINDS[-4:-1], ("lectern", "bulb", "painting"),
+        self.assertEqual(PART_KINDS[-5:-2], ("lectern", "bulb", "painting"),
                          "group 5's three, appended after that")
-        self.assertEqual(PART_KINDS[-1:], ("note",),
+        self.assertEqual(PART_KINDS[-2:-1], ("note",),
                          "group 8's one, appended after those")
+        self.assertEqual(PART_KINDS[-1:], ("crop",),
+                         "group 9's one, appended after that")
         self.assertEqual(PHASE1_KINDS,
                          PART_KINDS[:PART_KINDS.index("found") + 1])
 
@@ -1389,6 +1419,7 @@ class RefusalTests(unittest.TestCase):
                                                   on="north", **k),
             "note": lambda **k: Part.note(AT, pitch=0, instrument="harp",
                                           **k),
+            "crop": lambda **k: Part.crop(AT, "minecraft:nether_wart", **k),
         }
         intent = {"block": "casing=", "dust": "dot=", "repeater": "toward=",
                   "torch": "on=", "lever": "on=", "button": "on=",
@@ -1401,7 +1432,8 @@ class RefusalTests(unittest.TestCase):
                   "observer": "watching=", "detector": "inverted=",
                   "trapdoor": "against=", "water": "its cell alone",
                   "lectern": "reader=", "bulb": "lit=",
-                  "painting": "variant=", "note": "pitch="}
+                  "painting": "variant=", "note": "pitch=",
+                  "crop": "age="}
         self.assertEqual(set(calls), set(PART_KINDS) - {"found"})
         for kind, call in calls.items():
             for raw in ("facing", "face", "axis", "rotation", "orientation",
@@ -2228,7 +2260,8 @@ def _independently_refused(name: str) -> bool:
         or classes & PLAIN_REFUSED_CLASSES
         or family_of(name) is not None
         or (facts.source and aimed & set(properties_of(name)))
-        or facts.sticky)
+        or facts.sticky
+        or name in CROP_AGES)
 
 
 #: ``_plain``'s fifth reason: the classes a phase-1, a phase-3, a group-1 or
@@ -2320,6 +2353,11 @@ class PlainTests(unittest.TestCase):
                 want = weathering_words(name)
             elif classes[0] == "WeatheringCopperBulbBlock":
                 want = weathering_bulb_words(name)
+            elif name in CROP_AGES:
+                want = "use Part.crop"
+                if said != want:
+                    wrong.append(f"{name}: {said!r} wants {want!r}")
+                continue
             elif set(classes) & PART_CLASSES:
                 want = "use Part."
             elif family_of(name) is not None:
@@ -2379,10 +2417,12 @@ class PlainTests(unittest.TestCase):
                                 | set(parts._CONTENTS_CLASSES.values())),
                          sorted(set(PART_KINDS)
                                 - {"block", "found", "frame", "cart",
-                                   "painting", "water"}),
+                                   "painting", "water", "crop"}),
                          "every part that writes a block is sent a block "
                          "by its class: still water is sent to Part.water "
-                         "by its state, a source, which no class names")
+                         "by its state, a source, which no class names, "
+                         "and a crop to Part.crop by its id, since "
+                         "CropBlock is the torchflower crop's class too")
 
     def test_a_contents_part_writes_exactly_the_blocks_sent_to_it(self):
         """Every block whose own class sends it to a contents part is a
@@ -2815,6 +2855,8 @@ def _commuting_parts():
         yield part
     for part, _ in every_note_part():
         yield part
+    for part, _ in every_crop_part():
+        yield part
     for block in TURNING:
         for casing in FLAGS:
             yield Part.block(AT, block, casing=casing)
@@ -3008,7 +3050,8 @@ class CommutationTests(unittest.TestCase):
         write another state, or hang the item frame or the painting another
         way; and every kind with a direction meets such a frame, while a
         minecart, a slime block, a honey block, a daylight detector, a
-        copper bulb and a note block, which face nothing, never do."""
+        copper bulb, a note block and a crop, which face nothing, never
+        do."""
         moved = set()
         for part in _commuting_parts():
             base = None
@@ -3224,6 +3267,12 @@ ONE_OF_EACH = (
     (lambda: Part.note((1, 2, 3), pitch=12, instrument="bell"),
      "Part.note((1, 2, 3), pitch=12, instrument='bell')",
      "note block at (1, 2, 3), bell, pitch 12"),
+    (lambda: Part.crop((1, 2, 3), "nether_wart"),
+     "Part.crop((1, 2, 3), 'minecraft:nether_wart')",
+     "ripe nether wart at (1, 2, 3)"),
+    (lambda: Part.crop((0, 1, 0), "minecraft:wheat", age=2),
+     "Part.crop((0, 1, 0), 'minecraft:wheat', age=2)",
+     "wheat at (0, 1, 0), age 2 of 7"),
 )
 
 
@@ -4880,15 +4929,15 @@ class RigTests(unittest.TestCase):
         # tests/test_motion_rigs.py holds: a family of their own, so that
         # these 146 stand as the game ran them.
         # The observer, the daylight detector, the trapdoor, still water,
-        # the lectern, the waxed copper bulb, the painting and the note
-        # block have no rig at all: they meet the game in the catalog rules
-        # SLICE_MET names, so that no rig sends these 146 to the game again
-        # (core set, groups 1 to 3, and groups 5 and 8).
+        # the lectern, the waxed copper bulb, the painting, the note block
+        # and the crop have no rig at all: they meet the game in the catalog
+        # rules SLICE_MET names, so that no rig sends these 146 to the game
+        # again (core set, groups 1 to 3, and groups 5, 8 and 9).
         motion = {"piston", "slime", "honey"}
         sliced = set(SLICE_MET)
         self.assertEqual(sliced, {"observer", "detector", "trapdoor",
                                   "water", "lectern", "bulb", "painting",
-                                  "note"})
+                                  "note", "crop"})
         self.assertEqual({case.part for case in self.cases},
                          set(PART_KINDS) - {"found"} - motion - sliced)
         self.assertEqual({case.part for case in self.cases
@@ -5707,7 +5756,7 @@ class StockTests(unittest.TestCase):
     NAMES = ("BAMBOO", "BOOK", "CARGO", "COUNTER", "DISPENSED", "FILTER",
              "FRAMED", "FUEL", "HELD", "PAINTING", "ROCKET", "SMELTABLE",
              "SMELTED", "SMELTS", "SORTED_FIRST", "SORTED_SECOND",
-             "SORTED_THIRD", "STRAY", "STRAY_ELSE")
+             "SORTED_THIRD", "STRAY", "STRAY_ELSE", "WART")
 
     def test_it_names_these_items_and_nothing_else(self):
         self.assertEqual(sorted(stock.__all__), sorted(self.NAMES))

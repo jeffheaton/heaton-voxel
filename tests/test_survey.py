@@ -1820,7 +1820,17 @@ FARM_FOOTING_OF = {
     "attached_pumpkin_stem": "_PUMPKIN_STEM_SOIL",
     "bamboo": "_BAMBOO_SOIL",              # BambooStalkBlock.canSurvive
     "bamboo_sapling": "_BAMBOO_SOIL",      # BambooSaplingBlock.canSurvive
+    "nether_wart": "_WART_SOIL",           # NetherWartBlock.mayPlaceOn
 }
+#: The harvester's footing, held to its tag apart from the others since the
+#: tag is vendored by run G-S: ``supports_nether_wart``, soul sand alone.
+WART_FOOTING_TAG = ("_WART_SOIL", "supports_nether_wart")
+#: The blocks other than the crops whose generated footing is unmodeled,
+#: each with the words ``block_facts.footing`` gives: nether wart, whose tag
+#: is no footing tag of the probe's (a footing rule may not change for the
+#: game it was read from). The crops, whose ``canSurvive`` reads the light
+#: engine first, are ``CROPS``'.
+UNMODELED_FOOTING = {"nether_wart": "matches no candidate"}
 #: The crops, whose ``canSurvive`` reads the light engine before its tag,
 #: so the generated footing is unmodeled and survey judges the tag alone.
 CROPS = ("wheat", "carrots", "potatoes", "beetroots", "torchflower_crop",
@@ -1872,6 +1882,23 @@ class FarmFootingTests(unittest.TestCase):
                 self.assertEqual(sorted(getattr(self.survey, table)),
                                  self.tagged(tag))
 
+    def test_wart_soil_is_supports_nether_wart(self):
+        """Read the vendored ``supports_nether_wart``, which run G-S
+        appends to the fixture: red until it has."""
+        table, tag = WART_FOOTING_TAG
+        self.assertIn(tag, set(self.tags), "not vendored until run G-S")
+        self.assertEqual(sorted(getattr(self.survey, table)),
+                         self.tagged(tag))
+
+    def test_wart_soil_is_soul_sand_alone(self):
+        """The copy as the jar's own tag file has it
+        (``data/minecraft/tags/block/supports_nether_wart.json``), and the
+        one table nether wart reads."""
+        self.assertEqual(self.survey._WART_SOIL, frozenset({"soul_sand"}))
+        self.assertIs(self.survey._farm_footing("nether_wart"),
+                      self.survey._WART_SOIL)
+        self.assertTrue(self.survey._farm_candidate("minecraft:nether_wart"))
+
     def test_what_keeps_farmland_is_maintains_farmland(self):
         """Read the vendored ``maintains_farmland``, which run G-shapes
         appends to the fixture: red until it has."""
@@ -1879,19 +1906,21 @@ class FarmFootingTests(unittest.TestCase):
                          self.tagged("maintains_farmland"))
 
     def test_each_farm_block_is_held_to_its_own_tag_and_nothing_else_is(self):
-        """Every block of the game: the twelve farm blocks answer their
+        """Every block of the game: the thirteen farm blocks answer their
         table, and nothing else answers one. A stem's and bamboo's table
         is the tag the game's own ``canSurvive`` names, as the probe read
         it (``block_facts.footing``); a crop's footing there is unmodeled,
         since it reads the light engine first, which survey names as not
-        judged."""
+        judged; and nether wart's is unmodeled there too, survey's copy of
+        ``supports_nether_wart`` being what judges it."""
         from heaton_voxel.block_defaults import BLOCK_DEFAULTS
         from heaton_voxel.craft.block_facts import footing
 
         farm = self.survey._farm_footing
         self.assertEqual(sorted(n for n in self.bare if farm(n) is not None),
                          sorted(FARM_FOOTING_OF))
-        tag_of = {table: tag for table, tag in FARM_FOOTING_TAGS.items()}
+        tag_of = dict(FARM_FOOTING_TAGS)
+        tag_of[WART_FOOTING_TAG[0]] = WART_FOOTING_TAG[1]
         for name, table in FARM_FOOTING_OF.items():
             with self.subTest(name=name):
                 self.assertIs(farm(name), getattr(self.survey, table))
@@ -1901,6 +1930,11 @@ class FarmFootingTests(unittest.TestCase):
                     self.assertTrue(isinstance(rule, str)
                                     and rule.startswith("unmodeled:")
                                     and "getLightEngine" in rule, rule)
+                elif name in UNMODELED_FOOTING:
+                    self.assertTrue(isinstance(rule, str)
+                                    and rule.startswith("unmodeled:")
+                                    and UNMODELED_FOOTING[name] in rule, rule)
+                    self.assertNotIn(f"#{tag_of[table]}", rule)
                 else:
                     self.assertEqual(rule, (("down", f"#{tag_of[table]}"),))
         self.assertIn("not judged", self.survey._farm_footing.__doc__)
@@ -1977,6 +2011,37 @@ class FarmFootingTests(unittest.TestCase):
                           for i, off in enumerate(footings.values()) if off}
                          | {((14, 64, 6), "off its soil"),
                             ((6, 63, 6), "covered farmland")})
+
+    def test_nether_wart_stands_on_soul_sand_and_nothing_else(self):
+        """``NetherWartBlock.mayPlaceOn``: the ``supports_nether_wart`` tag,
+        soul sand alone, at every age and whatever the light. On sand,
+        farmland, stone, an id the game lacks and air it is named; wart is
+        no solid block, so the farmland under it is kept."""
+        footings = {"minecraft:soul_sand": False, "minecraft:sand": True,
+                    "minecraft:farmland[moisture=7]": True,
+                    "minecraft:stone": True, "minecraft:soul_soil": True,
+                    "minecraft:modded_xyz": True, "minecraft:air": True}
+        for i, (ground, off) in enumerate(footings.items()):
+            self.put(i * 2, 63, 10, ground)
+            self.put(i * 2, 64, 10, f"minecraft:nether_wart[age={i % 4}]")
+        found = self.found()
+        self.assertEqual(found, {((i * 2, 64, 10), "off its soil")
+                                 for i, off in enumerate(footings.values())
+                                 if off})
+        reasons = {f.cell: f.reason for f in self.survey.unsupported(
+            self.save, (0, 60, 0), (15, 70, 15))}
+        self.assertEqual(reasons[(2, 64, 10)],
+                         "nether wart grows only on soul sand, not on "
+                         "minecraft:sand")
+
+    def test_nether_wart_a_plan_lays_is_held_to_its_soil(self):
+        """Through the overlay, as a writer's audit reads a plan: wart the
+        plan lays on stone is named, on soul sand kept."""
+        self.put(2, 63, 12, "minecraft:soul_sand")
+        overlay = {(2, 64, 12): "minecraft:nether_wart[age=3]",
+                   (4, 64, 12): "minecraft:nether_wart[age=3]"}
+        self.assertEqual(self.found(overlay=overlay),
+                         {((4, 64, 12), "off its soil")})
 
     def test_a_young_pitcher_crop_is_one_block_and_an_old_one_two(self):
         """``PitcherCropBlock.isDouble``: age 3 or more. A pitcher crop

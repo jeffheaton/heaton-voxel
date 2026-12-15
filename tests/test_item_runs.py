@@ -275,7 +275,16 @@ STAYS_PRESSED = 20
 #: hoppers stand enabled throughout, its passing records keeping no trace,
 #: a ``Grow`` making it chance. What that group taught the table is the
 #: note block's ``powered`` and the dispenser's ``triggered``
-#: (``tests/test_group8_runs.py``).
+#: (``tests/test_group8_runs.py``). The ninth group's, ``droppers`` and
+#: ``harvesters``, are walked too. The dropper elevator's ``lift`` traces
+#: show a dropper's ``triggered`` at 1, 2 and 3 units in every one of its
+#: eight frames, since each dropper of the column fires once a period of
+#: the clock and its ``Holds`` read the column between; its ``restart``,
+#: read with the same three keys, shows the lever alone. It holds no
+#: hopper or button. The harvester's hoppers stand enabled throughout, its
+#: passing records keeping no trace, a ``Grow`` making it chance. That
+#: group taught the table nothing new: the dropper's entry was phase 2's
+#: (``tests/test_group9_runs.py``).
 TAUGHT = {
     ("minecraft:hopper", "enabled"): frozenset(
         {("part_hopper_locked", "south", False)}
@@ -283,7 +292,10 @@ TAUGHT = {
            for case in ("bench.ticker_race", "bench.ticker_race_2",
                         "hopper_clock_1", "hopper_clock_5")
            for facing, mirrored in FRAMES}),
-    ("minecraft:dropper", "triggered"): frozenset({("part_dropper_spills", "south", False)}),
+    ("minecraft:dropper", "triggered"): frozenset(
+        {("part_dropper_spills", "south", False)}
+        | {(f"dropper_elevator_{n}", facing, mirrored)
+           for n in (1, 2, 3) for facing, mirrored in FRAMES}),
     (BUTTON, "powered"): frozenset(
         {("part_dropper_spills", "south", False)}
         | {("jeb_door", facing, mirrored) for facing, mirrored in FRAMES}),
@@ -903,8 +915,9 @@ class PlayTests(unittest.TestCase):
         unlocked, or its dropper fired. Of every passing case of every
         family, judged again from its trace, the lock rig, and the two
         races and the hopper clock's two samples in every frame, show a
-        hopper's ``enabled`` changing after the wake, and the spill rig a
-        dropper's ``triggered``; no other case shows either."""
+        hopper's ``enabled`` changing after the wake, and the spill rig and
+        the dropper elevator's three samples in every frame a dropper's
+        ``triggered``; no other case shows either."""
         for block, prop in (("minecraft:hopper", "enabled"),
                             ("minecraft:dropper", "triggered")):
             with self.subTest(block=block):

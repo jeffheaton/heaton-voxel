@@ -1508,6 +1508,21 @@ def _held_as(found, want) -> bool:
     return _same_standing(found, want, played(want.name))
 
 
+def _crops(placed) -> dict:
+    """``{world cell: plant id}`` of every crop of the placed circuit
+    ``placed`` (``Part.crop``), in cell order: the cells its own work
+    cuts, which stand at rest empty or holding their plant at any age."""
+    return dict(sorted((placed.world_cell(part.at), part.intent["plant"])
+                       for part in placed.parts if part.kind == "crop"))
+
+
+def _cut_or_grown(found, plant) -> bool:
+    """Whether ``found`` -- as the game loads a crop's cell, or None where
+    it could not be read -- stands there at rest: empty, the cell after a
+    harvest, or holding the crop's ``plant`` at any age."""
+    return found is not None and (_empty(found) or found.name == plant)
+
+
 def _exactly(found, want) -> bool:
     """Whether ``found`` is ``want`` state for state, each canonical, None
     being a cell left empty: the motion model's cells against a pose."""
@@ -1537,7 +1552,9 @@ def stroke_poses(placed, view) -> dict:
       cell -- a travel in progress;
     * else ``"rest"`` where every cell holds what the rule lays there
       (``world_cells()``), as it may stand in play (``_same_standing``
-      with :func:`played`), and every other cell of it is empty;
+      with :func:`played`), and every other cell of it is empty -- a
+      crop's cell (``Part.crop``) at rest empty, the row after a harvest,
+      or holding its plant at any age;
     * else ``"out"`` where every cell holds what the stroke's pose
       (``world_pose(name)``) has there, the same way;
     * else ``"neither"``, with the first cell that holds neither -- or,
@@ -1547,7 +1564,14 @@ def stroke_poses(placed, view) -> dict:
     A cell that cannot be read holds neither. Geometry against the rule,
     never the game: what a stroke does is :func:`motion_check`'s."""
     rest = placed.world_cells()
+    crops = _crops(placed)
     poses: dict = {}
+
+    def resting(cell, found) -> bool:
+        if cell in crops:
+            return _cut_or_grown(found, crops[cell])
+        return _held_as(found, rest.get(cell))
+
     for stroke in placed.world_strokes():
         cells = placed.world_stroke_cells(stroke.name)
         found = {cell: view.state(cell) for cell in cells}
@@ -1556,7 +1580,7 @@ def stroke_poses(placed, view) -> dict:
         if moving is not None:
             poses[stroke.name] = ("moving", moving)
             continue
-        if all(_held_as(found[cell], rest.get(cell)) for cell in cells):
+        if all(resting(cell, found[cell]) for cell in cells):
             poses[stroke.name] = ("rest", None)
             continue
         out = placed.world_pose(stroke.name)
@@ -1564,7 +1588,7 @@ def stroke_poses(placed, view) -> dict:
             poses[stroke.name] = ("out", None)
             continue
         astray = [cell for cell in cells
-                  if not _held_as(found[cell], rest.get(cell))]
+                  if not resting(cell, found[cell])]
         poses[stroke.name] = ("neither", next(
             (cell for cell in astray
              if not _held_as(found[cell], out.get(cell))), astray[0]))
@@ -1851,7 +1875,9 @@ def motion_check(placed, save=None, *, overlay=None, block_entities=None,
       and the return: a block it pulls back that the extension did not
       move, so a sticky return dragging another of the machine's blocks
       along is a fault inside the claim too; then with ``returns`` the
-      stroke's cells after it other than the rest, and
+      stroke's cells after it other than the rest -- each crop's cell the
+      stroke cuts (``world_cuts(name)``) expected empty, the rest having
+      the plant there -- and
       without it each moved block not standing where the extension left
       it -- each a fault naming the first cell;
     * for a piston with no stroke, what it would move, named and not
@@ -2037,8 +2063,12 @@ def motion_check(placed, save=None, *, overlay=None, block_entities=None,
             continue
         home = replayed[1].view
         if stroke.returns:
+            # A crop the extension cut is gone: the stroke comes back with
+            # its cell empty, and every other cell as the rest has it.
+            cut = set(placed.world_cuts(name))
             for cell in cells:
-                found, want = home.state(cell), planned.get(cell)
+                found = home.state(cell)
+                want = None if cell in cut else planned.get(cell)
                 if not _exactly(found, want):
                     faults.append(f"{label} does not come back as its rule "
                                   f"declares: pulled back, {cell} holds "
@@ -2410,6 +2440,11 @@ def verify(circuit, save, *, overlay=None, block_entities=None, entities=(),
       ``at_rest=True`` it is one line, ``"grown: <cell> holds <block>,
       which its rule lets grow there"``, in its place in the order, as a
       stroke found out is one line, and with ``at_rest=False`` nothing;
+    * a crop's cell (``Part.crop``) found empty, the row after a harvest,
+      is no complaint either: with ``at_rest=True`` it is one line, ``"cut:
+      <cell> is empty, where its rule plants <plant>"``, and with
+      ``at_rest=False`` nothing; its plant at another age is a growth, the
+      line above;
     * each cell an entity of the rule stands or hangs in
       (``world_entities()``) holds no block, and exactly one entity of its
       id stands there, by the cell its ``Pos`` falls in -- an item frame
@@ -2446,6 +2481,7 @@ def verify(circuit, save, *, overlay=None, block_entities=None, entities=(),
     planned = circuit.world_cells()
     contents = circuit.world_block_entities()
     grows = circuit.world_grows()
+    crops = _crops(circuit)
     view = PlanView.over(save, overlay=overlay, block_entities=block_entities,
                          entities=entities, dimension=dimension)
     complaints: list[str] = []
@@ -2523,6 +2559,10 @@ def verify(circuit, save, *, overlay=None, block_entities=None, entities=(),
         found, nothing = read(cell)
         if nothing is not None:
             complaints.append(nothing)
+        elif cell in crops and _empty(found):
+            if at_rest:
+                complaints.append(f"cut: {cell} is empty, where its rule "
+                                  f"plants {crops[cell]}")
         elif not (_same_crown(found, want) if at_rest
                   else _same_standing(found, want, played(want.name))):
             if not grown(cell, found):

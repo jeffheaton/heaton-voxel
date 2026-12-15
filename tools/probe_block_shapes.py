@@ -1914,6 +1914,12 @@ VENDORED_TAGS = {
                           "(FarmlandBlock.shouldMaintainFarmland)",
     "does_not_block_hoppers": "over a hopper, a full block it still picks "
                               "items up through (HopperBlockEntity)",
+    # Appended for the harvester (later track, group 9). Not a footing
+    # tag here (FOOTING_TAGS): a footing rule may not change for the game
+    # it was read from, so block_facts keeps wart unmodeled and survey's
+    # copy of this tag is what judges it.
+    "supports_nether_wart": "a footing: nether wart "
+                            "(NetherWartBlock.mayPlaceOn)",
 }
 #: The vendored tags a footing may be (:func:`read_footing`): each a block
 #: tag a plant's class asks of the block under it. A block is held to one

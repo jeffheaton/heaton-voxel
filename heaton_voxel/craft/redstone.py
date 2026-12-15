@@ -7225,14 +7225,25 @@ def item_container(view: PlanView, cell):
     return _item_container(view, _cell(cell))
 
 
+#: Why a dropper's pass is never judged, in every finding that names one:
+#: a dropper moves an item only on a tick scheduled at a rising signal
+#: (``DispenserBlock.neighborChanged`` schedules it 4 on, and
+#: ``DispenserBlock.tick`` calls ``dispenseFrom``; javap, 26.4), and a
+#: route here follows no signal.
+_DROPPER_PASS = ("a dropper passes an item on only when it is fired, and what "
+                 "fires it is not followed")
+
+
 class _Loose(NamedTuple):
-    """An edge of the hoppers' routes that is not judged: the hopper that
-    makes it, the containers items would leave by it (``starts``, each by
-    its first cell), and why it is not judged."""
+    """An edge of the hoppers' routes that is not judged: the hopper or the
+    dropper that makes it (``hopper``), the containers items would leave by
+    it (``starts``, each by its first cell), why it is not judged, and
+    whether a dropper's pass makes it (``dropper``)."""
 
     hopper: tuple
     starts: tuple
     words: str
+    dropper: bool = False
 
 
 class _Routes:
@@ -7257,8 +7268,13 @@ class _Routes:
         self.joins: list = []       # (hopper, node not the machine's)
         for cell in asked:
             state = view.state(cell)
-            if state is not None and _family(state) == "hopper":
+            if state is None:
+                continue
+            family = _family(state)
+            if family == "hopper":
                 self._hopper(cell, state, rest.states.get(cell))
+            elif family == "dropper":
+                self._dropper(cell, state)
 
     def container(self, cell):
         """:func:`item_container` at ``cell``, read once."""
@@ -7277,6 +7293,40 @@ class _Routes:
     def _link(self, start, end) -> None:
         self.forward.setdefault(start, set()).add(end)
         self.backward.setdefault(end, set()).add(start)
+
+    def _dropper(self, cell, state: BlockState) -> None:
+        """The edge the dropper at ``cell`` makes, never judged: a dropper
+        passes what it holds into the container it faces, and drops it into
+        the open where it faces none (``DropperBlock.getDispenseMethods``
+        gives ``DispenseBehaviorIds.DROPPER``, whose
+        ``dispense_behavior/dropper.json`` is ``insert_into_container``,
+        then ``drop_item``; ``InsertIntoContainerDispenseBehavior.execute``
+        over ``HopperBlockEntity.getContainerAt``; javap, 26.4), but only
+        when it is fired, which a route does not follow
+        (:data:`_DROPPER_PASS`). So items that reach it may leave by it and
+        may not: a sink only it might lead to is unjudged, and it is never
+        stranded. A dispenser makes no edge."""
+        ahead_cell = _at(cell, _properties(state)["facing"])
+        ahead = self.container(ahead_cell)
+        if isinstance(ahead, Unknown):
+            where = (f"where the dropper at {cell} would pass items cannot be said "
+                     f"({ahead.reason})")
+        elif ahead.kind == "none":
+            where = (f"the dropper at {cell} faces {ahead_cell}, where it finds no "
+                     f"container, and would drop items into the open")
+        elif not _routed(ahead):
+            where = (f"the dropper at {cell} would pass items into "
+                     f"{_noun(ahead.block)} at {ahead.cells[0]}, whose slots a route "
+                     f"here does not follow before M3")
+        elif not self.ours(ahead.cells[0]):
+            where = (f"the dropper at {cell} would pass items into "
+                     f"{_box_words(self.view, ahead.cells[0])} at {ahead.cells[0]}, "
+                     f"which is not among the machine's cells")
+        else:
+            where = (f"the dropper at {cell} would pass items into "
+                     f"{_box_words(self.view, ahead.cells[0])} at {ahead.cells[0]}")
+        self.loose.append(_Loose(cell, (cell,), f"{where}, but {_DROPPER_PASS}",
+                                 True))
 
     def _hopper(self, cell, state: BlockState, settled) -> None:
         """The edges the hopper at ``cell`` carries at rest
@@ -7499,6 +7549,10 @@ def _net_findings(routes: _Routes, view, name: str, sources, sinks) -> tuple:
         else:
             ends[sink] = found.cells[0]
     goals = set(ends.values())
+    # A dropper that is one of the net's own sinks is where its items end:
+    # what it passes on once fired is no part of this net.
+    loose = [entry for entry in routes.loose
+             if not (entry.dropper and entry.hopper in goals)]
     leads = _closure(routes.backward, goals)
     spread = {source: _parents(routes.forward, start) for source, start in starts.items()}
     reached: set = set()
@@ -7507,7 +7561,7 @@ def _net_findings(routes: _Routes, view, name: str, sources, sinks) -> tuple:
     made = []
     for source in sorted(starts):
         parents = spread[source]
-        leaving = [entry for entry in routes.loose if set(entry.starts) & set(parents)]
+        leaving = [entry for entry in loose if set(entry.starts) & set(parents)]
         for sink in sorted(ends):
             if ends[sink] in parents:
                 made.append(ItemRoute(name, source, sink, True, _path(
@@ -7576,10 +7630,25 @@ def _net_findings(routes: _Routes, view, name: str, sources, sinks) -> tuple:
                 f"the hopper at {hopper} pulls items out of {_box_words(view, node)} "
                 f"at {node} above it, which is not among the machine's cells: what "
                 f"it holds joins the net there")))
+    # A dropper's pass is named only where it can matter to the net: the
+    # dropper is one the net's items reach, and no judged edge carries them
+    # on from it to a sink, or a source whose items reach it does not reach
+    # every sink by one. Where a judged route already carries them, the pass
+    # is one more way out, as a second hopper under a chest is, and is not
+    # named; and a net with no sink says so of each source instead.
+    short = {made_route.source for made_route in made if made_route.reached is not True}
+
+    def matters(entry) -> bool:
+        if not entry.dropper:
+            return entry.hopper in on_net or bool(set(entry.starts) & reached)
+        if not sinks or entry.hopper not in reached:
+            return False
+        return entry.hopper not in leads or any(
+            entry.hopper in spread[source] for source in short)
+
     named: set = set()
-    for entry in routes.loose:
-        if (entry.hopper in on_net or set(entry.starts) & reached) \
-                and (entry.hopper, entry.words) not in named:
+    for entry in loose:
+        if matters(entry) and (entry.hopper, entry.words) not in named:
             named.add((entry.hopper, entry.words))
             findings.append(Finding("unjudged", name, entry.hopper, entry.words))
     if not sinks:
@@ -7593,7 +7662,7 @@ def _net_findings(routes: _Routes, view, name: str, sources, sinks) -> tuple:
         onward = _closure(routes.forward, (node,))
         if any(not routes.ours(each) for each in onward):
             continue
-        if any(set(entry.starts) & onward for entry in routes.loose):
+        if any(set(entry.starts) & onward for entry in loose):
             continue
         findings.append(Finding("stranded", name, node, (
             f"the net's items reach {_box_words(view, node)} at {node} and can go "
@@ -7650,6 +7719,19 @@ def item_routes(view: PlanView, cells, nets) -> RouteReport:
     ``"stranded"``; and every edge not judged that touches the net, a sink
     that only such an edge might reach, and a source or a sink that cannot
     be read ``"unjudged"``, never a fault and never dropped.
+
+    A dropper among the cells makes an edge of its own, never judged: into
+    the container it faces, inside the cells or out of them, or into the
+    open where it faces none, since a dropper passes an item on only when
+    it is fired, and what fires it is not followed. So a sink only a
+    dropper might lead to is ``"unjudged"``, and the dropper is never
+    ``"stranded"``. The pass is named only where it can matter: at a
+    dropper the net's items reach, where no judged edge carries them on
+    from it to a sink, or where a source whose items reach it falls short
+    of a sink. A dropper that is a sink of the net is where its items end,
+    and its pass is no part of that net; one a judged route already
+    carries on from, toward every sink, is one more way out, as a second
+    hopper under a chest is, and is not named. A dispenser makes no edge.
 
     What a hopper moves, and when, is not followed: counts, order and
     timing are not read, so a full container still takes items here.

@@ -445,6 +445,48 @@ suggested, was measured by the group's prototype -- a piece lost about
 once in 1,940 harvests, since an observer cannot watch the cell its own
 arm cuts and the second piece falls onto the arm -- and is not built.
 
+The later track's group 9 adds ``DropperElevator``, in the module
+``droppers`` and the family ``droppers``, which answers "water streams,
+item elevators" for the item elevator: a column of droppers, three levels a
+unit, each dropper fired by a tap of casing beside it from a held
+``RepeaterClock((1, 1))`` whose wave climbs round the column 8 ticks a
+level, passing one item up a level each period into a chest at the top.
+The row names it, so :data:`ANSWERS` gains nothing for it: its row names
+its class. The row stays partly answered: its ``ItemStream`` and
+``BubbleLift`` need captured water and are tranche C's, and no entry
+answers them yet. It is built as a tiling of one unit of three levels, so
+its entry's depth is ``"F (tiled)"`` where the row keeps the plan's "F";
+its samples are the rule's :attr:`~.droppers.DropperElevator.UNITS`, 1, 2
+and 3 units cased in stone, and any other count up to
+:attr:`~.droppers.DropperElevator.MOST`, 20, is ``tiled``. Each sample's
+cases are the rule's own ``cases()``: the lift asked ``lift``, at 2 units
+alone ``restart`` beside it -- the clock stopped with items in the column
+and started again -- and at 1 unit alone its twin, unit 0's first chain
+repeater turned round, asked ``twin_scenarios()``, which fails at
+``first``. Its dust makes every case positional. Neither of its nets is
+judged by the static checks, one running through the clock's loop and the
+other through droppers, so it is written only at ``run`` or ``tiled``.
+
+The same group adds ``PistonHarvester``, in the module ``harvester`` and
+the family ``harvesters``, which answers "piston over a row", whose row
+names it: a row of nether wart on soul sand, a plain piston beside each
+plant, every piston fired at once by one floor lever's dust line lying on
+glass, as ``BambooFarm``'s is, each arm cutting its plant into a gutter
+over one line of hoppers to a chest. :data:`ANSWERS` gains nothing for it:
+its row names its class. It is built as a tiling of one plant, so its
+entry's depth is ``"F (tiled)"`` where the row keeps the plan's "F"; its
+samples are the rule's :attr:`~.harvester.PistonHarvester.UNITS`, 1, 2, 3
+and 14 plants cased in stone: the far end, 14, the most one lever's line
+carries (:attr:`~.harvester.PistonHarvester.MOST`), is a run sample and not
+argued, and 4 to 13 are ``tiled``. Each sample's cases are the rule's own
+``cases()``: the row asked ``harvest``, two rounds of young plants counted
+exactly and one ripe round held to a range, with a pose of every arm out
+and home in each, and at 1 plant alone its twin, its piston pushing away
+from the row, asked ``twin_scenarios()``, the same steps less the six
+poses. A farmland crop is refused by name, since the arm turns its
+farmland to dirt, and replanting is by laying the machine again over
+itself. ``proof="static"`` writes it at 1 plant only.
+
 :data:`ANSWERS` is where a written rule answers a row that writes it under
 another name: :data:`CATALOG` is the plan's text and does not move, so a
 class a row does not name says there which of the row's expressions it is,
@@ -827,6 +869,14 @@ RULES = (
               tuple((("count", count), ("casing", "minecraft:stone"))
                     for count in (1, 2, 3, 7)), "F (tiled)",
               ("sugar cane, bamboo",)),
+    RuleEntry("DropperElevator", "droppers", "droppers",
+              tuple((("count", count), ("casing", "minecraft:stone"))
+                    for count in (1, 2, 3)), "F (tiled)",
+              ("water streams, item elevators",)),
+    RuleEntry("PistonHarvester", "harvester", "harvesters",
+              tuple((("count", count), ("casing", "minecraft:stone"))
+                    for count in (1, 2, 3, 14)), "F (tiled)",
+              ("piston over a row",)),
 )
 
 #: A written rule's class where a row of the plan writes it under another

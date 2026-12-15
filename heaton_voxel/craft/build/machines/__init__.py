@@ -29,7 +29,8 @@ and the rest of the doors of the later track's fifth group,
 seventh, :class:`PistonElevator`, :class:`PistonDoor4` and
 :class:`PistonBolt`, and the music, the fireworks and the bamboo farm of
 its eighth, :class:`NoteSequencer`, :class:`FireworkShow` and
-:class:`BambooFarm`)
+:class:`BambooFarm`, and the item elevator and the harvester of its ninth,
+:class:`DropperElevator` and :class:`PistonHarvester`)
 and the proof levels -- are
 exported from here; the rest is imported from its module:
 
@@ -95,6 +96,10 @@ exported from here; the rest is imported from its module:
   the line: ``FireworkShow``.
 * ``bamboo`` -- the farm of a plant cut by a lever, a row of pistons at
   once: ``BambooFarm``.
+* ``droppers`` -- a column of droppers that lifts items up into a chest:
+  ``DropperElevator``.
+* ``harvester`` -- a row of nether wart, every plant cut at once by one
+  lever: ``PistonHarvester``.
 
 Where each design came from
 ---------------------------
@@ -522,6 +527,30 @@ Where each design came from
 |                        | the serpentine hopper line and the seven-unit      |
 |                        | limit; fixture ``fixtures/machines/bamboos.json``  |
 +------------------------+----------------------------------------------------+
+| ``DropperElevator``    | a column of droppers clocked to pass items up,     |
+|                        | each dropper firing at its tap's rising edge, is   |
+|                        | common knowledge of the game (the Minecraft Wiki's |
+|                        | "Tutorials/Item transportation" describes one in   |
+|                        | words; the game's ``DropperBlock``,                |
+|                        | ``DispenserBlock``, ``DiodeBlock``,                |
+|                        | ``RedstoneTorchBlock``); ours: the taps, the       |
+|                        | three-phase feed climbing round the column 8 ticks |
+|                        | a level from a held ``RepeaterClock((1, 1))``, the |
+|                        | return run kept from every dropper, and the        |
+|                        | refusals that hold it so; fixture                  |
+|                        | ``fixtures/machines/droppers.json``                |
++------------------------+----------------------------------------------------+
+| ``PistonHarvester``    | a piston sweeping a crop into hoppers is common    |
+|                        | knowledge of the game (the Minecraft Wiki's        |
+|                        | "Tutorials/Crop farming" describes one in words;   |
+|                        | the game's ``NetherWartBlock``,                    |
+|                        | ``PistonBaseBlock``, ``RedstoneWireBlock``,        |
+|                        | ``HopperBlockEntity``); ours: nether wart on soul  |
+|                        | sand under a glowstone roof, ``BambooFarm``'s      |
+|                        | glass-bed feed, the gutter over one line of        |
+|                        | hoppers, and the fourteen-plant limit; fixture     |
+|                        | ``fixtures/machines/harvesters.json``              |
++------------------------+----------------------------------------------------+
 """
 
 from . import catalog  # noqa: F401
@@ -537,12 +566,14 @@ from .circuit import (HAND, LAYOUT_FORMAT, NET_KINDS, PORT_KINDS,  # noqa: F401
 from .displays import SevenSegment  # noqa: F401
 from .door3 import PistonDoor3  # noqa: F401
 from .door4 import PistonDoor4  # noqa: F401
+from .droppers import DropperElevator  # noqa: F401
 from .fireworks import FireworkShow  # noqa: F401
 from .flipflops import TFlipFlop  # noqa: F401
 from .flush import JebDoor  # noqa: F401
 from .flying import FlyingMachine  # noqa: F401
 from .gallery import PaintingDoor  # noqa: F401
 from .gourds import GourdFarm  # noqa: F401
+from .harvester import PistonHarvester  # noqa: F401
 from .hatches import HatchEntrance  # noqa: F401
 from .hidden import HiddenDoor  # noqa: F401
 from .itemways import HopperClock, HopperRun, ItemSorter  # noqa: F401
@@ -562,7 +593,8 @@ from .timing import DaylightClock, RepeaterClock  # noqa: F401
 
 __all__ = ["BambooFarm", "BookKey", "Calculator", "CaneFarm", "Circuit",
            "CombinationLock",
-           "DaylightClock", "FireworkShow", "Flight", "FlyingMachine",
+           "DaylightClock", "DropperElevator", "FireworkShow", "Flight",
+           "FlyingMachine",
            "Found", "GourdFarm",
            "HAND", "HatchEntrance", "HiddenDoor", "HopperClock", "HopperRun",
            "ItemSorter", "JebDoor", "Joined", "LAYOUT_FORMAT", "LampSwitch",
@@ -571,6 +603,7 @@ __all__ = ["BambooFarm", "BookKey", "Calculator", "CaneFarm", "Circuit",
            "PART_KINDS",
            "PORT_KINDS", "PROOF_LEVELS", "PaintingDoor", "Part", "PistonBolt",
            "PistonDoor", "PistonDoor3", "PistonDoor4", "PistonElevator",
+           "PistonHarvester",
            "Port", "Proof", "Ram", "RepeaterClock",
            "RetractableBridge", "SevenSegment", "SmelterArray", "Stroke",
            "SwitchedLights", "TFlipFlop", "Tiled", "Tiles", "VOLUMES",
