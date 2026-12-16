@@ -599,6 +599,43 @@ def every_crop_part(at=AT):
         yield Part.crop(at, plant), f"{plant}[age={ripe}]"
 
 
+#: The joins :meth:`Part.rail` takes, written out here in the order each
+#: shape names its sides: the two straight runs, which a powered rail
+#: takes too, and the four corners, a plain rail's alone.
+STRAIGHT_JOINS = (("north", "south"), ("east", "west"))
+CORNER_JOINS = (("south", "east"), ("south", "west"), ("north", "west"),
+                ("north", "east"))
+
+
+def every_rail_part(at=AT):
+    """One part for every value of every intent argument of group 10's
+    rail, with the state the parts module's docstring says it writes:
+    every flat shape of a plain rail, its joins given in either order, and
+    every straight shape of a powered rail, powered and not, each dry."""
+    for joins in STRAIGHT_JOINS + CORNER_JOINS:
+        state = f"minecraft:rail[shape={'_'.join(joins)},waterlogged=false]"
+        yield Part.rail(at, joins), state
+        yield Part.rail(at, joins[::-1], kind="plain"), state
+    for joins in STRAIGHT_JOINS:
+        for powered in FLAGS:
+            yield (Part.rail(at, joins, kind="powered", powered=powered),
+                   f"minecraft:powered_rail[powered={_b(powered)},"
+                   f"shape={'_'.join(joins)},waterlogged=false]")
+
+
+#: The seven types a villager is, by their bare names, written out here.
+VILLAGER_TYPES = ("desert", "jungle", "plains", "savanna", "snow", "swamp",
+                  "taiga")
+
+
+def every_villager_part(at=AT):
+    """One part for every type :meth:`Part.villager` takes, by bare name
+    and with the type left out, with the occupant it puts in its cell."""
+    for word in VILLAGER_TYPES:
+        yield Part.villager(at, type=word), Occupant.villager(word)
+    yield Part.villager(at), Occupant.villager("plains")
+
+
 def every_entity_part(at=AT):
     """One part for every value of every intent argument of the two
     entity parts, with the occupant it puts in its cell, built here from
@@ -728,6 +765,22 @@ class ConstructorTests(unittest.TestCase):
                 self.assertIsNone(part.contents)
                 self.assertIsNone(part.occupant)
                 self.assertFalse(part.casing)
+        for part, state in every_rail_part():
+            with self.subTest(part=part):
+                seen.add(part.kind)
+                self.assertEqual(list(part.cells), [AT])
+                self.assertEqual(str(part.cells[AT]), state)
+                self.assertIs(part.cells[AT].canonical(), part.cells[AT])
+                self.assertIsNone(part.contents)
+                self.assertIsNone(part.occupant)
+                self.assertFalse(part.casing)
+        for part, occupant in every_villager_part():
+            with self.subTest(part=part):
+                seen.add(part.kind)
+                self.assertEqual(dict(part.cells), {}, "it writes no block")
+                self.assertEqual(part.at, AT)
+                self.assertEqual(part.occupant, occupant)
+                self.assertIsNone(part.contents)
         self.assertEqual(seen, set(PART_KINDS) - {"found"})
 
     def test_a_trapdoor_stands_against_its_side(self):
@@ -908,21 +961,24 @@ class ConstructorTests(unittest.TestCase):
             "water",
             "lectern", "bulb", "painting",
             "note",
-            "crop"))
-        self.assertEqual(PART_KINDS[-12:-9], ("piston", "slime", "honey"),
+            "crop",
+            "rail", "villager"))
+        self.assertEqual(PART_KINDS[-14:-11], ("piston", "slime", "honey"),
                          "phase 3's three, appended")
-        self.assertEqual(PART_KINDS[-9:-7], ("observer", "detector"),
+        self.assertEqual(PART_KINDS[-11:-9], ("observer", "detector"),
                          "group 1's two, appended after them")
-        self.assertEqual(PART_KINDS[-7:-6], ("trapdoor",),
+        self.assertEqual(PART_KINDS[-9:-8], ("trapdoor",),
                          "group 2's one, appended after those")
-        self.assertEqual(PART_KINDS[-6:-5], ("water",),
+        self.assertEqual(PART_KINDS[-8:-7], ("water",),
                          "group 3's one, appended after that")
-        self.assertEqual(PART_KINDS[-5:-2], ("lectern", "bulb", "painting"),
+        self.assertEqual(PART_KINDS[-7:-4], ("lectern", "bulb", "painting"),
                          "group 5's three, appended after that")
-        self.assertEqual(PART_KINDS[-2:-1], ("note",),
+        self.assertEqual(PART_KINDS[-4:-3], ("note",),
                          "group 8's one, appended after those")
-        self.assertEqual(PART_KINDS[-1:], ("crop",),
+        self.assertEqual(PART_KINDS[-3:-2], ("crop",),
                          "group 9's one, appended after that")
+        self.assertEqual(PART_KINDS[-2:], ("rail", "villager"),
+                         "group 10's two, appended after that")
         self.assertEqual(PHASE1_KINDS,
                          PART_KINDS[:PART_KINDS.index("found") + 1])
 
@@ -1420,6 +1476,8 @@ class RefusalTests(unittest.TestCase):
             "note": lambda **k: Part.note(AT, pitch=0, instrument="harp",
                                           **k),
             "crop": lambda **k: Part.crop(AT, "minecraft:nether_wart", **k),
+            "rail": lambda **k: Part.rail(AT, ("east", "west"), **k),
+            "villager": lambda **k: Part.villager(AT, **k),
         }
         intent = {"block": "casing=", "dust": "dot=", "repeater": "toward=",
                   "torch": "on=", "lever": "on=", "button": "on=",
@@ -1433,12 +1491,16 @@ class RefusalTests(unittest.TestCase):
                   "trapdoor": "against=", "water": "its cell alone",
                   "lectern": "reader=", "bulb": "lit=",
                   "painting": "variant=", "note": "pitch=",
-                  "crop": "age="}
+                  "crop": "age=", "rail": "kind=", "villager": "type="}
         self.assertEqual(set(calls), set(PART_KINDS) - {"found"})
         for kind, call in calls.items():
             for raw in ("facing", "face", "axis", "rotation", "orientation",
                         "shape", "half", "hinge", "type", "attachment",
                         "north", "south", "east", "west", "up", "down"):
+                if (kind, raw) == ("villager", "type"):
+                    # The game's own word for a villager's type is the
+                    # intent argument it is: what it refuses is a type.
+                    continue
                 with self.subTest(kind=kind, raw=raw):
                     self.assertRefused(TypeError,
                                        lambda: call(**{raw: "north"}),
@@ -2201,11 +2263,19 @@ class RefusalTests(unittest.TestCase):
             "glass -- and minecraft:piston_head[facing=up] is not one: a "
             "piston's arm stands only while its piston is out, and a part "
             "writes a piston retracted")
+        # A plain and a powered rail have their part since group 10, and
+        # the other two rails are named as group 11's.
+        for block in ("minecraft:rail", "minecraft:powered_rail",
+                      "minecraft:rail[shape=north_east]",
+                      "minecraft:powered_rail[powered=true]"):
+            self.assertRefused(NBTError, lambda: Part.block(AT, block),
+                               "use Part.rail")
+        for block in ("minecraft:activator_rail", "minecraft:detector_rail"):
+            self.assertRefused(NBTError, lambda: Part.block(AT, block),
+                               "reads a signal", "comes with group 11",
+                               "Part.rail lays a plain or a powered rail")
         # And the readers a later phase brings a part for.
         for block, words in (("minecraft:tnt", "Part.tnt, phase M6"),
-                             ("minecraft:rail", "Part.rails, phase M4"),
-                             ("minecraft:powered_rail",
-                              "Part.rails, phase M4"),
                              ("minecraft:oak_door", "doors and gates, "
                               "phase M1"),
                              ("minecraft:oak_fence_gate", "doors and gates, "
@@ -2358,6 +2428,20 @@ class PlainTests(unittest.TestCase):
                 if said != want:
                     wrong.append(f"{name}: {said!r} wants {want!r}")
                 continue
+            elif name in ("minecraft:rail", "minecraft:powered_rail"):
+                want = "use Part.rail"
+                if said != want:
+                    wrong.append(f"{name}: {said!r} wants {want!r}")
+                continue
+            elif name in ("minecraft:activator_rail",
+                          "minecraft:detector_rail"):
+                want = ("a block that reads a signal is a part with a rest "
+                        "rule; none for it yet: an activator or a detector "
+                        "rail comes with group 11, and Part.rail lays a "
+                        "plain or a powered rail")
+                if said != want:
+                    wrong.append(f"{name}: {said!r} wants {want!r}")
+                continue
             elif set(classes) & PART_CLASSES:
                 want = "use Part."
             elif family_of(name) is not None:
@@ -2392,11 +2476,23 @@ class PlainTests(unittest.TestCase):
                          "a note block's part has come")
         self.assertEqual(dict(parts._READERS_PLANNED),
                          {"TntBlock": "Part.tnt, phase M6",
-                          "BaseRailBlock": "Part.rails, phase M4",
                           "DoorBlock": "doors and gates, phase M1",
                           "FenceGateBlock": "doors and gates, phase M1"},
                          "the readers a later phase still brings a part "
-                         "for")
+                         "for: the rails' row went when Part.rail came "
+                         "(group 10)")
+        self.assertEqual(dict(parts._RAIL_BLOCKS),
+                         {"plain": "minecraft:rail",
+                          "powered": "minecraft:powered_rail"})
+        self.assertEqual(set(parts._RAILS_LATER.values()),
+                         {"minecraft:activator_rail",
+                          "minecraft:detector_rail"})
+        self.assertEqual(
+            {name for name in BLOCK_IDS
+             if parts._BASE_RAIL in classes_of(name)},
+            set(parts._RAIL_BLOCKS.values())
+            | set(parts._RAILS_LATER.values()),
+            "the four rails, each either Part.rail's or group 11's")
         self.assertNotIn("CopperBulbBlock", parts._READERS_PLANNED,
                          "a copper bulb's part has come")
         self.assertEqual(parts._WEATHERING_BULB, "WeatheringCopperBulbBlock")
@@ -2417,12 +2513,16 @@ class PlainTests(unittest.TestCase):
                                 | set(parts._CONTENTS_CLASSES.values())),
                          sorted(set(PART_KINDS)
                                 - {"block", "found", "frame", "cart",
-                                   "painting", "water", "crop"}),
+                                   "painting", "water", "crop", "rail",
+                                   "villager"}),
                          "every part that writes a block is sent a block "
                          "by its class: still water is sent to Part.water "
                          "by its state, a source, which no class names, "
-                         "and a crop to Part.crop by its id, since "
-                         "CropBlock is the torchflower crop's class too")
+                         "a crop to Part.crop by its id, since "
+                         "CropBlock is the torchflower crop's class too, "
+                         "and a rail to Part.rail by its id, since "
+                         "PoweredRailBlock is the activator rail's class "
+                         "too")
 
     def test_a_contents_part_writes_exactly_the_blocks_sent_to_it(self):
         """Every block whose own class sends it to a contents part is a
@@ -2857,6 +2957,10 @@ def _commuting_parts():
         yield part
     for part, _ in every_crop_part():
         yield part
+    for part, _ in every_rail_part():
+        yield part
+    for part, _ in every_villager_part():
+        yield part
     for block in TURNING:
         for casing in FLAGS:
             yield Part.block(AT, block, casing=casing)
@@ -2865,15 +2969,24 @@ def _commuting_parts():
 def _standing(part: Part) -> list:
     """``part`` and what a circuit needs to hold it: a block part alone,
     an item frame with a block of smooth stone on the side it hangs on, and
-    a minecart with one under it, since a circuit refuses an entity with
-    nothing of its own to hang or stand on."""
+    a minecart or a villager with one under it, since a circuit refuses an
+    entity with nothing of its own to hang or stand on."""
     if part.kind in ("frame", "painting"):
         return [part, Part.block(_beside(part.at, part.intent["on"]),
                                  "minecraft:smooth_stone")]
-    if part.kind == "cart":
+    if part.kind in ("cart", "villager"):
         return [part, Part.block(_beside(part.at, "down"),
                                  "minecraft:smooth_stone")]
     return [part]
+
+
+def _one(part: Part) -> Circuit:
+    """A circuit named ``one`` of ``part`` and what it needs to hold it
+    (:func:`_standing`), a villager's stall with the cell over it kept
+    clear as ``access``, as a circuit asks."""
+    volume = ({_beside(part.at, "up"): "access"}
+              if part.kind == "villager" else None)
+    return Circuit(_standing(part), name="one", volume=volume)
 
 
 #: The intent arguments that name a direction, which a frame turns:
@@ -2907,6 +3020,9 @@ def _placed_alike(part: Part, frame: Frame, *, turn: bool = True) -> Part:
                 intent[key] = frame.heading(intent[key])
         if part.kind == "block":
             intent["block"] = frame.state(intent["block"])
+        if part.kind == "rail":
+            intent["joins"] = tuple(frame.heading(side)
+                                    for side in intent["joins"])
     return getattr(Part, part.kind)((x - ox, y - oy, z - oz), **intent)
 
 
@@ -2995,11 +3111,10 @@ class CommutationTests(unittest.TestCase):
         made = list(_commuting_parts())
         for part in made:
             # Built once, placed by each frame in turn.
-            base = Circuit(_standing(part), name="one")
+            base = _one(part)
             for frame in FRAMES:
                 turned = base.turned(frame)
-                alike = Circuit(_standing(_placed_alike(part, frame)),
-                                name="one").at(*frame.origin)
+                alike = _one(_placed_alike(part, frame)).at(*frame.origin)
                 self.assertEqual(turned.world_cells(), alike.world_cells(),
                                  (part, frame))
                 held = turned.world_block_entities()
@@ -3061,10 +3176,9 @@ class CommutationTests(unittest.TestCase):
                     continue
                 moved.add(part.kind)
                 if base is None:
-                    base = Circuit(_standing(part), name="one")
+                    base = _one(part)
                 turned = base.turned(frame)
-                stayed = Circuit(_standing(stay),
-                                 name="one").at(*frame.origin)
+                stayed = _one(stay).at(*frame.origin)
                 if part.occupant is None:
                     self.assertNotEqual(turned.world_cells(),
                                         stayed.world_cells(), (part, frame))
@@ -3076,7 +3190,7 @@ class CommutationTests(unittest.TestCase):
                                  "button", "hopper", "dropper", "dispenser",
                                  "chest", "barrel", "furnace", "comparator",
                                  "frame", "piston", "observer", "trapdoor",
-                                 "lectern", "painting"})
+                                 "lectern", "painting", "rail"})
         # A floor lever's handle, left out, is the north the frame turns.
         lever = Part.lever(AT, on="down")
         west = FRAMES[1]
@@ -3273,6 +3387,21 @@ ONE_OF_EACH = (
     (lambda: Part.crop((0, 1, 0), "minecraft:wheat", age=2),
      "Part.crop((0, 1, 0), 'minecraft:wheat', age=2)",
      "wheat at (0, 1, 0), age 2 of 7"),
+    (lambda: Part.rail((1, 0, 0), ("west", "east")),
+     "Part.rail((1, 0, 0), ('east', 'west'))",
+     "rail at (1, 0, 0) joining east and west"),
+    (lambda: Part.rail((2, 0, 0), ("east", "north")),
+     "Part.rail((2, 0, 0), ('north', 'east'))",
+     "rail at (2, 0, 0) joining north and east"),
+    (lambda: Part.rail((3, 0, 1), ("east", "west"), kind="powered",
+                       powered=True),
+     "Part.rail((3, 0, 1), ('east', 'west'), kind='powered', powered=True)",
+     "powered rail at (3, 0, 1) joining east and west, powered"),
+    (lambda: Part.villager((0, 1, 2)), "Part.villager((0, 1, 2))",
+     "plains villager at (0, 1, 2)"),
+    (lambda: Part.villager((0, 1, 3), type="desert"),
+     "Part.villager((0, 1, 3), type='minecraft:desert')",
+     "desert villager at (0, 1, 3)"),
 )
 
 
@@ -4039,6 +4168,41 @@ class InferredTests(unittest.TestCase):
             _entity_part(AT, "frame")
         with self.assertRaises(NBTError):
             _entity_part((0, 0), frame)
+
+    def test_a_villager_is_its_part_never_taken_for_a_cart(self):
+        """A villager stands in its cell, as a cart does, and is no cart:
+        read back it is :meth:`Part.villager` of its type (group 10), never
+        looked up as a cart's kind -- which raised a bare KeyError, and
+        through ``circuit._read_entities`` (``Circuit.read`` and
+        ``Circuit.from_schematic`` alike) escaped the faults it gathers --
+        and, before its part came, was refused naming the part to come.
+        Any other occupant that stands and is no minecart is refused as
+        no part's."""
+        from heaton_voxel.craft.build.machines import circuit
+        for kind in ("plains", "desert", "taiga"):
+            villager = Occupant.villager(kind)
+            with self.subTest(kind=kind):
+                made = _entity_part(AT, villager)
+                self.assertEqual(made, Part.villager(AT, type=kind))
+                self.assertEqual(made.kind, "villager")
+                self.assertEqual(made.occupant, villager)
+        villager = Occupant.villager()
+        placed = SimpleNamespace(cell=(0, 0, 0), occupant=villager)
+        with mock.patch.object(circuit, "_entity_read",
+                               return_value=(placed, None)):
+            standing, faults = circuit._read_entities(
+                [(None, 5136, "in the schematic", (0, 0, 0))])
+        self.assertEqual(standing, {(0, 0, 0): villager})
+        self.assertEqual(faults, [])
+        # A standing occupant of another kind, which no constructor makes
+        # yet, is refused as no part's.
+        other = copy.copy(Occupant.minecart("chest"))
+        object.__setattr__(other, "kind", "minecraft:pig")
+        self.assertRefusedIn(
+            NBTError, lambda: _entity_part(AT, other),
+            "(2, -1, 5) holds a pig, which no part writes: an entity "
+            "standing in its cell is a part's only where it is a minecart "
+            "or a villager")
 
     def test_an_entity_part_that_would_write_another_is_refused(self):
         """Part.frame and Part.cart put back every occupant they are read
@@ -4929,15 +5093,16 @@ class RigTests(unittest.TestCase):
         # tests/test_motion_rigs.py holds: a family of their own, so that
         # these 146 stand as the game ran them.
         # The observer, the daylight detector, the trapdoor, still water,
-        # the lectern, the waxed copper bulb, the painting, the note block
-        # and the crop have no rig at all: they meet the game in the catalog
-        # rules SLICE_MET names, so that no rig sends these 146 to the game
-        # again (core set, groups 1 to 3, and groups 5, 8 and 9).
+        # the lectern, the waxed copper bulb, the painting, the note block,
+        # the crop, the rail and the villager have no rig at all: they meet
+        # the game in the catalog rules SLICE_MET names, so that no rig
+        # sends these 146 to the game again (core set, groups 1 to 3, and
+        # groups 5, 8, 9 and 10).
         motion = {"piston", "slime", "honey"}
         sliced = set(SLICE_MET)
         self.assertEqual(sliced, {"observer", "detector", "trapdoor",
                                   "water", "lectern", "bulb", "painting",
-                                  "note", "crop"})
+                                  "note", "crop", "rail", "villager"})
         self.assertEqual({case.part for case in self.cases},
                          set(PART_KINDS) - {"found"} - motion - sliced)
         self.assertEqual({case.part for case in self.cases

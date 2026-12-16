@@ -145,9 +145,10 @@ class LecternPartTests(unittest.TestCase):
                          ("lectern", "bulb", "painting"),
                          "appended after water, in the design's order")
         self.assertEqual(PART_KINDS[start - 1], "water")
-        self.assertEqual(PART_KINDS[start + 3:], ("note", "crop"),
-                         "group 8's note and group 9's crop, appended after "
-                         "them")
+        self.assertEqual(PART_KINDS[start + 3:],
+                         ("note", "crop", "rail", "villager"),
+                         "group 8's note, group 9's crop and group 10's rail "
+                         "and villager, appended after them")
         self.assertEqual(parts._CONTENTS_CLASSES["LecternBlock"], "lectern")
         self.assertEqual(parts._PART_CLASSES["CopperBulbBlock"], "bulb")
         self.assertNotIn("CopperBulbBlock", parts._READERS_PLANNED,
@@ -657,12 +658,16 @@ class PaintingCircuitTests(unittest.TestCase):
                       "a repeater or a comparator", str(caught.exception))
 
     def test_no_entity_planned_is_one_a_part_already_writes(self):
-        """The painting left the planned entities when its part came: no
-        entry of the table names an entity kind a part writes."""
-        for path in circuit_module._ENTITIES_PLANNED:
-            with self.subTest(path=path):
-                self.assertNotIn(f"{circuit_module._GAME_SPACE}:{path}",
-                                 circuit_module.ENTITY_KINDS)
+        """The painting left the planned entities when its part came, and
+        the villager when its came (group 10): no entity kind a part
+        writes is still promised to a later phase, whether the table
+        stands empty or is gone."""
+        planned = getattr(circuit_module, "_ENTITIES_PLANNED", {})
+        for kind in circuit_module.ENTITY_KINDS:
+            space, _, path = kind.partition(":")
+            with self.subTest(kind=kind):
+                self.assertFalse(space == circuit_module._GAME_SPACE
+                                 and path in planned)
 
     def test_a_fence_rising_into_its_cell_meets_it(self):
         with self.assertRaises(NBTError) as caught:

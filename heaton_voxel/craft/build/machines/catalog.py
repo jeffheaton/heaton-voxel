@@ -487,6 +487,60 @@ poses. A farmland crop is refused by name, since the arm turns its
 farmland to dirt, and replanting is by laying the machine again over
 itself. ``proof="static"`` writes it at 1 plant only.
 
+The later track's group 10 adds ``CartStation``, in the module
+``stations`` and the family ``stations``, which answers "minecart station,
+auto-return", whose row names it: a straight, level line of rails between
+two dead-end stops, each an unpowered powered rail against a block of
+casing with a stone button on top, a plain minecart resting at the home
+stop and sent to the other by a press of the button at the stop it rests
+at, a booster over a block of redstone in each unit of five rails.
+:data:`ANSWERS` gains nothing for it: its row names its class. It is built
+as a tiling of one unit, so its entry's depth is ``"F (tiled)"`` where the
+row keeps the plan's "F"; its samples are the rule's
+:attr:`~.stations.CartStation.UNITS`, 1, 2, 3 and 12 units cased in stone:
+the far end, 12, the most it lays (:attr:`~.stations.CartStation.MOST`),
+is a run sample and not argued, and 4 to 11 are ``tiled``. Each sample's
+cases are the rule's own ``cases()``: the station asked ``trips``, the
+cart sent away and home twice, at 1 and 2 units ``ridden`` beside it, a
+player riding it one trip each way, and at 1 unit alone its twin, its away
+stop held powered over a block of redstone, asked ``twin_scenarios()``,
+``trips`` less the two steps that read the far stop unpowered in the tick
+of a press, which the twin's away stop would fail before the cart moved:
+so it fails where the cart does, pushed back from the powered stop to rest
+at home, at ``at_away_0``. It holds no dust and no piston, so none of its
+cases is positional; and a mirrored frame lays what the opposite facing
+lays, so each sample's eight frames place four layouts. Neither of its
+nets is judged by the static checks, a button being a source no rule
+throws, so it is written only at ``run`` or ``tiled``.
+
+The same group adds ``TradingHall``, in the module ``halls`` and the
+family ``halls``, which answers "villager trading hall", whose row names
+it: a row of stalls one cell wide, each a villager written unemployed and
+walled in behind its workstation, the cell over the workstation open as
+its trading window. :data:`ANSWERS` gains nothing for it: its row names
+its class. Its entry keeps the row's depth, "F for stalls; trades S": the
+game runs whether each villager takes its stall's profession and keeps
+it, and no trade. Its samples are the rule's
+:attr:`~.halls.TradingHall.SAMPLES`, six halls cased in stone: librarian
+rows of :attr:`~.halls.TradingHall.ROWS`, 1, 2, 3 and 8 stalls, the mixed
+three (:attr:`~.halls.TradingHall.MIXED`) and the twelve, one stall of
+each profession (:attr:`~.halls.TradingHall.TWELVE`), the last two named
+by :class:`Own`; a librarian row of any other length is ``tiled``. Each
+sample's cases are the rule's own ``cases()``: the hall asked ``stays``,
+the mixed three ``night`` beside it, through a night and a day, and the
+mixed three alone its twin, its middle stall's workstation moved into the
+aisle, asked ``twin_scenarios()``, ``stays``, which it fails at that
+stall's claim. None of its cases is positional. Any other hall, casing or
+type is written at ``proof="static"``, but for a hall holding a farmer, a
+leatherworker or a librarian, written only as the game has run it: the
+static signal model has no rest rule for a farmer's composter or a
+leatherworker's cauldron (:attr:`~.halls.TradingHall.RUN_ONLY`), and a
+librarian's lectern is a signal source in a hall that declares no net, so
+what it reaches is not judged (:attr:`~.halls.TradingHall.NO_NET`). So a
+librarian is written only in a sample or, on stone with plains villagers,
+a librarian row at ``tiled``, and a farmer or a leatherworker only in the
+mixed three or the twelve.
+
 :data:`ANSWERS` is where a written rule answers a row that writes it under
 another name: :data:`CATALOG` is the plan's text and does not move, so a
 class a row does not name says there which of the row's expressions it is,
@@ -877,6 +931,19 @@ RULES = (
               tuple((("count", count), ("casing", "minecraft:stone"))
                     for count in (1, 2, 3, 14)), "F (tiled)",
               ("piston over a row",)),
+    RuleEntry("CartStation", "stations", "stations",
+              tuple((("count", count), ("casing", "minecraft:stone"))
+                    for count in (1, 2, 3, 12)), "F (tiled)",
+              ("minecart station, auto-return",)),
+    RuleEntry("TradingHall", "halls", "halls",
+              tuple((("professions", ("librarian",) * stalls),
+                     ("casing", "minecraft:stone"))
+                    for stalls in (1, 2, 3, 8))
+              + ((("professions", Own("MIXED")),
+                  ("casing", "minecraft:stone")),
+                 (("professions", Own("TWELVE")),
+                  ("casing", "minecraft:stone"))),
+              "F for stalls; trades S", ("villager trading hall",)),
 )
 
 #: A written rule's class where a row of the plan writes it under another

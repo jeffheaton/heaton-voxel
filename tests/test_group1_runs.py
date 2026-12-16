@@ -613,10 +613,14 @@ class SliceMetTests(unittest.TestCase):
                                  if r["verdict"] == "pass"}, set(FRAMES), case_id)
 
 
-#: The two sweeps that ask of the note block, last, which ``NEW_SWEEPS``
-#: names until ``python tools/probe_redstone.py --version 26.4`` vendors
-#: them, and which the tests hold in both states.
+#: The two sweeps that ask of the note block, last before the rails', which
+#: ``NEW_SWEEPS`` named until ``python tools/probe_redstone.py --version
+#: 26.4`` vendored them, and which the tests hold in both states, patched.
 NOTE_SWEEPS = ("note_update", "note_settle")
+#: The three that ask of the rails, after the note block's, which the later
+#: track's group 10 added: the code as it stood before them is every sweep
+#: but these, and this group's pins are held to it.
+RAIL_SWEEPS = ("rail_update", "rail_settle", "rail_turn")
 #: The lectern's and the bulb's three, just before them.
 GROUP5_SWEEPS = ("lectern_analog", "lectern_settle", "bulb_update")
 
@@ -633,35 +637,48 @@ class SweepTests(unittest.TestCase):
         the three that ask of the lectern and the waxed copper bulb after
         them. The code names nineteen, the two that ask of the note block
         last, and ``NEW_SWEEPS``, the probe's allowance for a sweep the
-        committed fixture does not hold yet, names those two until the run
-        that vendors them and is empty after it: held in both states, so
-        that emptying it moves nothing here."""
-        self.assertIn(redstone_cases.NEW_SWEEPS, (NOTE_SWEEPS, ()))
-        sweeps = redstone_cases.SWEEPS
+        committed fixture does not hold yet, named those two until the run
+        that vendored them and was empty after it: held in both states, so
+        that emptying it moves nothing here.
+        Since the later track's group 10, the code names twenty-two, the
+        rails' three after the note block's, and the live ``NEW_SWEEPS``
+        names those three until the run that vendors them and nothing after:
+        the fixture holds them too, and this pin sets them aside. The note
+        sweeps' two states are held under ``SWEEPS`` and ``NEW_SWEEPS``
+        patched to the code before the rails: naming the note block's two,
+        or empty."""
+        # The rails' three came after the note block's, the later track's
+        # group 10's, named new until the run that vendored them and not
+        # after; the sweeps this pin holds are the code's before them.
+        self.assertEqual(redstone_cases.SWEEPS[-len(RAIL_SWEEPS):], RAIL_SWEEPS)
+        self.assertIn(redstone_cases.NEW_SWEEPS, (RAIL_SWEEPS, ()))
+        sweeps = redstone_cases.SWEEPS[:-len(RAIL_SWEEPS)]
         self.assertEqual(len(sweeps), 19)
         self.assertEqual(sweeps[12:14], ("trapdoor_update", "trapdoor_settle"))
         self.assertEqual(sweeps[-5:-2], GROUP5_SWEEPS)
         self.assertEqual(sweeps[-2:], NOTE_SWEEPS)
         with open(redstone_cases.FIXTURE_REDSTONE, encoding="utf-8") as handle:
             document = json.load(handle)
-        held = tuple(document["sweeps"])
-        counted = {name: 0 for name in held}
+        every = tuple(document["sweeps"])
+        counted = {name: 0 for name in every}
         for case in document["cases"]:
             counted[case["sweep"]] += 1
         self.assertEqual([name for name, count in counted.items() if not count], [])
-        self.assertEqual(held[:17], sweeps[:17])
         # The fixture as it stands against ``NEW_SWEEPS`` as it stands,
-        # unpatched: the note sweeps named while it holds seventeen, or once
-        # it holds them; emptied only once it holds all nineteen.
-        self.assertEqual(redstone_cases.expected_sweeps(held), held)
-        # Both states of ``NEW_SWEEPS``: naming the note sweeps, the fixture
-        # as committed is what it is expected to hold; emptied, the fixture
-        # the run that vendors them writes -- this one with the two added,
-        # last -- is every sweep.
+        # unpatched: every sweep it holds is one it is expected to hold.
+        self.assertEqual(redstone_cases.expected_sweeps(every), every)
+        held = tuple(name for name in every if name not in RAIL_SWEEPS)
+        self.assertEqual(held[:17], sweeps[:17])
+        # Both states of the note sweeps, under ``SWEEPS`` and ``NEW_SWEEPS``
+        # patched to the code before the rails: naming the note block's two,
+        # the fixture without them is what it is expected to hold; emptied,
+        # the fixture the run that vendored them wrote -- with the two
+        # added, last -- is every sweep.
         vendored = held + tuple(name for name in NOTE_SWEEPS if name not in held)
         self.assertEqual(vendored, sweeps)
         for new, fixture in ((NOTE_SWEEPS, held), ((), vendored)):
             with self.subTest(new=new), \
+                    mock.patch.object(redstone_cases, "SWEEPS", sweeps), \
                     mock.patch.object(redstone_cases, "NEW_SWEEPS", new):
                 self.assertEqual(redstone_cases.expected_sweeps(fixture), fixture)
                 self.assertEqual(redstone_cases.expected_sweeps(()),

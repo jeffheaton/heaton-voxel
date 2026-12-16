@@ -84,8 +84,11 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ComparatorBlock;
 import net.minecraft.world.level.block.DiodeBlock;
+import net.minecraft.world.level.block.Mirror;
+import net.minecraft.world.level.block.PoweredRailBlock;
 import net.minecraft.world.level.block.RedstoneTorchBlock;
 import net.minecraft.world.level.block.RedstoneWireBlock;
+import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.ComparatorBlockEntity;
 import net.minecraft.world.level.block.entity.HopperBlockEntity;
@@ -682,7 +685,8 @@ public class RedstoneProbe {
     static RedstoneWireBlock wire;
     static Field guard, firstHalf, secondHalf;
     static Method connection, connecting, target, incoming, input, alternate,
-                  prioritize, locked, torchFed, calculate, turnOn, output, refresh, quasi;
+                  prioritize, locked, torchFed, calculate, turnOn, output, refresh, quasi,
+                  chain;
     static Object evaluator;
 
     static int integer(Object value) {
@@ -859,6 +863,30 @@ public class RedstoneProbe {
                     throw new IllegalStateException(token + " was asked of " + text(s)
                                                     + ", which is no piston");
                 return yes((Boolean) quasi.invoke(s.getBlock(), L, c, direction(parts[1])));
+            }
+            case "chain": {
+                // Whether a powered or an activator rail is carried by its
+                // chain one way, forward ("f", the game's true) or back:
+                // PoweredRailBlock.findPoweredRailSignal at depth 0, the
+                // call updateState makes (javap, 26.4, 23-41).
+                if (!(s.getBlock() instanceof PoweredRailBlock))
+                    throw new IllegalStateException(token + " was asked of " + text(s)
+                                                    + ", which is no powered rail");
+                return yes((Boolean) chain.invoke(s.getBlock(), L, c, s,
+                                                  flag(parts[1], "f", "b", token), 0));
+            }
+            case "turn": {
+                // The state turned as a structure turns it, read of no
+                // level: BlockState.rotate by a Rotation, or mirror by a
+                // Mirror, each named lowercase.
+                String turn = parts[1].toUpperCase(java.util.Locale.ROOT);
+                return switch (turn) {
+                    case "CLOCKWISE_90", "CLOCKWISE_180", "COUNTERCLOCKWISE_90" ->
+                        text(s.rotate(Rotation.valueOf(turn)));
+                    case "LEFT_RIGHT", "FRONT_BACK" -> text(s.mirror(Mirror.valueOf(turn)));
+                    default -> throw new IllegalArgumentException("no turn " + parts[1]
+                                                                  + " in " + token);
+                };
             }
             default:
                 throw new IllegalArgumentException("no question " + parts[0]);
@@ -1341,6 +1369,8 @@ public class RedstoneProbe {
                           Level.class, BlockPos.class, BlockState.class);
         quasi = reflect(PistonBaseBlock.class, "getNeighborSignal",
                         SignalGetter.class, BlockPos.class, Direction.class);
+        chain = reflect(PoweredRailBlock.class, "findPoweredRailSignal", Level.class,
+                        BlockPos.class, BlockState.class, boolean.class, int.class);
         firstHalf = CompoundContainer.class.getDeclaredField("container1");
         firstHalf.setAccessible(true);
         secondHalf = CompoundContainer.class.getDeclaredField("container2");

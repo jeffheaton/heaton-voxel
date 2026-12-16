@@ -247,12 +247,21 @@ from .._common import _derived, _empty
 from .casing import ROLES, unfit as _unfit_as
 from .layout import (CONTENTS_FORMAT, LAYOUT_FORMAT, layout_digest,
                      layout_format, layout_text, state_text)
-from .parts import (_bare, _cell, _CONTENTS_CLASSES, _entity_part, _inferred,
-                    _keeper, _rebuilt_part, Part, PART_KINDS)
+from .parts import (_bare, _CART_WORDS, _cell, _CONTENTS_CLASSES,
+                    _entity_part, _inferred, _keeper, _rebuilt_part, Part,
+                    PART_KINDS)
 
 __all__ = ["Circuit", "Flight", "Found", "HAND", "Joined", "LAYOUT_FORMAT",
            "Net", "NET_KINDS", "Port", "PORT_KINDS", "Stroke", "Tiled",
-           "Tiles", "VOLUMES", "casing_class", "casing_members"]
+           "Tiles", "Track", "VOLUMES", "casing_class", "casing_members"]
+
+#: The minecarts' entity types: what a circuit stands on a rail part, in
+#: the rail's own cell.
+_CART_KINDS = frozenset(_CART_WORDS)
+
+#: What a claim keeps clear: the cell over every rail of a track, and the
+#: cell over each villager in its stall.
+_CLAIMED = "access"
 
 #: What goes through a port: power in or out, items in or out, entities in
 #: or out, or a player's hand.
@@ -349,6 +358,8 @@ _KIND_WORDS = {
     "bulb": ("copper bulb", "copper bulbs"),
     "note": ("note block", "note blocks"),
     "crop": ("crop", "crops"),
+    "rail": ("rail", "rails"),
+    "villager": ("villager", "villagers"),
 }
 
 #: The memo entries that do not depend on where a circuit is placed, which
@@ -496,6 +507,32 @@ class Tiles(NamedTuple):
     #: as ``~`` and its stack size, so units that hold different ones are
     #: one unit.
     items: tuple = ()
+
+
+class Track(NamedTuple):
+    """A cart's track, derived from a circuit's parts and never declared:
+    the run of rail parts joined through the cell a cart stands in, each
+    rail joined to the next by the sides both name, and its stops, the
+    run's dead ends -- a rail joined to fewer than two others. A cart rests
+    at a stop, so a track's cart is at one of them. In the circuit's own
+    cells, or a placed circuit's world cells (:meth:`Circuit.world_tracks`).
+    Nothing of it is written into a schematic: a circuit read back derives
+    it again from its parts.
+
+    A stop is a dead end of the circuit's own flat rail parts and nothing
+    more: a rail beyond it that is no such part -- a sloping rail, an
+    activator or detector rail, kept as found -- or a rail that does not
+    name the side back, is no rail of the track, though a cart in the game
+    may run on onto it. What stands beyond a stop is the rule's to block,
+    as a block of its casing does."""
+
+    #: The cell its cart rests in, a stop of the track.
+    cart: tuple
+    #: Every rail of the run, in order from the cart's stop to the other.
+    rails: tuple
+    #: The run's dead ends, the cart's first: two cells, or one where the
+    #: track is one rail.
+    stops: tuple
 
 
 class Joined(NamedTuple):
@@ -1017,22 +1054,44 @@ def _bears_cart(state: BlockState) -> bool:
         FACES.index("up")] != 0
 
 
+def _on_rail(part, occupant) -> bool:
+    """Whether ``occupant`` stands in the cell of ``part`` as a cart on a
+    rail: a minecart in a :meth:`~.parts.Part.rail`'s cell, the one entity
+    a circuit stands in a cell holding a block of its own."""
+    return (part is not None and part.kind == "rail"
+            and occupant.kind in _CART_KINDS)
+
+
+def _full_top(state: BlockState) -> bool:
+    """Whether ``state``'s top face is full, sturdy for whatever stands on
+    it (the generated facts' ``sturdy`` up): what a villager is stood on,
+    at the floor of the cell above it."""
+    return bool(facts(state.name, state.properties).sturdy
+                & (1 << FACES.index("up")))
+
+
 def _occupants(hung: dict, cells: dict, owners: dict, space, name: str):
     """``hung`` (``{cell: entity part}``) as a read-only ``{cell:
     Occupant}`` in cell order, each held to what the game asks of the
     circuit's own blocks round it. Refused, in cell order: an entity's cell
-    the circuit puts a block in, or keeps clear as volume; a frame or a
+    the circuit puts a block in -- but a cart's on a rail part, which
+    stands in the rail's cell -- or keeps clear as volume; a frame or a
     painting whose support -- its cell stepped toward ``on`` -- holds no
     block of the circuit, or one it does not stay on
     (:func:`_holds_frame`), or whose cell a block of the circuit under it
-    rises into to meet it (:func:`_meets_frame`); and a cart whose cell
-    below holds no block of the circuit, or one it does not rest on
-    (:func:`_bears_cart`)."""
+    rises into to meet it (:func:`_meets_frame`); a cart off a rail whose
+    cell below holds no block of the circuit, or one it does not rest on
+    (:func:`_bears_cart`) -- a cart on a rail stands on the rail's own
+    footing, which is the writer's survival audit's; and a villager whose
+    cell over it holds a block of the circuit, a villager standing two
+    cells tall, or whose cell below holds no block of the circuit, or one
+    whose top is not full (:func:`_full_top`)."""
     found: dict = {}
     for cell in sorted(hung):
         occupant = hung[cell].occupant
         word = _entity_word(occupant)
-        if cell in cells:
+        railed = _on_rail(owners.get(cell), occupant)
+        if cell in cells and not railed:
             raise NBTError(f"circuit {name!r} puts "
                            f"{_noun(owners[cell], cells[cell])} in {cell}, "
                            f"where its {word} {_rests(occupant)}: an "
@@ -1063,6 +1122,27 @@ def _occupants(hung: dict, cells: dict, owners: dict, space, name: str):
                                f"{hung_word}'s cell and meets the "
                                f"{hung_word}, and the game drops {dropped} "
                                f"that a block's collision meets")
+        elif railed:
+            pass
+        elif occupant.villager_type is not None:
+            over = (cell[0], cell[1] + 1, cell[2])
+            if over in cells:
+                raise NBTError(f"circuit {name!r} puts "
+                               f"{_noun(owners[over], cells[over])} in "
+                               f"{over}, over its villager at {cell}: a "
+                               f"villager stands two cells tall")
+            below = (cell[0], cell[1] - 1, cell[2])
+            state = cells.get(below)
+            if state is None:
+                raise NBTError(f"circuit {name!r} stands a villager at "
+                               f"{cell} on {below}, which holds nothing of "
+                               f"the circuit: what a villager stands on is "
+                               f"the circuit's own")
+            if not _full_top(state):
+                raise NBTError(f"circuit {name!r} stands a villager at "
+                               f"{cell} on {below}, which holds {state}: a "
+                               f"villager stands on a block whose top is "
+                               f"full")
         else:
             below = (cell[0], cell[1] - 1, cell[2])
             state = cells.get(below)
@@ -1077,6 +1157,169 @@ def _occupants(hung: dict, cells: dict, owners: dict, space, name: str):
                                f"of its cell, so it stands in its own")
         found[cell] = occupant
     return MappingProxyType(found)
+
+
+def _rails(parts) -> dict:
+    """``{cell: joins}`` of every rail part among ``parts``: the two sides
+    each joins, in its circuit's own terms."""
+    return {part.at: part.intent["joins"] for part in parts
+            if part.kind == "rail"}
+
+
+def _linked(rails: dict, cell) -> list:
+    """The rails of ``rails`` joined to the one at ``cell``: each beside it
+    on a side it joins, which joins that side back. A rail joins two sides
+    and a flat rail's neighbors stand at its level, so a rail has two
+    links at most, and a run of linked rails is a line or a ring."""
+    linked = []
+    for side in rails[cell]:
+        there = _plus(cell, _STEP[side])
+        if there in rails and _FACING_BACK[side] in rails[there]:
+            linked.append(there)
+    return linked
+
+
+def _run(rails: dict, cell) -> tuple:
+    """The run of rails linked through ``cell``, ``(rails, ends)``: every
+    rail of it in order from one end to the other -- from ``cell`` where it
+    is an end -- and its dead ends, in that order; a ring, which has none,
+    in cell order with no ends."""
+    found = {cell}
+    todo = [cell]
+    while todo:
+        for there in _linked(rails, todo.pop()):
+            if there not in found:
+                found.add(there)
+                todo.append(there)
+    ends = sorted(spot for spot in found if len(_linked(rails, spot)) < 2)
+    if not ends:
+        return tuple(sorted(found)), ()
+    start = cell if cell in ends else ends[0]
+    ordered = [start]
+    while True:
+        step = [there for there in _linked(rails, ordered[-1])
+                if there not in ordered]
+        if not step:
+            break
+        ordered.append(step[0])
+    tail = ordered[-1]
+    return tuple(ordered), (start,) if tail == start else (start, tail)
+
+
+def _over(cell) -> tuple:
+    """The cell over ``cell``."""
+    return (cell[0], cell[1] + 1, cell[2])
+
+
+def _carts_on_rails(parts) -> list:
+    """The cells of ``parts`` where a minecart stands on a rail part, in
+    cell order."""
+    rails = _rails(parts)
+    return sorted(part.at for part in parts
+                  if part.occupant is not None and part.at in rails
+                  and part.occupant.kind in _CART_KINDS)
+
+
+def _claimed(parts) -> list:
+    """The cells the tracks and stalls of ``parts`` claim, in cell order:
+    the cell over every rail of each run a cart stands on, and the cell
+    over each villager. Asked of parts before they are a circuit, by the
+    readers, which keep each such cell they read empty as ``access``; a
+    run that is no track -- a ring, two carts -- the circuit refuses."""
+    rails = _rails(parts)
+    cells = set()
+    for cart in _carts_on_rails(parts):
+        cells.update(_over(rail) for rail in _run(rails, cart)[0])
+    cells.update(_over(part.at) for part in parts
+                 if part.occupant is not None
+                 and part.occupant.villager_type is not None)
+    return sorted(cells)
+
+
+def _claims_read(parts, empty) -> dict:
+    """``empty`` -- the ``{cell: kind}`` a reader keeps clear, every cell it
+    read empty -- with each cell the tracks and stalls of ``parts`` claim
+    (:func:`_claimed`) kept as ``access``: what a circuit read back keeps
+    clear. A claimed cell the reader did not read empty is left out, which
+    the circuit refuses, naming it."""
+    kept = dict(empty)
+    for cell in _claimed(parts):
+        if cell in kept:
+            kept[cell] = _CLAIMED
+    return kept
+
+
+def _tracks(parts, blocks: dict, owners: dict, space, occupants,
+            name: str) -> tuple:
+    """The :class:`Track` of each cart on a rail of ``parts``, in the order
+    of their carts' cells, each held as it is made. Refused, in cart
+    order: a cart on a ring of rails, which has no stop to rest at; two
+    carts on one run; a cart standing on its run but at none of its stops;
+    and a rail of a track whose cell over it is not kept clear as
+    ``access`` -- a cell the circuit puts a block in, one it keeps clear
+    for something else, or one it leaves out of its volume."""
+    rails = _rails(parts)
+    carts = [cell for cell in sorted(occupants)
+             if cell in rails and occupants[cell].kind in _CART_KINDS]
+    made = []
+    for cart in carts:
+        run, ends = _run(rails, cart)
+        if not ends:
+            raise NBTError(f"circuit {name!r} stands a cart at {cart} on a "
+                           f"ring of {_count(len(run), 'rail')} with no stop: "
+                           f"a cart rests at a stop, a dead end of its rails, "
+                           f"and a ring has none")
+        others = [cell for cell in carts if cell != cart and cell in run]
+        if others:
+            raise NBTError(f"circuit {name!r} stands two carts on one run of "
+                           f"rails, at {cart} and {others[0]}: a track holds "
+                           f"one cart, which rests at one of its stops")
+        if cart not in ends:
+            raise NBTError(f"circuit {name!r} stands a cart at {cart}, "
+                           f"mid-track: a cart rests at a stop of its track, "
+                           f"a dead end of its rails -- here "
+                           f"{_listed(str(end) for end in ends)}")
+        for rail in run:
+            over = _over(rail)
+            why = (f"over the rail at {rail} its cart runs on: the cell over "
+                   f"every rail of a track is kept clear as {_CLAIMED}, for "
+                   f"a rider's head")
+            _claim(over, why, blocks, owners, space, name)
+        made.append(Track(cart, run, ends))
+    return tuple(made)
+
+
+def _stalls(occupants, blocks: dict, owners: dict, space,
+            name: str) -> tuple:
+    """The cell of each villager of ``occupants``, in cell order: its
+    stall, whose cell over the villager must be kept clear as ``access``,
+    or it is refused naming the cell."""
+    stalls = []
+    for cell in sorted(occupants):
+        if occupants[cell].villager_type is None:
+            continue
+        _claim(_over(cell), f"over its villager at {cell}: the cell over a "
+               f"villager in its stall is kept clear as {_CLAIMED}",
+               blocks, owners, space, name)
+        stalls.append(cell)
+    return tuple(stalls)
+
+
+def _claim(cell, why: str, blocks: dict, owners: dict, space,
+           name: str) -> None:
+    """Refuse ``cell`` unless the circuit keeps it clear as ``access``,
+    saying ``why`` it must."""
+    if cell in blocks:
+        raise NBTError(f"circuit {name!r} puts "
+                       f"{_noun(owners[cell], blocks[cell])} in {cell}, "
+                       f"{why}")
+    kind = space.get(cell)
+    if kind is None:
+        raise NBTError(f"circuit {name!r} leaves {cell} out of its volume, "
+                       f"{why}")
+    if kind != _CLAIMED:
+        raise NBTError(f"circuit {name!r} keeps {cell} clear as {kind}, "
+                       f"{why}")
 
 
 def _volume(volume, cells: dict, owners: dict, name: str):
@@ -1180,7 +1423,9 @@ def _net_cells(values, what: str, label: str, cells: dict, occupants,
                name: str) -> tuple:
     """A net's sources or sinks as a sorted tuple of block cells of the
     circuit, refusing none, one named twice, one where an entity of it
-    stands or hangs (``occupants``), and one that holds nothing of it."""
+    stands or hangs (``occupants``) in a cell that holds no block of it,
+    and one that holds nothing of it. A cell holding both -- a minecart on
+    a rail part, as a station's stop is -- is a block cell, and taken."""
     if (isinstance(values, (tuple, list)) and len(values) == 3
             and all(isinstance(v, int) and not isinstance(v, bool)
                     for v in values)):
@@ -1190,7 +1435,7 @@ def _net_cells(values, what: str, label: str, cells: dict, occupants,
     found = []
     for value in _iterated(values, f"the {what} of net {label!r}"):
         cell = _cell(value, f"a cell among the {what} of net {label!r}")
-        if cell in occupants:
+        if cell in occupants and cell not in cells:
             raise NBTError(f"net {label!r} names {cell} among its {what}, "
                            f"where circuit {name!r} puts its "
                            f"{_entity_word(occupants[cell])}: a net's cells "
@@ -2502,15 +2747,15 @@ _GAME_SPACE = ENTITY_KINDS[0].partition(":")[0]
 
 #: The entities a later phase brings a part for, by the path of each one's
 #: id in the game's own namespace: the part, and the phase that brings it.
-_ENTITIES_PLANNED = MappingProxyType({
-    "villager": ("Part.villager", "phase M4"),
-})
+#: Empty since the villager's part came (:meth:`~.parts.Part.villager`,
+#: group 10), whose row promised it with phase M4.
+_ENTITIES_PLANNED = MappingProxyType({})
 
 
 def _planned_entity(kind: str) -> str:
     """The words that name the part and the phase bringing an entity of
     ``kind`` into a circuit, where a later phase brings one -- ``", and
-    Part.villager comes with phase M4"`` -- or nothing: an id in another
+    Part.x comes with phase y"`` -- or nothing: an id in another
     namespace is no entity of the game's, whatever its path."""
     space, _, path = kind.partition(":")
     planned = _ENTITIES_PLANNED.get(path) if space == _GAME_SPACE else None
@@ -2867,7 +3112,7 @@ class Circuit:
     __slots__ = ("_name", "_parts", "_blocks", "_casing", "_roles", "_ports",
                  "_nets", "_volume", "_strokes", "_contents", "_occupants",
                  "_frame", "_provenance", "_wire", "_memo", "_grows",
-                 "_tiles", "_flights")
+                 "_tiles", "_flights", "_tracks", "_stalls")
 
     def __init__(self, parts, *, name: str, ports=(), nets=(), volume=None,
                  strokes=(), grows=None, tiles=None, flights=()):
@@ -2883,6 +3128,8 @@ class Circuit:
                                f"{cell} as {role} casing: {why}")
         space = _volume(volume, blocks, owners, name)
         occupants = _occupants(hung, blocks, owners, space, name)
+        tracks = _tracks(kept, blocks, owners, space, occupants, name)
+        stalls = _stalls(occupants, blocks, owners, space, name)
         found = _ports(ports, blocks, occupants, name)
         declared = _nets(nets, blocks, occupants, found, name)
         crops = _crop_cells(kept)
@@ -2910,6 +3157,8 @@ class Circuit:
         set_(self, "_grows", grown)
         set_(self, "_tiles", tiled)
         set_(self, "_flights", flown)
+        set_(self, "_tracks", tracks)
+        set_(self, "_stalls", stalls)
 
     def __setattr__(self, name, value):
         raise AttributeError("a Circuit is immutable")
@@ -3018,6 +3267,22 @@ class Circuit:
         :class:`~heaton_voxel.craft.contents.Occupant`, a frame's ``on``
         in the circuit's own terms, in cell order. Read-only."""
         return self._occupants
+
+    @property
+    def tracks(self) -> tuple:
+        """Its :class:`Track` values, one a cart standing on a rail part,
+        in the order of their carts' cells, local: derived from its parts,
+        never declared, so a circuit read back has them as written. ``()``
+        where no cart stands on a rail."""
+        return self._tracks
+
+    @property
+    def stalls(self) -> tuple:
+        """The cell each villager of it stands in, its stall, in cell
+        order, local: derived from its parts, never declared, the cell
+        over each kept clear as ``access``. ``()`` where it holds no
+        villager."""
+        return self._stalls
 
     @property
     def layout_format(self) -> int:
@@ -3370,6 +3635,23 @@ class Circuit:
         self._placed()
         return dict(self._memo["world_occupants"])
 
+    def world_tracks(self) -> tuple:
+        """Its :attr:`tracks` in world cells, each cart, rail and stop at
+        the world cell the frame puts it, in the order the track holds
+        them: what the writer, ``verify`` and ``finish()`` read a cart
+        found on its track by."""
+        self._placed()
+        return tuple(Track(self._lay(track.cart),
+                           tuple(self._lay(cell) for cell in track.rails),
+                           tuple(self._lay(cell) for cell in track.stops))
+                     for track in self._tracks)
+
+    def world_stalls(self) -> tuple:
+        """Its :attr:`stalls` in world cells, sorted: where each villager
+        stands once the circuit is placed."""
+        self._placed()
+        return tuple(sorted(self._lay(cell) for cell in self._stalls))
+
     def world_ports(self) -> dict:
         """``{name: Port}`` in name order: each cell and stand where the
         frame puts it, each face turned by it."""
@@ -3639,6 +3921,9 @@ class Circuit:
                     kind = other._volume.get(cell)
                     there = other._occupants.get(cell)
                     if kind is None and there is None:
+                        continue
+                    # A cart of one member may stand on a rail of another.
+                    if kind is None and _on_rail(member._owner(cell), there):
                         continue
                     said = _noun(member._owner(cell), member._blocks[cell])
                     if kind is not None:
@@ -3932,10 +4217,13 @@ class Circuit:
                 faults.append(f"{named(cell)}: {refusal}")
         entities = []
         for cell in sorted(standing, key=_yzx):
+            # A cart stands in a block's cell only on a rail, where it is
+            # placed as on one.
             try:
                 entities.append(standing[cell].nbt(
                     data_version, cell=there(cell),
-                    uuid=(*_PLACEHOLDER, places[cell])))
+                    uuid=(*_PLACEHOLDER, places[cell]),
+                    on_rail=cell in cells))
             except Refused as refusal:
                 faults.append(f"{named(cell)}: {refusal}")
         if faults:
@@ -4130,8 +4418,13 @@ class Circuit:
         :class:`~heaton_voxel.craft.errors.IllegalBlock`; a ``name`` that
         names no circuit an ``NBTError``, as is what the constructor
         refuses of the cells and entities read, an entity hanging on
-        nothing of the schematic or standing in a block's cell among it;
-        anything but a Schematic, a ``TypeError``."""
+        nothing of the schematic or standing in a block's cell among it,
+        but a minecart on a rail part. What its tracks and stalls claim
+        (the cell over every rail a cart runs on, and over each villager)
+        is kept clear as ``access`` -- read by its cells alone, each such
+        cell the schematic holds as air, so one written as a structure
+        void is refused, saying so; with ``intent``, as its metadata
+        says; anything but a Schematic, a ``TypeError``."""
         if not isinstance(schematic, Schematic):
             raise TypeError(f"Circuit.from_schematic reads a "
                             f"heaton_voxel.schem.Schematic, not {schematic!r}")
@@ -4166,12 +4459,33 @@ class Circuit:
                for cell in sorted(standing, key=_yzx)])
         meta = _intent_of(schematic) if intent else None
         taken: tuple = ()
+        # What its tracks and stalls claim, of the cells it holds as air,
+        # is kept clear as access.
+        claims = _claims_read(parts, clear)
         if meta is None:
+            for cell in _claimed(parts):
+                x, y, z = (cell[0] - ox, cell[1] - oy + 1, cell[2] - oz)
+                if (cell not in claims and 0 <= x < width
+                        and 0 <= y < height and 0 <= z < length
+                        and schematic.get_block(x, y, z).name
+                        == STRUCTURE_VOID):
+                    raise NBTError(
+                        f"{source} holds {cell}, which its tracks and stalls "
+                        f"claim as {_CLAIMED} -- the cell over a rail a cart "
+                        f"runs on, or over a villager -- as {STRUCTURE_VOID}, "
+                        f"which a circuit read by its cells alone does not "
+                        f"keep clear: read it with intent=True, whose "
+                        f"metadata keeps it, or write it with void=False")
             made = Circuit(parts, name=source if name is None else name,
-                           volume=clear)
+                           volume=claims)
         else:
             told = _told(meta)
-            bare = Circuit(parts, name=source)
+            # Its claims as its parts make them, not as its air does: a
+            # schematic written with void=True holds them as voids, and
+            # the metadata's volume, laid over it below, keeps them.
+            bare = Circuit(parts, name=source, volume={
+                cell: _CLAIMED for cell in _claimed(parts)
+                if cell not in found} or None)
             said = [f"layout {told['layout']}"]
             held = [f"layout {bare.layout_digest()}"]
             if told["format"] != bare.layout_format:
@@ -4305,7 +4619,10 @@ class Circuit:
         throws on one that is not finite: ``Entity.load``, javap, 26.3); and one the game has not
         finished generating an ``NBTError`` too, as is what the constructor
         refuses of the cells and entities read -- an entity hanging on
-        nothing of the box, or standing in a block's cell; a block the game
+        nothing of the box, or standing in a block's cell but a minecart on
+        a rail part; a box stopping short of a cell its tracks and stalls
+        claim, the cell over a rail a cart runs on or over a villager, which
+        a read keeps clear as ``access`` where it is read empty; a block the game
         lacks, a renamed one included, an
         :class:`~heaton_voxel.craft.errors.IllegalBlock`."""
         low, high = _corners(corner1, corner2, "the box read")
@@ -4396,7 +4713,7 @@ class Circuit:
             version = versions[chunk]
             return version, f"in chunk {chunk}, at DataVersion {version}"
 
-        found, plain, kept, _, faults = _read_cells(
+        found, plain, kept, empty, faults = _read_cells(
             schematic, at, local, frame.unstate, stored_in, _DROPPED,
             voids=True, standing=standing)
         _refuse_read(faults + entity_faults, box)
@@ -4409,8 +4726,23 @@ class Circuit:
         parts = _unstuck(
             [_inferred(cell, state) for cell, state in plain.items()] + kept
             + hung)
+        # A read keeps nothing clear but what its tracks and stalls claim,
+        # each such cell read empty in the box.
+        claims = {cell: kind for cell, kind
+                  in _claims_read(parts, empty).items() if kind == _CLAIMED}
+        for cell in _claimed(parts):
+            x, y, z = frame.cell(*cell)
+            world = (x, y + 1, z)
+            if cell not in claims and not all(
+                    low[i] <= world[i] <= high[i] for i in range(3)):
+                raise NBTError(
+                    f"the box read, {low} to {high}, stops short of {world}, "
+                    f"which the machine's tracks and stalls claim as "
+                    f"{_CLAIMED} -- the cell over a rail a cart runs on, or "
+                    f"over a villager: read a box reaching it, a row taller "
+                    f"where the box stops at a rail or a villager's feet")
         made = Circuit(parts, name=(f"read at {low}" if name is None
-                                    else name))
+                                    else name), volume=claims or None)
 
         def where(cell) -> tuple:
             x, y, z = frame.cell(*cell)
@@ -4672,7 +5004,7 @@ class Circuit:
         at (0, -1, 0)``, and a note block as one, ``note block at (0, 0,
         0)``."""
         part = self._owner(cell)
-        if part.kind in ("block", "found", "furnace"):
+        if part.kind in ("block", "found", "furnace", "rail"):
             word = _bare(self._blocks[cell].name)
         elif part.kind in ("button", "plate", "trapdoor", "bulb"):
             word = _bare(part.intent["block"])
@@ -4784,6 +5116,26 @@ class Circuit:
             lines.append(text)
         return lines
 
+    def _track_lines(self) -> list:
+        """Its tracks and stalls in words, one a line: ``track: a cart
+        rests at (1, 0, 0); its other stop is (7, 0, 0), 7 rails along``,
+        ``track: a cart rests at (1, 0, 0), its track one rail``, and
+        ``stall: a villager stands at (1, 0, 2), the cell over it kept
+        clear``."""
+        lines = []
+        for track in self._tracks:
+            if len(track.stops) == 1:
+                lines.append(f"track: a cart rests at {track.cart}, its "
+                             f"track one rail")
+            else:
+                lines.append(f"track: a cart rests at {track.cart}; its "
+                             f"other stop is {track.stops[1]}, "
+                             f"{_count(len(track.rails), 'rail')} along")
+        for cell in self._stalls:
+            lines.append(f"stall: a villager stands at {cell}, the cell "
+                         f"over it kept clear")
+        return lines
+
     def describe(self) -> str:
         """The circuit in words, one fact a line, no ``minecraft:``
         namespace: its size, its parts by kind, each part that is not a
@@ -4791,7 +5143,8 @@ class Circuit:
         part after the rest, with what it holds -- how many block entities
         and entities it holds, where it holds any, its ports, nets and
         volume, what grows in it where anything does, its strokes and each
-        piston declaring none, its flights, each casing block a later
+        piston declaring none, its flights, its tracks and stalls, each
+        casing block a later
         earthwork takes without being told, how it was made, its tiles
         where it declares some, and its digests, its tiling's among them
         where it has one."""
@@ -4855,6 +5208,7 @@ class Circuit:
                              f"{_listed(str(cell) for cell in cells)}")
         lines.extend(self._stroke_lines())
         lines.extend(self._flight_lines())
+        lines.extend(self._track_lines())
         ground: list = []
         for part in self._parts:
             for cell in part.cells:
@@ -4935,8 +5289,9 @@ class Circuit:
         (x0, _, z0), (x1, _, z1) = placed.box()
         y = placed.world_cell((0, up, 0))[1]
         standing = []
+        blocks = placed.world_cells()
         for cell, held in placed.world_entities().items():
-            stood = held.placement(cell)
+            stood = held.placement(cell, on_rail=cell in blocks)
             stood["id"] = TagString(held.kind)
             standing.append(stood)
         view = PlanView.of(placed.world_cells(), block_entities={

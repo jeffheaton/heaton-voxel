@@ -2561,9 +2561,10 @@ def readback_faults(document: dict, fixture_text: str, facts_text: str) -> list:
     ``contents_cases.read_contents``; the composed module, run and handed
     to the values as ``facts=``, reproducing every case -- each block entity
     case's ``Contents.nbt`` the game's save less ``SAVE_ADDS``, each stack's
-    ``Stack.nbt`` and each entity's ``Occupant.nbt`` the game's save -- and
-    answering every template, slot count, ``carried`` and constant as the
-    fixture holds them; and its text saying none of the words
+    ``Stack.nbt`` and each entity's ``Occupant.nbt`` the game's save, on a
+    rail where its case stands it on one and with what its case lays over
+    it -- and answering every template, slot count, ``carried`` and
+    constant as the fixture holds them; and its text saying none of the words
     ``tests/test_machine_words.py`` bars (its own scanner)."""
     faults = []
     try:
@@ -2653,7 +2654,9 @@ def readback_faults(document: dict, fixture_text: str, facts_text: str) -> list:
         for case in contents_cases.ENTITY_CASES:
             occupant = case.make()
             found = said(lambda: occupant.nbt(version, cell=case.cell, uuid=case.uuid,
-                                              facts=module))
+                                              facts=module, on_rail=case.on_rail))
+            if case.laid is not None and isinstance(found, TagCompound):
+                found = _overlay(found, _parsed(case.laid))
             expected = (entities["cases"].get(case.name) or {}).get("game")
             if expected is None:
                 faults.append(f"C12: the entity answers hold no {case.name}: ask the "

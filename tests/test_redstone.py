@@ -488,7 +488,10 @@ class FamilyTests(unittest.TestCase):
         iron trapdoor, the wooden ones and the four waxed copper ones, which
         one rule judges; the four copper ones that are not waxed have a
         class of their own (``test_no_other_block_is_made_by_a_family_class``).
-        The note block's, the last, makes the note block alone."""
+        The note block's makes the note block alone. The rails' come last:
+        ``PoweredRailBlock`` is the own class of the powered rail and the
+        activator rail, which one rule judges, and ``RailBlock`` of the
+        plain rail; the detector rail's own class is no family."""
         found = {}
         for name in sorted(BLOCK_IDS):
             chain = classes_of(name)
@@ -512,9 +515,12 @@ class FamilyTests(unittest.TestCase):
                 + [f"minecraft:waxed_{age}copper_trapdoor"
                    for age in ("", "exposed_", "weathered_", "oxidized_")]),
             "NoteBlock": ["minecraft:note_block"],
+            "PoweredRailBlock": ["minecraft:activator_rail",
+                                 "minecraft:powered_rail"],
+            "RailBlock": ["minecraft:rail"],
         })
-        self.assertEqual(len(FAMILIES), 13)
-        self.assertEqual(len(set(FAMILIES.values())), 13)
+        self.assertEqual(len(FAMILIES), 15)
+        self.assertEqual(len(set(FAMILIES.values())), 15)
         self.assertEqual(FAMILIES["PistonBaseBlock"], "piston")
         self.assertEqual(FAMILIES["TrapDoorBlock"], "trapdoor")
         self.assertEqual(FAMILIES["NoteBlock"], "note")
@@ -3349,7 +3355,8 @@ class GameWrittenTests(unittest.TestCase):
 
     def test_the_game_left_the_torch_at_rest(self):
         """The game settled this machine itself: the torch is at rest, and
-        the rails, which no rule here judges, are named."""
+        so are the powered rail it powers and the two plain rails either
+        side of it -- the game's own write of a rail's ``powered``, held."""
         x, y, z = self.TORCH
         found = next_update(self.view, self.TORCH)
         self.assertIsInstance(found, Update)
@@ -3357,11 +3364,12 @@ class GameWrittenTests(unittest.TestCase):
         box = [(x + dx, y + dy, z + dz) for dx in (-1, 0, 1) for dy in (-1, 0, 1)
                for dz in (-1, 0, 1)]
         report = rest_state(self.view, box)
-        self.assertEqual((report.read, report.judged, report.faults), (27, 1, ()))
-        self.assertEqual([(each.cell, each.reason) for each in report.unjudged], [
-            ((x, y - 1, z - 1), "no rest rule for a rail before phase 4"),
-            ((x, y - 1, z), "no rest rule for a powered rail before phase 4"),
-            ((x, y - 1, z + 1), "no rest rule for a rail before phase 4")])
+        self.assertEqual((report.read, report.judged, report.faults,
+                          report.unjudged), (27, 4, (), ()))
+        rail = next_update(self.view, (x, y - 1, z))
+        self.assertIsInstance(rail, Update)
+        self.assertTrue(rail.at_rest)
+        self.assertIn("1 powered or activator rail, 2 rails", report.text())
         self.assertEqual(settle(self.view, box).changed, ())
 
 
@@ -4011,8 +4019,8 @@ class UpdateTests(unittest.TestCase):
                       "a comparator, a hopper, a dispenser, a dropper, a chest, a "
                       "barrel, a furnace, a smoker, a blast furnace, a piston, a "
                       "piston arm, a moving piston, an observer, a daylight "
-                      "detector, a trapdoor, a lectern, a waxed copper bulb or a "
-                      "note block",
+                      "detector, a trapdoor, a lectern, a waxed copper bulb, a "
+                      "note block, a powered or an activator rail or a rail",
                       next_update(view, O).reason)
         for cell in ((1, 0, 0), (2, 0, 0)):
             found = next_update(view, cell)
@@ -4896,9 +4904,8 @@ class SettleTests(unittest.TestCase):
                   [Trial("push", (Driver(O, _worked_lever()),), ((1, -1, 0),))])
         self.assertTrue(str(caught.exception).endswith(
             "a load is dust, a lamp, a redstone torch, a repeater, a comparator, a "
-            "hopper, a dispenser, a dropper, a piston, a trapdoor or a note "
-            "block"),
-            str(caught.exception))
+            "hopper, a dispenser, a dropper, a piston, a trapdoor, a note block or "
+            "a powered or an activator rail"), str(caught.exception))
 
     def test_unreached_passes_a_piston_powered_through_the_cell_above_it(self):
         """A lever two above a piston, on glass, which conducts nothing:
@@ -6423,8 +6430,8 @@ class SensorTests(unittest.TestCase):
 
     def test_a_table_of_their_own(self):
         """Each class the own class of one block, neither a signal reader
-        (``family_of`` None, so no family), FAMILIES its thirteen classes,
-        the note block's the last, and no class or word in two of the four
+        (``family_of`` None, so no family), FAMILIES its fifteen classes,
+        the rails' the last two, and no class or word in two of the four
         tables."""
         found = {}
         for name in sorted(BLOCK_IDS):
@@ -6440,9 +6447,9 @@ class SensorTests(unittest.TestCase):
             SENSOR_RESTS["ObserverBlock"] = "dust"
         for name in ("minecraft:observer", "minecraft:daylight_detector"):
             self.assertIsNone(family_of(name), name)
-        self.assertEqual(len(FAMILIES), 13)
-        self.assertEqual(len(set(FAMILIES.values())), 13)
-        self.assertEqual(list(FAMILIES)[-1], "NoteBlock")
+        self.assertEqual(len(FAMILIES), 15)
+        self.assertEqual(len(set(FAMILIES.values())), 15)
+        self.assertEqual(list(FAMILIES)[-2:], ["PoweredRailBlock", "RailBlock"])
         tables = (FAMILIES, CONTAINER_RESTS, ARM_RESTS, SENSOR_RESTS)
         classes = [key for table in tables for key in table]
         words = [word for table in tables for word in set(table.values())]
@@ -7396,6 +7403,12 @@ class TrapdoorTests(unittest.TestCase):
             chain = classes_of(name)
             if not chain or chain[0] not in FAMILIES:
                 continue
+            if FAMILIES[chain[0]] in ("powered rail", "rail"):
+                # A rail stands by its own rule (``shouldBeRemoved``): a
+                # rigid top under it and, on a slope, on the side it climbs
+                # to -- two cells, of which a trapdoor is one at most, so
+                # with the other as it is it stands or it does not.
+                continue
             for props in _states_of(name):
                 rule = footing(name, props)
                 self.assertNotIsInstance(rule, str, (name, props))
@@ -7611,7 +7624,8 @@ class ExampleTests(unittest.TestCase):
                    "comparator": "comparators", "hopper": "hoppers",
                    "dispenser": "dispensers", "dropper": "droppers",
                    "piston": "pistons", "trapdoor": "trapdoors",
-                   "note": "note blocks"}
+                   "note": "note blocks", "powered rail": "powered rails",
+                   "rail": "rails"}
         self.assertEqual(sorted(set(FAMILIES.values())), sorted(plurals))
         for family, plural in plurals.items():
             with self.subTest(family=family):
@@ -7710,7 +7724,8 @@ class RefusalTests(unittest.TestCase):
     #: A value for every parameter a public function asks for without a
     #: default: a later function with another parameter adds it here.
     ARGUMENTS = {"cell": O, "toward": "north", "side": "north", "cells": [O],
-                 "diodes_only": False, "trials": [], "nets": [], "facing": "north"}
+                 "diodes_only": False, "trials": [], "nets": [], "facing": "north",
+                 "forward": True}
 
     def test_an_experimental_world_is_refused_by_every_public_function(self):
         view = view_of(floored({O: dust(3)}), flags=EXPERIMENTAL)
@@ -7794,7 +7809,8 @@ class RefusalTests(unittest.TestCase):
                  (survives, O, "not dust, a repeater, a redstone torch, a lamp, a "
                                "lever, a comparator, a hopper, a dispenser, a "
                                "dropper, a piston, a trapdoor, a note block, a "
-                               "piston arm, an observer or a daylight detector"),
+                               "powered or an activator rail, a rail, a piston "
+                               "arm, an observer or a daylight detector"),
                  (survives, (5, 0, 0), "not dust"),
                  (survives, (4, 0, 0), "not dust"),
                  (comparator_output, (3, 0, 0), "not a comparator"),
@@ -8043,6 +8059,11 @@ class CommittedSampleTests(unittest.TestCase):
         if not {"note_update", "note_settle"} <= set(document.sweeps):
             named -= {f"{owner}.{method}" for owner, methods in _probe().GROUP8_PREMISES
                       for method in methods}
+        # And one vendored before the rail sweeps none of the rails'
+        # (``GROUP10_PREMISES``).
+        if not {"rail_update", "rail_settle", "rail_turn"} <= set(document.sweeps):
+            named -= {f"{owner}.{method}" for owner, methods in _probe().GROUP10_PREMISES
+                      for method in methods}
         self.assertEqual(sorted({key.split("(")[0] for key in premises}), sorted(named))
         for key, found in sorted(premises.items()):
             self.assertRegex(found, r"\A[0-9a-f]{64}\Z", key)
@@ -8136,6 +8157,18 @@ class CommittedSampleTests(unittest.TestCase):
               for what in ("air", "a head", "a block")),
             *(f"stage under {probe.instrument_of(block)}" for block in probe.NOTE_UNDER),
             "stage under a head", "stage behind", "stage behind turned round",
+            "spines 1", "unreached"}
+        # A rail circuit is one spine: a lever and a run of powered or
+        # activator rails, each way, one, two to eight, nine or ten to
+        # twelve long, unbroken or broken inside by a rail of the other
+        # block, a plain rail or a rail across the line, and ``unreached``
+        # where the thrown lever leaves a rail of the run dark, past the
+        # ninth or past a break: 16 features.
+        expected["rail_settle"] = {
+            *(f"stage runs {way}" for way, _step, _line in probe.RAIL_WAYS),
+            *(f"stage block {block.split(':')[1]}" for block in probe.RAIL_BLOCKS),
+            "stage run 1", "stage run 2 to 8", "stage run 9", "stage run 10 to 12",
+            "stage unbroken", *(f"stage broken by {kind}" for kind in probe.RAIL_BREAKS),
             "spines 1", "unreached"}
         self.assertEqual(sorted(expected), sorted(redstone_cases.SETTLE_SWEEPS))
         for sweep in _held(expected):
@@ -8253,7 +8286,8 @@ class CommittedSampleTests(unittest.TestCase):
                           "sensor_settle": probe.sensor_settle_cases,
                           "trapdoor_settle": probe.trapdoor_settle_cases,
                           "lectern_settle": probe.lectern_settle_cases,
-                          "note_settle": probe.note_settle_cases}
+                          "note_settle": probe.note_settle_cases,
+                          "rail_settle": probe.rail_settle_cases}
         self.assertEqual(sorted(configurations), sorted(redstone_cases.SETTLE_SWEEPS))
         for sweep in _held(configurations):
             configured = configurations[sweep]
@@ -8308,8 +8342,9 @@ class CommittedSampleTests(unittest.TestCase):
         ``Unknown`` naming the trapdoor, and the game, asked whether the
         dust survives with the trapdoor open, said no (its ``stood``
         case). A lectern circuit's driver is no lever but its first lectern,
-        forced as its configuration holds it. A lectern circuit and a note
-        circuit each have one driver, so each is thrown exactly once."""
+        forced as its configuration holds it. A lectern circuit, a note
+        circuit and a rail circuit each have one driver, so each is thrown
+        exactly once."""
         for sweep in _held(redstone_cases.SETTLE_SWEEPS):
             if sweep == "sensor_settle":
                 self.assertEqual([case.index for case in _sweep(sweep)
@@ -8348,9 +8383,10 @@ class CommittedSampleTests(unittest.TestCase):
                                        f"{number}, the lever at {case.driver} thrown",
                                        rest.tiles)
                     thrown += 1
-            if sweep in ("lectern_settle", "note_settle"):
+            if sweep in ("lectern_settle", "note_settle", "rail_settle"):
                 # One driver a circuit, each worked once: a lectern circuit's
-                # first lectern, a note circuit's one lever.
+                # first lectern, a note circuit's one lever, a rail circuit's
+                # one lever beside the first rail of its run.
                 self.assertEqual(thrown, len(circuits), sweep)
             else:
                 self.assertGreater(thrown, len(circuits) - stood, sweep)
@@ -8366,7 +8402,9 @@ class CommittedSampleTests(unittest.TestCase):
         twin is its rest so flipped, one a spine, its driver the spine's
         detector. A trapdoor circuit's end is a trapdoor, whose twin flips
         ``powered`` alone, ``open`` left as the signal has it, so its
-        reading, ``open`` or ``shut``, is the thrown configuration's."""
+        reading, ``open`` or ``shut``, is the thrown configuration's. A rail
+        circuit's end is the last powered or activator rail of its run,
+        whose twin flips ``powered``, which is its reading too."""
         for sweep in _held(redstone_cases.SETTLE_SWEEPS):
             twins = expected = 0
             for number, cases in _circuits(sweep).items():
@@ -8391,7 +8429,7 @@ class CommittedSampleTests(unittest.TestCase):
                     was = active.cells[end]
                     self.assertEqual(case.cells[end], _flipped_load(was), where)
                     self.assertEqual(_parted(case.loads, active.loads),
-                                     [] if _load_key(was) == "powered" else [end], where)
+                                     [] if "open" in was.properties else [end], where)
                     _assert_same(self, _tile_texts(case.tiles), _tile_texts(active.tiles),
                                  f"{where}: tiles")
                     faults = rest_state(_view(case)).faults
@@ -8419,7 +8457,12 @@ class CommittedSampleTests(unittest.TestCase):
         sends; and its twin is its rest with a load flipped. A trapdoor
         circuit's ``stood`` case asks one thing, whether the dust standing on
         the trapdoor its line opens survives with that trapdoor open, and the
-        game said no."""
+        game said no. A rail circuit asks its rails alone, never its lever: a
+        powered or activator rail ``has`` and its chain forward and back, at
+        rest where its stored ``powered`` is what they give
+        (``PoweredRailBlock.updateState``, the probe's
+        ``rail_settle_rests``), and a plain rail ``has`` alone, which its
+        line, no curve and no slope, leaves at rest whatever it answers."""
         for sweep in _held(redstone_cases.SETTLE_SWEEPS):
             for number, cases in _circuits(sweep).items():
                 by_index = {case.index: case for case in cases}
@@ -8431,12 +8474,20 @@ class CommittedSampleTests(unittest.TestCase):
                                     if each.lever == case.driver)
                         self.assertEqual(answers, {dust: {"survives": "0"}}, where)
                         continue
-                    self.assertEqual(sorted(answers), sorted(
-                        cell for cell, state in case.cells.items()
-                        if _judged(state) or _sensor_rest(state)
-                        or _lectern_rest(state) or _bulb_rest(state)), where)
-                    restless = sorted(cell for cell, said in answers.items()
-                                      if not _game_rests(said, _watching(case.cells[cell])))
+                    if sweep == "rail_settle":
+                        self.assertEqual(sorted(answers), sorted(
+                            cell for cell, state in case.cells.items()
+                            if _family(state) in _RAIL_FAMILIES), where)
+                        restless = sorted(cell for cell, said in answers.items()
+                                          if not _rail_game_rests(said, case.cells[cell]))
+                    else:
+                        self.assertEqual(sorted(answers), sorted(
+                            cell for cell, state in case.cells.items()
+                            if _judged(state) or _sensor_rest(state)
+                            or _lectern_rest(state) or _bulb_rest(state)), where)
+                        restless = sorted(
+                            cell for cell, said in answers.items()
+                            if not _game_rests(said, _watching(case.cells[cell])))
                     if case.kind == "twin":
                         base = (cases[0] if sweep == "sensor_settle"
                                 else by_index[case.index - 1])
@@ -9924,6 +9975,25 @@ def _game_rests(said: dict, watching: str | None = None) -> bool:
             and said.get("tick") == "same")
 
 
+#: The rail families, by their words in ``FAMILIES``: what a rail settle
+#: configuration asks of the game, and nothing else of it.
+_RAIL_FAMILIES = ("powered rail", "rail")
+
+
+def _rail_game_rests(said: dict, state) -> bool:
+    """Whether the game found a rail of a rail settle configuration at rest
+    by its answers there (:func:`_game_answers`): a powered or activator
+    rail where its stored ``powered`` is what ``PoweredRailBlock.updateState``
+    computes of it, a neighbor signal or its chain forward or back (``has``,
+    ``chain:f``, ``chain:b``); a plain rail, asked ``has`` alone, at rest
+    whatever it answers, since a straight one on the flat has no three
+    connections for a signal to reshape."""
+    if _family(state) != "powered rail":
+        return set(said) == {"has"}
+    computed = "1" in (said["has"], said["chain:f"], said["chain:b"])
+    return computed == (state.properties["powered"] == "true")
+
+
 def _judged(state) -> bool:
     """Whether the model judges ``state`` at rest, by its block's own class:
     one of the families, or a container judged at rest beside them
@@ -9967,10 +10037,13 @@ def _watching(state) -> str | None:
 def _load_key(state) -> str:
     """What a load of a settle circuit is flipped by in its twin: a lamp its
     ``lit``, a dropper its ``triggered``, a trapdoor its ``powered``, which
-    it reads by ``open``: its twin leaves ``open`` as the signal has it."""
+    it reads by ``open``: its twin leaves ``open`` as the signal has it; a
+    powered or activator rail its ``powered``, which is its reading too."""
     if "lit" in state.properties:
         return "lit"
-    return "powered" if "open" in state.properties else "triggered"
+    if "open" in state.properties or _family(state) == "powered rail":
+        return "powered"
+    return "triggered"
 
 
 def _flipped_load(state) -> BlockState:

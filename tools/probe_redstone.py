@@ -62,9 +62,11 @@ for any other level. So every question here was read for such tests (javap,
 
 * a dust's, a repeater's or a comparator's ``neighborChanged`` that finds it
   cannot survive calls ``Block.dropResources`` before it removes the block,
-  and each overload they call makes and spawns the block's drops only on a
-  ``ServerLevel``: drops are entities, which no answer records, and the
-  ``remove`` recorded follows either way;
+  and so does a rail's (``BaseRailBlock.neighborChanged``, javap 26.4, 46,
+  then ``Level.removeBlock`` at 53), which ``rail_update`` asks where the
+  model reads its center removed; each overload they call makes and spawns
+  the block's drops only on a ``ServerLevel``: drops are entities, which no
+  answer records, and the ``remove`` recorded follows either way;
 * every read of a container's slots passes
   ``RandomizableContainer.unpackLootTable`` (through ``getItem``), whose
   tests of a server stand behind a loot table no tile carries -- and with
@@ -97,7 +99,12 @@ output, whether it turns on, the output its block entity stores and its
 tick (``calculateOutputSignal``, ``shouldTurnOn``, ``getOutputSignal``,
 ``refreshOutputState``), a block's analog signal, whether a block entity
 ticks on its own, and the container a hopper finds there
-(``HopperBlockEntity.getContainerAt``). The model answers each through
+(``HopperBlockEntity.getContainerAt``); and of the rails, a powered or an
+activator rail's chain, ``PoweredRailBlock.findPoweredRailSignal`` asked
+forward (``chain:f``) and back (``chain:b``) at depth 0 by reflection, since
+it is protected, and a state's turn (``turn:<op>``), ``BlockState.rotate`` by
+each of the three ``Rotation`` s and ``BlockState.mirror`` by each of the two
+``Mirror`` s, which read no level. The model answers each through
 ``fixtures.redstone_cases.answer``, the one dispatcher the tests read the
 committed sample through too, a question that can make an entity query
 (``redstone_cases.SEEING``) over a view that records where it asks.
@@ -271,7 +278,45 @@ written as SNBT and no Java changed:
   reading it -- one time in five turned round -- and a lamp, at three
   configurations a circuit: at rest, the lever thrown, and a twin, the
   lamp flipped, never a note block, since a note block away from rest is a
-  pose the grid does not answer.
+  pose the grid does not answer;
+* ``rail_update`` -- 4,096 cells, 2,048 balls of radius 2 with a powered or
+  an activator rail at the center (:func:`rail_update_case`) in each of the
+  six straight shapes, stored unpowered and powered; under it, and on a
+  slope's climbing side, a footing that mostly holds it up; at each cell
+  its chain looks at, rails of both blocks powered and not, along its line
+  and across it, a plain rail, and sources beyond them; the rest of the
+  ball from the signal pool -- blocks of redstone, levers on blocks,
+  conductors and air -- or, in a quiet neighborhood, mostly stone, glass
+  and air (:data:`RAIL_QUIET`); never a waterlogged rail, whose updates
+  schedule the water's tick, which the grid refuses. Asked of the center
+  its six shape updates, ``hasNeighborSignal``, its chain forward and back
+  (``findPoweredRailSignal`` at depth 0) and whether it survives, and its
+  neighbor update only where the model reads it at rest or removed: where
+  ``powered`` would move, ``PoweredRailBlock.updateState`` writes it
+  through ``Level.setBlockAndUpdate``, which the grid does not answer. The
+  run counts the cases at rest, removed, rising and falling by the model's
+  reading, prints them (:data:`RAIL_UNASKED`), and refuses before asking
+  anything where they do not match the draw, where either stored pose
+  rests in fewer than a quarter of its own cases, or where a rail is
+  waterlogged (:func:`rail_faults`); and gate 2 holds that reading to the
+  game's own answers (:func:`rail_update_faults`): a rail left unasked must
+  survive with its stored ``powered`` not what ``has`` and its chain give,
+  and one asked and answered ``none`` must have it;
+* ``rail_settle`` -- 256 circuits (:func:`rail_circuit`), each a floor
+  lever beside the first of a run of 1 to 12 powered or activator rails
+  on stone, east, west, south or north, a quarter of those three or more
+  long broken inside by a rail of the other block, a plain rail or a rail
+  across the line, at three configurations a circuit: at rest, the lever
+  thrown, and a twin, the run's last rail's ``powered`` flipped. Each rail
+  is asked ``hasNeighborSignal`` and, a powered or activator one, its
+  chain either way, from which the game's ``powered`` follows; it must be
+  the one stored (:func:`rail_settle_rests`), the ninth rail past the one
+  the lever feeds unpowered, never waterlogged;
+* ``rail_turn`` -- every state of the four rail blocks, counted off the
+  registry, 92, the waterlogged among them, each alone at the center asked
+  ``BlockState.rotate`` by the three turns and ``mirror`` by the two
+  (:data:`~fixtures.redstone_cases.TURN_OPS`), which read no level: the
+  game's turn held to the schematic vocabulary a frame turns a rail by.
 
 Never asked, and held instead by the premises and by the game runs of the
 rules built on them: a trapdoor's neighbor update where it moves ``open``,
@@ -285,14 +330,19 @@ turn sends; and a copper bulb's ``neighborChanged``, ``onPlace`` and
 ``checkAndFlip`` (:data:`GROUP5_PREMISES`); a note block's neighbor
 update where it writes ``powered``, which happens in the tick of the update
 with no tick scheduled, its ``playNote`` and its ``triggerEvent``
-(:data:`GROUP8_PREMISES`).
+(:data:`GROUP8_PREMISES`); a powered or activator rail's neighbor update
+where it writes ``powered``, in the tick of the update, and the plain
+rail's ``updateState``, its reshaping (:data:`GROUP10_PREMISES`).
 
 **Agreement or nothing.** Every answer of every case is compared token for
-token (gate 1); the first 20 disagreements are printed with the case's
+token (gate 1); the first 30 disagreements are printed with the case's
 cells, and nothing is written (exit 1). So are (gate 2) a hand case whose
 stated answer the game does not give, a configuration the model settled
-that the game does not find at rest, a twin the game finds at rest, and a
-dust standing on a trapdoor its line opens that the game keeps there;
+that the game does not find at rest (a rail settle configuration's rail
+whose stored ``powered`` is not the game's), a rail update case whose pose
+the game's own signal and chain answers do not bear out, a twin the game
+finds at rest,
+and a dust standing on a trapdoor its line opens that the game keeps there;
 and (gate 3) an analog answer of a committed case, of a container a
 comparator reads by the formula alone, that the formula over the case's
 tile as the game loads it does not give -- the arithmetic held to the game
@@ -307,7 +357,7 @@ again byte for byte, and written atomically.
 
 **Every sweep stands as committed** (gate 4). While the game asked is the
 one the fixture the run would replace was asked of (``--out``,
-``fixtures/redstone.json`` unless told), each of the nineteen sweeps
+``fixtures/redstone.json`` unless told), each of the twenty-two sweeps
 (:data:`HELD_SWEEPS`) must come out as that fixture holds it -- its record
 (seed, counts, the ``inputs`` and ``answers`` digests, strata) and every
 committed case read back -- or nothing is written (exit 1), the sweep and
@@ -326,8 +376,9 @@ fifteen it judged when they were, the two that ask of the sensors by
 (:data:`TRAPDOOR_FAMILIES`), and the three that ask of the lectern and the
 bulb by :data:`GROUP5_FAMILIES` and :data:`LECTERN_FAMILIES`, what a
 comparator reads drawn by :data:`COMMITTED_ANALOG_RULES`, and the two that
-ask of the note block by :data:`GROUP8_FAMILIES` and :data:`NOTE_FAMILIES`;
-so a family the model gains moves none of them. A
+ask of the note block by :data:`GROUP8_FAMILIES` and :data:`NOTE_FAMILIES`,
+and the three that ask of the rails by :data:`GROUP10_FAMILIES`; so a
+family the model gains moves none of them. A
 fixture there of another game holds nothing (a new game may move any
 answer), and neither does no fixture; one that cannot be read, or that is
 the game's own and does not read back, refuses the run, since a gate that
@@ -396,6 +447,7 @@ from fixtures.redstone_cases import (  # noqa: E402
     NEW_SWEEPS,
     SETTLE_SWEEPS,
     SWEEPS,
+    TURNS,
     Case,
     Redstone,
     answers,
@@ -434,7 +486,19 @@ SWEEP_IDS = {"hand": None, "wire_shape": 1, "signal": 2, "update": 3, "settle": 
              "item_settle": 8, "sensor_update": 9, "sensor_settle": 10,
              "trapdoor_update": 11, "trapdoor_settle": 12, "lectern_analog": 13,
              "lectern_settle": 14, "bulb_update": 15, "note_update": 16,
-             "note_settle": 17}
+             "note_settle": 17, "rail_update": 18, "rail_settle": 19, "rail_turn": 20}
+
+
+def _states_of(*names: str) -> int:
+    """How many states the blocks ``names`` have between them, counted off
+    the registry's properties, never written down."""
+    total = 0
+    for name in names:
+        count = 1
+        for values in (properties_of(name) or {}).values():
+            count *= len(values)
+        total += count
+    return total
 
 #: How many cases each drawn sweep has; for a settle sweep, how many
 #: circuits.
@@ -443,7 +507,10 @@ COUNTS = {"wire_shape": 19081, "signal": 8192, "update": 16384, "settle": 512,
           "sensor_update": 4096, "sensor_settle": 256,
           "trapdoor_update": 4096, "trapdoor_settle": 256,
           "lectern_analog": 2400, "lectern_settle": 256, "bulb_update": 4096,
-          "note_update": 4096, "note_settle": 256}
+          "note_update": 4096, "note_settle": 256,
+          "rail_update": 4096, "rail_settle": 256,
+          "rail_turn": _states_of("minecraft:rail", "minecraft:powered_rail",
+                                  "minecraft:activator_rail", "minecraft:detector_rail")}
 
 #: How many cases of each sweep the committed sample keeps (for a settle
 #: sweep, circuits, with all their configurations): tuned to the suite's
@@ -453,7 +520,12 @@ CAPS = {"wire_shape": 256, "signal": 256, "update": 512, "settle": 12,
         "sensor_update": 100, "sensor_settle": 30,
         "trapdoor_update": 96, "trapdoor_settle": 12,
         "lectern_analog": 100, "lectern_settle": 60, "bulb_update": 80,
-        "note_update": 80, "note_settle": 24}
+        "note_update": 80, "note_settle": 24,
+        "rail_update": 100, "rail_settle": 24, "rail_turn": 92}
+
+#: How many disagreements a refused run lists, the first of each: more than
+#: one a sweep, so that a run in which every sweep moved names every one.
+LISTED = 30
 
 #: How many circuits a settle sweep may keep where its cap does not cover
 #: every feature: ``item_settle``'s three are raised as far as five, and
@@ -4011,23 +4083,606 @@ def case(sweep: str, index: int, pools: Pools | None = None):
     raise SystemExit(f"no sweep {sweep}")
 
 
+# --------------------------------------------------------------------------
+# The rails: the three sweeps of the later track's tenth group
+# --------------------------------------------------------------------------
+
+#: The two classes the rail sweeps add to what they classify their cells
+#: by, written out here as the other sweeps' tables are, never read from
+#: the model's: ``PoweredRailBlock``, the powered and the activator rail,
+#: and ``RailBlock``, the plain rail. A rail gives no signal and conducts
+#: none; a powered one reads its neighbors and the rails of its own block
+#: in line.
+GROUP10_FAMILIES = MappingProxyType({"PoweredRailBlock": "powered rail",
+                                     "RailBlock": "rail"})
+
+POWERED_RAIL = "minecraft:powered_rail"
+ACTIVATOR_RAIL = "minecraft:activator_rail"
+PLAIN_RAIL = "minecraft:rail"
+DETECTOR_RAIL = "minecraft:detector_rail"
+
+#: The two blocks a rail update case stands at its center and a rail settle
+#: circuit lays its run of: the powered rail and the activator rail, one
+#: class, each chaining through rails of its own block alone.
+RAIL_BLOCKS = (POWERED_RAIL, ACTIVATOR_RAIL)
+
+#: The four rail blocks, every state of which ``rail_turn`` asks.
+RAIL_TURN_BLOCKS = (PLAIN_RAIL, POWERED_RAIL, ACTIVATOR_RAIL, DETECTOR_RAIL)
+
+#: The six straight shapes, which the powered and the activator rail take
+#: (``RailShape``, ``SHAPE_STRAIGHT``).
+RAIL_SHAPES = ("north_south", "east_west", "ascending_east", "ascending_west",
+               "ascending_north", "ascending_south")
+
+#: ``findPoweredRailSignal``'s step for each straight shape (javap, 26.4,
+#: 51-229), written out here apart from the model's table, so that what the
+#: sweep draws is not read off what it tests: ``(forward, back)``, each
+#: ``(dx, dy, dz, flat)`` -- the cell the walk looks at, and whether it
+#: looks at the cell under that one too -- and the line it tests the rail
+#: there against.
+RAIL_LOOKS = MappingProxyType({
+    "north_south": (((0, 0, 1, True), (0, 0, -1, True)), "north_south"),
+    "east_west": (((-1, 0, 0, True), (1, 0, 0, True)), "east_west"),
+    "ascending_east": (((-1, 0, 0, True), (1, 1, 0, False)), "east_west"),
+    "ascending_west": (((-1, 1, 0, False), (1, 0, 0, True)), "east_west"),
+    "ascending_north": (((0, 0, 1, True), (0, 1, -1, False)), "north_south"),
+    "ascending_south": (((0, 1, 1, False), (0, 0, -1, True)), "north_south"),
+})
+
+#: The shapes lying along each line and across it
+#: (``isSameRailWithPower``, javap, 26.4, 31-98): flat, and climbing
+#: either way.
+RAIL_ALONG = MappingProxyType({
+    "east_west": ("east_west", "ascending_east", "ascending_west"),
+    "north_south": ("north_south", "ascending_north", "ascending_south"),
+})
+RAIL_ACROSS = MappingProxyType({
+    "east_west": RAIL_ALONG["north_south"],
+    "north_south": RAIL_ALONG["east_west"],
+})
+
+#: Each slope's climb, as a step: ``shouldBeRemoved`` (javap, 26.4, 13-129)
+#: wants a rigid top on that side as well as under the rail.
+RAIL_CLIMBS = MappingProxyType({
+    "ascending_east": (1, 0, 0), "ascending_west": (-1, 0, 0),
+    "ascending_north": (0, 0, -1), "ascending_south": (0, 0, 1),
+})
+
+#: What a rail update case's center stands on, by weight: stone, a block of
+#: redstone (a booster on redstone, its own neighbor signal), glass, or a
+#: cell of the signal pool, which may hold it up or not.
+RAIL_FOOTING = (("stone", 60), ("redstone block", 10), ("glass", 20), ("pool", 10))
+#: What stands on a slope's climbing side, by the same words.
+RAIL_CLIMB_SIDE = (("stone", 65), ("redstone block", 10), ("glass", 15), ("pool", 10))
+#: What a rail drawn round the center stands on: stone, glass or a block of
+#: redstone, which gives it a signal of its own.
+RAIL_UNDER = ((STONE, 55), (GLASS, 25), (REDSTONE_BLOCK, 20))
+
+#: What a rail update case's center chain finds at each cell it looks at,
+#: by weight: a rail of the center's block along its line, one lying
+#: across it, a rail of the other block along it, a plain rail along it, a
+#: rail of the center's block a level down (on the flat, where the walk
+#: looks under its step too), air, or a cell of the signal pool.
+RAIL_LOOK_KINDS = (("line", 30), ("across", 14), ("other", 10), ("plain", 6),
+                   ("below", 10), ("air", 15), ("pool", 15))
+
+#: How many times in a hundred a rail drawn round the center is stored
+#: powered, and how many times in a hundred one with nothing under it of
+#: its own is given a signal source beyond it or the line carried one rail
+#: further.
+RAIL_POWERED = 70
+RAIL_SOURCE = 25
+RAIL_DEEPER = 20
+
+#: The blocks a quiet rail neighborhood -- every one whose
+#: ``neighborhood // 12`` is odd, so that each block and shape has quiet
+#: ones -- fills the rest of its ball with, :data:`RAIL_QUIET` times in a
+#: hundred, rather than drawing from the signal pool: none a signal source,
+#: so that a fair share of the sweep finds its center unpowered and at rest.
+RAIL_QUIET_BLOCKS = (STONE, GLASS, AIR)
+RAIL_QUIET = 85
+
+#: The signal sources a rail drawn round the center is given beyond it, by
+#: weight: a block of redstone, a floor lever thrown on (a block under it),
+#: a lit redstone torch (a block under it).
+RAIL_SOURCES = ((REDSTONE_BLOCK, 3), ("minecraft:lever[face=floor,facing=east,powered=true]", 2),
+                (TORCH, 1))
+
+#: What a run prints of the rail update sweep's neighbor updates: asked
+#: where the model reads the center at rest, and where it reads it removed
+#: (``BaseRailBlock.neighborChanged`` drops it through ``dropResources``,
+#: which makes drops only on a ``ServerLevel``, and ``Level.removeBlock``,
+#: which the grid records). Where its ``powered`` would move,
+#: ``PoweredRailBlock.updateState`` (javap, 26.4, 54-116) writes it through
+#: ``Level.setBlockAndUpdate``, which the grid does not answer, so neither a
+#: rise nor a fall is asked: the write is held by the premises and by the
+#: ``stations`` game run, where a stop's ``powered`` is read in the tick of
+#: the press.
+RAIL_UNASKED = ("rail_update: {cases} cases, {asked} asked their neighbor update, "
+                "{resting} where the model reads them at rest and {removed} removed; "
+                "{rising} rise and {falling} fall, left unasked: "
+                "PoweredRailBlock.updateState writes powered through "
+                "Level.setBlockAndUpdate, which the grid does not answer; held by the "
+                "premises and by the stations game run")
+
+#: The share of a stored ``powered`` pose's cases a rail update sweep must
+#: find at rest, below which a run refuses (:func:`rail_faults`): a quarter
+#: of that pose's own cases.
+RAIL_REST_SHARE = 4
+
+
+def _rail(block: str, shape: str, powered: bool = False) -> BlockState:
+    """A dry rail of ``block`` and ``shape``: a powered or activator rail
+    stored ``powered``, or a plain rail, which has no ``powered``."""
+    if block == PLAIN_RAIL:
+        return _state(f"{PLAIN_RAIL}[shape={shape},waterlogged=false]")
+    return _state(f"{block}[powered={str(powered).lower()},shape={shape},"
+                  f"waterlogged=false]")
+
+
+def _wet_rail(state) -> bool:
+    """Whether ``state`` is a rail stored waterlogged, which neither rail
+    sweep that reads a level draws: its updates schedule the water's tick,
+    ``ScheduledTickAccess.scheduleTick(BlockPos, Fluid, int)``, which the
+    grid refuses as a read of the world."""
+    chain = classes_of(state.name)
+    return ("BaseRailBlock" in chain
+            and state.properties.get("waterlogged") == "true")
+
+
+def _rail_footing(dice: Dice, pools: Pools, weights) -> BlockState:
+    """A cell a rail update case's center stands on, or its slope climbs to,
+    by ``weights`` (:data:`RAIL_FOOTING`, :data:`RAIL_CLIMB_SIDE`)."""
+    kind = weights[dice.weighted([weight for _kind, weight in weights])][0]
+    if kind == "pool":
+        return _sensor_draw(dice, pools, far=False)
+    return _state({"stone": STONE, "redstone block": REDSTONE_BLOCK,
+                   "glass": GLASS}[kind])
+
+
+def _plus(cell, step) -> tuple:
+    return (cell[0] + step[0], cell[1] + step[1], cell[2] + step[2])
+
+
+def _rail_beside(dice: Dice, cells: dict, at, block: str, shape: str,
+                 powered: bool, ahead) -> None:
+    """A rail of ``block`` and ``shape`` at ``at``, stored ``powered``, on
+    what :data:`RAIL_UNDER` draws where nothing is under it yet; and,
+    :data:`RAIL_SOURCE` times in a hundred, a source of
+    :data:`RAIL_SOURCES` beyond it on its level, ``ahead`` being the way
+    away from the center -- a lever or a torch on a block -- where the cell
+    is free."""
+    cells[at] = _rail(block, shape, powered)
+    under = _plus(at, (0, -1, 0))
+    if under not in cells:
+        cells[under] = _state(RAIL_UNDER[dice.weighted([w for _s, w in RAIL_UNDER])][0])
+    if dice.below(100) < RAIL_SOURCE:
+        beyond = _plus(at, ahead)
+        source = RAIL_SOURCES[dice.weighted([w for _s, w in RAIL_SOURCES])][0]
+        if beyond not in cells:
+            cells[beyond] = _state(source)
+            footing = _plus(beyond, (0, -1, 0))
+            if source != REDSTONE_BLOCK and footing not in cells:
+                cells[footing] = _state(STONE)
+
+
+def _rail_looks(dice: Dice, pools: Pools, cells: dict, block: str, shape: str) -> None:
+    """What the center's chain finds at each cell it looks at, forward then
+    back, drawn by :data:`RAIL_LOOK_KINDS`: a rail of each kind lies along
+    or across the line the center's shape walks, on what
+    :data:`RAIL_UNDER` draws, with a source beyond it :data:`RAIL_SOURCE`
+    times in a hundred; a rail of the center's block along its line goes
+    one rail further, with a block of redstone under that one,
+    :data:`RAIL_DEEPER` times in a hundred."""
+    other = ACTIVATOR_RAIL if block == POWERED_RAIL else POWERED_RAIL
+    looks, line = RAIL_LOOKS[shape]
+    for dx, dy, dz, flat in looks:
+        at = (dx, dy, dz)
+        ahead = (dx, 0, dz)
+        kinds = RAIL_LOOK_KINDS if flat else tuple(
+            (kind, weight) for kind, weight in RAIL_LOOK_KINDS if kind != "below")
+        kind = kinds[dice.weighted([weight for _kind, weight in kinds])][0]
+        powered = dice.below(100) < RAIL_POWERED
+        if kind == "air":
+            cells.setdefault(at, _state(AIR))
+            continue
+        if kind == "pool":
+            continue
+        if at in cells:
+            continue
+        if kind == "line":
+            along = dice.pick(RAIL_ALONG[line])
+            _rail_beside(dice, cells, at, block, along, powered, ahead)
+            further = _plus(at, ahead)
+            if dice.below(100) < RAIL_DEEPER and further not in cells:
+                cells[further] = _rail(block, line, True)
+                cells.setdefault(_plus(further, (0, -1, 0)), _state(REDSTONE_BLOCK))
+        elif kind == "across":
+            _rail_beside(dice, cells, at, block, dice.pick(RAIL_ACROSS[line]),
+                         powered, ahead)
+        elif kind == "other":
+            _rail_beside(dice, cells, at, other, dice.pick(RAIL_ALONG[line]),
+                         powered, ahead)
+        elif kind == "plain":
+            _rail_beside(dice, cells, at, PLAIN_RAIL, line, False, ahead)
+        else:
+            below = _plus(at, (0, -1, 0))
+            cells[at] = _state(AIR)
+            if below not in cells:
+                _rail_beside(dice, cells, below, block, dice.pick(RAIL_ALONG[line]),
+                             powered, ahead)
+
+
+def rail_update_case(index: int, pools: Pools) -> Generated:
+    """A powered or an activator rail at the center of a ball of radius 2,
+    drawn whole by the neighborhood ``index // 2`` and stored unpowered at an
+    even index, powered at an odd one: its block and its shape the
+    neighborhood's, every one of the twelve in turn; under it what
+    :data:`RAIL_FOOTING` draws, and on a slope's climbing side what
+    :data:`RAIL_CLIMB_SIDE` draws; at each cell its chain looks at, forward
+    then back, what :func:`_rail_looks` draws -- rails of both blocks
+    powered and not, along its line and across it, a plain rail, and
+    sources beyond them -- and the rest of the ball from the signal pool
+    (:func:`_sensor_draw`), which holds blocks of redstone, levers on
+    blocks, conductors and air -- in a quiet neighborhood mostly from
+    :data:`RAIL_QUIET_BLOCKS` instead. Never a waterlogged rail. Asked of the
+    center its six shape updates, ``hasNeighborSignal``, its chain forward
+    and back and whether it survives; and its neighbor update only where
+    the model reads it at rest or removed (:func:`rail_pose`), never where
+    its ``powered`` would move (:data:`RAIL_UNASKED`). Every block that
+    holds a block entity is given its bare tile."""
+    neighborhood, stored = divmod(index, 2)
+    dice = Dice(SWEEP_IDS["rail_update"], neighborhood)
+    shape = RAIL_SHAPES[neighborhood % len(RAIL_SHAPES)]
+    block = RAIL_BLOCKS[(neighborhood // len(RAIL_SHAPES)) % len(RAIL_BLOCKS)]
+    cells = {(0, -1, 0): _rail_footing(dice, pools, RAIL_FOOTING)}
+    climb = RAIL_CLIMBS.get(shape)
+    if climb is not None:
+        cells[climb] = _rail_footing(dice, pools, RAIL_CLIMB_SIDE)
+    _rail_looks(dice, pools, cells, block, shape)
+    quiet = (neighborhood // (len(RAIL_SHAPES) * len(RAIL_BLOCKS))) % 2 == 1
+    for offset in BALL2:
+        if offset != O and offset not in cells:
+            if quiet and dice.below(100) < RAIL_QUIET:
+                cells[offset] = _state(dice.pick(RAIL_QUIET_BLOCKS))
+            else:
+                cells[offset] = _sensor_draw(dice, pools,
+                                             far=sum(map(abs, offset)) == 2)
+    cells[O] = _rail(block, shape, bool(stored))
+    laid = _laid(cells)
+    tiles = _tiles_for(dice, pools, laid, {}, fill=False) or None
+    asks = [*(f"shape:{side}" for side in SIDES), "has", "chain:f", "chain:b", "survives"]
+    if _rail_asks_neighbor(laid, tiles):
+        asks.append("neighbor")
+    return Generated("rail_update", index, O, laid, tuple(asks), tiles=tiles)
+
+
+def _rail_asks_neighbor(cells: dict, tiles) -> bool:
+    """Whether a rail update case asks its center's neighbor update: where
+    the model reads it at rest or removed (:func:`rail_pose`), the two the
+    grid answers."""
+    return rail_pose(cells, tiles) in ("resting", "removed")
+
+
+def rail_pose(cells: dict, tiles) -> str:
+    """What the model reads of the powered or activator rail at the center
+    of ``cells``: ``resting`` (no update changes it), ``rising`` or
+    ``falling`` (its neighbor update would set ``powered`` on or off),
+    ``removed`` (its neighbor update takes it away: no rigid top under it,
+    or on a slope none on the side it climbs to), or ``unknown`` where the
+    model cannot say."""
+    found = redstone.next_update(PlanView.of(cells, block_entities=tiles), O)
+    if not isinstance(found, redstone.Update):
+        return "unknown"
+    if found.neighbor == ("remove",):
+        return "removed"
+    if found.neighbor and found.neighbor[0] == "set":
+        return ("rising" if found.neighbor[1].properties["powered"] == "true"
+                else "falling")
+    if found.neighbor or found.shape or found.more:
+        return "unknown"
+    return "resting"
+
+
+def rail_poses(updates) -> dict:
+    """How many rail update cases the model reads at rest, rising, falling,
+    removed and unknown (:func:`rail_pose`)."""
+    found = {"resting": 0, "rising": 0, "falling": 0, "removed": 0, "unknown": 0}
+    for made in updates:
+        found[rail_pose(made.cells, made.tiles)] += 1
+    return found
+
+
+def wet_rails(cases) -> list:
+    """Each case of ``rail_update`` or ``rail_settle`` among ``cases`` that
+    holds a waterlogged rail, one line each (:func:`_wet_rail`)."""
+    return [f"{made.sweep} {made.index}: a waterlogged rail at {cell}, "
+            f"{state_text(state)}"
+            for made in cases if made.sweep in ("rail_update", "rail_settle")
+            for cell, state in sorted(made.cells.items()) if _wet_rail(state)]
+
+
+def rail_faults(updates) -> list:
+    """What is wrong with a rail update sweep's draw, one line each, which
+    refuses a run before the game is asked: a case whose center is no
+    powered or activator rail, or the model cannot read; a case asking its
+    neighbor update where the model reads it rising or falling, or not
+    asking it where the model reads it at rest or removed; a waterlogged
+    rail anywhere in a case; the poses counted case by case not those
+    :func:`rail_poses` counts, or not summing to the cases; the two stored
+    ``powered`` poses not half the cases each; and either found at rest in
+    fewer than a quarter of its own cases (:data:`RAIL_REST_SHARE`)."""
+    faults = list(wet_rails(updates))
+    stored = {False: 0, True: 0}
+    resting = {False: 0, True: 0}
+    counted = {"resting": 0, "rising": 0, "falling": 0, "removed": 0, "unknown": 0}
+    for made in updates:
+        center = made.cells.get(O)
+        if center is None or center.name not in RAIL_BLOCKS:
+            faults.append(f"rail_update {made.index}: its center is no powered or "
+                          f"activator rail")
+            continue
+        pose = center.properties["powered"] == "true"
+        stored[pose] += 1
+        found = rail_pose(made.cells, made.tiles)
+        counted[found] += 1
+        if found == "unknown":
+            faults.append(f"rail_update {made.index}: the model cannot say what its "
+                          f"rail's updates do")
+            continue
+        if found == "resting":
+            resting[pose] += 1
+        asks = found in ("resting", "removed")
+        if asks != ("neighbor" in made.asks):
+            faults.append(
+                f"rail_update {made.index}: its neighbor update is "
+                f"{'asked' if 'neighbor' in made.asks else 'left unasked'}, where the "
+                f"model reads it {found}")
+    if counted != rail_poses(updates):
+        faults.append(f"rail_update: the poses counted case by case, {counted}, are not "
+                      f"the poses rail_poses counts, {rail_poses(updates)}")
+    if sum(counted.values()) != sum(stored.values()):
+        faults.append(f"rail_update: {sum(counted.values())} poses counted of "
+                      f"{sum(stored.values())} cases")
+    if stored[False] != stored[True]:
+        faults.append(f"rail_update: {stored[False]} cases stored unpowered and "
+                      f"{stored[True]} powered, where the draw stores each in half")
+    for pose, word in ((False, "unpowered"), (True, "powered")):
+        if resting[pose] * RAIL_REST_SHARE < stored[pose]:
+            faults.append(f"rail_update: {resting[pose]} of its {stored[pose]} cases "
+                          f"stored {word} rest, fewer than a quarter of them")
+    return faults
+
+
+def _rail_stratum(made: Generated, by_token: dict) -> str:
+    """A rail update case's stratum: its center's block, flat or a slope, its
+    stored ``powered``, and what the game says of it -- a neighbor signal,
+    a chain either way, whether it survives."""
+    center = made.cells[O]
+    props = center.properties
+    carried = "1" if "1" in (by_token["chain:f"], by_token["chain:b"]) else "0"
+    return (f"{center.name.split(':')[1]}, "
+            f"{'a slope' if props['shape'] in RAIL_CLIMBS else 'flat'}, stored "
+            f"{'powered' if props['powered'] == 'true' else 'unpowered'}, has "
+            f"{by_token['has']}, carried {carried}, survives {by_token['survives']}")
+
+
+#: The four ways a rail settle circuit's run goes from its lever, each a
+#: step and the shape its rails lie in.
+RAIL_WAYS = (("east", (1, 0, 0), "east_west"), ("west", (-1, 0, 0), "east_west"),
+             ("south", (0, 0, 1), "north_south"), ("north", (0, 0, -1), "north_south"))
+
+#: The longest run a rail settle circuit lays: past the nine the lever's
+#: rail and its chain of eight carry.
+RAIL_RUN = 12
+
+#: One circuit in this many breaks its run inside -- with a rail of the
+#: other block, a plain rail or a rail of its own block lying across the
+#: line -- where the run is three or more long.
+RAIL_BREAK_EVERY = 4
+
+#: What breaks a rail settle circuit's run.
+RAIL_BREAKS = ("other", "plain", "across")
+
+
+def _run_word(length: int) -> str:
+    if length == 1:
+        return "run 1"
+    if length < 9:
+        return "run 2 to 8"
+    if length == 9:
+        return "run 9"
+    return "run 10 to 12"
+
+
+def rail_circuit(number: int) -> Circuit:
+    """Rail settle circuit ``number``: a floor lever at the origin and a run
+    of 1 to :data:`RAIL_RUN` powered or activator rails from it, east,
+    west, south or north, every one on stone; in one circuit in
+    :data:`RAIL_BREAK_EVERY` of three or more rails one rail inside the run
+    -- neither its first nor its last -- is a rail of the other block, a
+    plain rail or a rail of its own block lying across the line. Never a
+    waterlogged rail. Its loads are the run's rails of its own block, its
+    end the last."""
+    dice = Dice(SWEEP_IDS["rail_settle"], number)
+    length = 1 + dice.below(RAIL_RUN)
+    way, (dx, dy, dz), line = dice.pick(RAIL_WAYS)
+    block = dice.pick(RAIL_BLOCKS)
+    other = ACTIVATOR_RAIL if block == POWERED_RAIL else POWERED_RAIL
+    rails = [(k * dx, k * dy, k * dz) for k in range(1, length + 1)]
+    cells = {O: LEVER_OFF}
+    for cell in rails:
+        cells[cell] = _rail(block, line)
+    kinds = {f"runs {way}", f"block {block.split(':')[1]}", _run_word(length)}
+    broken = None
+    if length >= 3 and dice.below(RAIL_BREAK_EVERY) == 0:
+        broken = rails[1 + dice.below(length - 2)]
+        kind = dice.pick(RAIL_BREAKS)
+        if kind == "other":
+            cells[broken] = _rail(other, line)
+        elif kind == "plain":
+            cells[broken] = _rail(PLAIN_RAIL, line)
+        else:
+            cells[broken] = _rail(block, RAIL_ACROSS[line][0])
+        kinds.add(f"broken by {kind}")
+    else:
+        kinds.add("unbroken")
+    laid = _laid(_floored(cells))
+    loads = tuple(cell for cell in rails if cell != broken)
+    spine = Spine(O, rails[-1], loads, laid, frozenset(kinds))
+    return Circuit(number, (spine,), laid)
+
+
+def rail_settle_asks(cells: dict) -> tuple:
+    """Every rail of :data:`GROUP10_FAMILIES`, cell by cell in ``(y, z, x)``
+    order: a powered or activator rail ``hasNeighborSignal`` and its chain
+    forward and back, from which its ``powered`` at rest follows; a plain
+    rail ``hasNeighborSignal``."""
+    asks = []
+    for cell in _ordered(cells):
+        word = _family_word(cells[cell], GROUP10_FAMILIES)
+        if word is None:
+            continue
+        at = _where(cell)
+        asks.append(f"has{at}")
+        if word == "powered rail":
+            asks.extend((f"chain:f{at}", f"chain:b{at}"))
+    return tuple(asks)
+
+
+def _rail_readings(cells: dict, loads) -> dict:
+    return {load: ("powered" if cells[load].properties["powered"] == "true"
+                   else "unpowered") for load in loads}
+
+
+def _rail_flipped(state):
+    return state.with_properties(powered="false" if state.properties["powered"] == "true"
+                                 else "true")
+
+
+@functools.lru_cache(maxsize=32)
+def rail_settle_cases(number: int) -> tuple:
+    """Every configuration of rail settle circuit ``number``, as cases, as
+    :func:`settle_cases` makes them: at rest, the model's settle of the
+    circuit as written; its lever thrown and settled again from rest, the
+    rail it feeds and the eight beyond it in line powered and the ninth
+    beyond not, the run cut at a break; and that with the run's last rail's
+    ``powered`` flipped, which the game must not find at rest."""
+    made = rail_circuit(number)
+    spine = made.spines[0]
+    rest = _settled(PlanView.of(made.cells), made.cells)
+    out = [Generated("rail_settle", SETTLE_SLOTS * number, O, _laid(rest),
+                     rail_settle_asks(rest), circuit=number, kind="rest",
+                     written=made.cells, loads=_rail_readings(rest, spine.lamps))]
+    view = PlanView.of(rest)
+    thrown = redstone.worked(rest[spine.lever])
+    active = _settled(view, rest, forced={spine.lever: thrown})
+    out.append(Generated("rail_settle", SETTLE_SLOTS * number + 1, O, _laid(active),
+                         rail_settle_asks(active), circuit=number, kind="worked",
+                         driver=spine.lever, loads=_rail_readings(active, spine.lamps)))
+    twin = {**active, spine.end: _rail_flipped(active[spine.end])}
+    out.append(Generated("rail_settle", SETTLE_SLOTS * number + 2, O, _laid(twin),
+                         rail_settle_asks(twin), circuit=number, kind="twin",
+                         driver=spine.lever, lamp=spine.end,
+                         loads=_rail_readings(twin, spine.lamps)))
+    return tuple(out)
+
+
+def rail_settle_rests(by_token: dict, cell: str, stored: bool) -> bool:
+    """Whether the game finds the powered or activator rail at ``cell``
+    (``x,y,z``) of a rail settle configuration at rest: its stored
+    ``powered`` what ``PoweredRailBlock.updateState`` computes of it, a
+    neighbor signal or its chain either way."""
+    at = "@" + cell
+    found = "1" in (by_token["has" + at], by_token["chain:f" + at],
+                    by_token["chain:b" + at])
+    return found == stored
+
+
+def rail_update_faults(made, by_token: dict) -> list:
+    """What the game's own answers say against the pose the model read of
+    a rail update case's center (gate 2), one line each. Which poses are
+    left unasked is :func:`rail_pose`'s reading alone, so it is held to what
+    every case does ask: ``PoweredRailBlock.updateState`` sets ``powered``
+    to a neighbor signal or the chain either way (``has``, ``chain:f``,
+    ``chain:b``). Left unasked, the rail must survive (``survives`` 1) and
+    its stored ``powered`` must not be what the game computes, or the model
+    read a change where there is none and an answer the grid gives went
+    unasked; asked and answered ``none``, it must be. An update answered
+    ``remove`` is held by gate 1 alone: a slope's removal reads its climb
+    side, which ``survives`` does not."""
+    stored = made.cells[O].properties["powered"] == "true"
+    computed = "1" in (by_token["has"], by_token["chain:f"], by_token["chain:b"])
+    where = (f"rail update {made.index}: stored powered={str(stored).lower()}, the "
+             f"game computes {str(computed).lower()}")
+    if "neighbor" not in made.asks:
+        if by_token["survives"] != "1":
+            return [f"{where}, and it does not survive there: the model left an "
+                    f"update unasked that removes it"]
+        if computed == stored:
+            return [f"{where}: at rest in the game, where the model read its powered "
+                    f"moving and left its neighbor update unasked"]
+    elif by_token["neighbor"] == "none" and computed != stored:
+        return [f"{where}, and its neighbor update answered none: the grid's answer "
+                f"and the chain disagree"]
+    return []
+
+
+#: Every turn ``rail_turn`` asks of a state, in :data:`~fixtures.redstone_cases.TURNS`
+#: order.
+RAIL_TURN_ASKS = tuple(f"turn:{turn}" for turn in TURNS)
+
+
+@functools.lru_cache(maxsize=1)
+def rail_turn_states() -> tuple:
+    """Every state of the four rail blocks (:data:`RAIL_TURN_BLOCKS`), block
+    by block, each block's states as :func:`every_state` orders them -- the
+    waterlogged ones among them, since ``rotate`` and ``mirror`` read no
+    level and schedule nothing: counted by the registry, never written
+    down."""
+    return tuple(state for block in RAIL_TURN_BLOCKS for state in every_state(block))
+
+
+def rail_turn_case(index: int, pools: Pools) -> Generated:
+    """The state ``index`` of :func:`rail_turn_states` alone at the center,
+    asked each of its five turns (:data:`RAIL_TURN_ASKS`): the game's
+    ``BlockState.rotate`` and ``mirror`` against the schematic vocabulary,
+    which a frame's turn of a rail rests on."""
+    return Generated("rail_turn", index, O, {O: rail_turn_states()[index]},
+                     RAIL_TURN_ASKS)
+
+
+def _rail_turn_stratum(made: Generated) -> str:
+    """A rail turn case's stratum: its block, its shape flat, a slope or a
+    curve, and whether it is waterlogged."""
+    state = made.cells[O]
+    shape = state.properties["shape"]
+    kind = ("a slope" if shape.startswith("ascending_")
+            else "flat" if shape in RAIL_SHAPES else "a curve")
+    return (f"{state.name.split(':')[1]}, {kind}, "
+            f"{'waterlogged' if state.properties['waterlogged'] == 'true' else 'dry'}")
+
+
 #: How each drawn sweep makes a case from its index and the pools, and
 #: each settle sweep a circuit's configurations from its number.
 _DRAWN = {"wire_shape": wire_shape_case, "signal": signal_case, "update": update_case,
           "analog": analog_case, "item_update": item_update_case,
           "containers": containers_case, "sensor_update": sensor_update_case,
           "trapdoor_update": trapdoor_update_case, "lectern_analog": lectern_analog_case,
-          "bulb_update": bulb_update_case, "note_update": note_update_case}
+          "bulb_update": bulb_update_case, "note_update": note_update_case,
+          "rail_update": rail_update_case, "rail_turn": rail_turn_case}
 _CONFIGURATIONS = {"settle": settle_cases, "item_settle": item_settle_cases,
                    "sensor_settle": sensor_settle_cases,
                    "trapdoor_settle": trapdoor_settle_cases,
                    "lectern_settle": lectern_settle_cases,
-                   "note_settle": note_settle_cases}
+                   "note_settle": note_settle_cases,
+                   "rail_settle": rail_settle_cases}
 #: Each settle sweep's circuit, as its grammar writes it, by number.
 _CIRCUITS = {"settle": circuit, "item_settle": item_circuit,
              "sensor_settle": sensor_circuit, "trapdoor_settle": trapdoor_circuit,
              "lectern_settle": lambda number: lectern_circuit(number)[0],
-             "note_settle": lambda number: note_circuit(number)[0]}
+             "note_settle": lambda number: note_circuit(number)[0],
+             "rail_settle": rail_circuit}
 
 
 def sweep_cases(sweep: str, pools: Pools) -> tuple:
@@ -4123,6 +4778,30 @@ GROUP8_PREMISES = (
      ("neighborChanged", "playNote", "updateShape", "setInstrument", "triggerEvent")),
 )
 
+#: The rails' methods among :data:`PREMISES`, which a fixture vendored
+#: before the three rail sweeps does not digest: the powered and activator
+#: rail's ``updateState``, which ``rail_update`` asks only where the rail
+#: rests or is removed -- where ``powered`` moves, the update writes it
+#: through ``Level.setBlockAndUpdate``, which the grid does not answer
+#: (:data:`RAIL_UNASKED`) -- its chain, ``findPoweredRailSignal`` and
+#: ``isSameRailWithPower``, which both level-reading sweeps ask; the base
+#: rail's ``neighborChanged``, ``shouldBeRemoved`` and ``canSurvive``,
+#: asked by ``rail_update``'s neighbor updates and ``survives``, and its
+#: ``updateShape``, by its shape updates; the plain rail's ``updateState``,
+#: whose reshaping no sweep asks; and every rail class's ``rotate`` and
+#: ``mirror``, which ``rail_turn`` asks of every state. So a game update
+#: that moves any of them is named.
+GROUP10_PREMISES = (
+    ("net.minecraft.world.level.block.PoweredRailBlock",
+     ("updateState", "findPoweredRailSignal", "isSameRailWithPower", "rotate",
+      "mirror")),
+    ("net.minecraft.world.level.block.BaseRailBlock",
+     ("neighborChanged", "shouldBeRemoved", "canSurvive", "updateShape", "rotate",
+      "mirror")),
+    ("net.minecraft.world.level.block.RailBlock", ("updateState", "rotate", "mirror")),
+    ("net.minecraft.world.level.block.DetectorRailBlock", ("rotate", "mirror")),
+)
+
 #: The methods whose bytecode ``heaton_voxel.craft.redstone`` ports, by
 #: class and name: every overload of each is digested.
 PREMISES = (
@@ -4200,6 +4879,7 @@ PREMISES = (
     *TRAPDOOR_PREMISES,
     *GROUP5_PREMISES,
     *GROUP8_PREMISES,
+    *GROUP10_PREMISES,
 )
 
 
@@ -4453,10 +5133,19 @@ def check_cases(cases, game) -> list:
     from the side it faces schedules its pulse (:data:`WATCHED`), since only
     a change of the cell it watches sends that update; and a trapdoor settle
     configuration of kind ``stood`` answered ``0``: the dust standing on a
-    trapdoor its line opens does not survive it open."""
+    trapdoor its line opens does not survive it open; and every powered or
+    activator rail of a rail settle configuration stored as the game
+    computes it, a neighbor signal or its chain either way
+    (:func:`rail_settle_rests`), but a twin's flipped rail, which must not
+    be; and each rail update case's pose held to the game's own answers
+    (:func:`rail_update_faults`), since which poses go unasked is the
+    model's reading alone."""
     faults = []
     for made, said in zip(cases, game):
         by_token = dict(zip(made.asks, said))
+        if made.sweep == "rail_update":
+            faults.extend(rail_update_faults(made, by_token))
+            continue
         if made.sweep in ("item_settle", "lectern_settle"):
             words = made.sweep.replace("_", " ")
             flipped = None if made.lamp is None else ",".join(map(str, made.lamp))
@@ -4475,6 +5164,29 @@ def check_cases(cases, game) -> list:
                                       if token.endswith("@" + cell))
                     faults.append(f"{words} circuit {made.circuit} ({made.kind}): the "
                                   f"game does not find @{cell} at rest: {found}")
+            continue
+        if made.sweep == "rail_settle":
+            flipped = None if made.lamp is None else ",".join(map(str, made.lamp))
+            for token in made.asks:
+                if not token.startswith("chain:f@"):
+                    continue
+                cell = token.partition("@")[2]
+                stored = made.cells[tuple(map(int, cell.split(",")))]
+                rests = rail_settle_rests(by_token, cell,
+                                          stored.properties["powered"] == "true")
+                if made.kind == "twin" and cell == flipped:
+                    if rests:
+                        faults.append(
+                            f"rail settle circuit {made.circuit}: the twin's flipped rail "
+                            f"at {made.lamp} is at rest in the game, so the twin proves "
+                            f"nothing")
+                elif not rests:
+                    found = "; ".join(f"{token_} = {by_token[token_]}"
+                                      for token_ in made.asks
+                                      if token_.endswith("@" + cell))
+                    faults.append(f"rail settle circuit {made.circuit} ({made.kind}): the "
+                                  f"game does not find the rail @{cell} at rest, stored "
+                                  f"powered={stored.properties['powered']}: {found}")
             continue
         if made.sweep in HAND_SWEEPS:
             for token, wanted in made.expect.items():
@@ -4650,6 +5362,10 @@ def stratum(made: Generated, said) -> str:
         return _bulb_stratum(made, by_token)
     if made.sweep == "note_update":
         return _note_stratum(made, by_token)
+    if made.sweep == "rail_update":
+        return _rail_stratum(made, by_token)
+    if made.sweep == "rail_turn":
+        return _rail_turn_stratum(made)
     if made.sweep == "containers":
         center = made.cells.get(O)
         chain = classes_of(center.name) if center is not None else ()
@@ -4873,13 +5589,13 @@ ENTITIES_WHY = ("none: every entity query answers an empty list, recorded where 
 #: The sweeps phase 1 vendored, in their order.
 PHASE1_SWEEPS = ("hand", "wire_shape", "signal", "update", "settle")
 
-#: The sweeps gate 4 holds, in their order: all nineteen, each as the
+#: The sweeps gate 4 holds, in their order: all twenty-two, each as the
 #: fixture holds it while the game asked is the fixture's -- but a sweep of
 #: :data:`~fixtures.redstone_cases.NEW_SWEEPS` the fixture does not hold
 #: yet, which is said to be new. Each classifies its cells by a table
 #: written out here (:data:`PHASE1_FAMILIES`, :data:`PHASE2_FAMILIES`,
 #: :data:`GROUP1_FAMILIES`, :data:`GROUP2_FAMILIES`, :data:`GROUP5_FAMILIES`,
-#: :data:`GROUP8_FAMILIES`),
+#: :data:`GROUP8_FAMILIES`, :data:`GROUP10_FAMILIES`),
 #: so a family the model gains moves none of them.
 HELD_SWEEPS = SWEEPS
 
@@ -5054,6 +5770,7 @@ UNASKED_PREMISES = frozenset({
     ("net.minecraft.world.level.block.CopperBulbBlock", "checkAndFlip"),
     ("net.minecraft.world.level.block.NoteBlock", "playNote"),
     ("net.minecraft.world.level.block.NoteBlock", "triggerEvent"),
+    ("net.minecraft.world.level.block.RailBlock", "updateState"),
 })
 
 
@@ -5061,10 +5778,15 @@ UNASKED_PREMISES = frozenset({
 #: moves may have moved in the half no answer here holds: the note block's
 #: ``neighborChanged``, whose neighbor update ``note_update`` asks only where
 #: the note block rests, never the write of ``powered`` a change makes
-#: (:data:`NOTE_UNASKED`). :func:`premise_changes` says the sweep and the
+#: (:data:`NOTE_UNASKED`); and the powered rail's ``updateState`` and the
+#: base rail's ``neighborChanged``, which ``rail_update`` asks only where
+#: the rail rests or is removed, never where its ``powered`` moves
+#: (:data:`RAIL_UNASKED`). :func:`premise_changes` says the sweep and the
 #: rules' game runs decide it, a prompt to read the bytecode again.
 PARTLY_ASKED_PREMISES = frozenset({
     ("net.minecraft.world.level.block.NoteBlock", "neighborChanged"),
+    ("net.minecraft.world.level.block.PoweredRailBlock", "updateState"),
+    ("net.minecraft.world.level.block.BaseRailBlock", "neighborChanged"),
 })
 
 
@@ -5329,6 +6051,18 @@ def main(argv=None) -> int:
         for fault in noted[:20]:
             print(f"  {fault}", file=sys.stderr)
         return 1
+    rails = by_sweep["rail_update"]
+    rail_counts = rail_poses(rails)
+    print(RAIL_UNASKED.format(cases=len(rails),
+                              asked=sum("neighbor" in made.asks for made in rails),
+                              **rail_counts))
+    railed = rail_faults(rails) + wet_rails(by_sweep["rail_settle"])
+    if railed:
+        print(f"the rail sweeps' draw is not what it must be, {len(railed)} faults; "
+              f"nothing asked", file=sys.stderr)
+        for fault in railed[:20]:
+            print(f"  {fault}", file=sys.stderr)
+        return 1
     unasked = unasked_faults(updates)
     if unasked:
         print(f"the model leaves {len(unasked)} trapdoor updates unasked that the game "
@@ -5375,7 +6109,7 @@ def main(argv=None) -> int:
         print(f"{len(disagreements)} answers disagree with the game, and "
               f"{len(faults)} of the game's answers are not what the cases need; "
               f"nothing written")
-        for each in disagreements[:20]:
+        for each in disagreements[:LISTED]:
             print(f"  {_show(each.case)}\n    {each.ask}: the game {each.game}, the "
                   f"model {each.model}")
         for fault in faults[:20]:

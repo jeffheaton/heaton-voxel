@@ -78,6 +78,7 @@ from heaton_voxel.craft._plan import PlanView, loads_as
 from heaton_voxel.craft.block_facts import classes_of, mechanics
 from heaton_voxel.craft.errors import Refused
 from heaton_voxel.nbt import NBTError, TagCompound
+from heaton_voxel.schem.transforms import properties_mirrored, properties_rotated_cw
 from heaton_voxel.snbt import parse_snbt, to_snbt
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -90,7 +91,30 @@ SIDES = redstone.SIDES
 #: The four sides a dust has, and a diode's side inputs come from.
 HORIZONTAL = redstone.HORIZONTAL
 
+#: The five turns a ``turn`` question asks of a state, by the game's own
+#: names: ``BlockState.rotate`` by ``Rotation.CLOCKWISE_90``,
+#: ``CLOCKWISE_180`` and ``COUNTERCLOCKWISE_90``, and ``BlockState.mirror``
+#: by ``Mirror.LEFT_RIGHT`` and ``FRONT_BACK``, each lowercase -- the turns
+#: a structure is placed by. Each maps to the schematic vocabulary's turn
+#: the model answers by (:mod:`heaton_voxel.schem.transforms`): a quarter
+#: turn clockwise seen from above once, twice or three times, and a mirror
+#: along ``z`` (``LEFT_RIGHT`` turns north into south, ``Mirror.mirror``
+#: reversing a direction on the Z axis) or along ``x`` (``FRONT_BACK``, east
+#: into west).
+TURN_OPS = MappingProxyType({
+    "clockwise_90": ("rotate", 1),
+    "clockwise_180": ("rotate", 2),
+    "counterclockwise_90": ("rotate", 3),
+    "left_right": ("mirror", "z"),
+    "front_back": ("mirror", "x"),
+})
+TURNS = tuple(TURN_OPS)
+
 #: Every kind of question and the arguments it takes, each from a list.
+#: ``chain:f`` and ``chain:b`` are ``PoweredRailBlock.findPoweredRailSignal``
+#: of a powered or an activator rail at depth 0, forward (the game's
+#: ``true``) and back; ``turn:<turn>`` is the state turned as a structure
+#: turns it (:data:`TURN_OPS`), which reads no level.
 KINDS = MappingProxyType({
     "conn": (),
     "side": (HORIZONTAL,),
@@ -120,6 +144,8 @@ KINDS = MappingProxyType({
     "analog": (SIDES,),
     "ticks": (),
     "cont": (),
+    "chain": (("f", "b"),),
+    "turn": (TURNS,),
 })
 
 #: The kinds whose game answer can end with the entity queries it made
@@ -139,12 +165,14 @@ SEEING = frozenset(("neighbor", "input", "cout", "con", "tick", "analog", "cont"
 #: droppers and the containers they read, then the two that ask of the
 #: observer and the daylight detector, then the two that ask of the
 #: trapdoor, then the three that ask of the lectern and the waxed copper
-#: bulb, then the two that ask of the note block.
+#: bulb, then the two that ask of the note block, then the three that ask
+#: of the rails.
 SWEEPS = ("hand", "wire_shape", "signal", "update", "settle",
           "hand_items", "analog", "item_update", "containers", "item_settle",
           "sensor_update", "sensor_settle", "trapdoor_update", "trapdoor_settle",
           "lectern_analog", "lectern_settle", "bulb_update",
-          "note_update", "note_settle")
+          "note_update", "note_settle",
+          "rail_update", "rail_settle", "rail_turn")
 
 #: The sweeps of :data:`SWEEPS` the committed fixture may not hold yet: added
 #: to the probe before the run that vendors them. The probe's gate 4 lets a
@@ -160,8 +188,10 @@ SWEEPS = ("hand", "wire_shape", "signal", "update", "settle",
 #: ``lectern_analog``, ``lectern_settle`` and ``bulb_update``, until the
 #: same command vendored all three on 2026-12-03, and the two that ask of
 #: the note block, ``note_update`` and ``note_settle``, until ``python
-#: tools/probe_redstone.py --version 26.4`` vendored both on 2026-12-11;
-#: so every sweep is held now, all nineteen.
+#: tools/probe_redstone.py --version 26.4`` vendored both on 2026-12-11.
+#: The three that ask of the rails, ``rail_update``, ``rail_settle`` and
+#: ``rail_turn``, stood here until the same command vendored all three on
+#: 2026-12-15.
 NEW_SWEEPS = ()
 
 #: The sweeps whose cases a person wrote down, each with the answers it
@@ -171,7 +201,7 @@ HAND_SWEEPS = ("hand", "hand_items")
 #: The sweeps whose cases are the configurations of a circuit (``circuit``,
 #: ``kind``, ``driver``, ``written`` and ``loads``).
 SETTLE_SWEEPS = ("settle", "item_settle", "sensor_settle", "trapdoor_settle",
-                 "lectern_settle", "note_settle")
+                 "lectern_settle", "note_settle", "rail_settle")
 
 
 def expected_sweeps(held) -> tuple:
@@ -194,9 +224,9 @@ SETTLE_KINDS = ("rest", "worked", "twin", "stood")
 
 #: What a settle case's loads read: a lamp lit or dark, a hopper locked or
 #: unlocked (its ``enabled`` false or true), a dropper triggered or not, a
-#: trapdoor open or shut.
+#: trapdoor open or shut, a powered or an activator rail powered or not.
 LOAD_READINGS = ("lit", "dark", "locked", "unlocked", "triggered", "untriggered",
-                 "open", "shut")
+                 "open", "shut", "powered", "unpowered")
 
 _AIR = "minecraft:air"
 
@@ -450,6 +480,27 @@ def _analog(view, cell, side: str) -> str:
     return _value(redstone.analog_signal(view, cell, side))
 
 
+def _turned(view, cell, turn: str) -> str:
+    """The state at ``cell`` turned by ``turn`` (:data:`TURN_OPS`) in the
+    schematic vocabulary -- a quarter turn clockwise
+    (:func:`~heaton_voxel.schem.transforms.properties_rotated_cw`) as many
+    times as the turn names, or a mirror along an axis
+    (:func:`~heaton_voxel.schem.transforms.properties_mirrored`, told the
+    block) -- as the game's text of a state: what a frame's turn of the
+    state rests on, held to ``BlockState.rotate`` and ``mirror``."""
+    state = view.state(cell)
+    if state is None:
+        return f"unread({cell}: {view.why(cell)})"
+    how, by = TURN_OPS[turn]
+    properties = dict(state.properties)
+    if how == "rotate":
+        for _quarter in range(by):
+            properties = properties_rotated_cw(properties)
+    else:
+        properties = properties_mirrored(properties, by, block=state.name)
+    return state_text(BlockState(state.name, properties))
+
+
 def _is_torch(view, cell) -> bool:
     state = view.state(cell)
     if state is None:
@@ -548,6 +599,10 @@ def _answer(view, kind: str, args: tuple, c, memo) -> str:
             return _value(r.ticker(view, c))
         if kind == "cont":
             return _container(view, c)
+        if kind == "chain":
+            return _value(r.rail_chain(view, c, args[0] == "f"))
+        if kind == "turn":
+            return _turned(view, c, args[0])
     except (NBTError, Refused) as refused:
         return f"refused({refused})"
     raise NBTError(f"{kind!r}: no model call for it")  # pragma: no cover

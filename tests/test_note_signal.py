@@ -107,9 +107,10 @@ def name_of(block: str) -> str:
 class TableTests(unittest.TestCase):
 
     def test_the_note_block_is_the_thirteenth_class_of_the_families(self):
-        self.assertEqual(len(FAMILIES), 13)
-        self.assertEqual(len(set(FAMILIES.values())), 13)
-        self.assertEqual(list(FAMILIES)[-1], "NoteBlock")
+        """The thirteenth, ahead of the rails' two, which group 10 added."""
+        self.assertEqual(len(FAMILIES), 15)
+        self.assertEqual(len(set(FAMILIES.values())), 15)
+        self.assertEqual(list(FAMILIES)[12], "NoteBlock")
         self.assertEqual(FAMILIES["NoteBlock"], "note")
         self.assertEqual(classes_of("minecraft:note_block")[0], "NoteBlock")
         self.assertEqual(redstone._kind_of(state(note())), "note")
@@ -121,8 +122,8 @@ class TableTests(unittest.TestCase):
 
     def test_it_is_judged_counted_and_read_as_a_load(self):
         self.assertIn("note", redstone._READABLE)
-        self.assertTrue(redstone._LOAD_WORDS.endswith("or a note block"))
-        self.assertTrue(redstone._JUDGED_WORDS.endswith("or a note block"))
+        self.assertIn(", a note block or a powered", redstone._LOAD_WORDS)
+        self.assertIn(", a note block, a powered", redstone._JUDGED_WORDS)
         self.assertIn(("note", "note block", "note blocks"), redstone._COUNTED)
         self.assertIn("note", redstone._NEXT)
         # A hand works a lever alone: a note block's pitch is not a driver.

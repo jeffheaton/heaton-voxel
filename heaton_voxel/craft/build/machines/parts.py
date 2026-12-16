@@ -6,8 +6,8 @@ cell in the circuit's own coordinates, holding one complete canonical state
 (every property its block has, defaults filled, in name order, as
 :meth:`~heaton_voxel.blocks.BlockState.canonical` writes it), what its block
 entity holds where its block keeps one, and the intent it was named by; or
-one entity, an item frame, a painting or a minecart, standing or hanging in a
-cell.
+one entity, an item frame, a painting, a minecart or a villager, standing or
+hanging in a cell.
 :class:`~.circuit.Circuit` gathers parts into a machine, settles what its
 neighbors decide -- a dust's sides and power, a fence's or a stair's shape
 -- and places it.
@@ -125,7 +125,14 @@ direction by intent, and a raw property keyword (``facing=``, ``face=``,
 * ``Part.crop(at, plant, age=None)``: one plant of :data:`CROPS` -- nether
   wart on soul sand, and wheat, carrots, potatoes and beetroots on
   farmland -- at ``age``, ripe (its last age) when left out: a plant the
-  writer lays and the machine's own work removes.
+  writer lays and the machine's own work removes;
+* ``Part.rail(at, joins, kind="plain", powered=False)``:
+  ``minecraft:rail``, or ``minecraft:powered_rail`` with ``kind="powered"``,
+  lying flat and dry, its ``shape`` the two sides of its cell ``joins``
+  names -- straight, or a corner for a plain rail -- and a powered rail's
+  ``powered`` its rest value. A minecart may stand in a rail's cell;
+* ``Part.villager(at, type="plains")``: a villager of ``type`` standing in
+  ``at``, written unemployed: an entity part, as a cart is.
 
 A piston is written retracted, at rest, always: no argument names its
 ``extended``, and no part writes a piston's arm or a moving piston. Its arm
@@ -232,8 +239,9 @@ trapped chest, whose part comes with M4; or any other, which no part
 writes yet); one that holds fluid, a waterlogged state included, still
 water sent to ``Part.water`` and lava and every other wet state refused,
 naming it; a block a
-part here writes -- a piston, slime, honey and an observer among them; any
-other block that reads a signal -- a door, TNT, a rail --
+part here writes -- a piston, slime, honey, an observer, a plain and a
+powered rail among them; any other block that reads a signal -- a door,
+TNT, an activator or a detector rail --
 which is a part with a rest rule of its own when its phase brings one; a
 signal source the game aims (a lightning rod, a tripwire hook); a target
 holding the power a hit leaves it, which only a scheduled tick takes away
@@ -261,7 +269,9 @@ painting in ``PaintingDoor``, besides the contents cases the probe asks of
 the lectern and the painting; and for the note block, which no rig holds
 and which meets the game in group 8's ``NoteSequencer``; and for the crop,
 which no rig holds and which meets the game in group 9's
-``PistonHarvester``.
+``PistonHarvester``; and for the rail and the villager, which no rig holds
+and which meet the game in group 10's rules, the rail in ``CartStation``
+and the villager in ``TradingHall``.
 
 A part read off a world or a schematic is the part its state is, with its
 contents where its block keeps a block entity (:func:`_inferred`), and an
@@ -270,7 +280,10 @@ state no constructor names -- a pressed button, a door, a powered
 observer -- is kept **as found** (:func:`_found`), a part no session
 types, which never holds a block entity. A circuit is read at rest: a
 retracted piston is its part, while a piston with its arm out and a
-piston's arm are refused, never kept as found.
+piston's arm are refused, never kept as found; and a waterlogged rail,
+which has no rest rule, is refused too, never kept as found. A flat, dry
+plain or powered rail is :meth:`Part.rail`; a sloping one, an activator
+and a detector rail are kept as found.
 
 Part of :mod:`heaton_voxel.craft.build.machines`.
 """
@@ -310,7 +323,8 @@ PART_KINDS = ("block", "dust", "repeater", "torch", "lever", "button",
               "water",
               "lectern", "bulb", "painting",
               "note",
-              "crop")
+              "crop",
+              "rail", "villager")
 
 #: What a torch stands or hangs on: the block below it, or one beside it.
 _TORCH_ON = ("down", "north", "south", "east", "west")
@@ -501,6 +515,16 @@ _TAKES = {
         "a crop stands on the block below it and has no side to aim, and "
         "its age is age=",
         "the plant and age="),
+    "rail": (
+        "the joins, the two sides it joins, kind= and powered=",
+        "a rail's shape is the two sides it joins, which the joins name, "
+        "and a part writes it flat and dry",
+        "the joins, kind= and powered="),
+    "villager": (
+        "type=, the villager's type",
+        "a villager stands in its cell and has no side to aim, and its "
+        "type is type=",
+        "type="),
 }
 
 #: Each intent argument at the default a part's repr leaves out: the rest
@@ -537,6 +561,8 @@ _REST = {
     ("trapdoor", "top"): True,
     ("bulb", "block"): "minecraft:waxed_copper_bulb",
     ("bulb", "lit"): False,
+    ("rail", "kind"): "plain",
+    ("rail", "powered"): False,
 }
 
 #: The default of an intent argument :data:`_REST` names none for: equal
@@ -705,13 +731,45 @@ CROPS = MappingProxyType({
 })
 
 #: The signal readers a later phase brings a part for, by a class in each
-#: one's chain: the part and the phase.
+#: one's chain: the part and the phase. A plain and a powered rail have
+#: their part since group 10 (:meth:`Part.rail`), and the other two rails
+#: are named by their ids (:data:`_RAILS_LATER`), so no rail row stands.
 _READERS_PLANNED = MappingProxyType({
     "TntBlock": "Part.tnt, phase M6",
-    "BaseRailBlock": "Part.rails, phase M4",
     "DoorBlock": "doors and gates, phase M1",
     "FenceGateBlock": "doors and gates, phase M1",
 })
+
+#: The two rails :meth:`Part.rail` writes, by its ``kind=`` word: the plain
+#: rail (``RailBlock``) and the powered rail, whose own class,
+#: ``PoweredRailBlock``, the activator rail shares -- so by id, never by
+#: class.
+_RAIL_BLOCKS = MappingProxyType({"plain": "minecraft:rail",
+                                 "powered": "minecraft:powered_rail"})
+
+#: Each rail's ``kind=`` word by its block, the other way round.
+_RAIL_KINDS = MappingProxyType({block: kind
+                                for kind, block in _RAIL_BLOCKS.items()})
+
+#: The two rails no part writes before group 11, by id: the activator rail
+#: and the detector rail, which ``Part.rail`` and ``Part.block`` both turn
+#: away naming that group.
+_RAILS_LATER = MappingProxyType({"activator": "minecraft:activator_rail",
+                                 "detector": "minecraft:detector_rail"})
+
+#: Every rail's class: what a waterlogged rail is known by, which no part
+#: writes and a circuit read back refuses.
+_BASE_RAIL = "BaseRailBlock"
+
+#: What :meth:`Part.rail` and :meth:`Part.block` say of an activator or a
+#: detector rail.
+_RAIL_LATER_SAID = ("an activator or a detector rail comes with group 11, "
+                    "and Part.rail lays a plain or a powered rail")
+
+#: Why a rail is written dry: what :meth:`Part.rail` says of
+#: ``waterlogged=`` and a circuit read back of a waterlogged rail.
+_RAIL_DRY_SAID = ("a waterlogged rail's updates schedule the water, which "
+                  "nothing here follows, so no part writes one")
 
 #: The aimed signal sources a later phase brings a part for: none since
 #: the observer's part came (core set, group 1); a lightning rod and a
@@ -738,6 +796,16 @@ _TARGET = "TargetBlock"
 _GLOW_FRAME = Occupant.item_frame(on="down", glow=True).kind
 _CART_WORDS = MappingProxyType({Occupant.minecart(word).kind: word
                                 for word in MINECART_KINDS})
+
+#: A villager's entity type, and the type :meth:`Part.villager` stands one
+#: of when none is named, read off the contents value, so that no entity
+#: or villager type id is spelled here.
+_VILLAGER = Occupant.villager().kind
+_PLAINS = Occupant.villager().villager_type
+
+# A villager's type at its default is left out of its repr, as a rest
+# value at its default is.
+_REST[("villager", "type")] = _PLAINS
 
 
 class _Needed:
@@ -982,6 +1050,9 @@ def _plain(state) -> str | None:
        bulb that is not waxed told, by its own class and before the part is
        looked up through its chain, why no part writes it
        (:func:`_weathering`), and a crop of :data:`CROPS`, by its id;
+       a plain or a powered rail, by its id, sent to :meth:`Part.rail`,
+       and an activator or a detector rail, by its id, named as group
+       11's;
     6. any other block that reads a signal (``family_of``), with the part
        and phase that bring one where one is planned;
     7. a signal source the game aims: one with a ``facing``, ``face``,
@@ -1019,6 +1090,11 @@ def _plain(state) -> str | None:
         return weathers
     if name in CROPS:
         return "use Part.crop"
+    if name in _RAIL_KINDS:
+        return "use Part.rail"
+    if name in _RAILS_LATER.values():
+        return ("a block that reads a signal is a part with a rest rule; "
+                f"none for it yet: {_RAIL_LATER_SAID}")
     part = next((_PART_CLASSES[simple] for simple in classes
                  if simple in _PART_CLASSES), None)
     if part is not None:
@@ -1101,11 +1177,12 @@ class Part:
     :meth:`comparator`, :meth:`frame`, :meth:`cart`, :meth:`piston`,
     :meth:`slime`, :meth:`honey`, :meth:`observer`, :meth:`detector`,
     :meth:`trapdoor`, :meth:`water`, :meth:`lectern`, :meth:`bulb`,
-    :meth:`painting`, :meth:`note` and :meth:`crop` -- each writing
+    :meth:`painting`, :meth:`note`, :meth:`crop`, :meth:`rail` and
+    :meth:`villager` -- each writing
     exactly one cell, ``at``, a local ``(across, up, out)`` of the circuit,
     with one complete canonical state, or, for :meth:`frame`,
-    :meth:`painting` and :meth:`cart`, putting one entity in that cell and
-    writing no block; the
+    :meth:`painting`, :meth:`cart` and :meth:`villager`, putting one entity
+    in that cell and writing no block; the
     module docstring has what each writes. ``at`` is positional and every
     intent argument keyword-only. A cell that is not three whole numbers is
     an ``NBTError``; a raw property keyword, any other keyword, and an
@@ -1149,7 +1226,8 @@ class Part:
                         "Part.frame, Part.cart, Part.piston, Part.slime, "
                         "Part.honey, Part.observer, Part.detector, "
                         "Part.trapdoor, Part.water, Part.lectern, "
-                        "Part.bulb, Part.painting, Part.note or Part.crop")
+                        "Part.bulb, Part.painting, Part.note, Part.crop, "
+                        "Part.rail or Part.villager")
 
     def __setattr__(self, name, value):
         raise AttributeError("a Part is immutable")
@@ -1221,8 +1299,8 @@ class Part:
     def occupant(self) -> Occupant | None:
         """The entity an entity part puts in its cell, an
         :class:`~heaton_voxel.craft.contents.Occupant`: an item frame or a
-        painting hanging there, or a minecart standing there. None for a
-        block part."""
+        painting hanging there, or a minecart or a villager standing there.
+        None for a block part."""
         return self._occupant
 
     # -- comparing -----------------------------------------------------------
@@ -1361,6 +1439,13 @@ class Part:
             if intent["age"] == ripe:
                 return f"ripe {word} at {at}"
             return f"{word} at {at}, age {intent['age']} of {ripe}"
+        if kind == "rail":
+            word = "rail" if intent["kind"] == "plain" else "powered rail"
+            first, second = intent["joins"]
+            text = f"{word} at {at} joining {first} and {second}"
+            return f"{text}, powered" if intent["powered"] else text
+        if kind == "villager":
+            return f"{_bare(intent['type'])} villager at {at}"
         return f"{_bare(intent['state'])} at {at}, as found"
 
     def __repr__(self) -> str:
@@ -1373,6 +1458,8 @@ class Part:
             if self._kind in ("block", "trapdoor", "bulb") and key == "block":
                 shown.append(repr(value))
             elif self._kind == "crop" and key == "plant":
+                shown.append(repr(value))
+            elif self._kind == "rail" and key == "joins":
                 shown.append(repr(value))
             elif (self._kind == "crop" and key == "age"
                   and value == CROPS[self._intent["plant"]].ripe):
@@ -2168,6 +2255,120 @@ class Part:
         state = BlockState(name, {"age": str(age)}).canonical()
         return _made("crop", cell, state, {"plant": name, "age": age})
 
+    @classmethod
+    def rail(cls, at, joins=_NEEDED, *, kind: str = "plain",
+             powered: bool = False, **raw) -> "Part":
+        """A rail at ``at``, lying flat on the block below it: ``joins``
+        the two sides of its cell it joins, two of north, south, east and
+        west in either order -- ``("east", "west")`` -- never a shape word;
+        ``kind`` ``"plain"``, ``minecraft:rail``, or ``"powered"``,
+        ``minecraft:powered_rail``. A plain rail runs straight or turns a
+        corner, ``("south", "east")``; a powered rail runs straight alone,
+        as the game's own shapes for it do. ``powered`` is a powered rail's
+        rest value, what the rail chain gives it at rest
+        (``craft.redstone``'s rail family), and no plain rail's. Its state
+        is complete -- ``minecraft:rail[shape=east_west,
+        waterlogged=false]`` -- and its intent the joins in the order its
+        shape names them, its kind and ``powered``, so two spellings of one
+        rail are one part.
+
+        It lies flat: a slope's footing is unmodeled, so no part writes an
+        ascending rail. It is written dry, ``waterlogged=false``, always: a
+        waterlogged rail's updates schedule the water, which nothing here
+        follows, so it has no rest rule, and a circuit read back refuses
+        one. A minecart may stand in a rail part's cell (:meth:`cart`),
+        which a circuit takes as a cart on a rail: the rail's own footing
+        is the cart's.
+
+        Refused: joins that are no two different sides of the compass --
+        ``up`` or ``down`` among them, since it lies flat -- or a shape
+        word given for them (``NBTError``); a powered rail turning a corner
+        and ``powered`` on a plain rail (``NBTError``); ``kind``
+        ``"activator"`` or ``"detector"``, rails that come with group 11,
+        and any other word (``NBTError``); ``powered`` that is no bool
+        (``NBTError``); and ``waterlogged=``, ``shape=`` or any other
+        keyword (``TypeError``)."""
+        if "waterlogged" in raw:
+            raise TypeError(f"Part.rail writes a rail dry, waterlogged=false, "
+                            f"and takes no waterlogged=: {_RAIL_DRY_SAID}")
+        _refuse_raw("rail", raw)
+        _needed(joins, "rail", "joins", "the two sides it joins, as "
+                "(\"east\", \"west\")")
+        cell = _cell(at, "a part's cell")
+        if not isinstance(kind, str) or kind not in _RAIL_BLOCKS:
+            if isinstance(kind, str) and kind in _RAILS_LATER:
+                raise NBTError(f"Part.rail's kind is plain or powered, not "
+                               f"{kind!r}: {_RAIL_LATER_SAID}")
+            raise NBTError(f"Part.rail's kind is plain or powered, not "
+                           f"{kind!r}")
+        powered = _flag(powered, "powered")
+        if kind == "plain" and powered:
+            raise NBTError("a plain rail is never powered: powered= is a "
+                           "powered rail's rest value")
+        sides = _rail_joins(joins)
+        block = _RAIL_BLOCKS[kind]
+        shape = next((shape for shape in properties_of(block)["shape"]
+                      if not shape.startswith("ascending")
+                      and set(shape.split("_")) == set(sides)), None)
+        if shape is None:
+            raise NBTError(f"a powered rail runs straight, north and south or "
+                           f"east and west, and joins "
+                           f"{sides[0]} and {sides[1]} turn a corner: only a "
+                           f"plain rail turns one")
+        properties = {"shape": shape, "waterlogged": "false"}
+        if kind == "powered":
+            properties["powered"] = _text(powered)
+        state = BlockState(block, properties).canonical()
+        return _made("rail", cell, state,
+                     {"joins": tuple(shape.split("_")), "kind": kind,
+                      "powered": powered})
+
+    @classmethod
+    def villager(cls, at, *, type=_PLAINS, **raw) -> "Part":  # noqa: A002 -- the game's word
+        """A villager standing in ``at``, of ``type``: one of the seven
+        types the game gives a villager, by id or by bare name
+        (``"taiga"``), plains when left out, kept in its intent as its
+        whole id. It is written unemployed, holding nothing, as
+        :meth:`~heaton_voxel.craft.contents.Occupant.villager` writes one,
+        and takes the profession of the job site it reaches, which is play.
+        It writes no block: ``at`` is the cell it stands in, which a
+        circuit keeps clear, and a villager stands two cells tall, so a
+        circuit keeps the cell over it clear as well, as ``access``, and
+        stands it on a block of its own whose top is full. A type the game
+        lacks is the ``NBTError`` the contents value gives, since the game
+        would read one as plains without a word; a type that is no string
+        its ``TypeError``; any other keyword, ``facing=`` among them, a
+        ``TypeError``."""
+        _refuse_raw("villager", raw)
+        cell = _cell(at, "a part's cell")
+        occupant = Occupant.villager(type)
+        return _made("villager", cell, None,
+                     {"type": occupant.villager_type}, occupant=occupant)
+
+
+def _rail_joins(joins) -> tuple:
+    """``joins``, two different sides of the compass, as a tuple, or the
+    ``NBTError`` naming what :meth:`Part.rail` takes: a shape word given
+    whole, ``"east_west"``, is no pair of sides."""
+    if isinstance(joins, str):
+        raise NBTError(f"Part.rail's joins are the two sides it joins, as "
+                       f"(\"east\", \"west\"), never a shape word: not "
+                       f"{joins!r}")
+    try:
+        sides = tuple(joins)
+    except TypeError:
+        sides = None
+    if (sides is None or len(sides) != 2
+            or not all(isinstance(side, str) and side in COMPASS
+                       for side in sides)):
+        raise NBTError(f"Part.rail's joins are two of north, south, east, "
+                       f"west -- the sides of its cell it joins, flat, since "
+                       f"a slope's footing is unmodeled -- not {joins!r}")
+    if sides[0] == sides[1]:
+        raise NBTError(f"Part.rail's joins are two different sides, and "
+                       f"{joins!r} names {sides[0]} twice")
+    return sides
+
 
 def _listed_crops() -> str:
     """The ids of :data:`CROPS`, in words."""
@@ -2259,7 +2460,9 @@ def _found(at, state) -> Part:
     holds one; and a piston with its arm out and a piston's arm
     (``NBTError``, in :func:`_inferred`'s words): a circuit is read at
     rest, and neither is ever kept as found, a pickle of one made before
-    phase 3 included. A retracted piston is still kept where it is asked,
+    phase 3 included; and a waterlogged rail, any of the four (``NBTError``):
+    its updates schedule the water, which nothing here follows, so it has
+    no rest rule. A retracted piston is still kept where it is asked,
     though a read names it :meth:`Part.piston`."""
     cell = _cell(at, "a part's cell")
     state = check_state(state).canonical()
@@ -2274,6 +2477,10 @@ def _found(at, state) -> Part:
         raise NBTError(f"{cell} holds {state}, and a part as found holds no "
                        f"block entity: {kept}")
     _refuse_out(cell, state, classes_of(state.name))
+    if (_BASE_RAIL in classes_of(state.name)
+            and state.properties.get("waterlogged") == "true"):
+        raise NBTError(f"{cell} holds {state}, a waterlogged rail, which is "
+                       f"no part: {_RAIL_DRY_SAID}")
     return _made("found", cell, state, {"state": str(state)})
 
 
@@ -2325,7 +2532,11 @@ def _named_part(cell, state: BlockState, classes) -> Part | None:
     pitch and its instrument, by its own class, ``NoteBlock``; a powered
     one names a part that writes another state, and one holding a head's
     instrument is refused by :meth:`Part.note`, so :func:`_inferred` keeps
-    both as found."""
+    both as found. A plain or a powered rail, by its id, is named by the
+    two sides its shape joins and, a powered one, its ``powered``; a
+    sloping one is refused by :meth:`Part.rail`, and a waterlogged one
+    names a part that writes another state, so :func:`_inferred` takes
+    each to :func:`_found`, which keeps the first and refuses the second."""
     p = state.properties
     if "RepeaterBlock" in classes:
         return Part.repeater(cell, toward=OPPOSITE[p["facing"]],
@@ -2364,6 +2575,10 @@ def _named_part(cell, state: BlockState, classes) -> Part | None:
     if classes and classes[0] == _NOTE_CLASS:
         return Part.note(cell, pitch=int(p["note"]),
                          instrument=p["instrument"])
+    kind = _RAIL_KINDS.get(state.name)
+    if kind is not None:
+        return Part.rail(cell, tuple(p["shape"].split("_")), kind=kind,
+                         powered=p.get("powered") == "true")
     return None
 
 
@@ -2547,6 +2762,12 @@ def _inferred(at, state, contents=None) -> Part:
     10b. a crop of :data:`CROPS`, by its block id and never its class:
         :meth:`Part.crop` at the age it stands at. A torchflower crop and a
         pitcher crop are no crop of the table, and stay what they were.
+    10c. a plain or a powered rail, by its block id, lying flat and dry:
+        :meth:`Part.rail` joining the two sides its shape names, a powered
+        rail at the ``powered`` it stands at. A sloping rail is no part's,
+        and is kept as found, as are an activator and a detector rail; a
+        waterlogged rail of any of the four is refused (:func:`_found`):
+        its updates schedule the water, which nothing here follows.
     11. a plain block (:func:`_plain`), once the properties a block update
         derives are left to the circuit: :meth:`Part.block`.
     12. anything else: :func:`_found`.
@@ -2593,16 +2814,21 @@ def _entity_part(at, occupant) -> Part:
     :class:`~heaton_voxel.craft.contents.Occupant`, as read back -- is at
     ``at``: :meth:`Part.frame` hung on its ``on`` side, holding its item
     turned as it is, a glow frame where it is one; :meth:`Part.painting`
-    hung on its ``on`` side, showing its variant; or :meth:`Part.cart` of
+    hung on its ``on`` side, showing its variant; :meth:`Part.villager` of
+    its type; or :meth:`Part.cart` of
     its kind, holding its items -- taken only where that part puts
     ``occupant`` in ``at`` exactly, as :func:`_inferred` takes a contents
     part only where it writes what was read.
 
     Refused (``NBTError``): a raw occupant, which no case here reads; a
     frame fixed or invisible, and a hopper cart disabled, which no part
-    writes; an occupant the part would put there otherwise, never made
-    into the part's; and an occupant that is no ``Occupant``
-    (``TypeError``)."""
+    writes; any occupant that stands in its cell and is neither a villager
+    nor a minecart, which no part writes, named, never taken for a cart;
+    an occupant the part would put there otherwise, never made into the
+    part's; and an occupant that is no ``Occupant`` (``TypeError``).
+    A villager is :meth:`Part.villager` of its type, whatever the game has
+    made of it since -- its profession, its trades, where it stands in its
+    cell -- which ``Occupant.read`` reads as play."""
     cell = _cell(at, "a part's cell")
     if not isinstance(occupant, Occupant):
         raise TypeError(f"what stands in a part's cell is an Occupant value, "
@@ -2622,6 +2848,13 @@ def _entity_part(at, occupant) -> Part:
         made = Part.frame(cell, on=occupant.on, item=occupant.item,
                           turns=occupant.rotation,
                           glow=occupant.kind == _GLOW_FRAME)
+    elif occupant.villager_type is not None:
+        part = "villager"
+        made = Part.villager(cell, type=occupant.villager_type)
+    elif occupant.kind not in _CART_WORDS:
+        raise NBTError(f"{cell} holds {noun(occupant.kind)}, which no "
+                       f"part writes: an entity standing in its cell is a "
+                       f"part's only where it is a minecart or a villager")
     else:
         if occupant.enabled is False:
             raise NBTError(f"{cell} holds {noun(occupant.kind)} no part "

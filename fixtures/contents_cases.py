@@ -24,21 +24,26 @@ the text the game is given is what the code writes:
   game is given :func:`given`, ``{id: kind}`` laid with the value's intent,
   on the block ``contents`` writes the kind on;
 * :data:`STACK_CASES` -- stacks, given as their canonical text;
-* :data:`ENTITY_CASES` -- item frames at all six sides, minecarts, and a
-  painting of each variant one block square hung on each of the four sides
-  of its cell, each at its cell with a placeholder ``UUID``; the game is given
-  :func:`entity_given`, ``{id}`` with the placement and the intent. Every
-  entity kind has an empty case, from which its template is read -- a
-  painting's the case of any variant, since it never holds none, its
-  template read less the variant it was given
-  (``contents._ALWAYS_INTENT``);
+* :data:`ENTITY_CASES` -- item frames at all six sides, minecarts on their
+  floor and two on a rail, a painting of each variant one block square hung
+  on each of the four sides of its cell, and a villager of each type the
+  game gives one, each at its cell with a placeholder ``UUID``; the game is
+  given :func:`entity_given`, ``{id}`` with the placement and the intent,
+  and for ``villager.kept`` a profession and a turn the game moves in play
+  laid over them. Every entity kind has an empty case, from which its
+  template is read -- a painting's the case of any variant, since it never
+  holds none, its template read less the variant it was given, and a
+  villager's the plains villager's, read less the ``CanPickUpLoot`` every
+  one is written with (``contents._ALWAYS_INTENT``);
 * :data:`WITNESSES` -- hand-written SNBT the code would refuse to build,
   each showing the game doing what a refusal guards against: dropping a
   key it does not read, an item it lacks and a slot past the container (a
   hopper's, and each container cart's, which shows the cart's size beside
   the case that lays its last slot), keeping a stack past its size, keeping
   one of five items in a frame, and turning a frame's item nine eighths as
-  one, and a lectern moving a page past its book to its last, and keeping
+  one, a villager of a type it lacks read as plains without a word, and one
+  given no ``CanPickUpLoot`` holding ``0b``, so that it picks nothing up,
+  and a lectern moving a page past its book to its last, and keeping
   a written book not resolved as it was given, since the probe loads a
   block entity with no ``ServerLevel``, where ``resolveBook`` does nothing
   (``LecternBlockEntity``, javap, 26.3), and a dispenser's rocket losing a
@@ -112,6 +117,7 @@ from heaton_voxel.craft.contents import (
     Occupant,
     Stack,
     Star,
+    profession_id,
 )
 from heaton_voxel.craft.redstone import least_count
 from heaton_voxel.nbt import NBTError, TagCompound, TagString
@@ -144,12 +150,17 @@ class StackCase(NamedTuple):
 class EntityCase(NamedTuple):
     """An entity the game is given: what ``make`` builds, placed at
     ``cell`` (a frame's side is the occupant's own ``on``) with the
-    placeholder ``uuid``, as :func:`entity_given` writes it."""
+    placeholder ``uuid`` -- a minecart on a rail there where ``on_rail``
+    -- as :func:`entity_given` writes it, with ``laid``, SNBT of a compound
+    or None, laid over it: what the game moves in play, given to show it
+    comes back, which no value writes."""
 
     name: str
     make: Callable[[], Occupant]
     cell: tuple
     uuid: tuple
+    on_rail: bool = False
+    laid: str | None = None
 
 
 class Witness(NamedTuple):
@@ -297,6 +308,17 @@ _FAR = (-17, 70, 9)
 _FRAME_UUID = (1, 2, 3, 4)
 _CART_UUID = (5, 6, 7, 8)
 _PAINTING_UUID = (9, 10, 11, 12)
+_VILLAGER_UUID = (13, 14, 15, 16)
+
+#: The types a villager case is written at, each the game gives a villager
+#: (``biomes.VILLAGER_KINDS``), by its word.
+VILLAGER_CASE_TYPES = ("desert", "jungle", "plains", "savanna", "snow", "swamp",
+                       "taiga")
+
+#: What ``villager.kept`` lays over a taiga villager: a profession taken and
+#: a turn, which the game moves in play and keeps as given.
+_KEPT = ("{Rotation:[180.0f,0.0f],VillagerData:{level:1,profession:\"%s\","
+         "type:\"minecraft:taiga\"}}" % profession_id("librarian"))
 
 #: Every entity case: an empty frame hung on each side of its cell, filled
 #: and flagged frames, an empty glow frame and a filled one, each minecart
@@ -304,7 +326,11 @@ _PAINTING_UUID = (9, 10, 11, 12)
 #: (``contents.PAINTING_VARIANTS``) hung on each of the four sides of its
 #: cell, ``painting.<variant>.<side>``. ``cart.hopper_last_slot`` lays a
 #: hopper cart's last slot, which ``cart.chest_items`` does for a chest
-#: cart.
+#: cart. A plain and a chest minecart stand on a rail in their cell
+#: (``cart.on_rail``, ``cart.on_rail_chest``), and a villager of each type
+#: in its own (``villager.<type>``), its intent the type alone beside the
+#: ``CanPickUpLoot`` every villager is written with; ``villager.kept`` lays
+#: a profession and a turn over a taiga villager, which the game keeps.
 ENTITY_CASES = (
     *(EntityCase(f"frame.empty.{side}", lambda side=side: Occupant.item_frame(on=side),
                  _CELL, _FRAME_UUID)
@@ -336,6 +362,15 @@ ENTITY_CASES = (
                  _CELL, _PAINTING_UUID)
       for variant in PAINTING_VARIANTS
       for side in ("north", "south", "west", "east")),
+    EntityCase("cart.on_rail", lambda: Occupant.minecart(), _CELL, _CART_UUID,
+               on_rail=True),
+    EntityCase("cart.on_rail_chest", lambda: Occupant.minecart("chest"), _CELL,
+               _CART_UUID, on_rail=True),
+    *(EntityCase(f"villager.{word}", lambda word=word: Occupant.villager(word),
+                 _CELL, _VILLAGER_UUID)
+      for word in VILLAGER_CASE_TYPES),
+    EntityCase("villager.kept", lambda: Occupant.villager("taiga"), _CELL,
+               _VILLAGER_UUID, laid=_KEPT),
 )
 
 #: A frame hung on the block north of (3, 64, -5), as a case places one.
@@ -343,6 +378,8 @@ _FRAME_PLACED = ('Facing:3b,Pos:[3.5d,64.5d,-4.96875d],Rotation:[0.0f,0.0f],'
                  'UUID:[I;1,2,3,4],block_pos:[I;3,64,-5]')
 #: A minecart resting in (3, 64, -5), as a case places one.
 _CART_PLACED = 'OnGround:1b,Pos:[3.5d,64.0d,-4.5d],UUID:[I;5,6,7,8]'
+#: A villager standing in (3, 64, -5), as a case places one.
+_VILLAGER_PLACED = 'Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;13,14,15,16]'
 
 #: Every witness.
 WITNESSES = (
@@ -377,6 +414,16 @@ WITNESSES = (
             '{' + _CART_PLACED + ',Items:[{Slot:5b,count:1,id:"minecraft:iron_ingot"}],'
             'id:"minecraft:hopper_minecart"}', ("dropped", "Items/0", None),
             "a hopper minecart has 5 slots, 0..4, not 5"),
+    Witness("w.villager_type", "entity", None,
+            '{CanPickUpLoot:1b,' + _VILLAGER_PLACED + ',VillagerData:{level:1,'
+            'profession:"' + profession_id("none") + '",type:"minecraft:nowhere"},'
+            'id:"minecraft:villager"}',
+            ("set", "VillagerData/type", '"minecraft:plains"'),
+            "the game reads a type it lacks as plains, and says nothing"),
+    Witness("w.villager_loot", "entity", None,
+            '{' + _VILLAGER_PLACED + ',id:"minecraft:villager"}',
+            ("set", "CanPickUpLoot", "0b"),
+            "a villager is written with CanPickUpLoot:1b, as the game makes one"),
 )
 
 #: A written book of 15 pages, its pages its own numbers, as a lectern
@@ -464,13 +511,17 @@ def given(case: BlockEntityCase) -> TagCompound:
 
 def entity_given(case: EntityCase) -> TagCompound:
     """What the game is given for ``case``: ``{id: kind}`` with the
-    occupant's placement at its cell, with its ``UUID``, and its intent,
-    keys in the order ``to_snbt`` writes them."""
+    occupant's placement at its cell -- on a rail where the case says --
+    with its ``UUID``, and its intent, then what the case lays over them
+    (``laid``), keys in the order ``to_snbt`` writes them."""
     occupant = case.make()
-    pairs = [("id", TagString(occupant.kind)),
-             *occupant.placement(case.cell, uuid=case.uuid).items(),
-             *occupant.intent().items()]
-    return TagCompound(sorted(pairs, key=lambda pair: _java_order(pair[0])))
+    pairs = dict([("id", TagString(occupant.kind)),
+                  *occupant.placement(case.cell, uuid=case.uuid,
+                                      on_rail=case.on_rail).items(),
+                  *occupant.intent().items()])
+    if case.laid is not None:
+        pairs.update(parse_snbt(case.laid).items())
+    return TagCompound(sorted(pairs.items(), key=lambda pair: _java_order(pair[0])))
 
 
 # --------------------------------------------------------------------------

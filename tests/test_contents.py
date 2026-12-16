@@ -65,6 +65,7 @@ from heaton_voxel.craft import (
     redstone,
 )
 from heaton_voxel.craft._plan import stored_items
+from heaton_voxel.craft.biomes import VILLAGER_KINDS
 from heaton_voxel.craft.block_facts import FACES, block_entity_of
 from heaton_voxel.craft.build.machines import Part, proven
 from heaton_voxel.craft.contents import (
@@ -152,8 +153,10 @@ def _empties() -> dict:
 def _entity_empties() -> dict:
     """``{(kind, DataVersion): SNBT}``: an empty entity of every kind at
     5023, less its placement keys -- and a painting less its ``variant``,
-    which every painting holds (``contents._ALWAYS_INTENT``) -- shaped as
-    the game saves one -- test input."""
+    which every painting holds, and a villager less its ``CanPickUpLoot``
+    and ``VillagerData``, which every villager is written with
+    (``contents._ALWAYS_INTENT``) -- shaped as the game saves one -- test
+    input."""
     frame = ("{Air:300s,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,"
              "ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],"
              "OnGround:0b,PortalCooldown:0,fall_distance:0.0d,id:\"%s\"}")
@@ -162,6 +165,14 @@ def _entity_empties() -> dict:
             "Rotation:[0.0f,0.0f],fall_distance:0.0d,id:\"%s\"%s}")
     painting = ("{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],"
                 "OnGround:0b,PortalCooldown:0,fall_distance:0.0d,id:\"%s\"}")
+    villager = ("{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,"
+                "Brain:{memories:{}},DeathTime:0s,FallFlying:0b,Fire:0s,FoodLevel:0b,"
+                "ForcedAge:0,Gossips:[],Health:20.0f,HurtTime:0s,Inventory:[],"
+                "Invulnerable:0b,LastGossipDecay:0L,LastRestock:0L,LeftHanded:0b,"
+                "Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,"
+                "PortalCooldown:0,RestocksToday:0,VillagerDataFinalized:1b,Xp:0,"
+                "attributes:[],current_impulse_context_reset_grace_time:0,"
+                "fall_distance:0.0d,id:\"minecraft:villager\"}")
     return {
         ("minecraft:item_frame", 5023): frame % "minecraft:item_frame",
         ("minecraft:glow_item_frame", 5023): frame % "minecraft:glow_item_frame",
@@ -171,6 +182,7 @@ def _entity_empties() -> dict:
         ("minecraft:hopper_minecart", 5023): cart % ("minecraft:hopper_minecart",
                                                      ",Enabled:1b,Items:[]"),
         ("minecraft:painting", 5023): painting % "minecraft:painting",
+        ("minecraft:villager", 5023): villager,
     }
 
 
@@ -269,6 +281,15 @@ def vendored():
 POSITION = "{keepPacked:0b,x:7,y:-60,z:3}"
 
 
+def laid_over(tag: TagCompound, case) -> TagCompound:
+    """``tag`` with what entity ``case`` lays over what it writes
+    (``EntityCase.laid``: what the game moves in play, given to show it
+    comes back) laid over it, as the case gave it to the game."""
+    if case.laid is not None:
+        tag.update(parse_snbt(case.laid))
+    return tag
+
+
 def stored(text: str) -> TagCompound:
     """A block entity the game saved, as a chunk stores it: its text with
     :data:`POSITION` laid over it."""
@@ -339,8 +360,9 @@ def spelled(given: str):
     output; a lectern's book (``Book.read``) and the page it is open at; a
     frame's item, the side its ``Facing`` hangs it on, its turn and its two
     flags; a painting's variant and the side its ``facing``, a byte of the
-    game's 2D order, hangs it on; a cart's stacks and whether it is
-    enabled -- and the
+    game's 2D order, hangs it on; a cart's stacks, whether it is enabled
+    and whether it stands on a rail, off the ground; a villager's type --
+    and the
     value is built through them, so what they refuse is raised in their
     words. Which keys that spells is the library's to say: what the value
     writes -- a block entity's ``tag()``, or an entity's ``id``, its
@@ -376,9 +398,16 @@ def spelled(given: str):
         if slot in stacks:
             raise AssertionError(f"no constructor spells two stacks at slot {slot}")
         stacks[slot] = stack(entry)
+    on_rail = False
     if kind in CARTS:
         value = Occupant.minecart(CARTS[kind], stacks,
                                   enabled=bool(int(tag.get("Enabled", TagByte(1)))))
+        cell = tuple(math.floor(axis) for axis in tag["Pos"])
+        on_rail = to_snbt(tag.get("OnGround", TagByte(1))) == "0b"
+    elif kind == "minecraft:villager":
+        data = tag.get("VillagerData")
+        value = (Occupant.villager() if data is None
+                 else Occupant.villager(str(data["type"])))
         cell = tuple(math.floor(axis) for axis in tag["Pos"])
     elif kind in ("minecraft:item_frame", "minecraft:glow_item_frame"):
         item = tag.get("Item")
@@ -411,7 +440,8 @@ def spelled(given: str):
         written = TagCompound([
             ("id", TagString(value.kind)),
             *value.placement(cell, uuid=None if uuid is None
-                             else tuple(int(word) for word in uuid)).items(),
+                             else tuple(int(word) for word in uuid),
+                             on_rail=on_rail).items(),
             *value.intent().items()])
     else:
         written = value.tag()
@@ -485,7 +515,7 @@ class TableTests(unittest.TestCase):
                              - item_registry.TRANSIENT_COMPONENTS)
         self.assertEqual(sorted(set(contents._CART.values())
                                 | {"minecraft:item_frame", "minecraft:glow_item_frame",
-                                   "minecraft:painting"}),
+                                   "minecraft:painting", "minecraft:villager"}),
                          list(ENTITY_KINDS))
         self.assertEqual(MINECART_KINDS, ("plain", "chest", "hopper"))
 
@@ -533,7 +563,8 @@ class TableTests(unittest.TestCase):
         for occupant in (Occupant.item_frame(Stack("stick"), on="up", rotation=1,
                                              fixed=True, invisible=True),
                          Occupant.minecart("hopper", [Stack("stick")], enabled=False),
-                         Occupant.painting("kebab", on="east")):
+                         Occupant.painting("kebab", on="east"),
+                         Occupant.villager("snow")):
             written.update(occupant.intent())
         self.assertEqual(sorted(written), sorted(contents._ENTITY_INTENT))
         for key, tag in written.items():
@@ -544,11 +575,18 @@ class TableTests(unittest.TestCase):
             with self.subTest(variant=variant):
                 self.assertEqual(list(Occupant.painting(variant, on="north").intent()),
                                  list(contents._ALWAYS_INTENT["minecraft:painting"]))
+        for villager_type in sorted(VILLAGER_KINDS):
+            with self.subTest(villager_type=villager_type):
+                self.assertEqual(list(Occupant.villager(villager_type).intent()),
+                                 list(contents._ALWAYS_INTENT["minecraft:villager"]))
         self.assertEqual({kind: keys for kind, keys in contents._ALWAYS_INTENT.items()
-                          if keys}, {"minecraft:painting": ("variant",)})
+                          if keys}, {"minecraft:painting": ("variant",),
+                                     "minecraft:villager": ("CanPickUpLoot",
+                                                            "VillagerData")})
         occupants = (Occupant.item_frame(on="up"), Occupant.item_frame(on="up", glow=True),
                      Occupant.minecart(), Occupant.minecart("chest"),
-                     Occupant.minecart("hopper"), Occupant.painting("kebab", on="east"))
+                     Occupant.minecart("hopper"), Occupant.painting("kebab", on="east"),
+                     Occupant.villager())
         self.assertEqual(sorted(occupant.kind for occupant in occupants),
                          list(ENTITY_KINDS))
         for occupant in occupants:
@@ -2638,8 +2676,9 @@ class ReadTests(unittest.TestCase):
                 placed = Occupant.read(parse_snbt(text), version)
                 self.assertFalse(placed.occupant.raw)
                 self.assertEqual(placed, Placed(occupant, case.cell, case.uuid))
-                self.assertEqual(to_snbt(placed.occupant.nbt(version, cell=placed.cell,
-                                                             uuid=placed.uuid)), text)
+                self.assertEqual(to_snbt(laid_over(placed.occupant.nbt(
+                    version, cell=placed.cell, uuid=placed.uuid, on_rail=case.on_rail),
+                    case)), text)
 
     def test_a_saved_entity_with_one_key_added_reads_raw_where_it_stands(self):
         fixture = vendored()
@@ -2761,7 +2800,8 @@ class ReadTests(unittest.TestCase):
         (``OldMinecartBehavior.tick``, javap, 26.3)."""
         fixture = vendored()
         version = fixture.entities.data_version
-        carts = [case for case in contents_cases.ENTITY_CASES if not case.make().hangs]
+        carts = [case for case in contents_cases.ENTITY_CASES
+                 if case.make().kind in CARTS]
         self.assertTrue(carts)
         for case in carts:
             occupant = case.make()
@@ -2782,7 +2822,8 @@ class ReadTests(unittest.TestCase):
         stands."""
         fixture = vendored()
         version = fixture.entities.data_version
-        carts = [case for case in contents_cases.ENTITY_CASES if not case.make().hangs]
+        carts = [case for case in contents_cases.ENTITY_CASES
+                 if case.make().kind in CARTS]
         self.assertTrue(carts)
         for case in carts:
             occupant = case.make()
@@ -2804,7 +2845,9 @@ class ReadTests(unittest.TestCase):
         stars. The stack it kept past its size, the written book it kept
         not resolved, and the rocket whose flight past a byte it loaded as
         a flight of 0, are no value here, and read raw: kept as stored,
-        never refused."""
+        never refused. The villager whose type it read as plains is the
+        plains villager, and the one it loaded unable to pick anything up,
+        which no value writes, reads raw."""
         fixture = vendored()
         expected = {
             "w.unknown_key": Contents.hopper(),
@@ -2821,6 +2864,8 @@ class ReadTests(unittest.TestCase):
             "w.stars_past_cap": Contents.dispenser([Stack(
                 "firework_rocket", fireworks=Fireworks(
                     1, (Star("small_ball", ("red",)),) * 256))]),
+            "w.villager_type": Occupant.villager(),
+            "w.villager_loot": None,
         }
         self.assertEqual(sorted(expected), sorted(witness.name for witness
                                                   in contents_cases.WITNESSES))
@@ -2831,9 +2876,16 @@ class ReadTests(unittest.TestCase):
                         given = parse_snbt(witness.given)
                         cell = (tuple(given["block_pos"]) if "block_pos" in given
                                 else tuple(math.floor(axis) for axis in given["Pos"]))
-                        self.assertEqual(Occupant.read(parse_snbt(text), version),
-                                         Placed(expected[witness.name], cell,
-                                                tuple(given["UUID"])))
+                        placed = Occupant.read(parse_snbt(text), version)
+                        if expected[witness.name] is None:
+                            self.assertTrue(placed.occupant.raw)
+                            self.assertEqual((placed.cell, placed.uuid),
+                                             (cell, tuple(given["UUID"])))
+                            self.assertEqual(to_snbt(placed.occupant.nbt(
+                                version, cell=cell, uuid=placed.uuid)), text)
+                            continue
+                        self.assertEqual(placed, Placed(expected[witness.name], cell,
+                                                        tuple(given["UUID"])))
                         continue
                     read = Contents.read(stored(text), version)
                     if expected[witness.name] is None:
@@ -3134,8 +3186,8 @@ class FactsTests(unittest.TestCase):
 
 
 class EntityCorpusTests(unittest.TestCase):
-    """Every item frame, minecart and painting case as the newest game's
-    test server saved it: the oracle is the game's own text in
+    """Every item frame, minecart, painting and villager case as the newest
+    game's test server saved it: the oracle is the game's own text in
     ``fixtures/contents.json``, and each occupant's composition -- the
     game's own empty entity of its kind, with its placement and its intent
     laid over it -- is held to it as ``to_snbt`` text."""
@@ -3162,11 +3214,15 @@ class EntityCorpusTests(unittest.TestCase):
                                  (occupant.kind, case.cell, occupant.on, case.uuid))
 
     def test_nbt_is_the_games_own_save(self):
+        """Each occupant written at its case's cell -- a cart on a rail
+        where its case stands it on one -- is the game's own save, with
+        what the case laid over it."""
         version = self.entities.data_version
         for case, answer, occupant in self.cases():
             with self.subTest(case=case.name):
-                self.assertEqual(to_snbt(occupant.nbt(version, cell=case.cell,
-                                                      uuid=case.uuid)), answer.game)
+                self.assertEqual(to_snbt(laid_over(occupant.nbt(
+                    version, cell=case.cell, uuid=case.uuid, on_rail=case.on_rail),
+                    case)), answer.game)
 
     def test_the_games_save_is_its_empty_entity_laid_with_what_it_was_given(self):
         for case, answer, _ in self.cases():
@@ -3200,27 +3256,63 @@ class EntityCorpusTests(unittest.TestCase):
         (``MinecartItem.useOn``, ``AbstractMinecart.comeOffTrack``, javap,
         26.3), and the game's own bytes for a cart it has ticked to rest
         are the seeded run's (``tools/bench_machine.py --seeded``,
-        ``tools/README.md``). A frame is otherwise: the game sets its
+        ``tools/README.md``). A cart on a rail is saved where the game
+        leaves one, a sixteenth up and off the ground, and kept so. A frame
+        is otherwise: the game sets its
         ``Pos`` and ``Rotation`` from its ``block_pos`` and ``Facing`` as
         it loads one (``ItemFrame.readAdditionalSaveData``, through
         ``setDirection`` and ``HangingEntity.recalculateBoundingBox``,
         javap, 26.3), so the frame half of the sweep is the game's own
         answer."""
-        carts = 0
+        carts = rails = 0
         for case, answer, occupant in self.cases():
-            if occupant.hangs:
+            if occupant.kind not in CARTS:
                 continue
             carts += 1
+            rails += case.on_rail
             x, y, z = case.cell
             saved = parse_snbt(answer.game)
             with self.subTest(case=case.name):
-                self.assertEqual(to_snbt(saved["OnGround"]), "1b")
+                self.assertEqual(to_snbt(saved["OnGround"]), "0b" if case.on_rail else "1b")
+                self.assertEqual([float(axis) for axis in saved["Pos"]],
+                                 [x + 0.5, y + (0.0625 if case.on_rail else 0.0), z + 0.5])
+                self.assertEqual([float(axis) for axis in saved["Motion"]], [0.0, 0.0, 0.0])
+                for key, value in occupant.placement(case.cell, uuid=case.uuid,
+                                                     on_rail=case.on_rail).items():
+                    self.assertEqual(to_snbt(value), to_snbt(saved[key]))
+        self.assertGreater(carts, rails)
+        self.assertEqual(rails, 2)
+
+    def test_each_villager_was_saved_where_it_was_placed_as_it_was_written(self):
+        """A villager of each type the game gives one, at the middle of its
+        cell's floor, looking south, unemployed at level 1, able to pick up
+        what lies round it; and the profession and the turn
+        ``villager.kept`` laid over one, which the game moves in play, kept
+        as given."""
+        types = set()
+        for case, answer, occupant in self.cases():
+            if occupant.kind != "minecraft:villager":
+                continue
+            saved = parse_snbt(answer.game)
+            types.add(occupant.villager_type)
+            with self.subTest(case=case.name):
+                x, y, z = case.cell
                 self.assertEqual([float(axis) for axis in saved["Pos"]],
                                  [x + 0.5, float(y), z + 0.5])
-                self.assertEqual([float(axis) for axis in saved["Motion"]], [0.0, 0.0, 0.0])
-                for key, value in occupant.placement(case.cell, uuid=case.uuid).items():
-                    self.assertEqual(to_snbt(value), to_snbt(saved[key]))
-        self.assertGreater(carts, 0)
+                self.assertEqual(to_snbt(saved["CanPickUpLoot"]), "1b")
+                data = saved["VillagerData"]
+                self.assertEqual(str(data["type"]), occupant.villager_type)
+                if case.laid is None:
+                    self.assertEqual(to_snbt(data), to_snbt(
+                        occupant.intent()["VillagerData"]))
+                    self.assertEqual(to_snbt(saved["Rotation"]), "[0.0f,0.0f]")
+                else:
+                    laid = parse_snbt(case.laid)
+                    for key in laid:
+                        self.assertEqual(to_snbt(saved[key]), to_snbt(laid[key]))
+                    self.assertNotEqual(to_snbt(laid["VillagerData"]),
+                                        to_snbt(occupant.intent()["VillagerData"]))
+        self.assertEqual(types, set(VILLAGER_KINDS))
 
     def test_what_a_comparator_reads_is_what_the_game_read(self):
         for case, answer, occupant in self.cases():
@@ -3229,7 +3321,8 @@ class EntityCorpusTests(unittest.TestCase):
 
     def test_every_entity_kind_has_its_empty_case(self):
         """An occupant with no intent but what every one of its kind holds
-        (``contents._ALWAYS_INTENT``: a painting's ``variant``), saved as
+        (``contents._ALWAYS_INTENT``: a painting's ``variant``, a
+        villager's ``CanPickUpLoot`` and ``VillagerData``), saved as
         the kind's empty entity with its placement and that intent laid
         over it."""
         for kind in ENTITY_KINDS:
@@ -3265,6 +3358,12 @@ class WitnessTests(unittest.TestCase):
     #: gate rather than a value's refusal.
     GATED = ("w.unknown_key",)
 
+    #: The witnesses that give the game less than every value writes: what
+    #: they leave out the game loads as its own default, which no value
+    #: lets be, so each backs what its constructor says it writes, by the
+    #: constructor -- never a refusal, since there is nothing to refuse.
+    UNGIVEN = {"w.villager_loot": Occupant.villager}
+
     @classmethod
     def setUpClass(cls):
         cls.fixture = vendored()
@@ -3291,6 +3390,11 @@ class WitnessTests(unittest.TestCase):
                 with self.subTest(witness=witness.name, version=version):
                     saved = parse_snbt(text)
                     after = at(saved, path)
+                    if witness.name in self.UNGIVEN:
+                        self.assertIs(before, ABSENT, "the witness leaves out what it names")
+                        self.assertEqual((verb, to_snbt(after)), ("set", value))
+                        self.assertEqual(uncontained(given, saved), [])
+                        continue
                     self.assertIsNot(before, ABSENT, "the witness gives what it names")
                     if verb == "dropped":
                         self.assertIs(after, ABSENT)
@@ -3309,14 +3413,30 @@ class WitnessTests(unittest.TestCase):
         refused, in words that hold the witness's."""
         backed = 0
         for witness in contents_cases.WITNESSES:
-            if witness.name in self.GATED:
+            if witness.name in self.GATED or witness.name in self.UNGIVEN:
                 continue
             backed += 1
             with self.subTest(witness=witness.name):
                 error = raised(lambda: spelled(witness.given))
                 self.assertIsInstance(error, NBTError, str(error))
                 self.assertIn(witness.backs, str(error))
-        self.assertEqual(backed, len(contents_cases.WITNESSES) - len(self.GATED))
+        self.assertEqual(backed, len(contents_cases.WITNESSES) - len(self.GATED)
+                         - len(self.UNGIVEN))
+
+    def test_a_witness_of_what_is_left_out_backs_what_its_constructor_writes(self):
+        """What such a witness leaves out, the value built from it writes,
+        and not as the game loads it left out; its constructor says so in
+        the witness's words."""
+        for name, constructor in self.UNGIVEN.items():
+            witness = next(w for w in contents_cases.WITNESSES if w.name == name)
+            verb, path, value = witness.effect
+            with self.subTest(witness=name):
+                self.assertEqual(verb, "set")
+                self.assertIn(witness.backs, " ".join(constructor.__doc__.split()))
+                made = spelled(witness.given)
+                written = at(made.intent(), path)
+                self.assertIsNot(written, ABSENT)
+                self.assertNotEqual(to_snbt(written), value)
 
     def test_every_case_the_game_was_given_is_spelled_back_as_its_value(self):
         """Built through the constructors as a witness is, what the game was
@@ -3327,15 +3447,20 @@ class WitnessTests(unittest.TestCase):
         one it failed to read. The givens are this library's own texts,
         which ``CorpusTests`` and ``EntityCorpusTests`` hold to the
         corpus."""
-        answers = [(case, self.fixture.block_entities[case.name])
+        answers = [(case, self.fixture.block_entities[case.name].given)
                    for case in contents_cases.BLOCK_ENTITY_CASES]
-        answers += [(case, self.fixture.entities.cases[case.name])
+        answers += [(case, self.fixture.entities.cases[case.name].given)
                     for case in contents_cases.ENTITY_CASES]
         given = set()
-        for case, answer in answers:
-            given.update(parse_snbt(answer.given))
+        for case, text in answers:
+            given.update(parse_snbt(text))
+            if getattr(case, "laid", None) is not None:
+                # What the case laid over its value is play no constructor
+                # spells: the value is what it gave the game beneath it.
+                self.assertEqual(uncontained(parse_snbt(case.laid), parse_snbt(text)), [])
+                text = to_snbt(contents_cases.entity_given(case._replace(laid=None)))
             with self.subTest(case=case.name):
-                self.assertEqual(spelled(answer.given), case.make())
+                self.assertEqual(spelled(text), case.make())
         tables = {*contents._INTENT, *contents._ENTITY_INTENT,
                   *(key for keys in contents._INTENT_KEYS.values() for key in keys),
                   *(key for keys in contents._PLACEMENT.values() for key in keys)}

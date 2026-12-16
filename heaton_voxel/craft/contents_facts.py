@@ -5,7 +5,7 @@ Written by tools/probe_contents.py from Minecraft 26.2 (DataVersion 4903),
 26.3 (DataVersion 5023) and 26.4 (DataVersion 5136): what each of the 18
 block entity kinds holds empty, loaded and saved by each game, each
 container's slots, and whether 26.4's own chunk fixer turns each older
-game's cases into its own; and what each of the 6 entity kinds holds empty,
+game's cases into its own; and what each of the 7 entity kinds holds empty,
 saved inside 26.4's test server through tools/gametest/Bench.java, whose
 digest is BENCH. Regenerate rather than edit: rerun the probe after a game
 update, and after any change to tools/gametest/Bench.java.
@@ -72,6 +72,7 @@ ENTITY_KINDS: tuple = (
     'minecraft:item_frame',
     'minecraft:minecart',
     'minecraft:painting',
+    'minecraft:villager',
 )
 #: The item components a stack carries.
 COMPONENTS: tuple = (
@@ -223,6 +224,7 @@ _ENTITY_EMPTY: dict = {
     ('minecraft:item_frame', 5136): '{Air:300s,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,fall_distance:0.0d,id:"minecraft:item_frame"}',
     ('minecraft:minecart', 5136): '{Air:300s,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],PortalCooldown:0,Rotation:[0.0f,0.0f],fall_distance:0.0d,id:"minecraft:minecart"}',
     ('minecraft:painting', 5136): '{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,fall_distance:0.0d,id:"minecraft:painting"}',
+    ('minecraft:villager', 5136): '{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},DeathTime:0s,FallFlying:0b,Fire:0s,FoodLevel:0b,ForcedAge:0,Gossips:[],Health:20.0f,HurtTime:0s,Inventory:[],Invulnerable:0b,LastGossipDecay:0L,LastRestock:0L,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,RestocksToday:0,VillagerDataFinalized:1b,Xp:0,attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:"minecraft:villager"}',
 }
 #: ``{kind: slots}``: an entity's container size, None for one that is none.
 _ENTITY_SLOTS: dict = {
@@ -232,6 +234,7 @@ _ENTITY_SLOTS: dict = {
     'minecraft:item_frame': None,
     'minecraft:minecart': None,
     'minecraft:painting': None,
+    'minecraft:villager': None,
 }
 
 

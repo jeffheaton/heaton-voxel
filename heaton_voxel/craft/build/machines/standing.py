@@ -2281,13 +2281,15 @@ def _called(ident: str) -> str:
 
 
 def _occupant_held(cell, occupant, being: _Being, save, dimension, how: str,
-                   rule: str) -> list:
+                   rule: str, *, on_rail: bool = False) -> list:
     """The complaint, if any, that the entity ``being`` -- standing in
     ``cell`` as ``rule`` stands ``occupant`` there -- holds otherwise than
     the occupant, read at the DataVersion of what stores it
     (:func:`_entity_version`): with ``how`` ``"exact"``, its stored
     compound less its ``UUID``, which a paste mints, against the occupant
-    rendered there at that version (``Occupant.nbt``), as a write leaves it;
+    rendered there at that version (``Occupant.nbt``), as a write leaves it
+    -- a minecart on a rail with ``on_rail``, which the writer renders it
+    with where its cell holds one of the circuit's rails;
     with ``"typed"``, ``Occupant.read`` of it against the occupant, what the
     game rewrites -- a frame's ``Rotation``, a cart's play state -- read as
     the game reads it."""
@@ -2300,7 +2302,7 @@ def _occupant_held(cell, occupant, being: _Being, save, dimension, how: str,
         stored = TagCompound((key, value) for key, value in being.tag.items()
                              if key != "UUID")
         try:
-            rendered = occupant.nbt(version, cell=cell)
+            rendered = occupant.nbt(version, cell=cell, on_rail=on_rail)
         except (NBTError, TypeError) as error:
             return [f"{cell}: its {kind} holds what nothing here renders at "
                     f"DataVersion {version}: {error}"]
@@ -2319,8 +2321,153 @@ def _occupant_held(cell, occupant, being: _Being, save, dimension, how: str,
             f"{_a(occupant)}"]
 
 
+class _TrackCart(NamedTuple):
+    """How a placed circuit's cart stands on its track, as check 9,
+    ``verify`` and ``finish()`` read it: the world :class:`~.circuit.Track`,
+    the rule's cart (an ``Occupant``), every entity of the cart's id whose
+    ``Pos`` falls in a cell of one of the track's rails, in cell order and
+    then in the order read, and the pose that makes, one of
+    :data:`_CART_POSES`."""
+
+    track: tuple
+    occupant: object
+    carts: tuple
+    pose: str
+
+
+#: The poses a track's cart is read in: ``"home"`` at rest in its rule's
+#: stop, ``"other"`` at rest in its other stop, ``"mid"`` at rest on a
+#: rail between them, ``"moving"`` with a ``Motion`` that is not zero,
+#: ``"ridden"`` carrying a passenger, ``"none"`` where no cart of its id
+#: stands on the track, and ``"many"`` where two or more do. At rest is
+#: ``Motion`` zero and no passenger, and the cell its ``Pos`` falls in is
+#: read, never where in the cell: a cart braked against its stop's end
+#: block rests about half a block in, one at count 12 about 0.14 short of
+#: it, and one whose far button was let go as it arrived off center
+#: (group 10's facts 16 and 17), each at rest in its stop.
+_CART_POSES = ("home", "other", "mid", "moving", "ridden", "none", "many")
+
+#: What a cart away from both its stops, or not at rest in one, is doing,
+#: by its pose, in the words check 9, ``verify`` and ``finish()`` say it.
+_TRIP_WORDS = {"mid": "between its stops", "moving": "moving",
+               "ridden": "carrying a passenger"}
+
+
+def _still(tag) -> bool:
+    """Whether a stored entity's ``Motion`` is zero: three numbers, each 0,
+    or none stored, which the game loads as zero. Anything else -- a
+    ``Motion`` that is no list of three numbers among it -- is not still,
+    so a cart nothing here can read the motion of is never taken for one
+    at rest."""
+    motion = tag.get("Motion") if hasattr(tag, "get") else None
+    if motion is None:
+        return True
+    try:
+        values = [float(value) for value in motion]
+    except (TypeError, ValueError):
+        return False
+    return len(values) == 3 and all(value == 0.0 for value in values)
+
+
+def _ridden(tag) -> bool:
+    """Whether a stored entity carries a passenger: a ``Passengers`` list
+    holding one or more. A cart a player logged out riding is saved with
+    the player and never here (``ServerPlayer.saveParentVehicle``), which
+    the writer names as not judged."""
+    riders = tag.get("Passengers") if hasattr(tag, "get") else None
+    try:
+        return riders is not None and len(riders) > 0
+    except TypeError:
+        return True
+
+
+def _cart_pose(being: _Being, track) -> str:
+    """The pose of the one cart ``being`` found on ``track``: ``"ridden"``,
+    ``"moving"``, or at rest ``"home"``, ``"other"`` or ``"mid"`` by the
+    cell its ``Pos`` falls in."""
+    if _ridden(being.tag):
+        return "ridden"
+    if not _still(being.tag):
+        return "moving"
+    if being.cell == track.cart:
+        return "home"
+    if being.cell in track.stops:
+        return "other"
+    return "mid"
+
+
+def _track_carts(placed, beings: dict) -> list:
+    """A :class:`_TrackCart` for each track of the placed circuit
+    ``placed`` (``world_tracks()``), in its order, read off ``beings``
+    (:func:`_beings`): the entities of the track's cart's id standing on
+    its rails, and the pose they make."""
+    occupants = placed.world_entities()
+    found = []
+    for track in placed.world_tracks():
+        occupant = occupants[track.cart]
+        carts = tuple(being for cell in sorted(track.rails)
+                      for being in beings.get(cell, ())
+                      if being.ident == occupant.kind)
+        if not carts:
+            pose = "none"
+        elif len(carts) > 1:
+            pose = "many"
+        else:
+            pose = _cart_pose(carts[0], track)
+        found.append(_TrackCart(track, occupant, carts, pose))
+    return found
+
+
+def _track_words(track) -> str:
+    """A track in words, by its stops: ``its track from (a) to (b)``, or
+    ``its track at (a)`` for a track of one rail."""
+    if len(track.stops) == 1:
+        return f"its track at {track.stops[0]}"
+    return f"its track from {track.stops[0]} to {track.stops[1]}"
+
+
+def _stops_words(track) -> str:
+    """A track's stops in words: ``(a) or (b)``, or ``(a)`` alone."""
+    return " or ".join(str(stop) for stop in track.stops)
+
+
+def _cart_away(found: _TrackCart) -> str | None:
+    """The line ``verify(at_rest=True)`` and ``finish()``'s
+    ``machines_not_at_rest`` say of a track's one cart where it does not
+    rest in its rule's stop -- ``"cart: at (..), its other stop"``, at rest
+    and never a fault, or ``"cart: at (x, y, z), mid-trip -- <how>"`` --
+    and None where it does, or where the track holds no cart or more than
+    one, each a fault."""
+    if found.pose == "other":
+        return f"cart: at {found.carts[0].cell}, its other stop"
+    if found.pose in _TRIP_WORDS:
+        being = found.carts[0]
+        return (f"cart: at {_at(*being.where)}, mid-trip -- "
+                f"{_TRIP_WORDS[found.pose]}")
+    return None
+
+
+def _track_said(found: _TrackCart, rule: str) -> str | None:
+    """The complaint, if any, that the track of ``found`` holds no cart of
+    its id or more than one: ``"<rule cell>: no <id> stands on its track
+    ..."`` and ``"<rule cell>: <n> <id> stand on its track ..."``, as the
+    complaints of an entity's cell are opened. None for one cart, which
+    stands wherever on the track it stands."""
+    cell = found.track.cart
+    kind = found.occupant.kind
+    if found.pose == "none":
+        return (f"{cell}: no {kind} stands on {_track_words(found.track)}, "
+                f"where {rule} runs {_a(found.occupant)}")
+    if found.pose == "many":
+        where = ", ".join(_at(*being.where) for being in found.carts)
+        return (f"{cell}: {len(found.carts)} {kind} stand on "
+                f"{_track_words(found.track)}, at {where}, where {rule} runs "
+                f"one")
+    return None
+
+
 def _occupants_said(placed, beings: dict, save, dimension, *, held=None,
-                    strangers: bool, rule: str) -> list:
+                    strangers: bool, rule: str, away=None) -> list:
     """What stands in the claim of the placed circuit ``placed`` that is
     not as its rule says, entity by entity, as complaints in a total order:
     each occupant's cell sorted, then each entity the rule does not hold,
@@ -2335,21 +2482,66 @@ def _occupants_said(placed, beings: dict, save, dimension, *, held=None,
     game hangs either where its ``block_pos`` says. Where ``held``
     (``{cell: how}``) names the cell, what it holds is compared too, ``"exact"`` or ``"typed"``
     (:func:`_occupant_held`). With ``strangers``, every other entity in the
-    claim is a complaint: one the rule does not hold."""
+    claim is a complaint: one the rule does not hold.
+
+    A cart on a track (``world_tracks()``) is read off the whole track
+    (:func:`_track_carts`), never its rule's cell alone: one cart of its id
+    on the track's rails is the machine's, wherever on the track it stands,
+    held where ``held`` names its rule's cell as it stands in the cell its
+    ``Pos`` falls in -- but for one carrying a passenger, mid-trip, whose
+    rider is play -- and never a stranger; no cart there, or more than
+    one, is a complaint (:func:`_track_said`). Where it does not rest in
+    its rule's stop -- at rest in the other, or mid-trip -- the line
+    :func:`_cart_away` gives is appended to ``away``, a list, where one is
+    given: never a complaint here. A villager's cell holding no villager
+    is the complaint ``"stall: <cell> holds no villager"``, and holding more
+    than one ``"stall: <cell> holds <n> villagers, where <rule> has one"``;
+    one villager there is the stall's by its entity id alone, a baby
+    (``Age`` below 0) as much as a grown one, as the writer leaves it."""
     complaints: list = []
     occupants = placed.world_entities()
+    blocks = placed.world_cells()
     held = held or {}
+    tracked = {found.track.cart: found
+               for found in _track_carts(placed, beings)}
+    carted = {id(being) for found in tracked.values()
+              for being in found.carts}
     for cell in sorted(occupants):
         occupant = occupants[cell]
         kind = occupant.kind
+        found = tracked.get(cell)
+        if found is not None:
+            said = _track_said(found, rule)
+            if said is not None:
+                complaints.append(said)
+                continue
+            line = _cart_away(found)
+            if line is not None and away is not None:
+                away.append(line)
+            how = held.get(cell)
+            # A cart carrying a passenger is mid-trip, which its line says;
+            # its rider is play no reading of a cart's holds reads.
+            if how is not None and found.pose != "ridden":
+                being = found.carts[0]
+                complaints += _occupant_held(being.cell, occupant, being,
+                                             save, dimension, how, rule,
+                                             on_rail=being.cell in blocks)
+            continue
         mine = [being for being in beings.get(cell, ()) if being.ident == kind]
         if not mine:
-            complaints.append(f"{cell}: no {kind} stands there, where {rule} "
-                              f"{_rests(occupant)} {_a(occupant)}")
+            if occupant.villager_type is not None:
+                complaints.append(f"stall: {cell} holds no villager")
+            else:
+                complaints.append(f"{cell}: no {kind} stands there, where "
+                                  f"{rule} {_rests(occupant)} {_a(occupant)}")
             continue
         if len(mine) > 1:
-            complaints.append(f"{cell}: {len(mine)} {kind} stand there, where "
-                              f"{rule} has one")
+            if occupant.villager_type is not None:
+                complaints.append(f"stall: {cell} holds {len(mine)} "
+                                  f"villagers, where {rule} has one")
+            else:
+                complaints.append(f"{cell}: {len(mine)} {kind} stand there, "
+                                  f"where {rule} has one")
             continue
         being = mine[0]
         if occupant.hangs:
@@ -2370,12 +2562,14 @@ def _occupants_said(placed, beings: dict, save, dimension, *, held=None,
         how = held.get(cell)
         if how is not None:
             complaints += _occupant_held(cell, occupant, being, save,
-                                         dimension, how, rule)
+                                         dimension, how, rule,
+                                         on_rail=cell in blocks)
     if strangers:
         for cell in sorted(beings):
             occupant = occupants.get(cell)
             for being in beings[cell]:
-                if occupant is not None and being.ident == occupant.kind:
+                if id(being) in carted or (occupant is not None
+                                           and being.ident == occupant.kind):
                     continue
                 complaints.append(f"{_at(*being.where)}: "
                                   f"{_called(being.ident)} stands in the "
@@ -2456,7 +2650,24 @@ def verify(circuit, save, *, overlay=None, block_entities=None, entities=(),
       stands -- read as the game reads it. Play moves items, so with
       ``at_rest=False`` what an entity holds is not compared; and with
       ``at_rest=True`` an entity standing in the claim that the rule does
-      not hold -- an item, a mob, a cart of nobody's -- is a complaint;
+      not hold -- an item, a mob, a cart of nobody's -- is a complaint. A
+      villager in its stall is at rest whatever it holds -- its type, its
+      profession, its trades, where in the cell it stands -- since the
+      writer leaves any villager it finds there, so what it holds is never
+      compared, and a baby (``Age`` below 0) is the stall's villager as
+      much as a grown one; its cell holding none is ``"stall: <cell> holds
+      no villager"``, and more than one ``"stall: <cell> holds <n>
+      villagers, where the rule has one"``;
+    * a cart on a track (``world_tracks()``) is read off the whole track,
+      by the cell its ``Pos`` falls in and never where in that cell: one
+      cart of its id at rest -- ``Motion`` zero, no passenger -- in its
+      rule's stop is at rest; at rest in its other stop it is at rest too,
+      and with ``at_rest=True`` one line, ``"cart: at <cell>, its other
+      stop"``; anywhere else on the track, moving or carrying a passenger
+      it is mid-trip, and with ``at_rest=True`` one line, ``"cart: at (x,
+      y, z), mid-trip -- <how>"``; with ``at_rest=False`` neither is
+      anything. No cart of its id on the track, or more than one, is a
+      complaint in either mode, opened by its rule's cell;
     * with ``signals=True``, each fault of :func:`signal_check` over the
       world and ``overlay``, and each entry it did not judge, as ``"not
       judged: ..."``;
@@ -2468,13 +2679,13 @@ def verify(circuit, save, *, overlay=None, block_entities=None, entities=(),
     pose, the cells sorted, each cell's complaints together, then each
     stroke found out or moving, by name, and an engine in a pose of a
     flight, the volume, the expects, the
-    entities' cells sorted, the entities the rule does not hold, the
-    signals and the motion. An unplaced circuit, and a flag
-    that is no bool, are an ``NBTError``; entity storage in the claim's box
-    that cannot be read raises its ``NBTError``, and with ``at_rest=True``
-    so does what stores an entity of the rule, where what it holds is read
-    at that storage's DataVersion and it cannot be read
-    (:func:`_entity_version`)."""
+    entities' cells sorted, the entities the rule does not hold, each
+    track's cart line in track order, the signals and the motion. An
+    unplaced circuit, and a flag that is no bool, are an ``NBTError``;
+    entity storage in the claim's box that cannot be read raises its
+    ``NBTError``, and with ``at_rest=True`` so does what stores an entity
+    of the rule, where what it holds is read at that storage's DataVersion
+    and it cannot be read (:func:`_entity_version`)."""
     _flag(at_rest, "at_rest=")
     _flag(signals, "signals=")
     _flag(motion, "motion=")
@@ -2603,6 +2814,9 @@ def verify(circuit, save, *, overlay=None, block_entities=None, entities=(),
 
     occupants = circuit.world_entities()
     for cell in sorted(occupants):
+        if cell in planned:
+            # A cart on its rail, whose cell holds the rail, compared above.
+            continue
         found, nothing = read(cell)
         if nothing is not None:
             complaints.append(nothing)
@@ -2611,10 +2825,17 @@ def verify(circuit, save, *, overlay=None, block_entities=None, entities=(),
                               f"{_entity_word(occupants[cell])} "
                               f"{_rests(occupants[cell])}")
     if occupants or at_rest:
-        held = dict.fromkeys(occupants, "typed") if at_rest else None
+        # A villager in its stall is at rest whatever it holds: the writer
+        # leaves any villager it finds there, of any type or profession.
+        held = ({cell: "typed" for cell, occupant in occupants.items()
+                 if occupant.villager_type is None} if at_rest else None)
+        away: list = []
         complaints += _occupants_said(circuit, _beings(view, circuit), save,
                                       dimension, held=held,
-                                      strangers=at_rest, rule="the rule")
+                                      strangers=at_rest, rule="the rule",
+                                      away=away)
+        if at_rest:
+            complaints += away
 
     if signals:
         check = signal_check(circuit, save, overlay=overlay,

@@ -4703,8 +4703,9 @@ machine the session wrote again, and lists what a later write did to one.
 | `.proof` | the `Proof` it was written at |
 | `.strokes` | how each declared stroke stood at the write, `((name, pose), ...)` in name order -- `"rest"`, or `"out"` for one found out and left as it stands -- and empty for a circuit declaring none |
 | `.flights` | where a flying machine's engine stood at the write (`standing.flight_poses`): `("rest", 0)`, or `(flight name, k)` for an engine found `k` cycles along a flight and left as it stands -- told apart by `k`, 0 only at rest, since a flight may be named `"rest"` -- and empty for a circuit declaring no flight; `describe()` says `flights: at rest` or `flights: the engine stands <k> blocks out along '<name>', left as it stands` |
+| `.carts` | where each track's cart stood at the write (`Circuit.tracks`), `((cell, how), ...)` in its tracks' order, `how` one of `"written"` (none was on the track, and the rule's was written at its stop, `cell`), `"left at its stop"` and `"left at its other stop"` (`cell` the stop it rests in), and empty for a circuit with no track; a cart mid-trip -- between its stops, moving, or carrying a passenger -- or two on one track refused the write |
 | `.grown` | how many cells it found holding what its rule lets grow there (`Circuit.grows`) and left as they stand: a cane over a farm's first, a fruit in a stem's sweep, an attached stem in its stem's cell; counted nowhere else, and 0 for a circuit that grows nothing |
-| `.unjudged` | `"<cell or aspect>: <why>"` for everything the static checks read and did not judge -- never empty: what a control powers inside the machine beyond its declared nets is not judged until phase 4; where it holds a hopper, a dropper or a dispenser, where items go outside its declared item nets and when a hopper moves them; where it holds an entity, what its entities do once the game loads them; where it holds a piston, what a stroke does to whatever stands in its way that is no block -- a player, a mob, a cart, an item -- and the order strokes fire in; where it holds a daylight detector, the detector's cell -- its power is the sky's -- and what the sky and the clock give it, rain and thunder reading as dusk; where it is a clock -- a loop the model finds among its cells, or a daylight detector -- each chunk border the box of its cells crosses (`it crosses the chunk border x=<16k>: ...`); where it flies, what starts each travel, each chunk border its cells and flight volume cross, and entities and a rider (check 13); each hand port nobody walks to (check 14); and `declared nets: none` only for a circuit holding a signal source or a `power_in` port that declares no net, since one with nothing to drive a net has none to declare |
+| `.unjudged` | `"<cell or aspect>: <why>"` for everything the static checks read and did not judge -- never empty: what a control powers inside the machine beyond its declared nets is not judged until phase 4; where it holds a hopper, a dropper or a dispenser, where items go outside its declared item nets and when a hopper moves them; where it holds an entity, what its entities do once the game loads them; where it holds a piston, what a stroke does to whatever stands in its way that is no block -- a player, a mob, a cart, an item -- and the order strokes fire in; where it holds a daylight detector, the detector's cell -- its power is the sky's -- and what the sky and the clock give it, rain and thunder reading as dusk; where it is a clock -- a loop the model finds among its cells, or a daylight detector -- each chunk border the box of its cells crosses (`it crosses the chunk border x=<16k>: ...`); where it flies, what starts each travel, each chunk border its cells and flight volume cross, and entities and a rider (check 13); each hand port nobody walks to (check 14); where it has a track, each chunk border its rails cross (`it crosses the chunk border x=<16k> along its track: ...`, opened as a clock's is, so `examples/lamp_switch.crossings` reads it) and a cart a player logged out riding, which the game saves with the player and the writer cannot see; where it has a stall, what each villager offers -- no trade is run -- and what comes for its villagers, a baby zombie through a gap a block high, a zombie siege and a raid; each of the last four whatever the proof and never a fault; and `declared nets: none` only for a circuit holding a signal source or a `power_in` port that declares no net, since one with nothing to drive a net has none to declare |
 | `.reach` / `.pasted` | the walk to its controls and back (None where nothing was walked); the lower tier's result of each paste, in the order written |
 | `.describe()` | the result one fact a line: what was written, left and cleared, what was taken, what its blocks hold and what stands in it (`block entities written: N; entities written: M (K already standing)`, where it holds either, and a `kept as they stood: ...` line for each of `kept` and `unread` that counts any), for a circuit holding a piston how its strokes stood (`strokes: deck at rest`, `deck out, left as it stands`, or `none declared`), where it left any grown cell `grown, left as they stand: N cells holding what its rule lets grow there`, the proof and, where the Builder was handed any, the verdict files read for it (`verdicts: the shipped table and <file>`), and, for each chunk the machine's block entities stand in at another DataVersion than the verdicts' game, whether the newest game's own chunk fixer turned every case of their kinds read there into its own (`contents_facts.carried`), which says nothing of the chunk's blocks and leaves the proof as it is, the checks made, that the proof line says whether the game has run the machine, and what was not judged |
 
@@ -4739,7 +4740,16 @@ minecraft:nether_wart"`), the cell neither compared nor asked for; **a flying ma
 likewise, by the whole pose its engine stands in, one line, `"machine
 '<name>': not at rest: flight 'out': the engine stands 3 blocks out along
 'out'"`, or `its engine is mid-flight, a moving piston at (x, y, z)`, its
-cells and volume not compared with the rest; then the motion
+cells and volume not compared with the rest; **a track's cart away from
+its rule's stop** likewise, one line, `"machine '<name>': not at rest:
+cart: at (x, y, z), its other stop"` at rest in its other stop, or `cart:
+at (x, y, z), mid-trip -- <how>` between its stops, moving or carrying a
+passenger -- what the writer refuses at check 9 is no fault here, since
+play moves a cart -- while no cart on its track, or more than one, is a
+fault, and so is a stall holding no villager, `stall: (x, y, z) holds no
+villager`; a villager in its stall is held to what it holds only where the
+machine wrote it, so one the write found there and left, of whatever type,
+is never compared; then the motion
 check over the world as it stands, its faults faults and its entries not
 judged treated as the signal check's are, so a later write that stands a
 block in the sweep, or an immovable one in the push line, is a fault of the
@@ -4799,6 +4809,13 @@ cell its `Pos` falls in:
 | the same | any other block | refused |
 | the same, its entities | one of the rule's id standing as the rule stands it -- a frame facing its way, hung there by its `block_pos` | left whatever it holds (`entities_already`): nothing here removes an entity |
 | the same | none | the rule's written |
+| a track's cart (`Circuit.tracks`), read off the whole track by the cell its `Pos` falls in, never where in that cell | one of the rule's id at rest -- `Motion` zero and no passenger -- in either stop | left whatever it holds (`entities_already`), none written; `MachineResult.carts` says which stop, `cart: found at rest at (x, y, z), its stop, and left as it stands` or `... its other stop, ...` |
+| the same | none on the track | the rule's written at its rule's stop, `cart: written at (x, y, z), its stop` |
+| the same | one anywhere else on the track, moving, or carrying a passenger -- a villager or a mob parked in it -- even standing still in a stop | refused as mid-trip, naming where it stands and how (`between its stops`, `moving`, `carrying a passenger`): a cart is left only at rest in a stop, and nothing here removes an entity or judges a trip |
+| the same | two or more on one track | refused: a track holds one cart |
+| a stall's villager (`Circuit.stalls`) | one villager, of any type, profession or trades | left whatever it holds (`entities_already`), none written: its type is never compared, so a machine laid over a desert villager in its stall keeps a desert villager there |
+| the same | none | the rule's written: unemployed, holding nothing, of the rule's type |
+| the same | two or more | refused |
 | any cell of its claim | any other entity -- an item, a mob, a cart of nobody's, a frame hung otherwise | refused, naming where it stands |
 
 What would make the game drop an item frame or a painting of the machine
@@ -4857,7 +4874,7 @@ it:
 | a block entity of its block's type | yes | yes | yes | yes |
 | what a block entity holds | no: play moves items | typed equal: `Contents.read` at its chunk's DataVersion equal to the rule's value, a hopper's `TransferCooldown` 0 among it | its stored text, `x`, `y`, `z` and `keepPacked` aside, its rendering at its chunk's DataVersion | typed equal where the machine wrote it; not asked where it stood already |
 | one entity of the rule's id in its cell, a frame facing its way and hung there | yes | yes | yes | yes |
-| what an entity holds | no | typed equal: `Occupant.read` at its entity chunk's DataVersion, a frame's `Rotation` and a cart's play state read as the game rewrites them | its stored compound, `UUID` aside, its rendering | typed equal where the machine wrote it; not asked where it stood already |
+| what an entity holds | no | typed equal: `Occupant.read` at its entity chunk's DataVersion, a frame's `Rotation` and a cart's play state read as the game rewrites them -- but never a stall's villager, which is at rest whatever it holds, its type, profession, level and trades never compared, nor a cart carrying a passenger, which gives only its mid-trip line and is not held to its occupant | its stored compound, `UUID` aside, its rendering | typed equal where the machine wrote it; not asked where it stood already |
 | an entity in its claim the rule does not hold | no | a complaint | a fault | a fault |
 
 A session never runs the game, so what it wrote stands exactly until
@@ -5307,6 +5324,8 @@ property keyword -- `facing=`, `face=`, `axis=`, `rotation=`,
 | `Part.painting(at, *, variant, on)` | a painting one block square, `variant` one of `contents.PAINTING_VARIANTS` by id or bare name, hanging in `at` on the block to its side `on`, one of the four sides, facing away from it: no block. It hangs where `HangingEntity.survives` keeps it -- nothing colliding in its cell, and the block behind it solid or a repeater or a comparator -- which the circuit holds as it holds a frame's, and the writer over the world |
 | `Part.note(at, *, pitch, instrument)` | `minecraft:note_block` holding `pitch`, 0 to 24, as its `note`, and `instrument`, one of the twenty instruments the block under a note block gives it, written `powered=false`. There is no `powered=`: the game sets a note block's `powered` to the signal that reaches it at its neighbor update, in that tick with no tick scheduled (`NoteBlock.neighborChanged`, javap 26.4), so a machine writes one unpowered and the writer's rest check judges it; and no `note=`, which is `pitch` (`TypeError` naming the one to use). A head's instrument is refused: a note block sounds one only with the head standing over it, a cell a rule keeps clear. A part knows one cell, so it cannot see the block under it: the rule lays the block that gives `instrument`, and a note block stored with another instrument is not at rest, which the writer refuses. It meets the game in `NoteSequencer`, no rig of its own |
 | `Part.crop(at, plant, *, age=None)` | one plant of `parts.CROPS` -- a plant the writer lays and the machine's own work removes -- at `age`, a whole number from 0 to its last age, or None, the default, for ripe, its last age: `minecraft:nether_wart`, ages 0 to 3, standing on soul sand (the game's `supports_nether_wart`), and, for tranche C's fields, `minecraft:wheat`, `minecraft:carrots` and `minecraft:potatoes`, 0 to 7, and `minecraft:beetroots`, 0 to 3, on farmland (`supports_crops`). `CROPS` maps each id to its `ripe` age and its `soil`. `plant` is the id, whole or bare, so a ripe plant named either way is one part; its state is complete (`minecraft:nether_wart[age=3]`), its intent the plant by its whole id and the age, and its words `ripe nether wart at (0, 1, 0)` or `nether wart at (0, 1, 0), age 1 of 3`. Refused: a plant that is no crop of the table -- the torchflower crop and the pitcher crop among them -- or one given with its properties, whose age is `age=`, and an age that is no whole number in its range (`NBTError`); any other keyword, `facing=` among them (`TypeError`). A part knows one cell, so the rule lays the crop's `soil` under it and the writer's footing audit judges it. A farmland crop is cut by nothing that stands over its farmland: an arm or a block left in its cell is solid and no block `maintains_farmland` names, so the game turns the farmland to dirt (read off the tag, not run), which neither the motion check nor a footing audit of the rest sees; nether wart on soul sand asks nothing of what stands in its cell. It meets the game in `PistonHarvester`, no rig of its own |
+| `Part.rail(at, joins, *, kind="plain", powered=False)` | a rail lying flat on the block below it, `joins` the two sides of its cell it joins, two of north, south, east and west in either order -- `("east", "west")` -- never a shape word; `kind` `"plain"`, `minecraft:rail`, which runs straight or turns a corner, or `"powered"`, `minecraft:powered_rail`, which runs straight alone, as the game's own shapes for it do. `powered` is a powered rail's rest value, what the rail chain gives it at rest (`redstone`'s rail families, below), and no plain rail's. Its state is complete -- `minecraft:rail[shape=east_west,waterlogged=false]` -- its intent the joins in the order its shape names them, its kind and `powered`, so two spellings of one rail are one part. It lies flat, since a slope's footing is unmodeled, and is written dry, always: a waterlogged rail's updates schedule the water, which nothing here follows, so it has no rest rule, and a circuit read back refuses one. A minecart may stand in its cell (`Part.cart`), which a circuit takes as a cart on a rail: the rail's footing is the cart's, and the cart is written 0.0625 over the rail (`Occupant.nbt(..., on_rail=True)`, below). Refused: joins that are no two different sides of the compass, `up` and `down` among them, or a shape word given for them; a powered rail turning a corner and `powered` on a plain rail; `kind` `"activator"` or `"detector"`, rails that come with group 11, and any other word; `powered` that is no bool (each an `NBTError`); and `waterlogged=`, `shape=` or any other keyword (`TypeError`). An activator or a detector rail handed to `Part.block` is refused naming group 11, and a plain or a powered one pointing at `Part.rail`. It meets the game in `CartStation`, no rig of its own |
+| `Part.villager(at, *, type="minecraft:plains")` | no block: a villager standing in `at`, of `type`, one of the seven the game gives a villager, by id or by bare name (`"taiga"`), kept in its intent as its whole id, written unemployed and holding nothing as `Occupant.villager` writes one (below), which takes the profession of the job site it reaches, which is play. A villager stands two cells tall, so a circuit keeps its cell and the cell over it clear, the second as `access`, and stands it on a block of its own whose top is full. A type the game lacks is the `NBTError` the contents value gives, since the game would read one as plains without a word; a type that is no string its `TypeError`; any other keyword, `facing=` among them, a `TypeError`. It meets the game in `TradingHall`, no rig of its own |
 
 `on=` is the block a part stands or hangs on. `handle=` is which way a lever
 or button on a floor or ceiling lies, north when left out (its block's own
@@ -5387,12 +5406,18 @@ that is not waxed, turned away by its own class before a part is looked up.
 A crop of `parts.CROPS` reads back as `Part.crop` at the age it stands at,
 known **by its block id**, never its class: `CropBlock` is also the class
 of the torchflower crop, which is no crop of the table, and it and the
-pitcher crop stay what they were.
+pitcher crop stay what they were. A plain or a powered rail, by its block
+id, lying flat and dry, reads back as `Part.rail` joining the two sides its
+shape names, a powered one at the `powered` it stands at; a sloping rail,
+an activator and a detector rail are kept as found; and a waterlogged rail
+of any of the four is refused, never kept as found, since its updates
+schedule the water, which nothing here follows. A villager stored in a
+cell reads back as `Part.villager` of its type, whatever it holds.
 `PART_KINDS` is `("block", "dust", "repeater", "torch", "lever", "button",
 "plate", "lamp", "found", "hopper", "dropper", "dispenser", "chest",
 "barrel", "furnace", "comparator", "frame", "cart", "piston", "slime",
 "honey", "observer", "detector", "trapdoor", "water", "lectern", "bulb",
-"painting", "note", "crop")`, append-only. A part has `.kind`, `.at`, `.cells` (`{at: state}`,
+"painting", "note", "crop", "rail", "villager")`, append-only. A part has `.kind`, `.at`, `.cells` (`{at: state}`,
 empty for an entity part), `.casing`, `.role` (the casing role named, None
 for `casing=True`, for no casing and for every other kind), `.intent` (as
 given and defaulted, a role kept as `intent["role"]` only where one is
@@ -5575,6 +5600,39 @@ and (2, 1, 0)`. **A crop's cell grows its own plant without being told**
 another -- is refused, an `NBTError` naming the cell and the plant. Since a
 tiling's text says its growth, the crop's plant moves a tiling digest as
 the crop's part does, and no layout digest.
+
+**Tracks and stalls: what a cart and a villager claim.** A minecart
+standing in a rail part's cell makes a **track**, `Track(cart, rails,
+stops)`: the run of rail parts joined through its cell, each joined to the
+next by the sides both name, from the cart's stop to the other, its stops
+the run's dead ends, the cart's first (one cell where the run is one
+rail). A villager makes a **stall**, the cell it stands in. Both are
+**derived from the parts and never declared**: `.tracks` and `.stalls` give
+them in the circuit's own cells, in the order of their carts' cells and in
+cell order, `()` where it has none, and `.world_tracks()` and
+`.world_stalls()` in world cells once it is placed, which is what the
+writer, `verify` and `finish()` read a cart or a villager found there by.
+No key of a schematic holds either, so no file can lose one: a circuit read
+back derives them again. **Their claims are held as the circuit is made**:
+the cell over every rail of each track (a rider's head) and the cell over
+each villager must be a cell of its volume kept as `access`, and an
+`NBTError` naming the circuit and the cell refuses one it puts a block in,
+one it keeps clear for another kind, and one it leaves out of its volume.
+Refused with them: a cart on a ring of rails, which has no stop to rest
+at; two carts on one run; and a cart standing on its run but at neither of
+its stops, mid-track. A stop is a dead end of the circuit's own flat rail
+parts and nothing more, so a rail beyond it that is no such part -- a
+sloping rail, an activator or a detector rail -- or one that does not name
+the side back is no rail of the track; what stands beyond a stop is the
+rule's to block. **A claim travels in a schematic only as what it holds**:
+written with `void=False` a claimed cell is air, which both readers take
+back as `access`; written with `void=True` it is a structure void, which
+says nothing of its cell, so only the schematic's intent keeps the claim,
+and `from_schematic(..., intent=False)` refuses such a cell (below).
+`Circuit.read` keeps nothing clear but what its tracks and stalls claim,
+so its box must reach the cell over every rail a cart runs on and over
+every villager: a box stopping at a rail or at a villager's feet is
+refused, saying to read one a row taller (below).
 
 **Tiles: the copies of one unit a rule is made of.** `tiles=Tiles(count,
 step, unit, tail=(), items=())` declares a rule a row of `count` copies of
@@ -5903,11 +5961,24 @@ circuit stands inside it -- its cells and their block entities, its volume,
 and each entity whose cell is inside -- tight, with no metadata: a paste of
 one chunk's share. A structure `.nbt` holds no offset and no metadata, so a
 circuit written as one reads back its cells and what they hold alone.
+**A track or a stall round-trips with its intent.** A circuit with a cart
+on a rail part, or a villager (`Circuit.tracks`, `Circuit.stalls`), claims
+the cell over every rail of each track and over each villager as `access`,
+derived from its parts and written under no key of its own. Written with
+`void=True` those claimed cells are structure voids, and `from_schematic`
+with its intent gives the circuit back whole -- its tracks, its stalls and
+every claim, which the metadata's volume keeps. `intent=False` cannot
+recover a voided claim: a structure void says nothing of its cell, so a
+claim written as one is an `NBTError` naming the cell, which says to read
+it with `intent=True` or write it with `void=False`. Written with
+`void=False` its claims are air, and `intent=False` reads each back as
+`access`.
 
 `Circuit.from_schematic(schematic, *, name=None, intent=True)` is the circuit
 a schematic holds, unplaced, in the schematic's own frame -- a schematic cell
 `(x, y, z)` is local `(offset_x + x, offset_y + y - 1, offset_z + z)` -- each
-air a volume cell kept `"clear"` but where an entity stands or hangs, every
+air a volume cell kept `"clear"` but where an entity stands or hangs, and
+`"access"` where its tracks and stalls claim it, every
 other state the part it is, read with what it holds as the game reads it at
 the schematic's DataVersion: each block entity, under a block that keeps
 one of its type, by `Contents.read`, the block over it read as the part
@@ -5933,7 +6004,13 @@ order) as its circuit: every cell that is not air as the part it is, read as
 the game loads it -- a property a chunk older than 26.3 leaves unsaid filled
 at its default -- before `frame` turns it, settled over the box alone, and
 placed by `frame` (by default `Frame((x0, y0 - 1, z0))`, so local `(0, 0, 0)`
-is the box's low corner). Nothing is written. What it holds is read as the
+is the box's low corner). Nothing is written. **It keeps nothing clear but
+what its tracks and stalls claim**: the cell over every rail a cart stands
+on the run of, and over every villager, each read empty in the box, kept
+as `access`; so a box that stops short of one -- at a rail, or at a
+villager's feet -- is an `NBTError` naming the box and the cell, saying to
+read a box reaching it, a row taller, and a claimed cell inside the box
+that holds a block is refused as the constructor refuses it. What it holds is read as the
 game reads it: each block entity at the DataVersion of the chunk that stores
 it, and each entity whose position falls in the box at the DataVersion of
 the entity chunk that stores it, an item frame's side read back through
@@ -5949,7 +6026,8 @@ makes it the first time something asks for it (a moving piston, never), or
 holding one no part writes as it stands -- a block no part writes, a value
 read raw, a double chest, a hopper counting down; an entity that names no
 type, one no part puts in a circuit -- naming the part and the phase that
-bring one, as for a villager -- one read raw, or one no part
+bring one, where a later phase does; a villager is `Part.villager`'s since
+group 10 -- one read raw, or one no part
 writes as it stands; two entities in one cell; a block entity stored at a
 DataVersion no block entity was read from the game at, or an entity at one
 no entity was read at in its test server, each named; a structure void
@@ -6106,7 +6184,15 @@ elevators",)`, a row it answers for the item elevator alone, its
 `RuleEntry("PistonHarvester", "harvester", "harvesters", ...)`, its samples
 counts 1, 2, 3 and 14, at depth `F (tiled)`, `("piston over a row",)`
 ("Up, and across a row", below). Both rows name their class, so `ANSWERS`
-gains nothing. `RULES` holds thirty-six entries. `rule_class(entry)` and
+gains nothing. The later track's tenth group adds two, each in a family
+of its own, every sample on `minecraft:stone`: `RuleEntry("CartStation",
+"stations", "stations", ...)`, its samples counts 1, 2, 3 and 12, at
+depth `F (tiled)`, `("minecart station, auto-return",)`; and
+`RuleEntry("TradingHall", "halls", "halls", ...)`, its samples librarian
+rows of 1, 2, 3 and 8, `Own("MIXED")` and `Own("TWELVE")`, at depth `F
+for stalls; trades S`, `("villager trading hall",)` ("A cart that comes
+home, villagers that stay", below). Both rows name their class, so
+`ANSWERS` gains nothing. `RULES` holds thirty-eight entries. `rule_class(entry)` and
 `samples(entry)` reach a rule's module only when asked. A value among a
 sample's keyword arguments may be an `Own(name)`, a value its rule holds
 as a class attribute -- `("tune", Own("SAMPLE"))` builds the sample with
@@ -7132,7 +7218,9 @@ machine of phases 1 and 2 holds, so the lookup compares no flag (the
 writer's check 4 refuses a world with `redstone_experiments`, and one with
 `minecart_improvements` for a machine standing a cart), and the first rule a flag
 changes -- a villager rule, phase M4 -- names its flags, and the lookup then
-gives `static` where the world and `FEATURES` disagree. Only `proof.py`'s
+gives `static` where the world and `FEATURES` disagree; `TradingHall`, the
+first villager rule, names none, since nothing its verdict claims reads a
+flag ("A cart that comes home, villagers that stay", below). Only `proof.py`'s
 words may say that a layout ran: they quote the verdict read.
 
 ### `Circuit.verify`
@@ -7226,6 +7314,40 @@ harvest, is no complaint either: with `at_rest=True` it is one line, `"cut:
 (x, y, z) is empty, where its rule plants minecraft:nether_wart"`, and with
 `at_rest=False` nothing; its plant at another age is a growth, the line
 above.
+
+**A machine with a track or a stall is read by its cart and its
+villagers**, as the writer's check 9 reads them. A track's cart
+(`world_tracks()`) is read off the whole track, by the cell its `Pos`
+falls in and never where in that cell, so a cart resting short of its
+stop's end block, or off center, is in its stop. One cart of its id at
+rest -- `Motion` zero and no passenger -- in its rule's stop is at rest
+and no complaint; at rest in its other stop it is at rest too, nothing
+with `at_rest=False` and with `at_rest=True` one line, `"cart: at (x, y,
+z), its other stop"`. Anywhere else on the track, moving, or **carrying a
+passenger -- a villager or a mob parked in it -- wherever it stands, in
+either stop as much as between them**, it is mid-trip: nothing with
+`at_rest=False`, and with `at_rest=True` one line, `"cart: at (x, y, z),
+mid-trip -- between its stops"`, `-- moving` or `-- carrying a passenger`;
+a cart carrying a passenger gives only that mid-trip line and is not held
+to its occupant, nor what it holds compared, since its rider is play. The writer
+refuses such a cart at check 9 (above), since it leaves a cart only at rest
+in a stop, so a machine is never laid round a villager parked in its cart,
+even at a stop. A cart a player logged out riding is stored with the
+player, never in the cart (`ServerPlayer.saveParentVehicle`), so neither
+reads one; the writer names it not judged. No cart of its id on the
+track, or more than one, is a complaint in either mode, opened by its
+rule's cell. **A villager in its stall** (`world_stalls()`) is at rest
+whatever it holds -- its type, its profession, its level, its trades,
+where in the cell it stands -- in either mode: `verify(at_rest=True)`
+never compares what a stall's villager holds, and nothing is said of it,
+not even a line. That is the writer's own contract: check 9
+leaves any one villager it finds in a stall and writes none, its type
+never compared, so a villager of another type than the rule's -- a desert
+villager standing where the rule writes a plains one -- which the writer
+adopted is at rest for `verify(at_rest=True)` as for the writer, and
+`finish()`, which holds an entity to what it holds only where the machine
+wrote it, never compares it either. A stall holding no villager is a
+complaint in either mode, `"stall: (x, y, z) holds no villager"`.
 
 A piston with no stroke is compared cell by cell, its `extended` a property
 play moves. Complaints come in a total order: cells sorted, then each
@@ -11237,6 +11359,443 @@ holding 11 of 3 plants and 14 of 6 in all three, and no entity read in any
 (`tests/test_bench_machine.py`'s `HarvestsWorldTests`,
 `tests/test_group9_runs.py`'s `SeededHarvestsTests`).
 
+### A cart that comes home, villagers that stay: the later track's tenth group
+
+Two rules, two families: `CartStation` (`machines/stations.py`, family
+`stations`, `fixtures/machines/stations.json`) and `TradingHall`
+(`machines/halls.py`, family `halls`, `fixtures/machines/halls.json`),
+each exported from `machines` as well as its module, built on the driver
+H1 froze, used as frozen: no driver step was added, so each family's run
+left the thirty-five committed families byte for byte. Each by `python
+tools/probe_machines.py --version 26.4 --family <family>` on 2026-12-15,
+`stations` first. Each is a value in `ItemSorter`'s mold -- `circuit()`,
+`twin()`, `scenarios()`, `cases()`, `at(x, y, z)` and `turned(frame)` --
+immutable and hashable, and each says what it is honest about in
+`describe()`. The groundwork came with them: `Part.rail` and
+`Part.villager` (above, under the parts), the cart written 0.0625 over a
+rail and `Occupant.villager` with `JOB_SITES` and `profession_id` (under
+the contents), the rail families of the signal model (under
+`craft.redstone`), and a circuit's derived tracks and stalls, which the
+writer, `verify` and `finish()` read (above, under the writer).
+
+```python
+from heaton_voxel.craft.build.machines import CartStation, TradingHall
+
+CartStation(3, casing="minecraft:stone")            # 1, 2, 3, 12 run; 4 to 11 tiled
+CartStation(13)                                     # NBTError: lay two stations
+TradingHall(TradingHall.TWELVE)                     # one stall of each profession, run
+TradingHall(("librarian",) * 5)                     # tiled
+TradingHall(("fletcher", "mason"), type="taiga")    # proof="static"
+TradingHall(("cleric",))                            # NBTError: the group's owner question 4
+```
+
+Neither holds dust, a torch or a piston, so no update order a site's
+position fixes reaches either: each case ran one copy an execution, two
+launches of five repeats, 10 copies at ten interior classes (11, 14, 48,
+51, 85, 88, 122, 159, 196 and 233), and a verdict of either covers every
+site. Neither is a clock or a flyer, and neither declares a stroke, so
+gate 8 had nothing to replay.
+
+#### `CartStation`
+
+`CartStation(count, *, casing="minecraft:stone")`, the catalog's
+"minecart station, auto-return": a straight, level line of rails between
+two dead-end stops on a floor of casing, its plain minecart sent from the
+stop it rests at to the other by a press of the stone button there. A
+rider gets in at home and presses the button beside the cart; at the far
+end gets out and presses that button to send the cart home. `count` units
+of five rails stand between the stops, 1 to 12 (`MOST`), so `L = 5 count
++ 2` rails, stop to stop; laid local `(across, up, out)` designed facing
+south, the rails along across at `up=0`, `out=0`. The floor course at
+`up=-1`, across 0 to `L + 1`, out -1 to 1, is casing of role `line` but
+for a block of redstone under each booster; the end blocks, casing, stand
+at `HOME_END`, `(0, 0, 0)`, and `(L + 1, 0, 0)`, each with a stone button
+on top (`HOME_BUTTON`, `away_button`), whose 20-tick hold (`HOLD`) is the
+one every run here pressed; the stops are unpowered powered rails, home
+at `HOME`, `(1, 0, 0)`, and away at `(L, 0, 0)`; between them plain rails
+but for a powered rail written `powered=true` at across `4 + 5 k`, a
+booster a unit, each stop's neighbor a plain rail; the plain minecart is
+written on the home stop, and the cell over every rail is kept clear as
+`access`, a rider's head. `20 count + 18` blocks in a box `L + 2` by 3 by
+3. The casing must carry a signal: each button powers its stop through
+the end block it stands on, which must also be a redstone conductor
+behind the cart for the game to push the cart away from it, so a casing
+that is not one is refused, naming why, beside every refusal `casing.keep`
+makes for the role.
+
+**Why it works.** A cart at rest on a powered rail is given 0.02 a tick
+away from a redstone conductor at the rail's end, and on a powered rail a
+cart going faster than 0.01 gains 0.06 a tick, up to 0.4; on an unpowered
+one its speed is halved, and under 0.03 it stops (`OldMinecartBehavior`,
+javap 26.4). A stone button powers the block it is on strongly for 20
+ticks (`ButtonBlock`), so the stop beside that block reads powered in the
+tick of the press, the cart resting there is pushed away from the block,
+the boosters, held on by the blocks of redstone under them, carry it, and
+the far stop, unpowered, brakes it against its own block. Each stop's
+neighbor is a plain rail, so no stop is within a booster's chain of eight
+(`PoweredRailBlock.findPoweredRailSignal`), and each button powers its own
+stop alone. **A stop wants a conductor behind it**: the push away from
+a redstone conductor at the rail's end is what starts a cart at rest, and
+the button's block is that conductor, which is why the casing must be
+one.
+
+**Where a cart rests: anywhere in its stop's cell.** A cart braked against
+its stop's end block rests about half a block from it; but at count 12 a
+trip that starts against its end block stops about 0.14 short of the far
+one, its box reaching a little into the rail beside the stop, and the
+trip back from that short rest ends against the block (the design's
+fact 16, its review's `rv1`, 2026-12-14). So at count 12 a cart written at
+its home stop's center takes 192 ticks on its first trip away, and after
+that the trips alternate, 189 home and 200 away, which the game gave in
+every copy. A far button let go just as the cart arrives leaves it
+off-center in its cell. Each is at rest, and each is sent by its stop's
+button, so nothing here names an offset: the scenarios, the writer and
+`verify` read the cell, and **a count over the rail beside a stop would
+count the cart**, so every count of where the cart is not starts two
+cells past the stop it is at.
+
+**The far button acts only in the last second before arrival.** The
+button at the stop the cart is not at does nothing, unless it is pressed
+in the last second before the cart arrives there: pressed 19 ticks or
+less before, its hold is still on when the cart comes, which sends the
+cart back the way it came; pressed 20 to 22 ticks before, the hold ends
+as the cart comes, and it rests off-center; earlier, nothing (the
+design's fact 17, a development run, never vendored). No run pressed the
+far button with a rider aboard.
+
+**Ports**: `send_away`, the button at home, and `send_home`, the button at
+away, hand ports worked from above, each with the floor block beside its
+stop as its stand (`HOME_STAND`, `(1, -1, -1)`, and `away_stand`). **Nets**:
+`send_away`, the home button to the home stop, and `send_home`, the away
+button to the away stop; a button is a source no rule throws, so neither
+is judged statically, and the station is written at `run` or `tiled`
+only, `proof="static"` writing none. **Strokes**: none. **Tiles**: one
+unit of five rails with its floor, step `(5, 0, 0)` (`STEP`), the head
+the cells at across 0 and 1 and the tail those at `L` and `L + 1`, run at
+counts 1, 2, 3 and 12 (`UNITS`), so 4 to 11 units are `tiled`. It keeps
+one entity, the cart, and no block entity; its track is derived from its
+rails, the cart's stop and the other (`Circuit.tracks`). `twin()` is the
+line of 1 unit with its away stop written `powered=true` over a block of
+redstone: the cart arrives at a powered stop, is pushed back and rests at
+home. The static model reads it at rest and no static check refuses it;
+only the game fails it. It declares no tiles.
+
+**Scenarios.** `trips`, at every count: at rest after a wake and the cart
+resting at home (`waiting`, a `Present` of the cart over the home stop's
+cell, by its key and `resting`); then twice, for `r` 0 and 1: the home
+button pressed, the home stop powered and the away stop not in that tick
+(`sent_away_<r>`, `away_unpowered_<r>`), a `Still` of at most `bound`,
+`40 + 6 L` ticks, over the cart (`away_<r>`), the cart resting in the away
+stop's cell (`at_away_<r>`), none from the home end to two cells short of
+away (`only_away_<r>`) and the blocks as at rest (`rest_away_<r>`); and the
+same back from away (`sent_home_<r>` to `rest_home_<r>`). Every `Present`
+is read at the still tick, never by a window, which could catch a cart
+passing. `ridden`, at 1 and 2 units (`RIDDEN`): a player stood at `RIDER`,
+over the home stand, riding the cart, and one trip each way; it stands a
+player, so its trace is free on a rerun. The twin is asked `trips` less
+`away_unpowered_<r>` and `home_unpowered_<r>`, which its away stop, held
+powered, would fail before the cart moved, so it fails where the cart
+does.
+
+**The game answered** in `--family stations` on 2026-12-15: 56 cases over
+5 layouts -- the station of 1, 2, 3 and 12 units asked `trips`, of 1 and
+2 asked `ridden` beside it, and the twin at 1 -- in eight turns. Every
+rule case held in 10 of 10 copies in every frame, wake 0, one trace a
+frame, the cart still at `away_<r>` and `home_<r>` 28 ticks after each
+press at 1 unit, 41 at 2, 56 the first trip away and 57 every trip after
+at 3, and 192 away, then 189 home, 200 away and 189 home at 12; ridden, 26
+at 1 and 40 at 2. The twin failed in every copy at `at_away_0`, tick 72:
+its cart, still 51 ticks after the press, rested back at home, pushed
+from the powered away stop, and none at away. Gate 9 printed `56 cases contained, 0 tripped as built`.
+The command took 101 s, launches of 49.5 s and 48.6 s under bounds of
+1,879 s and 1,875 s, 10 batches each, 961 and 830 chunks, no players, and
+wrote `stations.json` (1,262,394 bytes) and `proven.py` (1,186,005
+bytes): 1,676 verdicts over 451 layouts, the 1,636 before it each as it
+was, the station's 40 over 5; `PLAYED` twenty-two entries, a powered
+rail's `powered` new; `TILINGS` nineteen, the station's, its counts 1,
+2, 3 and 12, new, so a station of 4 to 11 units is `tiled`. **What it is
+honest about**: a cart at rest stands anywhere in its stop's cell; the far
+button acts only in the last second before arrival; an unridden cart
+travels only through chunks that tick, so one line carries 12 units at
+most and the writer names each chunk border the track crosses, never a
+fault; a cart a player logged out riding is saved with the player
+(`ServerPlayer.saveParentVehicle`), so the writer, finding the track
+empty, would write a second -- get out first; and a world that enables
+`minecart_improvements`, under which a cart moves by other rules, is the
+writer's check 4 to refuse.
+
+#### `TradingHall`
+
+`TradingHall(professions, *, casing="minecraft:stone", type="plains")`,
+the catalog's "villager trading hall": a row of stalls one cell wide,
+each a villager walled in behind its workstation, the cell over the
+workstation open as its trading window. `professions` is a sequence of
+words, one a stall, west to east, each one of the twelve `PROFESSIONS`
+-- `librarian`, `farmer`, `fletcher`, `cartographer`, `toolsmith`,
+`mason`, `shepherd`, `weaponsmith`, `leatherworker`, `fisherman`,
+`armorer` and `butcher`, each `JOB_SITES`' row a part writes -- 24 at most
+(`MOST`); the cleric is refused, naming the group's owner question 4.
+`type` is the villagers' type, one of the seven, plains unless said;
+`casing` every casing cell, of role `course`. Stall `i` stands at `x = 2 i
++ 1`, local `(across, up, out)` designed facing south: its villager at
+`(x, 0, 2)`, written unemployed, the cell over it `access`; its
+workstation at `(x, 0, 1)`, facing the aisle where it faces -- a lectern
+with no book, a barrel lid up, a blast furnace, a smoker, the rest plain
+blocks -- and over it the trading window, `access`; casing at the back,
+`(x, 0, 3)`, and glowstone over that (`LAMP`), the stall's light. Casing
+walls stand between stalls and at the ends, every even `x`, `out` 1 to 3
+at `up` 0 and 1, the roof at `up` 2 over `out` 1 to 3, and the floor
+course at `up=-1`, `out` 0 to 3, which the machine writes; the aisle,
+`out` 0, two cells high, is `access` the whole length. `23 n + 13`
+blocks -- 36, 59, 82 and 197 at 1, 2, 3 and 8 stalls -- in a box `2 n +
+1` across, 4 up and 4 out. Refused as a casing: a job site, any
+workstation or a cauldron, a bed, a magma block, a block that cannot play
+the role `course` or is no plain block, and a block that is no full cube.
+
+**Why it holds.** A villager written unemployed tries for the five
+closest job sites with room within 48 blocks and takes the first its path
+reaches (`AcquirePoi`, javap 26.4), and within 2.0 of the site's center
+takes the profession whose job site it is
+(`AssignProfessionFromJobSite`). Its own workstation is 1.0 from its
+cell's center and the only job site its path reaches: the window over it
+is one cell high between the workstation and the roof, and a villager is
+1.95 tall, so it stays in. A villager never despawns, and until its first
+trade one whose workstation is broken forgets its job
+(`ResetProfession`), which is how its trades are rolled again; after it,
+it keeps the job. The glowstone lights each stall, so nothing spawns in a
+stall or in the aisle before it. There are no beds, so no golem and no
+children: a golem needs a villager that has slept.
+
+**Ports**: one hand port a stall, `stall<i>`, at its workstation's cell,
+met from above through the window, its stand the aisle floor before it,
+`(x, -1, 0)`, the walk starting at `DOORSTEP`, `(0, -1, -1)`, the ground
+one out of the aisle's west end. No net and no stroke. A hall of one
+profession declares its tiles -- a stall and the wall east of it, step
+`(2, 0, 0)` (`STEP`), the head the west wall -- and a hall of more than
+one declares none; the librarian row's tiling ran at counts 1, 2, 3 and 8
+(`ROWS`), so a librarian row of another length is `tiled`. It keeps a
+villager a stall, each a stall of the circuit's (`Circuit.stalls`), and
+the block entity of a lectern with no book, a barrel, a blast furnace and
+a smoker, each empty, where it holds one. `twin()` is the hall with its
+middle stall's workstation moved into the aisle before it, its old cell
+casing: 2.0 from the villager and past a wall, so that villager never
+takes its profession. No check of what a villager reaches refuses it,
+since that is not judged statically; the writer's walk refuses it only
+because the moved stall's port keeps its stand on the aisle floor where
+the workstation now stands. Only the mixed three's twin is run.
+
+**Scenarios.** `stays`, every hall: at rest after a wake; a `Wait(400)`;
+for each stall a `Present` of exactly one villager in its cell and the
+cell over it, the one the layout placed there, holding its stall's
+profession (`claims_<i>`); a `Wait(600)` and the same again
+(`stays_<i>`); no villager in the aisle (`none_out`); and the blocks as
+written. **Each read is at a fixed tick after a wait, never by a
+window**: when a villager claims its job site is chance, and a fixed read
+keeps one trace a case. `night`, for the mixed three alone (`MIXED`,
+librarian, farmer and fletcher), under `Plan(environment="turning")`:
+`SetTime(12000)` as step 0, the same rest, and the stalls read at 400,
+7,000, 13,000, 20,000 and 26,000 ticks (`t<ticks>_<i>`), through a night
+and a day, then `none_out` and the blocks as written.
+
+**Proof.** On stone with plains villagers, `run` for the samples the game
+has run -- librarian rows of 1, 2, 3 and 8, the mixed three and the
+twelve (`TWELVE`) -- and `tiled` for a librarian row of any other length.
+Any other hall, casing or type is written at `proof="static"`, whose
+result names what each villager offers and what comes for it not judged,
+but for two kinds of hall, which the static checks refuse. **A composter
+and a cauldron have no rest rule**: the signal model gives each
+`Unjudged`, and below a trusted proof the writer makes every unjudged
+cell a fault, so a hall holding a farmer or a leatherworker (`RUN_ONLY`)
+is written only as one of the samples the game has run, the mixed three
+and the twelve. And a lectern is a signal source in a hall that declares
+no net, so the writer's signal check says `declared nets: none, so what
+reaches what is not judged` of any hall holding a librarian (`NO_NET`):
+it is written only in a sample, or as a librarian row on stone with
+plains villagers at `tiled`. So another casing or type is written, at
+`proof="static"`, only for a hall of the nine other professions, and **the
+twelve with its type or casing changed is refused** -- wider than the
+group's design planned, which offered another type at `proof="static"`
+for any hall (its owner question 5). `run_only` gives, for a hall, the
+words of whichever of the three it holds, which the example and
+`describe()` say. A net declared from each lectern, or a static rule for
+a lectern under no declared net, would open it; neither is built.
+
+**No feature flag.** The verdicts ran with the test server's flags,
+`trade_rebalance` on, which a vanilla world leaves off (`proof.py`,
+"Feature flags", and `proven.FEATURES`). `proof.py`'s docstring expects
+the first villager rule to name its flags; `TradingHall` names none, and
+the lookup compares none, because nothing its verdict claims reads one:
+none of `Villager`, `AcquirePoi`, `AssignProfessionFromJobSite`,
+`ResetProfession`, `GoToPotentialJobSite`, `YieldJobSite`,
+`PoiCompetitorScan` or `VillagerGoalPackages` reads a feature flag (javap
+26.4, the design's fact 13). What a villager offers is what the flag
+changes, and no trade is run for that reason too: the writer names it not
+judged, whatever the proof. `proof.py`'s docstring is left as it stands,
+for the owner (the group's owner question 9).
+
+**The game answered** in `--family halls` on 2026-12-15: 64 cases over 7
+layouts -- librarian rows of 1, 2, 3 and 8 asked `stays`, the mixed three
+asked `stays` and `night`, the twelve asked `stays`, and the mixed
+three's twin -- in eight turns. Every rule case held in 10 of 10 copies
+in every frame, wake 0, one trace a frame: every villager in its own
+stall holding its stall's profession at 400 ticks and 1,000, none in the
+aisle, and the mixed three through a night and a day at every read. The
+twin failed in every copy at `claims_1`, tick 420: no farmer in the
+middle stall. Gate 9 printed `64 cases contained, 0 tripped as built`.
+The command took 189 s, launches of 94.3 s and 89.5 s under bounds of
+53,936 s and 53,932 s, 14 batches each, 846 and 731 chunks, no players,
+and wrote `halls.json` (1,139,107 bytes) and `proven.py` (1,221,388
+bytes): 1,732 verdicts over 458 layouts, the 1,676 before it each as it
+was, the hall's 56 over 7; `PLAYED` still twenty-two entries; `TILINGS`
+twenty, the librarian row's, its counts 1, 2, 3 and 8, new; `CLASSES` as
+phase 3 left it. **What it is honest about** (`describe()`): each villager
+takes its stall's profession within seconds of its chunk loading; a hall
+is a village to the game, its claimed job sites making one, which draws a
+zombie siege and a raid as any village does (`VillageSiege`, `Raid`); **a
+baby zombie is under a block tall and fits through a trading window**, so
+nothing here keeps one out of a stall, and a fence or a door at the
+aisle's ends is the owner's to add (the group's owner question 7); no
+beds; no trade run; and which halls are written at which proof. The
+writer names what each villager offers and what comes for it not judged,
+whatever the proof, and never a fault.
+
+**The examples** are `examples/cart_station.py` and `trading_hall.py`,
+each `lamp_switch.lay`'s with a line after the result, neither spelling an
+entity's or a profession's id. `cart_station.py <world> --at X Z [--y Y]
+[--facing F] [--mirrored] [--count N] [--casing BLOCK] [--name NAME]
+[--write]`, name `cart-station`, `--at` the column of the home end block,
+the block of casing the home stop's button stands on, and `--y` the floor
+block under it, the station's floor course, so its box begins at its floor
+course; `--count` 3 by default, units of five rails between the stops (`5
+count + 2` rails, stop to stop), 1 to 12, a count above 12 refused in the
+rule's words, since an unridden cart travels only through chunks that
+tick; `--casing` `minecraft:stone` by default and one that carries a
+signal, since each button powers its stop through the block it stands on,
+a casing that carries none refused in the rule's words; no `--proof`, so a
+casing the game did not run is the writer's refusal, which offers
+`proof="static"` and would write no station there, since a button is a
+source no rule throws and neither of its nets is judged statically; its
+doorstep `(-1, -1, -1)`, the ground one out of the floor course's corner
+beside the home end, designed facing south. Its line names, by world
+cells, the home stop and the away stop, which button sends the cart from
+each and the floor block to stand on to press it, the `--y` a second
+session names -- **the low corner of the box the first line printed**,
+since once the station stands the ground at `--at` is its home end block
+-- each chunk border the track crosses, in the writer's words, and then
+`CartStation.use()`. A second session with that `--y` finds every cell
+standing and the cart resting in either stop, wherever in the stop's
+cell, and writes none, leaving the cart where it rests; one with no `--y`
+stands on the home end block and is refused, exit 2, nothing written.
+`trading_hall.py <world> --at X Z [--y Y] [--facing F] [--mirrored]
+[--professions WORD ...] [--casing BLOCK] [--type TYPE] [--name NAME]
+[--write]`, name `trading-hall`, `--at` the column of the aisle's west end
+and `--y` the floor block under it, `--professions` one word a stall, west
+to east, each one of the twelve `TradingHall.PROFESSIONS`, 24 at most and
+no cleric, the twelve, one stall of each, by default; `--casing`
+`minecraft:stone` and `--type` `plains` by default; its doorstep the
+rule's, `TradingHall.DOORSTEP`, `(0, -1, -1)`. Which proof it is written
+at is decided from the arguments before anything is laid: a sample on
+stone with plains villagers -- a librarian row of 1, 2, 3 or 8, the mixed
+three (librarian, farmer, fletcher) or the twelve -- and a librarian row
+of any other length there at the writer's default proof, `run` or
+`tiled`; any other hall, casing or type at `proof="static"`, which the
+example passes itself and says in its first line -- **unless it holds a
+librarian, a farmer or a leatherworker** (`TradingHall.run_only`, the
+words of `RUN_ONLY`, the farmer's composter and the leatherworker's
+cauldron, which the static model has no rest rule for, and of `NO_NET`, the
+librarian's lectern, a signal source in a hall that declares no net, not
+`RUN_ONLY` alone). The writer refuses each such hall at `proof="static"`
+every time, so the example refuses it first, as the rule is made, exit 2,
+nothing said but the refusal and nothing written, with or without
+`--write`, naming only the halls written with what it holds -- the
+librarian rows where it holds a librarian, the mixed three where it holds
+a librarian or a farmer, and the twelve, which hold all three -- and then
+why, in the rule's own words. **So the twelve, the default, on another
+casing or of another type are refused**, as is any untrusted hall holding
+one of the three; another `--casing` or `--type` is written, at `static`,
+only for a hall of the other nine professions. That is wider than the
+group's design planned, which refused only a farmer or a leatherworker
+and offered another type at `static` for any hall (the group's owner
+question 5): a lectern is a signal source, and a hall declares no net.
+Its line, right after the result, says `the aisle runs <compass> from
+<first floor cell> to <last floor cell>, two cells high`, the two cells a
+walker stands in at the aisle's ends, over its floor course, as world
+cells, then where to step in, which side the stalls stand on and the
+first and last window, in the compass words of the hall as placed, then
+the rule's `describe()`, the baby zombie among it. **A rerun needs no
+`--y`**: the aisle is open to the sky, so the ground at its west end is
+still the hall's floor, and a second session at the same `--at` finds
+every cell standing and every villager in its stall, whatever it holds and
+wherever in its cell, and writes none -- `--y`, the low corner of the box
+the first line printed, is named only where something has since been built
+over that end of the aisle. Neither rule holds dust or a piston, so a
+verdict of either covers every site and the first line says so.
+`tests/test_group10_examples.py` holds each on the suite's 26.4 stone
+scene at `--at 8 8` -- the station of three units at class 0 `proof: run,
+26.4`, a dry run leaving the world's files byte for byte, six units in the
+scene widened east by a column of finished air chunks `tiled, 26.4`,
+written and laid again with `--y` writing nothing and refused without it,
+one unit laid again leaving its cart resting at its other stop, thirteen
+units and a casing that carries no signal refused in the rule's words, and
+andesite the writer's refusal; the hall at class 1, the twelve `run,
+26.4`, a librarian row of five `tiled, 26.4`, written and laid again with
+`--y` leaving every villager as it stands, one given its job and one moved
+in its cell, and again with no `--y` finding it there too, two fletchers
+`static, 26.4` with their first line saying so, and two farmers, and a
+leatherworker and a fletcher, refused before anything is laid -- 21 tests
+in 0.41 s run alone (three runs on 2026-12-15, Python 3.12, at a load of
+1.4).
+
+**In place.** `tools/bench_machine.py --make-stalls DIR` (`stalls_world`)
+writes into a copy of `fixtures/v26_4/` padded with finished air chunks
+the station of 3 units at `run` and of 6 at `tiled`, the twelve at `run`
+and a librarian row of 5 at `tiled`, unturned, in air and apart, each at
+an interior class, 9, 15, 6 and 4, its carts at home and its villagers
+unemployed; then `finish()`, which left 25 findings not judged -- each
+station's nets, buttons and boosters' blocks of redstone (9 and 12), the
+twelve's undeclared nets, composter and cauldron (3) and the row's net
+(1) -- and the save. The `--seeded` command it prints (`stalls_command`,
+`stalls_steps`) reads every stall holding one villager of its profession
+400 ticks in and 600 after that, presses the station of 3's home button
+and reads its cart resting in its away stop's cell its bound after the
+press, 142 ticks, then the same from away back home, sends the station of
+6's cart out, reads it resting at away after its rule's bound, 232, and
+leaves it there, and holds every box's blocks the same at `last` as at
+`first`. It asks the game through three options, each judged in Python off
+the entity reads every seeded run takes, the driver asked nothing new:
+`--entity-at NAME X Y Z TYPE [resting] [PATH=VALUE ...]`, exactly one
+entity of the type with its `Pos` anywhere in the cell -- never an offset,
+since a cart at rest stands anywhere in its stop's cell -- its value at
+each dotted path as given (`VillagerData.profession=...`), and with
+`resting` **the driver's own rule, horizontal motion squared under 1e-8**
+(`RESTING_MOTION`), not a `Motion` of zero, which a standing mob never
+has; `--mover TYPE X Y Z X Y Z`, the entity stored in the first cell found
+in the second in the last read, its `Occupant.read` as stored, where
+otherwise every stored entity stands in its own cell first and last; and
+`--same-blocks NAME NAME X0 Y0 Z0 X1 Y1 Z1`, `--same` over states and
+block entities alone. **The stalls' command asks `--same-blocks`, not
+`--same`**: a cart home again rests where its trips leave it, not where it
+was written -- in a development run of 2026-12-15 the station of 3's cart,
+stored at x -498.5, came to rest at home at x -498.51 -- so `--same` would
+fault a station that worked, and where a cart rests is `--entity-at`'s to
+judge. That run took one launch, the server 5.4 s, 4 boxes over 2 region
+files and 13 steps, every count, block and sameness asked holding and
+every entity asked where it stands, and wrote 223,013 bytes to scratch.
+`fixtures/machines/seeded/stalls.json` was vendored by the same command
+with `--vendor fixtures/machines/seeded/stalls.json` (`STALLS_VENDOR`)
+on 2026-12-15, over a world made afresh in 0.46 s: one launch, the server
+5.3 s and 6.16 s for the whole command, the same 4 boxes, 2 region files
+seeded, no puts and 13 steps, every count, block and sameness asked
+holding and every entity asked where it stands, 226,183 bytes, 49 events
+and 7 reads of each box -- `first`, `halls_1`, `halls_2`, `st3_away`,
+`st3_home`, `st6_away` and `last` -- the station of 3's cart home again at
+x -498.50999999046326 where it was stored at -498.5. A run over another
+world made the same way writes other bytes in its entity reads alone, a
+villager's and a cart's motion and place in its cell and every UUID a
+making mints being its own (`tests/test_bench_machine.py`'s `EntityAskTests`,
+`EntityAskArgumentTests` and `StallsWorldTests`, and
+`tests/test_group10_runs.py`'s `SeededStallsTests`).
+
 ## `heaton_voxel.craft.contents` — items, and what a block or an entity holds
 
 ```python
@@ -11404,7 +11963,7 @@ save by the game changes none of them. `kind_of(block)` is the block-entity
 type a block holds by the generated facts (None for none), and
 `noun(kind)` a kind in words, `"a hopper"`, `"an item frame"`.
 
-### Item frames, paintings and minecarts
+### Item frames, paintings, minecarts and villagers
 
 `Occupant.item_frame(item=None, *, on, rotation=0, glow=False, fixed=False,
 invisible=False)` is an item frame hung on the block on its cell's `on`
@@ -11436,13 +11995,58 @@ block to its north, holding 1 iron_ingot, turned 3"`, `"item frame hung on
 the block below it, empty"`, `"hopper minecart, empty, disabled"`) and
 `missing(data_version)` as `Contents` has them.
 
+`Occupant.villager(type="plains")`, with the later track's tenth group, is
+a villager standing in its cell, of `type`, one of the seven the game gives
+a villager -- `desert`, `jungle`, `plains`, `savanna`, `snow`, `swamp` and
+`taiga`, by id or by bare name -- written as the game's own empty villager
+with its `VillagerData`, its type, level 1 and no profession
+(`profession_id("none")`), at its cell's center on its floor, looking
+south, its `.villager_type` its type's id (None for any other occupant),
+its `describe()` `"villager of type minecraft:snow, unemployed"`, and its
+`canonical()`
+`{CanPickUpLoot:1b,VillagerData:{level:1,profession:"minecraft:none",type:"minecraft:snow"}}`.
+**A villager is written with `CanPickUpLoot:1b`**, as the game makes one
+(`Villager`'s constructor, javap 26.4): one loaded without it holds `0b`
+and picks nothing up (`Mob.readAdditionalSaveData`, the witness
+`w.villager_loot`). **A type the game lacks reads as plains without a
+word** (the witness `w.villager_type`), so it is refused before anything is
+written. And a villager given no `VillagerData` saves
+`VillagerDataFinalized:0b`, then `1b` once loaded and saved again, so only
+one given its data is a fixed point. `JOB_SITES` maps each of the
+thirteen professions a villager takes by its word to its workstation, read
+off the 26.4 jar (`armorer` the blast furnace, `butcher` the smoker,
+`cartographer` the cartography table, `cleric` the brewing stand, `farmer`
+the composter, `fisherman` the barrel, `fletcher` the fletching table,
+`leatherworker` the cauldron, `librarian` the lectern, `mason` the
+stonecutter, `shepherd` the loom, `toolsmith` the smithing table and
+`weaponsmith` the grindstone); `PROFESSIONS` is `("none", *JOB_SITES)`;
+and `profession_id(word)` the id of the profession a word names, the
+game's namespace joined to it, so no hand-written file spells one whole --
+a whole id or a word that is none of `PROFESSIONS` an `NBTError`, a word
+that is no text a `TypeError`. Read back, a villager is the villager it is
+whatever it has done: its type alone of its `VillagerData` is compared,
+and the profession and level it has taken, what it offers, its memories,
+experience, gossip, inventory, health and where in its cell it stands and
+looks are play; a villager of a type the game does not give one, one that
+picks nothing up, a baby (`Age` below 0), one dying (`Health` at 0 or
+`DeathTime` past 0) or one whose age, health or death time is stored in
+another type than the game's reads raw, and a zombie villager is another
+kind. Refused: a type that is no text (`TypeError`) or none the game gives
+a villager (`NBTError`).
+
 `placement(cell, *, uuid=None)` is the keys that place it at `cell`, as the
 game computes them: for a frame or a painting `block_pos` the cell, `Pos` 0.46875 from
 the cell's center toward the block it hangs on, `Facing` as a byte (down 0,
 up 1, north 2, south 3, west 4, east 5) and `Rotation` as the game sets it
 from that facing; for a cart its rest off rails, `Pos` at the middle of its
 cell's floor and `OnGround` true, over a block whose top reaches the top of
-its cell; and `UUID`, four ints, only where `uuid` is given -- a
+its cell, or, with `on_rail=True` (`placement` and `nbt` alike), **0.0625
+over its cell's floor and `OnGround` false, where the game leaves a cart
+on a rail at its first tick** (`OldMinecartBehavior`): a cart written on
+its floor over a rail is moved there at tick 1, and one written there is
+unchanged, in the group's development runs -- `on_rail` for anything but a
+minecart an `NBTError`, and one that is no bool a `TypeError`; for a
+villager its cell's center on its floor; and `UUID`, four ints, only where `uuid` is given -- a
 placeholder a paste replaces with a fresh identity. `nbt(data_version, *,
 cell, uuid=None)` is the entity as the game stores it at that DataVersion,
 placed at `cell`: the game's own empty entity of its kind with `placement`
@@ -11493,7 +12097,8 @@ The generated `heaton_voxel.craft.contents_facts`, written by
 `PROBED_VERSIONS`, `(4903, 5023, 5136)`, the DataVersions every block
 entity kind was read at; `ENTITY_VERSIONS`, `(5136,)`, those the entities
 were read at inside the game's test server -- item frames, minecarts and,
-since the later track's fifth group, the painting -- so since 2026-12-10,
+since the later track's fifth group, the painting, and since its tenth the
+villager -- so since 2026-12-10,
 when they were read from 26.4's, an entity is written only into an entity
 chunk at 26.4's DataVersion, and a machine standing an item frame, a cart
 or a painting is refused in a world 26.3 saved; `NEWEST`; `KINDS`, `ENTITY_KINDS` and
@@ -11505,7 +12110,14 @@ dispensers holding rockets since the eighth group (no star at each flight,
 one of each shape, a fade, a trail and a twinkle, three stars, a stack of
 64 and each of the sixteen colors), every one carried from 26.2 and 26.3
 into 26.4's own (`python tools/probe_contents.py --version 26.4 --version
-26.3 --version 26.2`, 2026-12-11, 13 s); and `BENCH`, the sha256 of the `tools/gametest/Bench.java` the
+26.3 --version 26.2`, 2026-12-11, 13 s), and so again on 2026-12-14,
+when the later track's tenth group's run, its games answering in 12 s,
+read a villager of each type, one holding a profession, and a plain and
+a chest cart on a rail among 60 entity cases at 26.4,
+inside the test server through the frozen driver, and 14 witnesses,
+`w.villager_type` and `w.villager_loot` new, writing `contents.json`
+(228,036 bytes to 240,008) and `contents_facts.py` (16,403 to 16,965),
+and its `--check` after it, 13 s, wrote nothing; and `BENCH`, the sha256 of the `tools/gametest/Bench.java` the
 entity answers were read through. `version_fault(data_version, what)` and
 `entity_version_fault(data_version, what)` are None where something was
 read at that version, and otherwise the clause a writer completes -- `what
@@ -13132,7 +13744,31 @@ over it, else the block under it; otherwise its next neighbor update sets
 (`playNote`) only where the signal rises and the cell over it is air or its
 instrument a head's -- the sound play, never followed -- and a shape update
 from above or below sets its `instrument`, so one stored with another is a
-`RestFault`. Five containers are judged at rest
+`RestFault`; and, since the later track's tenth group, the powered and
+the activator rail (`PoweredRailBlock`, `"powered rail"`, one rule for
+both) and the plain rail (`RailBlock`, `"rail"`), fifteen in all. **A
+powered or an activator rail** is at rest where its `powered` is what its
+next neighbor update reads (`PoweredRailBlock.updateState`, javap 26.4):
+a neighbor signal, or a chain of rails of its own block, in line, lying
+along it and powered, carrying it one through at most
+`RAIL_CHAIN_DEPTH`, 8, such rails either way (`rail_chain(view, cell,
+forward)`, the game's `findPoweredRailSignal` at depth 0, forward the
+game's `true` -- south on `north_south`, west on `east_west` -- reading
+the rails' stored `powered`, never what they would settle to), so neither
+block carries the other's power; where it differs the update sets it in
+that tick, with no tick scheduled. **A plain rail** rests but where it
+has three rails beside it -- at its level, a level up or a level down --
+and a signal source within two blocks of it, counted along the axes: the
+block a source names to a rail's neighbor update is one of those, and
+`RailBlock.updateState` then turns it by the rail state's whole rule,
+which no rule here ports, so such a rail is an `Unknown`. Either is
+removed where `BaseRailBlock.shouldBeRemoved` says, no rigid top under it
+or, on a slope, none on the side it climbs to; and **a waterlogged rail
+of either family is an `Unknown`**, since `BaseRailBlock.updateShape`
+schedules the water's tick, which nothing here follows. The detector
+rail's own class, `DetectorRailBlock`, is no family and stays unjudged,
+naming group 11, which brings it. A powered rail is a load a net may
+name, read `powered` or `unpowered`. Five containers are judged at rest
 beside them, each by its own class too, in a table of their own and never
 among the families (`CONTAINER_RESTS`: the chest, the barrel, the furnace,
 the smoker and the blast furnace), so no block whose classes hold
@@ -13575,7 +14211,26 @@ night lights and the daylight clock passed at 26.4 in every case; and on
 nineteen, every answer asked agreeing, the seventeen committed sweeps as
 committed (`python tools/probe_redstone.py --version 26.4 --check`, 37 s,
 then the same without `--check`, 36.9 s), a sample of 2,216, 80 and 72 of
-them the new sweeps'.
+them the new sweeps'; and on 2026-12-14, with three sweeps of the powered
+and the activator rail added (`rail_update`, 4,096 cells; `rail_settle`,
+256 circuits in 768 configurations; `rail_turn`, the 92 states of the
+four rail blocks, asked the game's `rotate` and `mirror`), 83,565 cases in
+twenty-two, every answer asked agreeing, the nineteen committed sweeps as
+committed (`python tools/probe_redstone.py --version 26.4 --check`, 37 s,
+4,038,877 bytes composed and nothing written), and on 2026-12-15 the same
+without `--check`, 38 s, the game answering in 8.0 s, wrote
+`fixtures/redstone.json`, 4,038,877 bytes, a sample of 2,480, 100, 72 and
+92 of them the new sweeps', its `--check` after it, 40 s, writing
+nothing. `rail_update` asks a rail
+its neighbor update only where the model reads it at rest or removed,
+since `PoweredRailBlock.updateState` writes `powered` through
+`Level.setBlockAndUpdate`, which the grid does not answer: of the 4,096,
+2,269 are asked, 1,827 at rest and 442 removed, and 1,039 rise and 788
+fall, left unasked, which the run counts and prints. The powered rail's
+write is asked of no grid: it is held by the premises' digests
+(`GROUP10_PREMISES`) and by the `stations` family's game run, where a
+stop's `powered` is read in the tick of the press. A run that refuses
+lists its first 30 disagreements (`LISTED`), more than one a sweep.
 `lectern_analog` is 2,400 cases, a lectern of every
 facing, `has_book` and `powered` with no book, written books of 1 to 100
 pages, writable ones as `craft.contents.Book` writes them and books at the
@@ -13884,7 +14539,12 @@ in order, 336,660 bytes composed and nothing written. It did so again at
 `ServerLevel` itself, 914 of the resolver's cases `reordered`, 37,840
 states and 908,160 push answers agreeing three ways, 20,480 configurations
 agreeing on the result and on both lists in order, the 672 re-asked cases
-every answer as committed, and 337,828 bytes written.
+every answer as committed, and 337,828 bytes written. And again on
+2026-12-15, after the later track's tenth group's rail sweeps had moved
+`tools/probe_redstone.py`, whose digest the fixture names (same command,
+35 s): the same counts and answers, every re-asked case as committed, and
+337,828 bytes written, the probe's digest alone moved; its `--check` after
+it, 35 s, wrote nothing.
 `tests/test_level_stage.py` answers its committed sample again with this
 module, and holds the reorder by a mutation: with the reorder swapped out,
 the reordered cases answer otherwise than the game.

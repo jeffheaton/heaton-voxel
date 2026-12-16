@@ -5,20 +5,26 @@
 
 Every cell of the box is read as the game would load it and handed to
 ``craft.redstone.rest_state``. Dust, repeaters, redstone torches, lamps,
-levers, comparators, hoppers, dispensers, droppers, pistons, trapdoors and
-note blocks are judged by the game's own rules for one round of block
-updates -- would the dust take another power or another shape, a torch go
-dark, a lamp light, a repeater or a hopper lock or unlock, a comparator turn
-on or set another output from what it reads of a container, a dispenser or
-a dropper fire, a piston extend or retract, a trapdoor open or shut, a note
-block take another instrument or set its ``powered``, anything break --
-with no stimulus, which is what "at rest" means for a machine written into
-a world. A trapdoor rests whenever its ``powered`` is what reaches it, so a
+levers, comparators, hoppers, dispensers, droppers, pistons, trapdoors,
+note blocks, powered rails and rails are judged by the game's own rules for
+one round of block updates -- would the dust take another power or another
+shape, a torch go dark, a lamp light, a repeater or a hopper lock or unlock,
+a comparator turn on or set another output from what it reads of a
+container, a dispenser or a dropper fire, a piston extend or retract, a
+trapdoor open or shut, a note block take another instrument or set its
+``powered``, a powered or an activator rail take or lose its ``powered``
+from a signal or from its chain of up to eight rails of its own block in
+line, a rail be removed where its footing goes, anything break -- with no
+stimulus, which is what "at rest" means for a machine written into a
+world. A trapdoor rests whenever its ``powered`` is what reaches it, so a
 wooden one a hand opened rests open; a waterlogged one, and the copper ones
 that are not waxed, are named as not judged. A note block rests whenever
 its ``powered`` is what reaches it and its ``instrument`` is the one the
 blocks above and below give it, whatever pitch it is tuned to; the note it
-sounds is not followed. A dry single
+sounds is not followed. A waterlogged rail of either kind, and a detector
+rail, are named as not judged, and so is a plain rail with three rails
+beside it and a signal source within two blocks of it, which may turn by
+the rail's own rule. A dry single
 chest, a barrel, and a furnace, a smoker or a blast furnace standing unlit,
 with no burn or cook time left and its input or its fuel slot empty, are
 judged too: no update changes one, but for the shape update that pairs a

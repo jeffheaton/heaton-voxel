@@ -10,7 +10,8 @@ scenarios the game is asked, what it answered, and the rules.
 The values a session names -- :class:`Part`, :class:`Circuit` with its
 ports, nets, strokes (:class:`Stroke`) and flights (:class:`Flight`), the
 tiles it declares
-(:class:`Tiles`) and the kinds a net carries (``NET_KINDS``), the rules
+(:class:`Tiles`), the tracks it derives (:class:`Track`) and the kinds a
+net carries (``NET_KINDS``), the rules
 (:class:`LampSwitch`, :class:`HopperRun`, :class:`ItemSorter`,
 :class:`RetractableBridge`, :class:`PistonDoor`, and the lighting and
 clocks of the core set's first group,
@@ -30,7 +31,9 @@ seventh, :class:`PistonElevator`, :class:`PistonDoor4` and
 :class:`PistonBolt`, and the music, the fireworks and the bamboo farm of
 its eighth, :class:`NoteSequencer`, :class:`FireworkShow` and
 :class:`BambooFarm`, and the item elevator and the harvester of its ninth,
-:class:`DropperElevator` and :class:`PistonHarvester`)
+:class:`DropperElevator` and :class:`PistonHarvester`, and the cart
+station and the trading hall of its tenth, :class:`CartStation` and
+:class:`TradingHall`)
 and the proof levels -- are
 exported from here; the rest is imported from its module:
 
@@ -100,6 +103,10 @@ exported from here; the rest is imported from its module:
   ``DropperElevator``.
 * ``harvester`` -- a row of nether wart, every plant cut at once by one
   lever: ``PistonHarvester``.
+* ``stations`` -- a line of rails whose cart a button sends to the other
+  stop and home again: ``CartStation``.
+* ``halls`` -- a row of villagers, each walled in behind its workstation
+  with a window to trade through: ``TradingHall``.
 
 Where each design came from
 ---------------------------
@@ -551,6 +558,26 @@ Where each design came from
 |                        | hoppers, and the fourteen-plant limit; fixture     |
 |                        | ``fixtures/machines/harvesters.json``              |
 +------------------------+----------------------------------------------------+
+| ``CartStation``        | a minecart sent between two stops along a line of  |
+|                        | rails with a booster over a block of redstone, its |
+|                        | stops powered rails a button beside them powers,   |
+|                        | is common knowledge of the game (the game's        |
+|                        | ``PoweredRailBlock``, ``BaseRailBlock``,           |
+|                        | ``ButtonBlock``, ``OldMinecartBehavior``); ours:   |
+|                        | the dead-end stops against a conductor, the one    |
+|                        | booster a unit of five rails, the twelve-unit      |
+|                        | limit and the boxes a resting cart is read in;     |
+|                        | fixture ``fixtures/machines/stations.json``        |
++------------------------+----------------------------------------------------+
+| ``TradingHall``        | villagers walled in a cell apiece behind their     |
+|                        | workstations, traded with through the cell over    |
+|                        | each, is a common player design (the game's        |
+|                        | ``Villager``, ``AcquirePoi``, the ``PoiTypes`` of  |
+|                        | each job site); ours: the stall of one cell with   |
+|                        | its window, the glowstone at its back, the walls   |
+|                        | between stalls and the samples run; fixture        |
+|                        | ``fixtures/machines/halls.json``                   |
++------------------------+----------------------------------------------------+
 """
 
 from . import catalog  # noqa: F401
@@ -562,7 +589,8 @@ from .bookkey import BookKey  # noqa: F401
 from .canes import CaneFarm  # noqa: F401
 from .circuit import (HAND, LAYOUT_FORMAT, NET_KINDS, PORT_KINDS,  # noqa: F401
                       VOLUMES, Circuit, Flight, Found, Joined, Net, Port,
-                      Stroke, Tiled, Tiles, casing_class, casing_members)
+                      Stroke, Tiled, Tiles, Track, casing_class,
+                      casing_members)
 from .displays import SevenSegment  # noqa: F401
 from .door3 import PistonDoor3  # noqa: F401
 from .door4 import PistonDoor4  # noqa: F401
@@ -573,6 +601,7 @@ from .flush import JebDoor  # noqa: F401
 from .flying import FlyingMachine  # noqa: F401
 from .gallery import PaintingDoor  # noqa: F401
 from .gourds import GourdFarm  # noqa: F401
+from .halls import TradingHall  # noqa: F401
 from .harvester import PistonHarvester  # noqa: F401
 from .hatches import HatchEntrance  # noqa: F401
 from .hidden import HiddenDoor  # noqa: F401
@@ -588,10 +617,12 @@ from .ram import Ram  # noqa: F401
 from .sensors import ObserverTap  # noqa: F401
 from .smelters import SmelterArray  # noqa: F401
 from .staged import VaultDoor  # noqa: F401
+from .stations import CartStation  # noqa: F401
 from .standing import played  # noqa: F401
 from .timing import DaylightClock, RepeaterClock  # noqa: F401
 
-__all__ = ["BambooFarm", "BookKey", "Calculator", "CaneFarm", "Circuit",
+__all__ = ["BambooFarm", "BookKey", "Calculator", "CaneFarm",
+           "CartStation", "Circuit",
            "CombinationLock",
            "DaylightClock", "DropperElevator", "FireworkShow", "Flight",
            "FlyingMachine",
@@ -606,6 +637,8 @@ __all__ = ["BambooFarm", "BookKey", "Calculator", "CaneFarm", "Circuit",
            "PistonHarvester",
            "Port", "Proof", "Ram", "RepeaterClock",
            "RetractableBridge", "SevenSegment", "SmelterArray", "Stroke",
-           "SwitchedLights", "TFlipFlop", "Tiled", "Tiles", "VOLUMES",
+           "SwitchedLights", "TFlipFlop", "Tiled", "Tiles", "Track",
+           "TradingHall",
+           "VOLUMES",
            "VaultDoor",
            "casing_class", "casing_members", "catalog", "played", "proof_of"]

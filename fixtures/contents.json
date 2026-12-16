@@ -1693,6 +1693,42 @@
      8
     ]
    },
+   "cart.on_rail": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.5d,64.0625d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;5,6,7,8],fall_distance:0.0d,id:\"minecraft:minecart\"}",
+    "given": "{OnGround:0b,Pos:[3.5d,64.0625d,-4.5d],UUID:[I;5,6,7,8],id:\"minecraft:minecart\"}",
+    "kind": "minecraft:minecart",
+    "on": null,
+    "signal": null,
+    "uuid": [
+     5,
+     6,
+     7,
+     8
+    ]
+   },
+   "cart.on_rail_chest": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Items:[],Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.5d,64.0625d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;5,6,7,8],fall_distance:0.0d,id:\"minecraft:chest_minecart\"}",
+    "given": "{OnGround:0b,Pos:[3.5d,64.0625d,-4.5d],UUID:[I;5,6,7,8],id:\"minecraft:chest_minecart\"}",
+    "kind": "minecraft:chest_minecart",
+    "on": null,
+    "signal": 0,
+    "uuid": [
+     5,
+     6,
+     7,
+     8
+    ]
+   },
    "cart.plain": {
     "cell": [
      -17,
@@ -2484,6 +2520,150 @@
      11,
      12
     ]
+   },
+   "villager.desert": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:1b,DeathTime:0s,FallFlying:0b,Fire:0s,FoodLevel:0b,ForcedAge:0,Gossips:[],Health:20.0f,HurtTime:0s,Inventory:[],Invulnerable:0b,LastGossipDecay:0L,LastRestock:0L,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],RestocksToday:0,Rotation:[0.0f,0.0f],UUID:[I;13,14,15,16],VillagerData:{level:1,profession:\"minecraft:none\",type:\"minecraft:desert\"},VillagerDataFinalized:1b,Xp:0,attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:villager\"}",
+    "given": "{CanPickUpLoot:1b,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;13,14,15,16],VillagerData:{level:1,profession:\"minecraft:none\",type:\"minecraft:desert\"},id:\"minecraft:villager\"}",
+    "kind": "minecraft:villager",
+    "on": null,
+    "signal": null,
+    "uuid": [
+     13,
+     14,
+     15,
+     16
+    ]
+   },
+   "villager.jungle": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:1b,DeathTime:0s,FallFlying:0b,Fire:0s,FoodLevel:0b,ForcedAge:0,Gossips:[],Health:20.0f,HurtTime:0s,Inventory:[],Invulnerable:0b,LastGossipDecay:0L,LastRestock:0L,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],RestocksToday:0,Rotation:[0.0f,0.0f],UUID:[I;13,14,15,16],VillagerData:{level:1,profession:\"minecraft:none\",type:\"minecraft:jungle\"},VillagerDataFinalized:1b,Xp:0,attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:villager\"}",
+    "given": "{CanPickUpLoot:1b,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;13,14,15,16],VillagerData:{level:1,profession:\"minecraft:none\",type:\"minecraft:jungle\"},id:\"minecraft:villager\"}",
+    "kind": "minecraft:villager",
+    "on": null,
+    "signal": null,
+    "uuid": [
+     13,
+     14,
+     15,
+     16
+    ]
+   },
+   "villager.kept": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:1b,DeathTime:0s,FallFlying:0b,Fire:0s,FoodLevel:0b,ForcedAge:0,Gossips:[],Health:20.0f,HurtTime:0s,Inventory:[],Invulnerable:0b,LastGossipDecay:0L,LastRestock:0L,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],RestocksToday:0,Rotation:[180.0f,0.0f],UUID:[I;13,14,15,16],VillagerData:{level:1,profession:\"minecraft:librarian\",type:\"minecraft:taiga\"},VillagerDataFinalized:1b,Xp:0,attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:villager\"}",
+    "given": "{CanPickUpLoot:1b,Pos:[3.5d,64.0d,-4.5d],Rotation:[180.0f,0.0f],UUID:[I;13,14,15,16],VillagerData:{level:1,profession:\"minecraft:librarian\",type:\"minecraft:taiga\"},id:\"minecraft:villager\"}",
+    "kind": "minecraft:villager",
+    "on": null,
+    "signal": null,
+    "uuid": [
+     13,
+     14,
+     15,
+     16
+    ]
+   },
+   "villager.plains": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:1b,DeathTime:0s,FallFlying:0b,Fire:0s,FoodLevel:0b,ForcedAge:0,Gossips:[],Health:20.0f,HurtTime:0s,Inventory:[],Invulnerable:0b,LastGossipDecay:0L,LastRestock:0L,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],RestocksToday:0,Rotation:[0.0f,0.0f],UUID:[I;13,14,15,16],VillagerData:{level:1,profession:\"minecraft:none\",type:\"minecraft:plains\"},VillagerDataFinalized:1b,Xp:0,attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:villager\"}",
+    "given": "{CanPickUpLoot:1b,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;13,14,15,16],VillagerData:{level:1,profession:\"minecraft:none\",type:\"minecraft:plains\"},id:\"minecraft:villager\"}",
+    "kind": "minecraft:villager",
+    "on": null,
+    "signal": null,
+    "uuid": [
+     13,
+     14,
+     15,
+     16
+    ]
+   },
+   "villager.savanna": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:1b,DeathTime:0s,FallFlying:0b,Fire:0s,FoodLevel:0b,ForcedAge:0,Gossips:[],Health:20.0f,HurtTime:0s,Inventory:[],Invulnerable:0b,LastGossipDecay:0L,LastRestock:0L,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],RestocksToday:0,Rotation:[0.0f,0.0f],UUID:[I;13,14,15,16],VillagerData:{level:1,profession:\"minecraft:none\",type:\"minecraft:savanna\"},VillagerDataFinalized:1b,Xp:0,attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:villager\"}",
+    "given": "{CanPickUpLoot:1b,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;13,14,15,16],VillagerData:{level:1,profession:\"minecraft:none\",type:\"minecraft:savanna\"},id:\"minecraft:villager\"}",
+    "kind": "minecraft:villager",
+    "on": null,
+    "signal": null,
+    "uuid": [
+     13,
+     14,
+     15,
+     16
+    ]
+   },
+   "villager.snow": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:1b,DeathTime:0s,FallFlying:0b,Fire:0s,FoodLevel:0b,ForcedAge:0,Gossips:[],Health:20.0f,HurtTime:0s,Inventory:[],Invulnerable:0b,LastGossipDecay:0L,LastRestock:0L,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],RestocksToday:0,Rotation:[0.0f,0.0f],UUID:[I;13,14,15,16],VillagerData:{level:1,profession:\"minecraft:none\",type:\"minecraft:snow\"},VillagerDataFinalized:1b,Xp:0,attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:villager\"}",
+    "given": "{CanPickUpLoot:1b,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;13,14,15,16],VillagerData:{level:1,profession:\"minecraft:none\",type:\"minecraft:snow\"},id:\"minecraft:villager\"}",
+    "kind": "minecraft:villager",
+    "on": null,
+    "signal": null,
+    "uuid": [
+     13,
+     14,
+     15,
+     16
+    ]
+   },
+   "villager.swamp": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:1b,DeathTime:0s,FallFlying:0b,Fire:0s,FoodLevel:0b,ForcedAge:0,Gossips:[],Health:20.0f,HurtTime:0s,Inventory:[],Invulnerable:0b,LastGossipDecay:0L,LastRestock:0L,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],RestocksToday:0,Rotation:[0.0f,0.0f],UUID:[I;13,14,15,16],VillagerData:{level:1,profession:\"minecraft:none\",type:\"minecraft:swamp\"},VillagerDataFinalized:1b,Xp:0,attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:villager\"}",
+    "given": "{CanPickUpLoot:1b,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;13,14,15,16],VillagerData:{level:1,profession:\"minecraft:none\",type:\"minecraft:swamp\"},id:\"minecraft:villager\"}",
+    "kind": "minecraft:villager",
+    "on": null,
+    "signal": null,
+    "uuid": [
+     13,
+     14,
+     15,
+     16
+    ]
+   },
+   "villager.taiga": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:1b,DeathTime:0s,FallFlying:0b,Fire:0s,FoodLevel:0b,ForcedAge:0,Gossips:[],Health:20.0f,HurtTime:0s,Inventory:[],Invulnerable:0b,LastGossipDecay:0L,LastRestock:0L,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],RestocksToday:0,Rotation:[0.0f,0.0f],UUID:[I;13,14,15,16],VillagerData:{level:1,profession:\"minecraft:none\",type:\"minecraft:taiga\"},VillagerDataFinalized:1b,Xp:0,attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:villager\"}",
+    "given": "{CanPickUpLoot:1b,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;13,14,15,16],VillagerData:{level:1,profession:\"minecraft:none\",type:\"minecraft:taiga\"},id:\"minecraft:villager\"}",
+    "kind": "minecraft:villager",
+    "on": null,
+    "signal": null,
+    "uuid": [
+     13,
+     14,
+     15,
+     16
+    ]
    }
   },
   "data_version": 5136,
@@ -2511,6 +2691,10 @@
    },
    "minecraft:painting": {
     "empty": "{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,fall_distance:0.0d,id:\"minecraft:painting\"}",
+    "slots": null
+   },
+   "minecraft:villager": {
+    "empty": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},DeathTime:0s,FallFlying:0b,Fire:0s,FoodLevel:0b,ForcedAge:0,Gossips:[],Health:20.0f,HurtTime:0s,Inventory:[],Invulnerable:0b,LastGossipDecay:0L,LastRestock:0L,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,RestocksToday:0,VillagerDataFinalized:1b,Xp:0,attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:villager\"}",
     "slots": null
    }
   },
@@ -3820,6 +4004,32 @@
    },
    "given": "{Bogus:1b,id:\"minecraft:hopper\"}",
    "section": "block_entity"
+  },
+  "w.villager_loot": {
+   "block": null,
+   "effect": [
+    "set",
+    "CanPickUpLoot",
+    "0b"
+   ],
+   "game": {
+    "5136": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,DeathTime:0s,FallFlying:0b,Fire:0s,FoodLevel:0b,ForcedAge:0,Gossips:[],Health:20.0f,HurtTime:0s,Inventory:[],Invulnerable:0b,LastGossipDecay:0L,LastRestock:0L,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],RestocksToday:0,Rotation:[0.0f,0.0f],UUID:[I;13,14,15,16],VillagerData:{level:1,profession:\"minecraft:none\",type:\"minecraft:plains\"},VillagerDataFinalized:0b,Xp:0,attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:villager\"}"
+   },
+   "given": "{Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;13,14,15,16],id:\"minecraft:villager\"}",
+   "section": "entity"
+  },
+  "w.villager_type": {
+   "block": null,
+   "effect": [
+    "set",
+    "VillagerData/type",
+    "\"minecraft:plains\""
+   ],
+   "game": {
+    "5136": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:1b,DeathTime:0s,FallFlying:0b,Fire:0s,FoodLevel:0b,ForcedAge:0,Gossips:[],Health:20.0f,HurtTime:0s,Inventory:[],Invulnerable:0b,LastGossipDecay:0L,LastRestock:0L,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],RestocksToday:0,Rotation:[0.0f,0.0f],UUID:[I;13,14,15,16],VillagerData:{level:1,profession:\"minecraft:none\",type:\"minecraft:plains\"},VillagerDataFinalized:1b,Xp:0,attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:villager\"}"
+   },
+   "given": "{CanPickUpLoot:1b,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;13,14,15,16],VillagerData:{level:1,profession:\"minecraft:none\",type:\"minecraft:nowhere\"},id:\"minecraft:villager\"}",
+   "section": "entity"
   }
  }
 }

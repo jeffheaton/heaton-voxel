@@ -94,7 +94,9 @@ from heaton_voxel.craft.build.machines.scenario import (  # noqa: E402
     hash_class,
 )
 from heaton_voxel.craft.build.machines.standing import (  # noqa: E402
+    _Being,
     _entity_version,
+    _occupants_said,
     signal_check,
 )
 from heaton_voxel.craft.contents import Contents, Occupant, Stack  # noqa: E402
@@ -299,6 +301,17 @@ def frame_and_cart(name: str = "frame and cart") -> Circuit:
                       turns=frame.rotation),
            Part.cart((2, 0, 0), kind="hopper", items=dict(cart.items))],
         name=name)
+
+
+def rail_and_cart() -> Circuit:
+    """Two plain rails running east on a stone casing course and a plain
+    minecart in the west one's cell: placed at (2, 63, 4), the cart
+    stands in (2, 64, 4), in chunk (0, 0), on the circuit's own rail."""
+    return Circuit(
+        [Part.block((a, -1, 0), STONE, casing=True) for a in range(2)]
+        + [Part.rail((a, 0, 0), ("east", "west")) for a in range(2)]
+        + [Part.cart((0, 0, 0), kind="plain")],
+        name="rail and cart", volume={(a, 1, 0): "access" for a in range(2)})
 
 
 def hung_frame() -> Circuit:
@@ -703,6 +716,66 @@ class PasteTests(ContentsCase):
         self.assertIn("machine 'frame and cart' was written but does not "
                       f"stand as planned -- {FRAME}: its "
                       "minecraft:item_frame holds", str(caught.exception))
+
+    def test_a_cart_on_a_rail_of_the_circuit_is_pasted_on_the_rail(self):
+        """A minecart standing in a cell holding one of the circuit's rails
+        is rendered on that rail (``Occupant.nbt(..., on_rail=True)``) in
+        the writer's entity paste: 0.0625 over its cell's floor and off the
+        ground, as the game leaves one and as the circuit's own schematic
+        stands it -- every key but the ``UUID`` and the place in the paste
+        the same as ``Circuit.to_schematic``'s -- where a cart in a cell
+        with no rail of the circuit is pasted on the ground, as before."""
+        railed = rail_and_cart()
+        placed = railed.at(2, 63, 4)
+        directory, save, b = self.session()
+        cart = (2, 64, 4)
+        self.assertEqual(sorted(placed.world_entities()), [cart])
+        (paste,) = b._entity_pastes(placed, placed.world_entities(),
+                                    {(0, 0): (5136,)}, "railed")
+        (entity,) = paste.schematic.entities
+        self.assertEqual((paste.entity_cells, str(entity["id"])),
+                         ((cart,), "minecraft:minecart"))
+        self.assertEqual(int(entity["OnGround"]), 0)
+        self.assertEqual([float(v) for v in entity["Pos"]],
+                         [0.5, 0.0625, 0.5])
+        (drawn,) = railed.to_schematic(5136).entities
+        keep = [key for key in drawn if key not in ("UUID", "Pos")]
+        self.assertEqual([to_snbt(entity[key]) for key in keep],
+                         [to_snbt(drawn[key]) for key in keep])
+        self.assertEqual(float(drawn["Pos"][1]) % 1, 0.0625)
+
+        # Off a rail of the circuit, the cart stands on the ground.
+        (paste,) = b._entity_pastes(
+            frame_and_cart().at(*FRAMED_AT),
+            {CART: frame_and_cart().at(*FRAMED_AT).world_entities()[CART]},
+            {(CART[0] >> 4, CART[2] >> 4): (5136,)}, "grounded")
+        (entity,) = paste.schematic.entities
+        self.assertEqual(int(entity["OnGround"]), 1)
+        self.assertEqual(float(entity["Pos"][1]), 0.0)
+
+    def test_a_cart_on_a_rail_is_held_exactly_as_rendered_on_it(self):
+        """The writer's exact read-back of what it wrote renders a cart in
+        a cell holding one of the circuit's rails on that rail, as its
+        paste wrote it: a cart stored there 0.0625 up and off the ground
+        is no complaint, and one stored on its cell's floor is one, naming
+        the cell."""
+        placed = rail_and_cart().at(2, 63, 4)
+        directory, save, b = self.session()
+        cart = (2, 64, 4)
+        occupant = placed.world_entities()[cart]
+
+        def complaints(on_rail: bool) -> list:
+            tag = occupant.nbt(5136, cell=cart, on_rail=on_rail)
+            being = _Being("minecraft:minecart", tuple(
+                float(v) for v in tag["Pos"]), cart, tag)
+            return _occupants_said(placed, {cart: [being]}, save, None,
+                                   held={cart: "exact"}, strangers=True,
+                                   rule="the machine")
+
+        self.assertEqual(complaints(True), [])
+        (said,) = complaints(False)
+        self.assertTrue(said.startswith(f"{cart}: its minecraft:minecart "
+                                        f"holds "), said)
 
 
 class VersionContentsTests(ContentsCase):
@@ -2814,12 +2887,15 @@ class LoadAsGivenTests(ContentsCase):
         and every cart -- what the game saved of the keys that place an
         entity (``Pos``, ``block_pos``, ``Facing``, ``Rotation``,
         ``OnGround``, ``UUID``) is what ``Occupant.placement`` gives at the
-        case's own cell. A frame's ``Pos`` and ``Rotation`` are the game's
+        case's own cell -- on a rail there where the case stands its cart on
+        one (``on_rail``). A frame's ``Pos`` and ``Rotation`` are the game's
         own arithmetic, computed as it loads the frame, so the same
         arithmetic at another cell gives what the game saves there; every
         other key, a cart's ``Pos`` and ``OnGround`` among them, is this
         library's placement kept as given, so for those this holds only
-        that the game loads them as given."""
+        that the game loads them as given. A case that lays keys over what
+        it gives (``laid``: ``villager.kept``'s profession and turn) is held
+        at each of them to the value it laid, which the game keeps."""
         vendored_entity("frame.item")
         self.assertEqual(_ENTITY_CORPUS[None], 5136)
         sides = set()
@@ -2827,10 +2903,13 @@ class LoadAsGivenTests(ContentsCase):
             with self.subTest(case=case.name):
                 game = parse_snbt(vendored_entity(case.name))
                 occupant = case.make()
-                placing = occupant.placement(case.cell, uuid=case.uuid)
+                expected = dict(occupant.placement(case.cell, uuid=case.uuid,
+                                                   on_rail=case.on_rail).items())
+                if case.laid is not None:
+                    expected.update(parse_snbt(case.laid).items())
                 self.assertEqual(
-                    {key: to_snbt(game[key]) for key in placing},
-                    {key: to_snbt(value) for key, value in placing.items()})
+                    {key: to_snbt(game[key]) for key in expected},
+                    {key: to_snbt(value) for key, value in expected.items()})
                 sides.add(occupant.on)
         self.assertEqual(sides, {None, "down", "up", "north", "south", "west",
                                  "east"})

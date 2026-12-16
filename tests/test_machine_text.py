@@ -924,7 +924,8 @@ class WorldTests(MachineSceneCase):
         """The 26.3 fixture's lit wall torch at (-196, 54, 318), hung on
         the stone east of it over a powered rail it lights: the game
         settled it, so its view shows the torch at rest, the rail's 15, and
-        the rails as blocks no rule here judges."""
+        the rails judged at rest, the powered rail's ``powered`` what the
+        torch gives it."""
         folder = tempfile.mkdtemp(prefix="machine-text-modern-")
         self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
         region = os.path.join(folder, "dimensions", "minecraft", "overworld",
@@ -947,10 +948,9 @@ class WorldTests(MachineSceneCase):
         self.assertEqual(machine_text(save, 53, *corners, mode="power"), (
             rulers + "317  . . .\n318  . f .\n319  ? ? ?\ny=53, power\n"
             "9 cells read, 3 not judged. " + D7))
-        self.assertIn("(-196, 53, 318) powered_rail: not judged (no rest rule "
-                      "for a powered rail before phase 4)",
-                      machine_text(save, 53, *corners, mode="fault",
-                                   legend=True).splitlines())
+        self.assertEqual(machine_text(save, 53, *corners, mode="fault"), (
+            rulers + "317 # r #\n318 # r #\n319 # r #\ny=53, fault\n"
+            "9 cells read, 3 judged, 0 would change, 0 not judged. " + D7))
 
     def test_the_world_round_a_machine_is_drawn_with_it(self):
         directory, save = self.scene()

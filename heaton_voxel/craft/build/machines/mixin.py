@@ -45,7 +45,9 @@ contents than its rule's is left too, and counted, unless
 this library does not read at its chunk's DataVersion, counted apart,
 since what it holds is not known. An entity of the rule's standing in its
 cell already, as the rule stands it, is left whatever it holds, since
-nothing here removes an entity; and any other entity standing in the
+nothing here removes an entity -- a track's cart wherever it rests in
+either stop of its track, read by the cell and never the offset; and any
+other entity standing in the
 machine's cells refuses it, as does whatever would make the game drop an
 item frame of it -- a fence under it the next block update turns toward
 it, a painting of the world's beside it facing its way, the game dropping
@@ -97,9 +99,10 @@ from .circuit import (_PLACEHOLDER, HAND, Circuit, _holds_frame, _meets_frame,
                       _shapes)
 from .parts import _cell, _flag
 from .proof import PROOF_LEVELS, proof_of, refuse_proof, unit_fillings
-from .standing import (_FRAMES, _as_ruled, _at, _beings, _called,
-                       _conserved, _crops, _entity_word, _flight_kind,
-                       _held_as, _hung_in, _occupants_said, _rests,
+from .standing import (_FRAMES, _TRIP_WORDS, _as_ruled, _at, _beings,
+                       _called, _conserved, _crops, _entity_word,
+                       _flight_kind, _held_as, _hung_in, _occupants_said,
+                       _rests, _stops_words, _track_carts, _track_words,
                        flight_poses, motion_check, played, signal_check,
                        stroke_poses)
 
@@ -308,6 +311,45 @@ _FLIGHT_BORDER_ASPECT = ("it crosses the chunk border {axis}={at} in its "
                          "chunks, so a half pushed into a chunk the game "
                          "has not loaded is not judged")
 
+#: What a machine result names, once a border, for each chunk border the
+#: rails of a track cross, whatever its proof and never a fault, opened as
+#: a clock's border entry is (:data:`_BORDER_ASPECT`), so
+#: ``examples/lamp_switch.crossings`` reads it: an unridden cart stops where
+#: a chunk is not ticking, and the game's test server force-loads every
+#: chunk a case stands in.
+_TRACK_BORDER_ASPECT = ("it crosses the chunk border {axis}={at} along its "
+                        "track: the game's test server force-loads chunks, "
+                        "and an unridden cart stops where a chunk nobody is "
+                        "near is not ticking, so a trip across it is not "
+                        "judged")
+
+#: What a machine result names, once, for a machine with a track, whatever
+#: its proof and never a fault: a cart a player logged out riding is saved
+#: with the player, not in the world's entity storage
+#: (``ServerPlayer.saveParentVehicle``, javap 26.4), so check 9 cannot see
+#: it, finds the track empty and writes a second cart on it.
+_LOGGED_OUT_ASPECT = ("a cart a player logged out riding: the game saves it "
+                      "with the player, not in the world's entity storage "
+                      "(ServerPlayer.saveParentVehicle), so the writer finds "
+                      "its track empty and writes a second cart -- get out "
+                      "of the cart before the machine is laid again")
+
+#: What a machine result names, once, for a machine with a stall, whatever
+#: its proof and never a fault: no trade is run, and the test server runs
+#: with trade_rebalance on where a vanilla world has it off.
+_OFFERS_ASPECT = ("what each villager in its stall offers: no trade is run, "
+                  "and the proof line says only whether the game has run "
+                  "the villagers taking their stalls' professions")
+
+#: What a machine result names, once, for a machine with a stall, whatever
+#: its proof and never a fault: what comes for its villagers. A baby
+#: zombie is under a block tall, and claimed job sites make a village to
+#: ``VillageSiege`` and ``Raid`` (javap 26.4).
+_COMERS_ASPECT = ("what comes for its villagers -- zombies, a baby zombie "
+                  "through any gap a block high among them, its trading "
+                  "windows too, a zombie siege and a raid, which a village "
+                  "of claimed job sites draws: none is run")
+
 #: What a machine result names as not judged of a flying machine, whatever
 #: its proof, and a fault below run, equivalent or tiled.
 _RIDER_ASPECT = ("an entity in its flight's way, and a player riding it: "
@@ -465,6 +507,19 @@ def _chunk_borders(cells) -> list:
         found += [(axis, chunk * 16)
                   for chunk in range((low >> 4) + 1, (high >> 4) + 1)]
     return found
+
+
+def _railed(cells: dict, cell) -> bool:
+    """Whether the entity a placed circuit stands in the world cell
+    ``cell`` stands on a rail there, ``cells`` its ``world_cells()``: a
+    circuit stands an entity in a cell holding a block of its own only
+    where the entity is a minecart and the block one of its rails
+    (``circuit._occupants``), so exactly where ``cell`` is one of
+    ``cells`` -- the test :meth:`~.circuit.Circuit.to_schematic` renders
+    by, so the writer stands a cart on a rail 0.0625 over its cell's floor
+    and not on the ground (``Occupant.nbt(..., on_rail=True)``), as the
+    game leaves one, and as a schematic of the circuit has it."""
+    return cell in cells
 
 
 def _yzx(cell) -> tuple:
@@ -651,7 +706,16 @@ class MachineResult:
     and flight volume crosses -- opened as a clock's border entry is -- and
     entities and a rider, each a fault below ``run``, ``equivalent`` or
     ``tiled``; and for every circuit each hand port nobody walks to, which
-    the walk leaves out.
+    the walk leaves out. ``carts`` is where each track's cart stood at the
+    write, ``((stop, how), ...)`` in track order: ``"written"`` where no
+    cart stood on its track and one was written at its rule's stop,
+    ``"left at its stop"`` where one rested there and ``"left at its other
+    stop"`` where one rested in the other, each found wherever in the stop's
+    cell it rests and left as it stands; empty for a circuit with no
+    track. For a machine with a track ``unjudged`` names each chunk border
+    the track's rails cross and a cart a player logged out riding, and for
+    one with a stall what its villagers offer and what comes for them,
+    whatever the proof and never a fault.
 
     :meth:`describe` says it one fact a line -- for a circuit holding a
     piston, how its strokes stood, after what its blocks hold -- the
@@ -670,14 +734,14 @@ class MachineResult:
                  "written", "already", "cleared", "removed", "proof",
                  "unjudged", "reach", "pasted", "block_entities", "entities",
                  "entities_already", "kept", "unread", "strokes", "grown",
-                 "flights", "_checks",
+                 "flights", "carts", "_checks",
                  "_verdict_files", "_carried")
 
     def __init__(self, name, circuit, *, written=0, already=0, cleared=0,
                  removed=None, proof=None, unjudged=(), reach=None,
                  pasted=(), block_entities=0, entities=0, entities_already=0,
                  kept=0, unread=0, checks=(), verdict_files=(), carried=(),
-                 strokes=(), grown=0, flights=()):
+                 strokes=(), grown=0, flights=(), carts=()):
         self.name = name
         self.circuit = circuit
         self.frame = circuit.frame
@@ -700,6 +764,7 @@ class MachineResult:
         self.strokes = tuple(strokes)
         self.grown = grown
         self.flights = tuple(flights)
+        self.carts = tuple(carts)
         # The names of the checks made, in the order made, for describe().
         self._checks = tuple(checks)
         # The verdict files the Builder merged into the table the proof
@@ -756,6 +821,8 @@ class MachineResult:
             lines.append("flights: at rest" if k == 0 else
                          f"flights: the engine stands {out} out along "
                          f"{pose!r}, left as it stands")
+        lines += [_CART_WORDS[how].format(stop=stop)
+                  for stop, how in self.carts]
         if self.kept:
             blocks = _count(self.kept, "machine block", "machine blocks")
             lines.append(f"kept as they stood: {blocks} holding other "
@@ -817,7 +884,9 @@ class MachineMixin:
            one of the five levels; ``name`` not a non-empty string, or one
            a pad or a reservation already has -- each an ``NBTError``;
         2. what nothing here writes yet, read off the circuit and the
-           generated facts: a rail, a piston's arm or a moving piston (no
+           generated facts: a rail on no track (a track's rails, the run a
+           cart of the machine stands on, are written), a piston's arm or a
+           moving piston (no
            part writes either: a machine is written at rest, its pistons
            retracted), a machine that needs something of where it stands
            -- one
@@ -928,16 +997,29 @@ class MachineMixin:
            stands the rule's is written; any other entity in a cell of its
            claim -- an item, a mob, a cart of nobody's, a frame hung
            otherwise -- is refused, since nothing here removes an entity.
-           And what would make the game drop an item frame of it
-           (``ItemFrame.survives``) is refused: a fence, a wall or a shut
-           gate under the frame, the world's or the machine's own, whose
-           collision rises into the frame's cell and meets it as it stands,
-           or once the next block update beside it joins it to what stands
-           there with the plan laid; a painting or a frame of the world's
-           hung beside the claim, facing the frame's way, whose box reaches
-           the frame's -- a painting's as far as the largest the game
-           allows, since its variant's size is not read -- the game
-           dropping whichever of the two fails first for meeting the other
+           A cart on a track is read off the whole track, by the cell its
+           ``Pos`` falls in and never where in it: one of its id at rest --
+           ``Motion`` zero, no passenger -- in either stop is the cart,
+           left as it stands, none written, and ``MachineResult.carts``
+           says which stop; one anywhere else on the track, moving or
+           carrying a passenger is refused as mid-trip, and two or more on
+           one track are refused; none, and the cart is written at its
+           rule's stop. A villager in its stall is left whatever its
+           profession -- by its entity id alone, so a baby (``Age`` below
+           0) is left as the stall's villager too -- an empty stall given
+           its villager, two or more villagers there refused as a stall
+           holding one, and anything else standing there refused by
+           name. And what would make the game
+           drop an item frame of it (``ItemFrame.survives``) is refused: a
+           fence, a wall or a shut gate under the frame, the world's or the
+           machine's own, whose collision rises into the frame's cell and
+           meets it as it stands, or once the next block update beside it
+           joins it to what stands there with the plan laid; a painting or
+           a frame of the world's hung beside the claim, facing the frame's
+           way, whose box reaches the frame's -- a painting's as far as the
+           largest the game allows, since its variant's size is not read --
+           the game dropping whichever of the two fails first for meeting
+           the other
            (``HangingEntity.canCoexist``); and the world border, where the
            frame lies within a block past its walls, which is where the
            game asks an entity of the border's collision, or where a border
@@ -1170,7 +1252,8 @@ class MachineMixin:
         stood = self._stood_contents(cells, contents) if contents else {}
         view = PlanView.over(self.save, dimension=self.dimension)
         beings = _beings(view, placed)
-        presence = _presence(occupants, beings)
+        tracked = _track_carts(placed, beings)
+        presence = _presence(occupants, beings, tracked)
         bound = {cell: occupant for cell, occupant in occupants.items()
                  if presence[cell] != "already"}
         entity_chunks = self._entity_chunks(bound, world_version)
@@ -1207,7 +1290,8 @@ class MachineMixin:
                                    what, dig=dig, overwrite=overwrite,
                                    occupants=occupants, presence=presence,
                                    beings=beings, view=view, left=left,
-                                   grows=placed.world_grows())
+                                   grows=placed.world_grows(),
+                                   tracked=tracked)
         writes = occupied.writes
         checks.append("occupancy")
         write_ops = [("set", cell, writes[cell])
@@ -1231,7 +1315,8 @@ class MachineMixin:
         # chunk will.
         rendered = {cell: value.nbt(versions[_chunk_of(cell)])
                     for cell, value in occupied.contents_written.items()}
-        planned = [occupant.nbt(entity_chunks[_chunk_of(cell)][0], cell=cell)
+        planned = [occupant.nbt(entity_chunks[_chunk_of(cell)][0], cell=cell,
+                                on_rail=_railed(cells, cell))
                    for cell, occupant
                    in sorted(occupied.occupants_written.items(),
                              key=lambda item: _yzx(item[0]))]
@@ -1319,6 +1404,7 @@ class MachineMixin:
         if sky:
             unjudged.append(_SKY_ASPECT)
         unjudged += clocked
+        unjudged += _track_aspects(placed)
         return MachineResult(
             label, placed, written=len(occupied.written),
             already=len(occupied.already), cleared=len(occupied.cleared),
@@ -1330,7 +1416,8 @@ class MachineMixin:
             kept=len(occupied.kept), unread=len(occupied.unread),
             checks=checks, verdict_files=self._verdict_files,
             carried=_carried(contents, versions), strokes=moves.poses,
-            grown=len(occupied.grown), flights=flown)
+            grown=len(occupied.grown), flights=flown,
+            carts=_carts_said(tracked))
 
     # -- the checks -----------------------------------------------------------
 
@@ -1341,7 +1428,9 @@ class MachineMixin:
         machine without ``allow_destruction=True`` and lava or flowing
         water, each an ``NBTError``; then one
         :class:`~heaton_voxel.craft.errors.Refused` naming a destructive
-        machine from a Builder no worksite made, a rail, a piston's arm or a
+        machine from a Builder no worksite made, a rail on no track -- the
+        run of rails a cart of the machine stands on (``world_tracks()``),
+        whose rails are written -- a piston's arm or a
         moving piston -- no part writes either, and a machine is written at
         rest, its pistons retracted, so this is a guard -- and what it needs
         of where it stands, but the sky over a daylight detector, which
@@ -1370,11 +1459,16 @@ class MachineMixin:
             faults.append("a destructive machine is built only from a "
                           "worksite's site.builder(), so restore() can take "
                           "it back")
+        tracked = {cell for track in placed.world_tracks()
+                   for cell in track.rails}
         rails = [(cells[cell].name, cell) for cell in order
-                 if "BaseRailBlock" in classes_of(cells[cell].name)]
+                 if "BaseRailBlock" in classes_of(cells[cell].name)
+                 and cell not in tracked]
         if rails:
             faults.append(f"it holds a rail -- {_where(rails)} -- and rails "
-                          f"and what a cart does on them are not judged yet")
+                          f"and what a cart does on them are not judged yet "
+                          f"but on a track, the run of rails a cart of the "
+                          f"machine stands on")
         arms = [(cells[cell].name, cell) for cell in order
                 if _MOVERS[0] in classes_of(cells[cell].name)]
         if arms:
@@ -1569,7 +1663,7 @@ class MachineMixin:
                    contents: dict, stood: dict, what: str, *, dig: bool,
                    overwrite: bool, occupants=None, presence=None,
                    beings=None, view=None, left=frozenset(),
-                   grows=None) -> _Occupied:
+                   grows=None, tracked=()) -> _Occupied:
         """What stands in the machine's cells (:meth:`machine`'s check 9),
         as an :class:`_Occupied`, or one refusal naming every cell taken.
 
@@ -1618,7 +1712,20 @@ class MachineMixin:
         rule lets stand there, a stem's attached stem -- is left as it
         stands and counted grown, asked before ``dig=`` and ``overwrite=``
         are: cane, a pumpkin and a melon are what ``dig=True`` takes, and a
-        second write would take the harvest."""
+        second write would take the harvest.
+
+        A cart on a track (``tracked``, :func:`~.standing._track_carts`)
+        stands in its rail's cell, which the block loop writes. It is read
+        off the whole track: one cart of its id at rest -- ``Motion`` zero,
+        no passenger -- in either stop, wherever in the stop's cell, is the
+        cart, left as it stands and none written (``presence`` says
+        ``"already"``), and never a stranger; one anywhere else on the
+        track, moving, or carrying a passenger is refused as mid-trip, and
+        two or more as a track holding one cart, each in words of its own
+        and never as a stranger; none on the track, and the cart is
+        written at its rule's stop. Two or more villagers in a stall are
+        refused as a stall holding one (:func:`_stall_crowded`), never as
+        strangers; one there is left, by its entity id alone."""
         grows = grows or {}
         writes: dict = {}
         written, already, cleared, kept, unread = [], [], [], [], []
@@ -1702,6 +1809,9 @@ class MachineMixin:
         occupants = occupants or {}
         presence = presence or {}
         for cell in sorted(occupants):
+            if cell in cells:
+                # A cart on its rail: the block loop wrote the rail.
+                continue
             occupant = occupants[cell]
             found = self._read(cell)
             if _empty(found):
@@ -1728,9 +1838,26 @@ class MachineMixin:
                        for fault in _unhung(occupants, laid)]
             faults += _crowded(occupants, claim, view)
         faults += self._border_met(occupants)
+        carted: set = set()
+        for track_cart in tracked:
+            carted.update(id(being) for being in track_cart.carts)
+            faults += _track_faults(track_cart)
+        for cell in sorted(occupants):
+            occupant = occupants[cell]
+            if (occupant.villager_type is None
+                    or presence.get(cell) != "taken"):
+                continue
+            crowd = [being for being in (beings or {}).get(cell, ())
+                     if being.ident == occupant.kind]
+            if len(crowd) < 2:
+                continue
+            carted.update(id(being) for being in crowd)
+            faults.append(_stall_crowded(cell, crowd))
         for cell in sorted(beings or {}):
             occupant = occupants.get(cell)
             for being in beings[cell]:
+                if id(being) in carted:
+                    continue
                 if (occupant is not None and presence.get(cell) == "already"
                         and being.ident == occupant.kind):
                     continue
@@ -2108,7 +2235,9 @@ class MachineMixin:
         (``entity_chunks``), and carrying each entity of ``written``
         (``{cell: Occupant}``) standing in that chunk, in ``(y, z, x)``
         order, rendered at that version at its cell less the paste's corner
-        (``Occupant.nbt``) and holding the placeholder ``UUID`` its
+        (``Occupant.nbt``) -- a minecart in a cell holding one of the
+        circuit's rails as on that rail (:func:`_railed`) -- and holding
+        the placeholder ``UUID`` its
         circuit's schematic gives it: its place among the machine's
         entities in that order, counted from 1, so no two share one and the
         paste mints each a fresh identity. Then held to the plan, every
@@ -2116,6 +2245,7 @@ class MachineMixin:
         each once; or an ``NBTError``: a bug here, before any write."""
         places = {cell: k for k, cell
                   in enumerate(sorted(placed.world_entities(), key=_yzx), 1)}
+        cells = placed.world_cells()
         by_chunk: dict = {}
         for cell in sorted(written, key=_yzx):
             by_chunk.setdefault(_chunk_of(cell), []).append(cell)
@@ -2129,7 +2259,8 @@ class MachineMixin:
                 local = (cell[0] - corner[0], cell[1] - corner[1],
                          cell[2] - corner[2])
                 made.entities.append(written[cell].nbt(
-                    version, cell=local, uuid=(*_PLACEHOLDER, places[cell])))
+                    version, cell=local, uuid=(*_PLACEHOLDER, places[cell]),
+                    on_rail=_railed(cells, cell)))
             pastes.append(self._paste_of(made, corner, paste_air=True,
                                          entities=True))
         landed = sorted(cell for paste in pastes
@@ -2186,6 +2317,18 @@ class MachineMixin:
         ``not_at_rest`` entry, ``"cut: <cell> is empty, where its rule
         plants <plant>"``, in cell order among the grown, the cell neither
         compared nor asked for.
+
+        A cart on a track is read off the whole track, by the cell its
+        ``Pos`` falls in and never where in that cell: at rest -- ``Motion``
+        zero, no passenger -- in its rule's stop it is at rest; at rest in
+        its other stop, one ``not_at_rest`` entry, ``"cart: at <cell>, its
+        other stop"``; anywhere else on the track, moving or carrying a
+        passenger, one too, ``"cart: at (x, y, z), mid-trip -- <how>"``;
+        none of these a fault, and a cart the machine wrote held, wherever
+        on the track it stands, to what it wrote. No cart on the track, or
+        more than one, is a fault, and so is a stall holding no villager,
+        ``"stall: <cell> holds no villager"``, or more than one, ``"stall:
+        <cell> holds <n> villagers, where the rule has one"``.
 
         A flying machine's engine is read by the whole pose it stands in
         (:func:`~.standing.flight_poses`): in a pose of a flight, away from
@@ -2370,6 +2513,9 @@ class MachineMixin:
                 view, sky, self.save.dimension(self.dimension).name)
         occupants = placed.world_entities()
         for cell in sorted(occupants):
+            if cell in cells:
+                # A cart on its rail, whose cell holds the rail, held above.
+                continue
             occupant = occupants[cell]
             stands = (f"the machine's {_entity_word(occupant)} "
                       f"{_rests(occupant)}")
@@ -2385,9 +2531,11 @@ class MachineMixin:
         faults += self._border_met(occupants)
         held = dict.fromkeys(record.occupants_written,
                              "exact" if exact else "typed")
+        away: list = []
         faults += _occupants_said(placed, _beings(view, placed), self.save,
                                   self.dimension, held=held, strangers=True,
-                                  rule="the machine")
+                                  rule="the machine", away=away)
+        not_at_rest += away
         notes = []
         touched = (record.written | record.cleared | record.contents_written
                    | record.occupants_written)
@@ -2907,7 +3055,7 @@ def _bordered(occupants: dict, border) -> list:
     return faults
 
 
-def _presence(occupants: dict, beings: dict) -> dict:
+def _presence(occupants: dict, beings: dict, tracked=()) -> dict:
     """``{cell: "already" | "write" | "taken"}``: what :meth:`MachineMixin.
     machine`'s check 6 finds in the cell of each entity of the machine
     (``occupants``, ``{cell: Occupant}``) among what stands in its claim
@@ -2916,9 +3064,22 @@ def _presence(occupants: dict, beings: dict) -> dict:
     facing its way and hung there by its ``block_pos``, whatever it holds;
     ``"write"`` where none of its id stands there; and ``"taken"``
     otherwise, which check 9 refuses, since nothing here removes an
-    entity."""
+    entity.
+
+    A track's cart (``tracked``, :func:`~.standing._track_carts`) is read
+    off its whole track and never its rule's cell alone: ``"already"`` where
+    one cart of its id rests in either stop, wherever in the stop's cell,
+    ``"write"`` where none stands on the track, and ``"taken"`` otherwise
+    -- one mid-trip, moving or carrying a passenger, or more than one --
+    which check 9 refuses in words of its own."""
     found: dict = {}
+    for track_cart in tracked:
+        found[track_cart.track.cart] = (
+            "already" if track_cart.pose in ("home", "other")
+            else "write" if track_cart.pose == "none" else "taken")
     for cell, occupant in occupants.items():
+        if cell in found:
+            continue
         mine = [being for being in beings.get(cell, ())
                 if being.ident == occupant.kind]
         if not mine:
@@ -2928,6 +3089,93 @@ def _presence(occupants: dict, beings: dict) -> dict:
         else:
             found[cell] = "taken"
     return found
+
+
+#: How :meth:`MachineResult.describe` says where a track's cart stood at
+#: the write, by its ``carts`` word.
+_CART_WORDS = {
+    "written": "cart: written at {stop}, its stop",
+    "left at its stop": "cart: found at rest at {stop}, its stop, and left "
+                        "as it stands",
+    "left at its other stop": "cart: found at rest at {stop}, its other "
+                              "stop, and left as it stands",
+}
+
+
+def _carts_said(tracked) -> tuple:
+    """:attr:`MachineResult.carts` off check 9's reading of each track
+    (``tracked``, :func:`~.standing._track_carts`), which refused every
+    pose but these three."""
+    said = []
+    for track_cart in tracked:
+        if track_cart.pose == "none":
+            said.append((track_cart.track.cart, "written"))
+        elif track_cart.pose == "home":
+            said.append((track_cart.track.cart, "left at its stop"))
+        else:
+            said.append((track_cart.carts[0].cell, "left at its other stop"))
+    return tuple(said)
+
+
+def _track_aspects(placed) -> list:
+    """What :meth:`MachineMixin.machine` names as not judged of the placed
+    circuit's tracks and stalls, whatever its proof and never a fault: each
+    chunk border the rails of one of its tracks cross, once a border and
+    in order, ``x`` before ``z`` (:data:`_TRACK_BORDER_ASPECT`), and a
+    cart a player logged out riding (:data:`_LOGGED_OUT_ASPECT`), for a
+    machine with a track; what its
+    villagers offer and what comes for them (:data:`_OFFERS_ASPECT`,
+    :data:`_COMERS_ASPECT`), for one with a stall. Reads only the
+    circuit."""
+    found = []
+    tracks = placed.world_tracks()
+    if tracks:
+        borders = sorted({border for track in tracks
+                          for border in _chunk_borders(track.rails)})
+        found += [_TRACK_BORDER_ASPECT.format(axis=axis, at=at)
+                  for axis, at in borders]
+        found.append(_LOGGED_OUT_ASPECT)
+    if placed.world_stalls():
+        found += [_OFFERS_ASPECT, _COMERS_ASPECT]
+    return found
+
+
+def _track_faults(track_cart) -> list:
+    """What :meth:`MachineMixin.machine`'s check 9 refuses of a track's cart
+    (a :class:`~.standing._TrackCart`): one cart of its id mid-trip --
+    between its stops, moving, or carrying a passenger -- and two or more
+    on one track; nothing for one at rest in either stop, or none, which
+    the write leaves or writes."""
+    track = track_cart.track
+    if track_cart.pose in _TRIP_WORDS:
+        (being,) = track_cart.carts
+        stops = ("its stop" if len(track.stops) == 1 else "one of its stops")
+        return [f"{_called(being.ident)} stands at {_at(*being.where)} on "
+                f"the machine's track, mid-trip -- "
+                f"{_TRIP_WORDS[track_cart.pose]}: its cart is left only at "
+                f"rest in {stops}, {_stops_words(track)}, and nothing here "
+                f"removes an entity or judges a trip -- let it come to rest "
+                f"there, or move the machine"]
+    if track_cart.pose == "many":
+        where = ", ".join(_at(*being.where) for being in track_cart.carts)
+        run = _track_words(track)[len("its "):]
+        return [f"{len(track_cart.carts)} carts stand on the machine's "
+                f"{run}, at {where}: a track holds one cart, and nothing "
+                f"here removes an entity -- take all but one away, or move "
+                f"the machine"]
+    return []
+
+
+def _stall_crowded(cell, crowd) -> str:
+    """What :meth:`MachineMixin.machine`'s check 9 refuses of a stall at
+    ``cell`` holding more than one villager (``crowd``, each a
+    :class:`~.standing._Being`): a stall holds one, in words of its own
+    and never as a stranger in the claim."""
+    where = ", ".join(_at(*being.where) for being in crowd)
+    return (f"{len(crowd)} villagers stand in the machine's stall at {cell}, "
+            f"at {where}: a stall holds one villager, and nothing here "
+            f"removes an entity -- take all but one away, or move the "
+            f"machine")
 
 
 def _contents_written(cell, want, tile, value, version, *,

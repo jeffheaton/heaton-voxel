@@ -284,7 +284,14 @@ STAYS_PRESSED = 20
 #: hopper or button. The harvester's hoppers stand enabled throughout, its
 #: passing records keeping no trace, a ``Grow`` making it chance. That
 #: group taught the table nothing new: the dropper's entry was phase 2's
-#: (``tests/test_group9_runs.py``).
+#: (``tests/test_group9_runs.py``). The tenth group's, ``stations`` and
+#: ``halls``, are walked too and show none of the three: the station
+#: presses stone buttons, but no trace of its reads a button's cell, only
+#: its two stops and its cart, and it holds no hopper or dropper; the hall
+#: holds a barrel, a blast furnace, a smoker and a lectern and no hopper,
+#: dropper or button. What the station's traces show played is a powered
+#: rail's ``powered``, which that group taught the table; the hall's show
+#: nothing played (``tests/test_group10_runs.py``).
 TAUGHT = {
     ("minecraft:hopper", "enabled"): frozenset(
         {("part_hopper_locked", "south", False)}

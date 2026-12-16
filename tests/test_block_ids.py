@@ -44,6 +44,7 @@ from heaton_voxel.craft.biomes import (
     VILLAGER_KINDS,
 )
 from heaton_voxel.craft.blockinfo import RENAMED
+from heaton_voxel.craft.contents import PROFESSIONS, profession_id
 from heaton_voxel.world import END, NETHER, OVERWORLD
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -52,11 +53,19 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 #: sentence's last period is not read into the id before it.
 _ID = re.compile(r"minecraft:([a-z0-9_]+(?:[/.][a-z0-9_]+)*)")
 
+#: A villager's professions, by id (``contents.profession_id`` of each of
+#: ``contents.PROFESSIONS``, ``none`` among them): ids of no registry the
+#: scan reads. A hand-written file joins one from its word, and spells
+#: none whole; a generated file names what the game answered -- the halls'
+#: verdicts print the profession a step asked for -- which
+#: ``test_a_profession_id_is_spelled_in_generated_files_alone`` holds.
+PROFESSION_IDS = frozenset(profession_id(word) for word in PROFESSIONS)
+
 #: Ids in the code that name something other than a block: biomes,
-#: villager types (``minecraft:snow`` is one as well as a block) and
-#: dimensions.
+#: villager types (``minecraft:snow`` is one as well as a block),
+#: villager professions and dimensions.
 NOT_BLOCKS = (set(BIOME_COLORS) | set(FREEZING_BIOMES) | set(VILLAGER_KINDS)
-              | {OVERWORLD, NETHER, END})
+              | PROFESSION_IDS | {OVERWORLD, NETHER, END})
 OTHER_IDS = {
     "minecraft:full": "a chunk status",
     "minecraft:biomes": "a chunk status",
@@ -265,6 +274,27 @@ class BlockIdTests(unittest.TestCase):
                 self.assertNotIn("..", path.split("/"))
         self.assertLessEqual(GENERATED, set(NAMES_ITEMS),
                              "a generated file is one an entry lists")
+
+    def test_a_profession_id_is_spelled_in_generated_files_alone(self):
+        """Each of the fourteen profession ids is no block and no id of the
+        item, entity, block entity or component registries, and is named
+        in no hand-written file: there it is joined from its word
+        (``contents.profession_id``), so a misspelled profession is a
+        refusal of the word, never an id the game reads as none. Only a
+        file a tool writes from the game's answers may spell one."""
+        self.assertEqual(len(PROFESSION_IDS), 14)
+        for name in sorted(PROFESSION_IDS):
+            with self.subTest(name=name):
+                self.assertNotIn(name, self.blocks)
+                self.assertEqual(_kinds(name), frozenset())
+                self.assertLessEqual(set(self.named.get(name, {})), GENERATED)
+
+    def test_a_profession_id_spelled_by_hand_is_found(self):
+        """The scan reads a profession id whole wherever it is spelled, so
+        the test above sees one written into a hand-written file."""
+        line = f'profession = "{profession_id("librarian")}"'
+        self.assertEqual([f"minecraft:{found}" for found in _ID.findall(line)],
+                         [profession_id("librarian")])
 
     def test_no_other_id_listed_is_an_id_the_item_registry_holds(self):
         """The registries' ids are held kind by kind, in the files that name

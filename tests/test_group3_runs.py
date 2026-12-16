@@ -151,11 +151,14 @@ CANE = "minecraft:sugar_cane"
 #: sequencer's and the show's runs played (``tests/test_group8_runs.py``),
 #: and nether wart, whose ``age`` harness H1's self-test
 #: ``bench.grow_until_state`` played (``tests/test_group8_runs.py`` holds
-#: it, beside the table's size). A group whose runs teach the table a block
-#: adds it here, so this group's test still says what the third group's
-#: runs left and nothing else.
+#: it, beside the table's size), and the later track's tenth group's powered
+#: rail, whose ``powered`` the cart station's runs played
+#: (``tests/test_group10_runs.py``). A group whose runs teach the table a
+#: block adds it here, so this group's test still says what the third
+#: group's runs left and nothing else.
 PLAYED_LATER = frozenset({"minecraft:waxed_copper_bulb", "minecraft:note_block",
-                          "minecraft:dispenser", "minecraft:nether_wart"})
+                          "minecraft:dispenser", "minecraft:nether_wart",
+                          "minecraft:powered_rail"})
 
 
 def _samples(rule: str) -> tuple:

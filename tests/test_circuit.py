@@ -715,7 +715,7 @@ class ConstructionTests(unittest.TestCase):
                                             "honey", "observer", "detector",
                                             "trapdoor", "water", "lectern",
                                             "bulb", "painting", "note",
-                                            "crop"})
+                                            "crop", "rail", "villager"})
         self.assertIsInstance(SAMPLES["repeater chain"].provenance, Tiled)
         self.assertIsInstance(SAMPLES["switch and lamp"].provenance, Joined)
         self.assertEqual([net.kind for net in SAMPLES["containers"].nets],
@@ -3757,8 +3757,8 @@ class RoundTripTests(unittest.TestCase):
                     "circuit puts one entity in a cell",
                     "(2, 1, 1) holds an item, which no part puts in a "
                     "circuit: a part puts a chest minecart, a glow item "
-                    "frame, a hopper minecart, an item frame, a minecart or a "
-                    "painting there",
+                    "frame, a hopper minecart, an item frame, a minecart, a "
+                    "painting or a villager there",
                     "(3, 1, 1) holds an item frame no part writes (item frame "
                     "hung on the block below it, empty, fixed): Part.frame "
                     "hangs a frame neither fixed nor invisible"])
@@ -3766,17 +3766,19 @@ class RoundTripTests(unittest.TestCase):
                     "a schematic cannot be read as a circuit: 8 faults, "
                     "first: (0, 1, 0) holds"), str(caught.exception))
 
-    def test_an_entity_a_later_phase_brings_or_of_no_type_is_refused(self):
-        """An entity a later phase brings a part for -- a villager -- is
-        refused naming the part and the phase; one no phase plans a part
-        for, a pig, or one of another namespace whatever its path, as no
-        part's alone; and one that names no type, by the cell its position
-        falls in, or by its entry in the schematic's entity list where it
-        falls in none. A painting has its part since group 5
-        (``Part.painting``), so one stored as no painting the game saves
-        -- no variant, no facing, no block -- is refused as what no
-        contents case reads, as a frame stored so is. The words are this
-        library's own."""
+    def test_an_entity_no_part_puts_or_of_no_type_is_refused(self):
+        """An entity no part puts, a pig, or one of another namespace
+        whatever its path, is refused as no part's; and one that names no
+        type, by the cell its position falls in, or by its entry in the
+        schematic's entity list where it falls in none. A painting has its
+        part since group 5 (``Part.painting``) and a villager since group
+        10 (``Part.villager``), so one stored as no painting or villager
+        the game saves -- a bare id and a position -- is refused as what
+        no contents case reads, as a frame stored so is. No later phase
+        brings a part for an entity now (``_ENTITIES_PLANNED`` is empty),
+        and where one did, the refusal named the part and the phase. The
+        words are this library's own."""
+        self.assertEqual(dict(circuit_module._ENTITIES_PLANNED), {})
         s = Schematic.new(5, 1, 1, 5136, fill="minecraft:air")
         nameless = stand("minecraft:pig", (4.5, 0.0, 0.5))
         del nameless["id"]
@@ -3787,21 +3789,36 @@ class RoundTripTests(unittest.TestCase):
                        nameless, TagCompound()]
         puts = ("which no part puts in a circuit: a part puts a chest "
                 "minecart, a glow item frame, a hopper minecart, an item "
-                "frame, a minecart or a painting there")
+                "frame, a minecart, a painting or a villager there")
         unnamed = ("holds an entity stored in the schematic, at DataVersion "
                    "5136, which names no type in its id")
-        with self.assertRaises(Refused) as caught:
-            Circuit.from_schematic(s)
-        self.assertEqual(caught.exception.faults, [
-            f"(0, 0, 0) holds a villager, {puts}, and Part.villager comes "
-            f"with phase M4",
-            "(1, 0, 0) holds a minecraft:painting as stored at DataVersion "
-            "5136, which no case here reads: an entity part holds only what "
-            "a contents case reads",
+        no_case = ("as stored at DataVersion 5136, which no case here "
+                   "reads: an entity part holds only what a contents case "
+                   "reads")
+        expected = [
+            f"(0, 0, 0) holds a minecraft:villager {no_case}",
+            f"(1, 0, 0) holds a minecraft:painting {no_case}",
             f"(2, 0, 0) holds a pig, {puts}",
             f"(3, 0, 0) holds a villager, {puts}",
             f"(4, 0, 0) {unnamed}",
-            f"entry 6 of the schematic's entity list {unnamed}"])
+            f"entry 6 of the schematic's entity list {unnamed}"]
+        with self.assertRaises(Refused) as caught:
+            Circuit.from_schematic(s)
+        self.assertEqual(caught.exception.faults, expected)
+        # The words a planned row gives, held with one put in for the
+        # test: the game's pig named with its part and phase, another
+        # namespace's never.
+        planned = types.MappingProxyType(
+            {"pig": ("Part.pig", "a later phase")})
+        with mock.patch.object(circuit_module, "_ENTITIES_PLANNED",
+                               planned):
+            s.entities[3]["id"] = TagString("othermod:pig")
+            with self.assertRaises(Refused) as caught:
+                Circuit.from_schematic(s)
+        expected[2] = (f"(2, 0, 0) holds a pig, {puts}, and Part.pig comes "
+                       f"with a later phase")
+        expected[3] = f"(3, 0, 0) holds a pig, {puts}"
+        self.assertEqual(caught.exception.faults, expected)
 
     def test_a_version_nothing_was_read_at_is_refused(self):
         """A schematic is read at its own DataVersion: a block entity held
@@ -4354,7 +4371,8 @@ class ReadTests(MachineSceneCase):
         self.assertEqual(caught.exception.faults, [
             "(20, 64, 20) holds an item, which no part puts in a circuit: a "
             "part puts a chest minecart, a glow item frame, a hopper "
-            "minecart, an item frame, a minecart or a painting there"])
+            "minecart, an item frame, a minecart, a painting or a villager "
+            "there"])
 
     def test_a_hopper_line_reads_back_in_every_frame(self):
         """HopperRun's shape, stamped in each of the eight frames, reads

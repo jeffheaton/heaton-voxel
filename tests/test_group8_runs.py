@@ -944,8 +944,11 @@ class PlayTests(unittest.TestCase):
         farm played only what the table held before, a lever's, a piston's
         and a dust's. Harness H1's cascade added a twenty-first, nether
         wart's ``age``, which its self-test ``bench.grow_until_state``
-        played and no machine record did."""
-        self.assertEqual(len(proven.PLAYED), 21)
+        played and no machine record did. The later track's group 10 added a
+        twenty-second after them, the powered rail's ``powered``, which its
+        cart station's runs played and this pin sets aside."""
+        self.assertIn("minecraft:powered_rail", group3.PLAYED_LATER)
+        self.assertEqual(len(set(proven.PLAYED) - {"minecraft:powered_rail"}), 21)
         self.assertEqual(proven.PLAYED[WART], frozenset({"age"}))
         self.assertIn(WART, group3.PLAYED_LATER)
         bench = probe_tests.shipped_case(probe_tests.shipped("bench.json"),
@@ -985,6 +988,10 @@ class PlayTests(unittest.TestCase):
 
 #: The nineteen sweeps of the signal model, the note block's two last.
 NOTE_SWEEPS = ("note_update", "note_settle")
+#: The three that ask of the rails, after the note block's, which the later
+#: track's group 10 added: the code as it stood after this group is every
+#: sweep but these.
+RAIL_SWEEPS = ("rail_update", "rail_settle", "rail_turn")
 
 
 class SweepTests(unittest.TestCase):
@@ -995,10 +1002,15 @@ class SweepTests(unittest.TestCase):
         names, in its order, each with cases -- the note block's two,
         ``note_update`` and ``note_settle``, last, vendored by ``python
         tools/probe_redstone.py --version 26.4``, 80 and 72 of their cases
-        kept, 4,096 cells and 256 circuits asked -- and ``NEW_SWEEPS`` is
-        empty, so the probe's gate 4 lets no sweep be new."""
-        self.assertEqual(redstone_cases.NEW_SWEEPS, ())
-        sweeps = redstone_cases.SWEEPS
+        kept, 4,096 cells and 256 circuits asked -- and ``NEW_SWEEPS`` names
+        none of them, so the probe's gate 4 lets none be new. The code names
+        three more after them, the rails', which the later track's group 10
+        added and vendored, the fixture holding them too: ``NEW_SWEEPS``
+        names those three until it is emptied, or none, and this pin sets
+        them aside."""
+        self.assertEqual(redstone_cases.SWEEPS[-len(RAIL_SWEEPS):], RAIL_SWEEPS)
+        self.assertIn(redstone_cases.NEW_SWEEPS, (RAIL_SWEEPS, ()))
+        sweeps = redstone_cases.SWEEPS[:-len(RAIL_SWEEPS)]
         self.assertEqual(len(sweeps), 19)
         self.assertEqual(sweeps[-2:], NOTE_SWEEPS)
         self.assertIn("note_settle", redstone_cases.SETTLE_SWEEPS)
@@ -1006,7 +1018,7 @@ class SweepTests(unittest.TestCase):
             document_ = json.load(handle)
         self.assertEqual((document_["game"], document_["data_version"]), (GAME, DATA_VERSION))
         held = tuple(document_["sweeps"])
-        self.assertEqual(held, sweeps)
+        self.assertEqual(held, sweeps + RAIL_SWEEPS)
         counted = {name: 0 for name in held}
         for case in document_["cases"]:
             counted[case["sweep"]] += 1
@@ -1014,8 +1026,10 @@ class SweepTests(unittest.TestCase):
         self.assertEqual((counted["note_update"], counted["note_settle"]), (80, 72))
         self.assertEqual((document_["sweeps"]["note_update"]["count"],
                           document_["sweeps"]["note_settle"]["count"]), (4096, 256))
-        self.assertEqual(redstone_cases.expected_sweeps(held), sweeps)
-        self.assertEqual(redstone_cases.expected_sweeps(()), sweeps)
+        self.assertEqual(redstone_cases.expected_sweeps(held), sweeps + RAIL_SWEEPS)
+        self.assertEqual(redstone_cases.expected_sweeps(()),
+                         sweeps + tuple(name for name in RAIL_SWEEPS
+                                        if name not in redstone_cases.NEW_SWEEPS))
 
 
 class EarlierTests(unittest.TestCase):
@@ -1023,8 +1037,8 @@ class EarlierTests(unittest.TestCase):
 
     def test_the_thirty_families_before_stand_as_they_were(self):
         """The thirty families named before the group are the committed
-        families but the group's three and the later track's group 9's two,
-        each fixture there and naming 26.4;
+        families but the group's three, the later track's group 9's two and
+        its group 10's two, each fixture there and naming 26.4;
         their verdicts are the 1,421 over 357 the table held after group 7,
         each group's families adding what its own pins count, no layout of
         theirs pinned by a family of the group; and each of their verdicts
@@ -1032,7 +1046,8 @@ class EarlierTests(unittest.TestCase):
         before = probe_tests.FAMILIES_BEFORE_GROUP8
         self.assertEqual(len(before), 30)
         self.assertEqual(before, set(probe_tests.FAMILIES) - set(FAMILIES)
-                         - set(probe_tests.GROUP9_FAMILIES))
+                         - set(probe_tests.GROUP9_FAMILIES)
+                         - set(probe_tests.GROUP10_FAMILIES))
         families = probe_tests.shipped_families()
         self.assertEqual(set(families), set(probe_tests.FAMILIES))
         counted: dict = {}
@@ -1041,6 +1056,8 @@ class EarlierTests(unittest.TestCase):
                 continue  # harness H1's self-tests, which came after the group
             if not probe_tests.before_group9(found):
                 continue  # group 9's families, which came after the group
+            if not probe_tests.before_group10(found):
+                continue  # group 10's families, which came after the group
             names = {verdict.family for verdict in found}
             if names <= before:
                 for verdict in found:

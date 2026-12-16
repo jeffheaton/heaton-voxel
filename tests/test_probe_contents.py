@@ -1438,6 +1438,15 @@ _ENTITY_EMPTIES = {
     "minecraft:painting": ('{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],'
                            'OnGround:0b,PortalCooldown:0,fall_distance:0.0d,'
                            'id:"minecraft:painting"}'),
+    "minecraft:villager": ('{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,'
+                           'Brain:{memories:{}},DeathTime:0s,FallFlying:0b,Fire:0s,'
+                           'FoodLevel:0b,ForcedAge:0,Gossips:[],Health:20.0f,HurtTime:0s,'
+                           'Inventory:[],Invulnerable:0b,LastGossipDecay:0L,'
+                           'LastRestock:0L,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],'
+                           'OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,'
+                           'RestocksToday:0,VillagerDataFinalized:1b,Xp:0,attributes:[],'
+                           'current_impulse_context_reset_grace_time:0,'
+                           'fall_distance:0.0d,id:"minecraft:villager"}'),
 }
 _ORIGIN = (("x", TagInt(0)), ("y", TagInt(0)), ("z", TagInt(0)))
 _CASES = {case.name: case for case in contents_cases.BLOCK_ENTITY_CASES}

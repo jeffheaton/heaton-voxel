@@ -16,13 +16,13 @@ refused), the fixture (composed, read back and composed again byte for
 byte, each committed case made again from its index and the stored pools),
 the tiles a case carries (sent to the Java and kept in the fixture as the
 game writes a tag, a case with none keeping its line), gate 4 (every one of
-the nineteen sweeps refused where it comes out otherwise than the fixture of
-the same game holds it, a sweep the fixture holds no record of among them
-but one ``NEW_SWEEPS`` names, which is said to be new, held with
-``NEW_SWEEPS`` naming the two note sweeps and with it empty) and the freeze
-it rests on (the phase 1 sweeps, the phase 2 sweeps, the sensor sweeps, the
-trapdoor sweeps and the note sweeps classify by families written out in the
-probe, whatever the model judges).
+the twenty-two sweeps refused where it comes out otherwise than the fixture
+of the same game holds it, a sweep the fixture holds no record of among
+them but one ``NEW_SWEEPS`` names, which is said to be new, held with
+``NEW_SWEEPS`` naming the three rail sweeps and with it empty) and the
+freeze it rests on (the phase 1 sweeps, the phase 2 sweeps, the sensor
+sweeps, the trapdoor sweeps, the note sweeps and the rail sweeps classify by
+families written out in the probe, whatever the model judges).
 The Java half is a file of its own, read whole and run itself, and the
 exchange it reads states the level its cases are asked in where a run
 gives one (``level.txt``, ``virtual.txt``), the getter stage's
@@ -60,6 +60,7 @@ import io
 import itertools
 import json
 import ast
+import collections
 import ntpath
 import os
 import re
@@ -131,7 +132,8 @@ SMALL_COUNTS = {"wire_shape": 30, "signal": 24, "update": 40, "settle": 4,
                 "sensor_update": 12, "sensor_settle": 2,
                 "trapdoor_update": 16, "trapdoor_settle": 4,
                 "lectern_analog": 16, "lectern_settle": 2, "bulb_update": 16,
-                "note_update": 40, "note_settle": 2}
+                "note_update": 40, "note_settle": 2,
+                "rail_update": 40, "rail_settle": 2, "rail_turn": 92}
 SMALL_CAPS = dict(SMALL_COUNTS)
 #: Smaller still, for the gate's runs, which ask what a run does with the
 #: fixture at its target rather than what it draws, and for any other run
@@ -142,7 +144,8 @@ GATE_COUNTS = {"wire_shape": 4, "signal": 4, "update": 4, "settle": 1,
                "sensor_update": 2, "sensor_settle": 1,
                "trapdoor_update": 4, "trapdoor_settle": 1,
                "lectern_analog": 4, "lectern_settle": 1, "bulb_update": 4,
-               "note_update": 32, "note_settle": 1}
+               "note_update": 32, "note_settle": 1,
+               "rail_update": 40, "rail_settle": 1, "rail_turn": 92}
 #: How many of the hand cases of the items a run asks where it judges none
 #: of them, as the counts above cut the drawn sweeps: the first eight -- a
 #: hopper locking, unlocking and ticking on its own and a dropper firing,
@@ -567,9 +570,12 @@ class TokenTests(unittest.TestCase):
              *(probe.case(sweep, index, pools) for sweep in ("analog", "item_update",
                                                              "containers")
                for index in range(40))])
-        self.assertEqual(phase1 | items, set(KINDS))
+        rails = probe.asked_kinds(
+            [*probe.rail_settle_cases(0), probe.case("rail_turn", 0, pools)])
+        self.assertEqual(phase1 | items | rails, set(KINDS))
         self.assertEqual(sorted(items - phase1),
                          ["analog", "con", "cont", "cout", "out", "tick", "ticks"])
+        self.assertEqual(sorted(rails - phase1 - items), ["chain", "turn"])
         for kind in KINDS:
             self.assertIn(f'case "{kind}":', probe.PROBE, kind)
 
@@ -901,13 +907,14 @@ class RefusalTests(_Scratch):
 
     def test_a_changed_answer_in_any_sweep_refuses(self):
         """Every sweep is compared, not one: an answer changed in each of
-        the nineteen is counted and named, and nothing is written."""
+        the twenty-two is counted and named, and nothing is written."""
         changed = {"hand": 3, "wire_shape": 7, "signal": 5, "update": 11, "settle": 1,
                    "hand_items": 50, "analog": 4, "item_update": 6, "containers": 2,
                    "item_settle": 1, "sensor_update": 9, "sensor_settle": 2,
                    "trapdoor_update": 5, "trapdoor_settle": 1,
                    "lectern_analog": 8, "lectern_settle": 1, "bulb_update": 3,
-                   "note_update": 6, "note_settle": 1}
+                   "note_update": 6, "note_settle": 1,
+                   "rail_update": 7, "rail_settle": 1, "rail_turn": 13}
         self.assertEqual(sorted(changed), sorted(probe.SWEEPS))
 
         def change(made, said):
@@ -918,7 +925,7 @@ class RefusalTests(_Scratch):
         code, out, _err = _run(["--version", GAME_VERSION, "--out", self.target],
                                game=_Game(change), hand_items=None)
         self.assertEqual(code, 1)
-        self.assertIn("19 answers disagree", out)
+        self.assertIn("22 answers disagree", out)
         for sweep, index in changed.items():
             self.assertRegex(out, rf"(?m)^  {sweep} {index}[:( ]", sweep)
         self.assertFalse(os.path.exists(self.target))
@@ -1312,12 +1319,13 @@ class CompositionTests(_Scratch):
             "NoteBlock.playNote is new to the fixture" + unasked,
         ]))
         self.assertEqual(probe.premise_changes(committed, path), [])
-        # Every unasked premise is a sensor, a trapdoor, a lectern, a bulb or
-        # a note block premise the tables name.
+        # Every unasked premise is a sensor, a trapdoor, a lectern, a bulb, a
+        # note block or a rail premise the tables name.
         named = {(owner, name) for owner, names in (*probe.SENSOR_PREMISES,
                                                     *probe.TRAPDOOR_PREMISES,
                                                     *probe.GROUP5_PREMISES,
-                                                    *probe.GROUP8_PREMISES)
+                                                    *probe.GROUP8_PREMISES,
+                                                    *probe.GROUP10_PREMISES)
                  for name in names}
         self.assertLessEqual(probe.UNASKED_PREMISES, named)
         self.assertLessEqual(probe.PARTLY_ASKED_PREMISES, named)
@@ -1326,7 +1334,7 @@ class CompositionTests(_Scratch):
     def test_check_writes_nothing_and_prints_a_moved_premise_that_decides_nothing(self):
         """The fixture at the target is the game's own, as a run of these
         sweeps wrote it, but for its premises: ``--check`` prints each
-        premise that moved, holds all nineteen sweeps to the fixture and finds
+        premise that moved, holds all twenty-two sweeps to the fixture and finds
         every one as it holds them (gate 4), and writes nothing. The run
         asks every hand case of the items, as the run that wrote it did: a
         hand sweep cut short is a sweep that moved."""
@@ -1344,7 +1352,7 @@ class CompositionTests(_Scratch):
         self.assertIn("Probe.method changed since the fixture: the sweep decides", out)
         self.assertIn("Gone.away is gone since the fixture: the sweep decides", out)
         self.assertEqual(probe.HELD_SWEEPS, probe.SWEEPS)
-        self.assertEqual(len(probe.HELD_SWEEPS), 19)
+        self.assertEqual(len(probe.HELD_SWEEPS), 22)
         for name in probe.HELD_SWEEPS:
             self.assertIn(f"gate 4: the sweep {name} came out as committed\n", out)
         self.assertNotIn("is new", out)
@@ -1693,7 +1701,7 @@ class TileTests(_Scratch):
 
 class GateTests(_Scratch):
     """Gate 4: while the game asked is the one the fixture at the target was
-    asked of, each of the nineteen sweeps must come out as that fixture holds
+    asked of, each of the twenty-two sweeps must come out as that fixture holds
     it -- its record and its committed cases, read back -- or nothing is
     written, a sweep it holds no record of refused but one of
     ``NEW_SWEEPS``, which is said to be new; a fixture of another game, or
@@ -1773,7 +1781,7 @@ class GateTests(_Scratch):
 
     def test_each_way_a_sweep_can_move_is_named(self):
         """``sweeps_moved`` names the first thing each moved sweep parts
-        at, of all nineteen: a record's field, its strata, a committed case's
+        at, of all twenty-two: a record's field, its strata, a committed case's
         field, a case gone, a record gone -- but the record of a sweep of
         ``NEW_SWEEPS``, which is new, and refused once ``NEW_SWEEPS`` no
         longer names it; a sweep that did not move is not named, and a state
@@ -1884,16 +1892,16 @@ class GateTests(_Scratch):
         is refused naming that sweep alone, and so is one lacking a new sweep
         once ``NEW_SWEEPS`` names it no longer; and a new sweep the fixture
         does record is held as any other, a moved one refused. The
-        allowance is asked with ``NEW_SWEEPS`` naming the two note sweeps,
+        allowance is asked with ``NEW_SWEEPS`` naming the three rail sweeps,
         as it does until the fixture holds them, so the test stands once it
         is emptied."""
         self.assertIs(probe.NEW_SWEEPS, redstone_cases.NEW_SWEEPS)
-        self.assertIn(probe.NEW_SWEEPS, (NOTE_SWEEPS, ()))
-        self.assertLessEqual(set(NOTE_SWEEPS), set(probe.HELD_SWEEPS))
-        self.assertEqual(probe.NEW.format(name="note_update"),
-                         "gate 4: the sweep note_update is new: the committed fixture "
+        self.assertIn(probe.NEW_SWEEPS, (RAIL_SWEEPS, ()))
+        self.assertLessEqual(set(RAIL_SWEEPS), set(probe.HELD_SWEEPS))
+        self.assertEqual(probe.NEW.format(name="rail_update"),
+                         "gate 4: the sweep rail_update is new: the committed fixture "
                          "does not hold it yet")
-        named = mock.patch.object(probe, "NEW_SWEEPS", NOTE_SWEEPS)
+        named = mock.patch.object(probe, "NEW_SWEEPS", RAIL_SWEEPS)
         named.start()
         self.addCleanup(named.stop)
 
@@ -2210,10 +2218,13 @@ class FreezeTests(unittest.TestCase):
 TRAPDOOR_SWEEPS = ("trapdoor_update", "trapdoor_settle")
 #: The three that ask of the lectern and the waxed copper bulb.
 GROUP5_SWEEPS = ("lectern_analog", "lectern_settle", "bulb_update")
-#: The two that ask of the note block, last, which ``NEW_SWEEPS`` names
-#: until ``python tools/probe_redstone.py --version 26.4`` vendors them and
-#: is emptied after it: the tests hold both states.
+#: The two that ask of the note block, which the committed fixture has
+#: held since 2026-12-11.
 NOTE_SWEEPS = ("note_update", "note_settle")
+#: The three that ask of the rails, last, which ``NEW_SWEEPS`` names until
+#: ``python tools/probe_redstone.py --version 26.4`` vendors them and is
+#: emptied after it: the tests hold both states.
+RAIL_SWEEPS = ("rail_update", "rail_settle", "rail_turn")
 
 
 class HeldSweepTests(unittest.TestCase):
@@ -2221,41 +2232,42 @@ class HeldSweepTests(unittest.TestCase):
     ``NEW_SWEEPS`` it does not hold yet (``expected_sweeps``): so the test
     is green before the run that vendors a new sweep and after it, and a
     committed sweep gone from the fixture is red. Gate 4 holds all
-    nineteen. ``NEW_SWEEPS`` names the two note sweeps or nothing, and
+    twenty-two. ``NEW_SWEEPS`` names the three rail sweeps or nothing, and
     every test here holds both."""
 
     def test_the_committed_fixture_holds_every_sweep_but_a_new_one_it_lacks(self):
         held = _vendored().sweeps
-        self.assertIn(probe.NEW_SWEEPS, (NOTE_SWEEPS, ()))
+        self.assertIn(probe.NEW_SWEEPS, (RAIL_SWEEPS, ()))
         self.assertEqual(list(held), list(redstone_cases.expected_sweeps(held)))
         self.assertLessEqual(set(probe.SWEEPS) - set(held), set(probe.NEW_SWEEPS))
         self.assertIs(probe.HELD_SWEEPS, probe.SWEEPS)
-        self.assertEqual(len(probe.HELD_SWEEPS), 19)
+        self.assertEqual(len(probe.HELD_SWEEPS), 22)
         self.assertEqual(probe.SWEEPS[12:14], TRAPDOOR_SWEEPS)
-        self.assertEqual(probe.SWEEPS[-5:-2], GROUP5_SWEEPS)
-        self.assertEqual(probe.SWEEPS[-2:], NOTE_SWEEPS)
-        self.assertLessEqual(set(probe.SWEEPS) - set(NOTE_SWEEPS), set(held))
-        # Both states: naming the note sweeps, the fixture as it stands and
+        self.assertEqual(probe.SWEEPS[14:17], GROUP5_SWEEPS)
+        self.assertEqual(probe.SWEEPS[17:19], NOTE_SWEEPS)
+        self.assertEqual(probe.SWEEPS[-3:], RAIL_SWEEPS)
+        self.assertLessEqual(set(probe.SWEEPS) - set(RAIL_SWEEPS), set(held))
+        # Both states: naming the rail sweeps, the fixture as it stands and
         # as the run that vendors them leaves it; emptied, only the latter.
-        vendored = tuple(held) + tuple(name for name in NOTE_SWEEPS if name not in held)
+        vendored = tuple(held) + tuple(name for name in RAIL_SWEEPS if name not in held)
         self.assertEqual(vendored, probe.SWEEPS)
-        for new in (NOTE_SWEEPS, ()):
+        for new in (RAIL_SWEEPS, ()):
             with self.subTest(new=new), \
                     mock.patch.object(redstone_cases, "NEW_SWEEPS", new):
                 expected = redstone_cases.expected_sweeps
                 self.assertEqual(expected(vendored), vendored)
                 if new:
                     self.assertEqual(expected(held), tuple(held))
-                elif set(NOTE_SWEEPS) - set(held):
+                elif set(RAIL_SWEEPS) - set(held):
                     self.assertNotEqual(expected(held), tuple(held))
 
     def test_expected_sweeps_leaves_out_a_new_sweep_alone_and_only_where_it_is_not_held(self):
         sweeps = redstone_cases.SWEEPS
-        for new in (NOTE_SWEEPS, TRAPDOOR_SWEEPS):
+        for new in (RAIL_SWEEPS, NOTE_SWEEPS, TRAPDOOR_SWEEPS):
             with self.subTest(new=new), \
                     mock.patch.object(redstone_cases, "NEW_SWEEPS", new):
                 others = tuple(name for name in sweeps if name not in new)
-                self.assertEqual(len(others), 17)
+                self.assertEqual(len(others), 22 - len(new))
                 expected = redstone_cases.expected_sweeps
                 self.assertEqual(expected(others), others)
                 self.assertEqual(expected(sweeps), sweeps)
@@ -2263,7 +2275,8 @@ class HeldSweepTests(unittest.TestCase):
                 self.assertEqual(expected(("hand",)), others)
                 self.assertEqual(expected(()), others)
                 self.assertEqual(expected((*others, new[1])),
-                                 tuple(name for name in sweeps if name != new[0]))
+                                 tuple(name for name in sweeps
+                                       if name not in new or name == new[1]))
                 self.assertEqual(expected((*others, "no_such_sweep")), others)
                 with mock.patch.object(redstone_cases, "NEW_SWEEPS", ()):
                     self.assertEqual(expected(others), sweeps)
@@ -2551,9 +2564,11 @@ class SensorSweepTests(unittest.TestCase):
         self.assertEqual(probe.PREMISES[-len(probe.SENSOR_PREMISES)
                                         - len(probe.TRAPDOOR_PREMISES)
                                         - len(probe.GROUP5_PREMISES)
-                                        - len(probe.GROUP8_PREMISES):],
+                                        - len(probe.GROUP8_PREMISES)
+                                        - len(probe.GROUP10_PREMISES):],
                          (*probe.SENSOR_PREMISES, *probe.TRAPDOOR_PREMISES,
-                          *probe.GROUP5_PREMISES, *probe.GROUP8_PREMISES))
+                          *probe.GROUP5_PREMISES, *probe.GROUP8_PREMISES,
+                          *probe.GROUP10_PREMISES))
 
 
 class TrapdoorSweepTests(unittest.TestCase):
@@ -3008,8 +3023,10 @@ class _GridGame(_Game):
     every case of every sweep answered by the model with ``patched``'s
     patches lifted, and a note update case that asks its neighbor update
     where the unpatched model reads the note block changing refused at the
-    read the grid refuses (:func:`_grid_refusal`) -- the game side refusing,
-    exit 2. ``patched`` is the patch objects to lift while it answers."""
+    read the grid refuses (:func:`_grid_refusal`), and a rail update case
+    that asks it where the unpatched model reads the rail's ``powered``
+    moving refused at ``Level.setBlockAndUpdate`` -- the game side
+    refusing, exit 2. ``patched`` is the patch objects to lift while it answers."""
 
     def __init__(self, *patched):
         super().__init__()
@@ -3025,6 +3042,12 @@ class _GridGame(_Game):
                     raise probe.GameFailed(
                         f"the game side refused note_update {made.index}: a read the "
                         f"grid does not answer: {_grid_refusal(made)}")
+                if made.sweep == "rail_update" and "neighbor" in made.asks \
+                        and probe.rail_pose(made.cells, made.tiles) in ("rising",
+                                                                        "falling"):
+                    raise probe.GameFailed(
+                        f"the game side refused rail_update {made.index}: a read the "
+                        f"grid does not answer: Level.setBlockAndUpdate")
             said = [answers(PlanView.of(made.cells, block_entities=made.tiles),
                             made.asks, made.center) for made in cases]
         finally:
@@ -3073,8 +3096,8 @@ class NoteSweepTests(unittest.TestCase):
         self.assertEqual((probe.CAPS["note_update"], probe.CAPS["note_settle"]),
                          (80, 24))
         self.assertIn("note_settle", redstone_cases.SETTLE_SWEEPS)
-        self.assertEqual(redstone_cases.SWEEPS[-2:], NOTE_SWEEPS)
-        self.assertIn(redstone_cases.NEW_SWEEPS, (NOTE_SWEEPS, ()))
+        self.assertEqual(redstone_cases.SWEEPS[17:19], NOTE_SWEEPS)
+        self.assertFalse(set(NOTE_SWEEPS) & set(redstone_cases.NEW_SWEEPS))
 
     def test_each_neighborhood_holds_four_poses_of_powered_and_instrument(self):
         """A neighborhood's four cases share every cell but the note block's
@@ -3334,6 +3357,485 @@ class NoteSweepTests(unittest.TestCase):
         partly = {f"{owner}.{method}" for owner, method in probe.PARTLY_ASKED_PREMISES}
         self.assertEqual(note & partly, {
             "net.minecraft.world.level.block.NoteBlock.neighborChanged"})
+
+
+RAILS = ("minecraft:rail", "minecraft:powered_rail", "minecraft:activator_rail",
+         "minecraft:detector_rail")
+
+
+def _blind_back(original):
+    """``redstone._find_rail_signal`` with a powered rail's chain blind
+    backward: a mutation of the chain, the forward walk as ``original``
+    walks it."""
+    def find(view, cell, state, forward, depth):
+        if not forward:
+            return False
+        return original(view, cell, state, forward, depth)
+    return find
+
+
+class RailSweepTests(unittest.TestCase):
+    """The three sweeps that ask of the rails: ``rail_update``, a powered
+    or an activator rail at the center of a ball of radius 2, stored
+    unpowered and powered, its shape updates, its signal, its chain either
+    way and whether it survives asked everywhere and its neighbor update
+    only where the model reads it at rest or removed, since the grid
+    answers no write of ``powered``; ``rail_settle``, a lever feeding a
+    run of 1 to 12 rails, a quarter of them broken inside, its twin the
+    last rail flipped; ``rail_turn``, every state of the four rail blocks
+    turned five ways; no waterlogged rail in the two that read a level;
+    the counts a run prints; the draw refused before the game is asked
+    where it is not what the sweep must be; a mutation of the chain caught;
+    the table they classify by, written out; and their premises."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.pools = probe.make_pools()
+
+    def test_the_sweeps_are_numbered_counted_capped_and_made_the_same_twice(self):
+        self.assertEqual(redstone_cases.SWEEPS[-3:], RAIL_SWEEPS)
+        self.assertEqual(len(redstone_cases.SWEEPS), 22)
+        self.assertIn("rail_settle", redstone_cases.SETTLE_SWEEPS)
+        self.assertEqual(tuple(probe.SWEEP_IDS[name] for name in RAIL_SWEEPS),
+                         (18, 19, 20))
+        self.assertEqual(tuple(probe.COUNTS[name] for name in RAIL_SWEEPS),
+                         (4096, 256, 92))
+        self.assertEqual(tuple(probe.CAPS[name] for name in RAIL_SWEEPS), (100, 24, 92))
+        self.assertIn(redstone_cases.NEW_SWEEPS, (RAIL_SWEEPS, ()))
+        for index in (0, 7, 131, 4095):
+            assert_same_case(self, probe.case("rail_update", index, self.pools),
+                             probe.case("rail_update", index, self.pools),
+                             f"rail_update {index}")
+        for index in (0, 1, 2, 6, 7):
+            afresh = {each.index: each
+                      for each in probe.rail_settle_cases.__wrapped__(index // 5)}
+            assert_same_case(self, probe.case("rail_settle", index), afresh[index],
+                             f"rail_settle {index}")
+        self.assertIsNone(probe.case("rail_settle", 3))
+        self.assertNotEqual(probe.case("rail_update", 2, self.pools).cells,
+                            probe.case("rail_update", 4, self.pools).cells)
+        self.assertNotEqual(probe.rail_circuit(1).cells, probe.rail_circuit(2).cells)
+
+    def test_every_state_of_the_four_rails_is_turned_and_the_count_is_the_registry_s(self):
+        """``rail_turn`` is every state of the four rail blocks, counted off
+        the registry -- the plain rail's ten shapes and the other three's six
+        each, powered and not, dry and wet: 92 -- the waterlogged among
+        them, each alone at the center asked its five turns."""
+        made = probe.sweep_cases("rail_turn", self.pools)
+        self.assertEqual(len(made), 92)
+        states = [each.cells[O] for each in made]
+        self.assertEqual(len(set(map(str, states))), 92)
+        self.assertEqual({state.name for state in states}, set(RAILS))
+        self.assertEqual(sum(state.name == "minecraft:rail" for state in states), 20)
+        self.assertEqual(sum(state.properties["waterlogged"] == "true"
+                             for state in states), 46)
+        for each in made:
+            self.assertEqual(list(each.cells), [O])
+            self.assertEqual(each.asks, tuple(f"turn:{turn}" for turn in redstone_cases.TURNS))
+
+    def test_a_turn_is_the_schematic_vocabularys_and_composes_as_the_games_does(self):
+        """The model's turn of every rail state: four quarter turns and two
+        mirrors come back to the state; three quarter turns are the one
+        counterclockwise; the two mirrors together are the half turn; and
+        the turns the game's ``RailShape`` rules give, case by case --
+        ``LEFT_RIGHT`` turning north into south, ``FRONT_BACK`` east into
+        west -- with ``powered`` and ``waterlogged`` kept."""
+        def turned(state, turn):
+            return BlockState.parse(answer(PlanView.of({O: state}), f"turn:{turn}", O))
+
+        self.assertEqual(dict(redstone_cases.TURN_OPS), {
+            "clockwise_90": ("rotate", 1), "clockwise_180": ("rotate", 2),
+            "counterclockwise_90": ("rotate", 3), "left_right": ("mirror", "z"),
+            "front_back": ("mirror", "x")})
+        for state in probe.rail_turn_states():
+            once = turned(state, "clockwise_90")
+            for turn in ("clockwise_90", "clockwise_180", "counterclockwise_90",
+                         "left_right", "front_back"):
+                self.assertEqual({key: value for key, value in turned(state, turn)
+                                  .properties.items() if key != "shape"},
+                                 {key: value for key, value in state.properties.items()
+                                  if key != "shape"}, (state, turn))
+            self.assertEqual(str(turned(turned(turned(once, "clockwise_90"),
+                                               "clockwise_90"), "clockwise_90")),
+                             str(loads_as(state)), state)
+            self.assertEqual(str(turned(turned(once, "clockwise_90"), "clockwise_90")),
+                             str(turned(state, "counterclockwise_90")), state)
+            self.assertEqual(str(turned(turned(state, "left_right"), "left_right")),
+                             str(loads_as(state)), state)
+            self.assertEqual(str(turned(turned(state, "left_right"), "front_back")),
+                             str(turned(state, "clockwise_180")), state)
+        cases = {
+            ("north_south", "clockwise_90"): "east_west",
+            ("ascending_east", "clockwise_90"): "ascending_south",
+            ("ascending_north", "counterclockwise_90"): "ascending_west",
+            ("ascending_east", "left_right"): "ascending_east",
+            ("ascending_north", "left_right"): "ascending_south",
+            ("ascending_east", "front_back"): "ascending_west",
+            ("ascending_north", "front_back"): "ascending_north",
+            ("south_east", "clockwise_90"): "south_west",
+            ("south_east", "left_right"): "north_east",
+            ("south_east", "front_back"): "south_west",
+            ("north_west", "clockwise_180"): "south_east",
+        }
+        for (shape, turn), wanted in cases.items():
+            state = loads_as(f"minecraft:rail[shape={shape},waterlogged=false]")
+            self.assertEqual(turned(state, turn).properties["shape"], wanted,
+                             (shape, turn))
+
+    def test_no_waterlogged_rail_is_drawn_where_a_level_is_read(self):
+        """A waterlogged rail's updates schedule the water's tick, which the
+        grid refuses: neither ``rail_update`` nor ``rail_settle`` draws one,
+        anywhere in a case; and a draw holding one is refused by name."""
+        updates = _first_cases("rail_update", 4096)
+        settles = probe.sweep_cases("rail_settle", self.pools)
+        self.assertEqual(len(settles), 768)
+        self.assertEqual(len({each.circuit for each in settles}), 256)
+        for each in (*updates, *settles):
+            for state in each.cells.values():
+                self.assertFalse(probe._wet_rail(state), (each.sweep, each.index))
+        self.assertEqual(probe.wet_rails((*updates, *settles)), [])
+        wet = updates[0]._replace(cells={**updates[0].cells, O: loads_as(
+            str(updates[0].cells[O]).replace("waterlogged=false", "waterlogged=true"))})
+        self.assertTrue(probe._wet_rail(wet.cells[O]))
+        self.assertEqual(len(probe.wet_rails([wet])), 1)
+        self.assertTrue(any("waterlogged" in fault for fault in probe.rail_faults([wet])))
+
+    def test_the_whole_update_sweep_counts_its_poses_and_draws_what_it_must(self):
+        """Over all 4,096 cases: each center a powered or an activator rail
+        in each of the six straight shapes, half stored unpowered and half
+        powered; the poses the model reads -- the counts a run prints --
+        summing to the cases, each stored pose at rest in at least a
+        quarter of its own cases; the neighbor update asked exactly at rest
+        or removed; and nothing wrong with the draw."""
+        made = _first_cases("rail_update", 4096)
+        poses = probe.rail_poses(made)
+        self.assertEqual(poses, {"resting": 1827, "rising": 1039, "falling": 788,
+                                 "removed": 442, "unknown": 0})
+        self.assertEqual(sum(poses.values()), 4096)
+        self.assertEqual(probe.rail_faults(made), [])
+        self.assertEqual(sum("neighbor" in each.asks for each in made),
+                         poses["resting"] + poses["removed"])
+        centers = collections.Counter((each.cells[O].name, each.cells[O].properties["shape"],
+                                       each.cells[O].properties["powered"])
+                                      for each in made)
+        self.assertEqual(len(centers), 24)
+        self.assertEqual(set(centers.values()), {4096 // 24, 4096 // 24 + 1})
+        for each in made:
+            self.assertEqual(each.asks[:10], (*(f"shape:{side}" for side in probe.SIDES),
+                                              "has", "chain:f", "chain:b", "survives"))
+            self.assertIn(each.asks[10:], ((), ("neighbor",)))
+
+    def test_the_write_is_not_asked(self):
+        """``PoweredRailBlock.updateState`` writes ``powered`` through
+        ``Level.setBlockAndUpdate``, which the grid does not answer, so a
+        rail update case asks its neighbor update exactly where the model
+        reads the rail at rest -- the answer ``none`` -- or removed --
+        ``remove``; and the line a run prints says so."""
+        for made in _first_cases("rail_update", 400):
+            pose = probe.rail_pose(made.cells, made.tiles)
+            self.assertEqual("neighbor" in made.asks, pose in ("resting", "removed"),
+                             made.index)
+            if "neighbor" in made.asks:
+                view = PlanView.of(made.cells, block_entities=made.tiles)
+                self.assertEqual(answer(view, "neighbor", O),
+                                 "none" if pose == "resting" else "remove", made.index)
+        self.assertIn("left unasked", probe.RAIL_UNASKED)
+        self.assertIn("Level.setBlockAndUpdate", probe.RAIL_UNASKED)
+
+    def test_a_run_prints_the_counts(self):
+        scratch = tempfile.mkdtemp(prefix="probe-redstone-rail-")
+        self.addCleanup(shutil.rmtree, scratch, ignore_errors=True)
+        target = os.path.join(scratch, "redstone.json")
+        code, out, _err = _run(["--version", GAME_VERSION, "--check", "--out", target],
+                               counts=GATE_COUNTS, caps=GATE_COUNTS)
+        self.assertEqual(code, 0, out)
+        self.assertFalse(os.path.exists(target))
+        made = _first_cases("rail_update", GATE_COUNTS["rail_update"])
+        poses = probe.rail_poses(made)
+        self.assertTrue(poses["rising"] and poses["falling"] and poses["resting"])
+        line = probe.RAIL_UNASKED.format(
+            cases=len(made), asked=sum("neighbor" in each.asks for each in made), **poses)
+        self.assertIn(line + "\n", out)
+        self.assertRegex(line, r"\Arail_update: 40 cases, \d+ asked their neighbor "
+                               r"update, \d+ where the model reads them at rest and \d+ "
+                               r"removed; \d+ rise and \d+ fall, left unasked")
+
+    def test_a_draw_that_asks_a_changing_pose_is_refused_before_the_game(self):
+        """A probe whose rest test said every pose rests would ask the
+        game the write it cannot answer: the draw is refused first, exit 1,
+        and nothing is asked; and so is one that leaves a resting pose
+        unasked, or stores the two poses unevenly."""
+        made = list(_first_cases("rail_update", 40))
+        self.assertEqual(probe.rail_faults(made), [])
+        with mock.patch.object(probe, "_rail_asks_neighbor", lambda cells, tiles: True):
+            loud = [probe.case("rail_update", index, self.pools) for index in range(40)]
+        faults = probe.rail_faults(loud)
+        self.assertTrue(any("its neighbor update is asked, where the model reads it "
+                            "rising" in fault for fault in faults), faults)
+        quiet = [each._replace(asks=each.asks[:10]) for each in made]
+        self.assertTrue(any("left unasked, where the model reads it resting" in fault
+                            for fault in probe.rail_faults(quiet)))
+        self.assertTrue(any("where the draw stores each in half" in fault
+                            for fault in probe.rail_faults(made[:-1])))
+        game = _Game()
+        scratch = tempfile.mkdtemp(prefix="probe-redstone-rail-")
+        self.addCleanup(shutil.rmtree, scratch, ignore_errors=True)
+        target = os.path.join(scratch, "redstone.json")
+        with mock.patch.object(probe, "_rail_asks_neighbor", lambda cells, tiles: True):
+            code, _out, err = _run(["--version", GAME_VERSION, "--out", target],
+                                   game=game, counts=GATE_COUNTS, caps=GATE_COUNTS)
+        self.assertEqual(code, 1)
+        self.assertIn("the rail sweeps' draw is not what it must be", err)
+        self.assertEqual(game.asked, [])
+        self.assertFalse(os.path.exists(target))
+
+    def test_a_waterlogged_settle_rail_refuses_the_run_before_the_game(self):
+        """A rail settle configuration holding a waterlogged rail refuses the
+        run, exit 1, before the game is asked anything and with nothing
+        written: the run's own refusal, not only the draw's."""
+        drawn = probe._CONFIGURATIONS["rail_settle"]
+
+        def wet(number):
+            made = drawn(number)
+            if number:
+                return made
+            first = made[0]
+            cell = next(cell for cell, state in sorted(first.cells.items())
+                        if state.name in probe.RAIL_BLOCKS)
+            soaked = loads_as(str(first.cells[cell]).replace("waterlogged=false",
+                                                              "waterlogged=true"))
+            self.assertTrue(probe._wet_rail(soaked))
+            return (first._replace(cells={**first.cells, cell: soaked}), *made[1:])
+
+        game = _Game()
+        scratch = tempfile.mkdtemp(prefix="probe-redstone-rail-")
+        self.addCleanup(shutil.rmtree, scratch, ignore_errors=True)
+        target = os.path.join(scratch, "redstone.json")
+        with mock.patch.dict(probe._CONFIGURATIONS, {"rail_settle": wet}):
+            code, _out, err = _run(["--version", GAME_VERSION, "--out", target],
+                                   game=game, counts=GATE_COUNTS, caps=GATE_COUNTS)
+        self.assertEqual(code, 1, err)
+        self.assertIn("the rail sweeps' draw is not what it must be", err)
+        self.assertIn("rail_settle 0: a waterlogged rail at", err)
+        self.assertEqual(game.asked, [])
+        self.assertFalse(os.path.exists(target))
+
+    def test_gate_2_holds_each_pose_to_the_games_own_answers(self):
+        """Which poses go unasked is the model's reading alone, so gate 2
+        holds it to the answers every case does ask: a rail left unasked must
+        survive and its stored ``powered`` must not be what the game computes
+        of ``has``, ``chain:f`` and ``chain:b``; one asked and answered
+        ``none`` must be. The model's own answers pass; each departure is a
+        fault; and a run whose rest test reads one resting rail as rising is
+        refused by the gate, exit 1 and nothing written."""
+        made = _first_cases("rail_update", 40)
+        said = [list(_model_answers(each)) for each in made]
+        self.assertEqual(probe.check_cases(made, said), [])
+        poses = [probe.rail_pose(each.cells, each.tiles) for each in made]
+        rest = poses.index("resting")
+        moving = next(at for at, pose in enumerate(poses)
+                      if pose in ("rising", "falling"))
+
+        def answered(at, **change):
+            asks = list(made[at].asks)
+            found = list(said[at])
+            for token, value in change.items():
+                found[asks.index(token.replace("_", ":"))] = value
+            return found
+
+        unasked = made[rest]._replace(asks=made[rest].asks[:10])
+        faults = probe.check_cases([unasked], [said[rest][:10]])
+        self.assertTrue(any("at rest in the game, where the model read its powered "
+                            "moving" in fault for fault in faults), faults)
+        stored = made[moving].cells[O].properties["powered"] == "true"
+        still = answered(moving, has="1" if stored else "0", chain_f="0", chain_b="0")
+        faults = probe.check_cases([made[moving]], [still])
+        self.assertTrue(any("at rest in the game" in fault for fault in faults), faults)
+        faults = probe.check_cases([made[moving]], [answered(moving, survives="0")])
+        self.assertTrue(any("does not survive there" in fault for fault in faults), faults)
+        stored = made[rest].cells[O].properties["powered"] == "true"
+        flipped = answered(rest, has="0" if stored else "1", chain_f="0", chain_b="0")
+        faults = probe.check_cases([made[rest]], [flipped])
+        self.assertTrue(any("answered none" in fault for fault in faults), faults)
+        target_cells = made[rest].cells
+        reading = probe.rail_pose
+
+        def misread(cells, tiles):
+            found = reading(cells, tiles)
+            if cells == target_cells:
+                return "rising" if found == "resting" else found
+            return found
+
+        game = _Game()
+        scratch = tempfile.mkdtemp(prefix="probe-redstone-rail-")
+        self.addCleanup(shutil.rmtree, scratch, ignore_errors=True)
+        target = os.path.join(scratch, "redstone.json")
+        with mock.patch.object(probe, "rail_pose", misread):
+            code, out, err = _run(["--version", GAME_VERSION, "--out", target],
+                                  game=game, counts=GATE_COUNTS, caps=GATE_COUNTS)
+        self.assertEqual(code, 1, out + err)
+        self.assertIn(f"rail update {made[rest].index}: stored powered=", out)
+        self.assertIn("where the model read its powered moving", out)
+        self.assertFalse(os.path.exists(target))
+
+    def test_a_mutation_of_the_chain_is_caught(self):
+        """A chain blind backward reads otherwise than the game wherever a
+        rail is carried only from behind: the run over the same cases with
+        the model as it stands passes, and the mutated one refuses, nonzero
+        and nothing written -- the game side refusing a neighbor update the
+        mutated model reads at rest where the rail's ``powered`` moves, or
+        the answers disagreeing at ``chain:b``."""
+        counts = {**GATE_COUNTS, "rail_update": 40}
+        made = _first_cases("rail_update", 40)
+        backed = [each for each in made
+                  if answer(PlanView.of(each.cells, block_entities=each.tiles),
+                            "chain:b", O) == "1"]
+        self.assertTrue(backed)
+        scratch = tempfile.mkdtemp(prefix="probe-redstone-rail-")
+        self.addCleanup(shutil.rmtree, scratch, ignore_errors=True)
+        target = os.path.join(scratch, "redstone.json")
+        code, out, _err = _run(["--version", GAME_VERSION, "--check", "--out", target],
+                               game=_GridGame(), counts=counts, caps=counts)
+        self.assertEqual(code, 0, out)
+        blind = mock.patch.object(redstone, "_find_rail_signal",
+                                  _blind_back(redstone._find_rail_signal))
+        blind.start()
+        try:
+            code, out, err = _run(["--version", GAME_VERSION, "--out", target],
+                                  game=_GridGame(blind), counts=counts, caps=counts)
+        finally:
+            blind.stop()
+        self.assertIn(code, (1, 2), out + err)
+        self.assertTrue("chain:b" in out or "Level.setBlockAndUpdate" in err, out + err)
+        self.assertFalse(os.path.exists(target))
+
+    def test_a_settle_configuration_is_at_rest_but_its_flipped_rail(self):
+        """Gate 2 over the model's own answers: every powered or activator
+        rail of a rail settle configuration is stored as the game computes
+        it, the thrown lever carrying an unbroken run nine rails and no
+        further, and a twin's flipped last rail is not; and a twin whose
+        flipped rail the game found at rest is refused, as is a rail the
+        game reads otherwise than it is stored."""
+        made = [each for number in range(24) for each in probe.rail_settle_cases(number)]
+        said = [_model_answers(each) for each in made]
+        self.assertEqual(probe.check_cases(made, said), [])
+        for number in range(256):
+            circuit = probe.rail_circuit(number)
+            spine = circuit.spines[0]
+            if "unbroken" not in spine.kinds:
+                continue
+            worked = probe.rail_settle_cases(number)[1]
+            self.assertEqual([worked.loads[rail] for rail in spine.lamps],
+                             ["powered"] * min(9, len(spine.lamps))
+                             + ["unpowered"] * max(0, len(spine.lamps) - 9), number)
+        twin = next(each for each in made if each.kind == "twin")
+        cell = ",".join(map(str, twin.lamp))
+        stored = twin.cells[twin.lamp].properties["powered"] == "true"
+        rested = [("1" if stored else "0") if token == f"has@{cell}" else
+                  ("0" if token in (f"chain:f@{cell}", f"chain:b@{cell}") else answer_)
+                  for token, answer_ in zip(twin.asks, _model_answers(twin))]
+        faults = probe.check_cases([twin], [rested])
+        self.assertTrue(any("the twin's flipped rail" in fault for fault in faults), faults)
+        worked = next(each for each in made if each.kind == "worked")
+        first = ",".join(map(str, probe.rail_circuit(worked.circuit).spines[0].lamps[0]))
+        wrong = [("0" if token == f"has@{first}" else answer_)
+                 for token, answer_ in zip(worked.asks, _model_answers(worked))]
+        faults = probe.check_cases([worked], [wrong])
+        self.assertTrue(any(f"does not find the rail @{first} at rest" in fault
+                            for fault in faults), faults)
+
+    def test_a_quarter_of_the_runs_are_broken_inside(self):
+        """Every circuit's run is 1 to 12 rails of one block along one of
+        four ways from its lever, each on stone; about a quarter of those
+        three or more long break inside with a rail of the other block, a
+        plain rail or a rail across the line, never at either end; the
+        strata cover every way, both blocks, every kind of break and the
+        lengths about the chain's reach of nine."""
+        kinds = collections.Counter()
+        for number in range(256):
+            circuit = probe.rail_circuit(number)
+            spine = circuit.spines[0]
+            kinds.update(spine.kinds)
+            rails = [cell for cell, state in circuit.cells.items()
+                     if "BaseRailBlock" in classes_of(state.name)]
+            self.assertTrue(1 <= len(rails) <= 12, number)
+            for cell in rails:
+                self.assertEqual(circuit.cells[(cell[0], -1, cell[2])].name,
+                                 "minecraft:stone", number)
+            broken = set(rails) - set(spine.lamps)
+            self.assertEqual(len(broken), 0 if "unbroken" in spine.kinds else 1, number)
+            self.assertNotIn(spine.end, broken)
+        self.assertEqual(kinds["unbroken"] + sum(kinds[f"broken by {kind}"]
+                                                 for kind in probe.RAIL_BREAKS), 256)
+        self.assertTrue(40 <= 256 - kinds["unbroken"] <= 80, kinds)
+        for word in ("runs east", "runs west", "runs south", "runs north",
+                     "block powered_rail", "block activator_rail", "run 1",
+                     "run 2 to 8", "run 9", "run 10 to 12", "broken by other",
+                     "broken by plain", "broken by across"):
+            self.assertTrue(kinds[word], word)
+
+    def test_the_rail_families_are_a_copy_written_out(self):
+        """``GROUP10_FAMILIES`` is the two rail classes, written out, not the
+        model's table, their words the ones the model judges them by today;
+        a rail settle configuration asks of every rail of them and nothing
+        else."""
+        self.assertEqual(dict(probe.GROUP10_FAMILIES),
+                         {"PoweredRailBlock": "powered rail", "RailBlock": "rail"})
+        self.assertIsNot(probe.GROUP10_FAMILIES, redstone.FAMILIES)
+        for name, word in probe.GROUP10_FAMILIES.items():
+            self.assertEqual(redstone.FAMILIES.get(name), word, name)
+        made = probe.rail_settle_cases(0)[0]
+        asked = {token.partition("@")[2] for token in made.asks}
+        for cell in made.cells:
+            word = probe._family_word(made.cells[cell], probe.GROUP10_FAMILIES)
+            self.assertEqual(",".join(map(str, cell)) in asked, word is not None, cell)
+        rail = next(state for state in made.cells.values()
+                    if state.name in probe.RAIL_BLOCKS)
+        with mock.patch.object(redstone, "FAMILIES",
+                               MappingProxyType({**redstone.FAMILIES,
+                                                 "PoweredRailBlock": "changed"})):
+            self.assertEqual(probe._family_word(rail, probe.GROUP10_FAMILIES),
+                             "powered rail")
+
+    def test_the_rails_methods_are_among_the_premises_and_the_unasked_named(self):
+        named = {f"{owner}.{method}" for owner, methods in probe.PREMISES
+                 for method in methods}
+        block = "net.minecraft.world.level.block."
+        rails = {block + method for method in (
+            "PoweredRailBlock.updateState", "PoweredRailBlock.findPoweredRailSignal",
+            "PoweredRailBlock.isSameRailWithPower", "PoweredRailBlock.rotate",
+            "PoweredRailBlock.mirror", "BaseRailBlock.neighborChanged",
+            "BaseRailBlock.shouldBeRemoved", "BaseRailBlock.canSurvive",
+            "BaseRailBlock.updateShape", "BaseRailBlock.rotate", "BaseRailBlock.mirror",
+            "RailBlock.updateState", "RailBlock.rotate", "RailBlock.mirror",
+            "DetectorRailBlock.rotate", "DetectorRailBlock.mirror")}
+        self.assertEqual({f"{owner}.{method}" for owner, methods in probe.GROUP10_PREMISES
+                          for method in methods}, rails)
+        self.assertLessEqual(rails, named)
+        self.assertEqual(probe.PREMISES[-len(probe.GROUP10_PREMISES):],
+                         probe.GROUP10_PREMISES)
+        unasked = {f"{owner}.{method}" for owner, method in probe.UNASKED_PREMISES}
+        self.assertEqual(rails & unasked, {block + "RailBlock.updateState"})
+        partly = {f"{owner}.{method}" for owner, method in probe.PARTLY_ASKED_PREMISES}
+        self.assertEqual(rails & partly, {block + "PoweredRailBlock.updateState",
+                                          block + "BaseRailBlock.neighborChanged"})
+
+    def test_the_java_asks_the_chain_by_reflection_and_turns_by_the_games_enums(self):
+        """``chain`` is ``findPoweredRailSignal`` at depth 0, reached by
+        reflection, since it is protected, asked of a powered rail alone;
+        ``turn`` is ``BlockState.rotate`` and ``mirror`` by the game's own
+        ``Rotation`` and ``Mirror``; neither is a kind that writes."""
+        for text in ('case "chain":', 'case "turn":',
+                     'reflect(PoweredRailBlock.class, "findPoweredRailSignal", Level.class,',
+                     'BlockPos.class, BlockState.class, boolean.class, int.class)',
+                     'flag(parts[1], "f", "b", token), 0)',
+                     "s.rotate(Rotation.valueOf(turn))", "s.mirror(Mirror.valueOf(turn))",
+                     "import net.minecraft.world.level.block.PoweredRailBlock;",
+                     "import net.minecraft.world.level.block.Rotation;",
+                     "import net.minecraft.world.level.block.Mirror;"):
+            self.assertIn(text, probe.PROBE, text)
+        writing = re.search(r"WRITING\s*=\s*Set\.of\(([^)]*)\)", probe.PROBE)
+        self.assertEqual(writing.group(1), '"shape", "neighbor", "tick"')
 
 
 class HandItemTests(unittest.TestCase):
@@ -4095,6 +4597,126 @@ class CitationTests(unittest.TestCase):
             self.assertFalse(self.ANY.search(plain), plain)
         self.assertFalse(any(pattern.search(probe.GETTER_WHY) for pattern in self.BARRED))
         self.assertFalse(self.ANY.search(probe.GETTER_WHY))
+
+
+#: ``PoweredRailBlock.findPoweredRailSignal``'s step for each straight shape
+#: (javap, 26.4, 51-229), written out here apart from the model's table, so
+#: that what the sweep must draw is not read off what it tests:
+#: ``(forward, back)``, each ``(dx, dy, dz, flat)`` -- the cell the walk
+#: looks at, and whether it looks at the cell under that one too -- and the
+#: line the next rail is tested against.
+_RAIL_LOOKS = MappingProxyType({
+    "north_south": (((0, 0, 1, True), (0, 0, -1, True)), "north_south"),
+    "east_west": (((-1, 0, 0, True), (1, 0, 0, True)), "east_west"),
+    "ascending_east": (((-1, 0, 0, True), (1, 1, 0, False)), "east_west"),
+    "ascending_west": (((-1, 1, 0, False), (1, 0, 0, True)), "east_west"),
+    "ascending_north": (((0, 0, 1, True), (0, 1, -1, False)), "north_south"),
+    "ascending_south": (((0, 1, 1, False), (0, 0, -1, True)), "north_south"),
+})
+
+#: The shapes lying across each line (``isSameRailWithPower``, javap, 26.4,
+#: 31-98): flat, and climbing either way across it.
+_RAIL_ACROSS = MappingProxyType({
+    "north_south": ("east_west", "ascending_east", "ascending_west"),
+    "east_west": ("north_south", "ascending_north", "ascending_south"),
+})
+
+_SLOPES = ("ascending_east", "ascending_west", "ascending_north", "ascending_south")
+
+
+@unittest.skipUnless("rail_update" in probe.SWEEP_IDS,
+                     "rail_update is not drawn yet: these hold what it must draw "
+                     "once it is")
+class RailUpdateDrawTests(unittest.TestCase):
+    """What ``rail_update`` must draw for the game to hold the rail chain's
+    step and shape test, skipped until the sweep is drawn and red from then
+    on if it does not draw them.
+
+    A rail of the center's own block lying across the center's line, at a
+    cell the center's chain looks at, is refused by its shape alone only
+    where it is stored powered and has a neighbor signal of its own:
+    unpowered, its stored ``powered`` refuses it first, and powered with no
+    signal and nothing in line, the walk past it finds nothing either way.
+    So the sweep draws that pose for each line, the across rail flat and
+    climbing either way across it -- six poses, where nothing else asks the
+    game the across test. And each of the four slopes stands at the center
+    carried by its chain each way, so that each slope's step is asked of the
+    game both ways, the way up included, where the walk looks a level up
+    and not under the cell.
+
+    The plain rail's rule is no part of this sweep, whose center is a
+    powered or an activator rail: the model judges a plain rail at rest
+    where it has a signal source beside it and three potential connections,
+    and calls that unjudged, while the game re-shapes it only where the
+    block whose change updates it is a signal source
+    (``RailBlock.updateState``, javap, 26.4). No sweep holds that rule."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.made = _first_cases("rail_update", probe.COUNTS["rail_update"])
+
+    @staticmethod
+    def _looks(center, cell):
+        """Every cell the chain of the straight rail ``center`` at ``cell``
+        looks at, at depth 0, with the line it tests a rail there against:
+        ``(forward, look, line)``."""
+        steps, line = _RAIL_LOOKS[center.properties["shape"]]
+        for forward, (dx, dy, dz, flat) in zip((True, False), steps):
+            at = (cell[0] + dx, cell[1] + dy, cell[2] + dz)
+            yield forward, at, line
+            if flat:
+                yield forward, (at[0], at[1] - 1, at[2]), line
+
+    def _centers(self):
+        """``(case, its center's state, a view of it)`` for each case whose
+        center holds a powered or an activator rail of a straight shape."""
+        for made in self.made:
+            center = made.cells.get(made.center)
+            if center is None or center.name not in ("minecraft:powered_rail",
+                                                     "minecraft:activator_rail"):
+                continue
+            if center.properties.get("shape") not in _RAIL_LOOKS:
+                continue
+            yield made, center, PlanView.of(made.cells, block_entities=made.tiles)
+
+    def test_an_across_rail_with_its_own_neighbor_signal_is_drawn_flat_and_on_both_slopes(self):
+        wanted = {(line, shape) for line, shapes in _RAIL_ACROSS.items() for shape in shapes}
+        found: dict = {}
+        for made, center, view in self._centers():
+            for _forward, at, line in self._looks(center, made.center):
+                other = made.cells.get(at)
+                if (other is None or other.name != center.name
+                        or other.properties.get("powered") != "true"
+                        or other.properties.get("shape") not in _RAIL_ACROSS[line]):
+                    continue
+                if redstone.powered(view, at) is True:
+                    found.setdefault((line, other.properties["shape"]), made.index)
+        self.assertEqual(sorted(wanted - set(found)), [],
+                         "rail_update draws no rail of the center's own block, powered and "
+                         "with a neighbor signal of its own, lying across the center's line "
+                         "where its chain looks, for these (line, shape) poses")
+
+    def test_every_slope_is_carried_by_its_chain_each_way(self):
+        wanted = {(slope, forward) for slope in _SLOPES for forward in (True, False)}
+        found: dict = {}
+        for made, center, view in self._centers():
+            shape = center.properties["shape"]
+            if shape not in _SLOPES:
+                continue
+            for forward in (True, False):
+                if redstone.rail_chain(view, made.center, forward) is True:
+                    found.setdefault((shape, forward), made.index)
+        self.assertEqual(sorted(wanted - set(found)), [],
+                         "rail_update stands no slope at its center carried by its chain "
+                         "these (shape, forward) ways")
+
+    def test_every_slope_stands_at_the_center_of_both_blocks(self):
+        found = {(center.name, center.properties["shape"])
+                 for _made, center, _view in self._centers()}
+        wanted = {(name, slope) for name in ("minecraft:powered_rail",
+                                             "minecraft:activator_rail")
+                  for slope in _SLOPES}
+        self.assertEqual(sorted(wanted - found), [])
 
 
 if __name__ == "__main__":

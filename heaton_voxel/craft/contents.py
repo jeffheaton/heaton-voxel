@@ -2,8 +2,8 @@
 of items (:class:`Stack`), what a firework rocket carries
 (:class:`Fireworks`, its stars :class:`Star`), a book a lectern holds
 (:class:`Book`), what one block entity holds (:class:`Contents`), and an
-item frame, a minecart or a painting in a cell (:class:`Occupant`, with
-:class:`Placed` for one read back).
+item frame, a minecart, a painting or a villager in a cell
+(:class:`Occupant`, with :class:`Placed` for one read back).
 
 Each value is immutable, hashable and picklable, and built by constructors
 named by what it holds::
@@ -19,6 +19,7 @@ named by what it holds::
     Occupant.item_frame(Stack("iron_ingot"), on="north", rotation=3)
     Occupant.minecart("hopper", [Stack("iron_ingot", 64)])
     Occupant.painting("kebab", on="south")
+    Occupant.villager("snow")
 
 **Written as the game stores it.** ``nbt(data_version)`` is the game's own
 empty block entity or entity of the value's kind at that DataVersion, read
@@ -85,6 +86,19 @@ javap, 26.3 and 26.2). Any other difference from what the value would
 write reads raw: kept as stored with its DataVersion, never refused, never
 dropped and never converted.
 
+**A villager is written unemployed** (:meth:`Occupant.villager`): of a type
+the game has, level 1 with no profession, and able to pick up what lies
+round it, as a villager the game makes is. What the game moves once it has
+one -- its profession and level, what it offers and has learned, its
+memories, inventory, health, and where in its cell it stands and looks --
+is play when it is read back. A profession is named by its word
+(:data:`PROFESSIONS`, the workstation each takes in :data:`JOB_SITES`), its
+id joined by :func:`profession_id`, so no hand-written file spells one.
+
+**A cart on a rail** stands a sixteenth over its cell's floor, off the
+ground (``Occupant.nbt(..., on_rail=True)``), where the game leaves one: a
+cart written on its floor over a rail is moved there at its first tick.
+
 Nothing here writes a world or imports ``craft.build``, so the parts, the
 writer and the scenarios all build on it.
 """
@@ -112,6 +126,7 @@ from ..nbt import (
     TagIntArray,
     TagList,
     TagLongArray,
+    TagShort,
     TagString,
     decode,
     encode,
@@ -132,11 +147,11 @@ from .redstone import OPPOSITE, STEP, _f32, container_strength, least_count
 
 __all__ = ["BOOK_PAGES", "Book", "CONTAINERS", "COMPONENTS", "Contents",
            "ENTITY_KINDS", "FACINGS", "FIREWORK_COLORS", "FIREWORK_FLIGHTS",
-           "FIREWORK_SHAPES", "Fireworks",
+           "FIREWORK_SHAPES", "Fireworks", "JOB_SITES",
            "KINDS", "MINECART_KINDS", "Occupant", "PAINTING_VARIANTS",
-           "Placed", "ROCKET_STARS", "Stack", "Star",
+           "PROFESSIONS", "Placed", "ROCKET_STARS", "Stack", "Star",
            "container_signal", "entity_version_fault", "kind_of", "noun",
-           "version_fault"]
+           "profession_id", "version_fault"]
 
 #: The generated contents table, which every value reads unless it is
 #: handed one ``tools/probe_contents.py`` composed in memory (``facts=``).
@@ -167,10 +182,10 @@ CONTAINERS = ("minecraft:barrel", "minecraft:blast_furnace", "minecraft:brewing_
               "minecraft:trapped_chest")
 
 #: The entity types an :class:`Occupant` is: the two item frames, the
-#: plain, chest and hopper minecarts, and the painting.
+#: plain, chest and hopper minecarts, the painting and the villager.
 ENTITY_KINDS = ("minecraft:chest_minecart", "minecraft:glow_item_frame",
                 "minecraft:hopper_minecart", "minecraft:item_frame", "minecraft:minecart",
-                "minecraft:painting")
+                "minecraft:painting", "minecraft:villager")
 
 #: The item components a value here writes: a stack's name, a rocket's
 #: flight and stars (:class:`Fireworks`), and a book's content, written or
@@ -237,6 +252,64 @@ FACINGS: tuple[str, ...] = FACES
 MINECART_KINDS = ("plain", "chest", "hopper")
 
 _NAMESPACE = "minecraft"
+
+#: Each profession a villager takes from a job site, by its word, with the
+#: workstation whose job site it is: thirteen rows, read off the 26.4 jar
+#: (``VillagerProfession``'s keys and ``heldJobSite``, ``PoiTypes``' blocks;
+#: javap), in the game's order. The nitwit, which takes none, is not here.
+#: A leatherworker's job site is any of the four cauldrons, empty or
+#: holding water, lava or powder snow; the empty one is named.
+JOB_SITES = MappingProxyType({
+    "armorer": "minecraft:blast_furnace",
+    "butcher": "minecraft:smoker",
+    "cartographer": "minecraft:cartography_table",
+    "cleric": "minecraft:brewing_stand",
+    "farmer": "minecraft:composter",
+    "fisherman": "minecraft:barrel",
+    "fletcher": "minecraft:fletching_table",
+    "leatherworker": "minecraft:cauldron",
+    "librarian": "minecraft:lectern",
+    "mason": "minecraft:stonecutter",
+    "shepherd": "minecraft:loom",
+    "toolsmith": "minecraft:smithing_table",
+    "weaponsmith": "minecraft:grindstone",
+})
+
+#: The professions a villager here holds, by their words: ``none``, the
+#: profession a villager is written with and holds until it takes a job
+#: site, then the thirteen of :data:`JOB_SITES`.
+PROFESSIONS = ("none", *JOB_SITES)
+
+
+def profession_id(word) -> str:
+    """The id of the profession ``word`` names, one of :data:`PROFESSIONS`:
+    the game's namespace joined to the word, which is how every hand-written
+    file here makes one, so none spells a profession's id whole. Refused
+    (``NBTError``): a word that is no profession here, a whole id among
+    them, which is asked for by its word (``TypeError`` for no text)."""
+    if not isinstance(word, str):
+        raise TypeError(f"a profession is named by its word, not {word!r}")
+    if word not in PROFESSIONS:
+        raise NBTError(f"a profession is named by its word, one of "
+                       f"{', '.join(PROFESSIONS)}, not {word!r}")
+    return f"{_NAMESPACE}:{word}"
+
+
+#: The types a villager is, by id: every type the game gives a villager,
+#: ``biomes.VILLAGER_KINDS``, which this cannot import (contents stands on
+#: the generated tables alone) and the tests hold it to. The game reads a
+#: type it lacks as plains without a word (a case of
+#: ``fixtures/contents_cases.py`` shows it), so no other is written.
+_VILLAGER_KINDS = tuple(f"{_NAMESPACE}:{word}" for word in (
+    "desert", "jungle", "plains", "savanna", "snow", "swamp", "taiga"))
+
+_VILLAGER = "minecraft:villager"
+
+#: How far over its cell's floor a cart on a rail stands, where the game
+#: leaves one at its first tick (``OldMinecartBehavior``; a cart written on
+#: its floor over a rail with ``OnGround:1b`` is rewritten so at tick 1,
+#: and one written so is unchanged, in the group's development runs).
+_ON_RAIL = 0.0625
 _HOPPER = "minecraft:hopper"
 _COMPARATOR = "minecraft:comparator"
 _BREWING_STAND = "minecraft:brewing_stand"
@@ -369,14 +442,24 @@ _INTENT_KEYS = MappingProxyType({
 _BURN_RECORD = ("RecipesUsed", "cooking_total_time", "lit_total_time",
                 "speed_multiplier")
 
+def _villager_data(villager_type: str) -> TagCompound:
+    """A villager's ``VillagerData`` as it is written: level 1, profession
+    none, of ``villager_type``, keys in the order ``to_snbt`` writes them."""
+    return TagCompound((("level", TagInt(1)),
+                        ("profession", TagString(profession_id("none"))),
+                        ("type", TagString(villager_type))))
+
+
 #: The keys an occupant's intent writes, with their tag types, and the
 #: game's own value for each (an empty frame writes no ``Item``). A
 #: painting's ``variant`` has none: every painting holds one, which its
-#: intent writes always (:data:`_ALWAYS_INTENT`).
+#: intent writes always (:data:`_ALWAYS_INTENT`), as a villager's
+#: ``CanPickUpLoot`` and ``VillagerData`` are.
 _ENTITY_INTENT = MappingProxyType({"Item": TagCompound, "ItemRotation": TagByte,
                                    "Fixed": TagByte, "Invisible": TagByte,
                                    "Items": TagList, "Enabled": TagByte,
-                                   "variant": TagString})
+                                   "variant": TagString, "CanPickUpLoot": TagByte,
+                                   "VillagerData": TagCompound})
 _ENTITY_DEFAULTS = MappingProxyType({"ItemRotation": 0, "Fixed": 0,
                                      "Invisible": 0, "Items": [], "Enabled": 1})
 
@@ -384,23 +467,69 @@ _ENTITY_DEFAULTS = MappingProxyType({"ItemRotation": 0, "Fixed": 0,
 #: template therefore lacks as it lacks its placement: a painting's
 #: ``variant``, which ``Painting.addAdditionalSaveData`` saves whatever the
 #: painting is (``VariantUtils.writeVariant``, javap 26.3), so no painting
-#: is empty of it. The probe reads a kind's template off a case whose
-#: intent holds these alone, less these and its placement.
+#: is empty of it; and a villager's ``CanPickUpLoot``, written ``1b`` as a
+#: villager the game makes holds it (``Villager``'s constructor, javap
+#: 26.4), where one loaded without it holds ``0b`` and picks nothing up
+#: (``Mob.readAdditionalSaveData``; the witness ``w.villager_loot``), and
+#: its ``VillagerData``, its type with level 1 and no profession: a
+#: villager loaded without one saves ``VillagerDataFinalized:0b``, and
+#: ``1b`` once loaded and saved again, so only one given its data is a
+#: fixed point (the contents probe's development run of 2026-12-14). The
+#: probe reads a kind's template off a case whose intent holds these alone,
+#: less these and its placement.
 _ALWAYS_INTENT = MappingProxyType({
-    kind: ("variant",) if kind == _PAINTING else () for kind in ENTITY_KINDS})
+    kind: (("variant",) if kind == _PAINTING
+           else ("CanPickUpLoot", "VillagerData") if kind == _VILLAGER else ())
+    for kind in ENTITY_KINDS})
 
 #: The keys each entity kind's placement writes, which its template lacks:
 #: a frame's ``Facing`` and a painting's ``facing`` (a byte of the
 #: game's 3D and 2D orders), and for both the ``Pos``, ``Rotation`` and
 #: ``block_pos`` the game computes from that facing and their cell; a
-#: cart's ``OnGround`` and ``Pos``; and every kind's ``UUID``.
+#: cart's ``OnGround`` and ``Pos``; a villager's ``Pos`` and ``Rotation``,
+#: which it is written looking south at (the game's own empty villager
+#: looks so); and every kind's ``UUID``.
 _PLACEMENT = MappingProxyType({
     kind: (("Facing", "Pos", "Rotation", "UUID", "block_pos")
            if kind in _FRAMES
            else ("Pos", "Rotation", "UUID", "block_pos", "facing")
            if kind == _PAINTING
+           else ("Pos", "Rotation", "UUID") if kind == _VILLAGER
            else ("OnGround", "Pos", "UUID"))
     for kind in ENTITY_KINDS})
+
+#: What a villager holds that the game moves once it stands in a world,
+#: by the keys ``Entity``, ``LivingEntity``, ``Mob``, ``AgeableMob``,
+#: ``AbstractVillager`` and ``Villager`` save (``addAdditionalSaveData``,
+#: javap 26.4): where it stands in its cell and looks, how it moves, its
+#: air, fire, frost and portal time; its health, hurts, effects,
+#: attributes and what hurt it last, the bed it sleeps in, what its hands
+#: hold; its age; its brain's memories (its job site among them), its food,
+#: inventory and offers, its experience, its gossip and its restocks; and
+#: of its ``VillagerData`` the profession and level it takes, its type
+#: compared. Each is play when it is read back: never compared, whatever
+#: it holds, present or not, but that a baby or a dying villager is another
+#: (:data:`_VILLAGER_BOUNDS`).
+_VILLAGER_PLAY = ("AbsorptionAmount", "Age", "AgeLocked", "Air", "Brain",
+                  "DeathTime", "FallFlying", "Fire", "FoodLevel", "ForcedAge",
+                  "Gossips", "Health", "HurtTime", "Inventory",
+                  "LastGossipDecay", "LastRestock", "Motion", "Offers",
+                  "OnGround", "PortalCooldown", "Pos", "RestocksToday",
+                  "Rotation", "TicksFrozen", "VillagerData", "Xp",
+                  "active_effects", "attributes", "current_explosion_impact_pos",
+                  "current_impulse_context_reset_grace_time", "drop_chances",
+                  "equipment", "fall_distance", "invulnerable_time",
+                  "last_hurt_by_mob", "last_hurt_by_player",
+                  "last_hurt_by_player_memory_time", "sleeping_pos",
+                  "ticks_since_last_hurt_by_mob")
+
+#: The play keys of :data:`_VILLAGER_PLAY` the game moves only so far for
+#: the villager written: each key, the tag type the game saves it in, and
+#: what of it is another villager -- a baby, or one dying
+#: (:func:`_villager_read`).
+_VILLAGER_BOUNDS = (("Age", TagInt, lambda v: int(v) < 0),
+                    ("DeathTime", TagShort, lambda v: int(v) > 0),
+                    ("Health", TagFloat, lambda v: not float(v) > 0.0))
 
 #: A container cart's slots, by its word.
 _CART_SLOTS = MappingProxyType({"chest": 27, "hopper": 5})
@@ -2403,6 +2532,33 @@ def _painting_variant(variant) -> str:
     return whole
 
 
+def _villager_kind(villager_type) -> str:
+    """``villager_type`` as one of the types a villager is, by id, a bare
+    name taken as minecraft's, else the refusal of it."""
+    if not isinstance(villager_type, str):
+        raise TypeError(f"a villager's type is named by its id, not "
+                        f"{villager_type!r}")
+    whole = (villager_type if ":" in villager_type
+             else f"{_NAMESPACE}:{villager_type}")
+    if whole not in _VILLAGER_KINDS:
+        raise NBTError(
+            f"a villager's type is one of {', '.join(_VILLAGER_KINDS)}, not "
+            f"{villager_type!r} -- the game reads a type it lacks as plains, "
+            f"and says nothing")
+    return whole
+
+
+def _rail_flag(on_rail, occupant) -> bool:
+    """``on_rail`` if it is a bool that ``occupant`` takes: true only for a
+    minecart; a raw occupant takes either, keeping its own placement."""
+    if not isinstance(on_rail, bool):
+        raise TypeError(f"on_rail is True or False, not {on_rail!r}")
+    if on_rail and occupant._raw is None and occupant.kind not in _CART_WORD:
+        raise NBTError(f"only a minecart stands on a rail: on_rail= is for a "
+                       f"minecart, not {noun(occupant.kind)}")
+    return on_rail
+
+
 def _hung_side(on: str) -> str:
     """The block a frame hung on its cell's ``on`` side hangs on, in words:
     ``the block below it`` or ``above it`` for ``down`` and ``up``, and
@@ -2416,7 +2572,7 @@ def _hung_side(on: str) -> str:
 
 def _made_occupant(kind: str, *, on=None, item=None, rotation=0, fixed=False,
                    invisible=False, items=(), enabled=None,
-                   variant=None) -> "Occupant":
+                   variant=None, villager_type=None) -> "Occupant":
     """A typed occupant of ``kind``."""
     value = object.__new__(Occupant)
     set_ = object.__setattr__
@@ -2424,7 +2580,7 @@ def _made_occupant(kind: str, *, on=None, item=None, rotation=0, fixed=False,
                         ("_rotation", rotation), ("_fixed", fixed),
                         ("_invisible", invisible), ("_items", items),
                         ("_enabled", enabled), ("_variant", variant),
-                        ("_raw", None),
+                        ("_type", villager_type), ("_raw", None),
                         ("_raw_version", None), ("_raw_cell", None)):
         set_(value, slot, given)
     set_(value, "_key", ("typed", kind, on, to_snbt(value.intent())))
@@ -2455,7 +2611,7 @@ def _raw_occupant(kind: str, tag: TagCompound, data_version,
                         ("_rotation", 0), ("_fixed", False),
                         ("_invisible", False), ("_items", ()),
                         ("_enabled", None), ("_variant", None),
-                        ("_raw", stored),
+                        ("_type", None), ("_raw", stored),
                         ("_raw_version", data_version), ("_raw_cell", cell)):
         set_(value, slot, given)
     set_(value, "_key", ("raw", kind, to_snbt(stored), data_version))
@@ -2613,16 +2769,48 @@ def _cart_read(tag: TagCompound, kind: str):
     return Occupant.minecart(word, items, enabled=enabled), (*_PLAY_STATE, "Pos")
 
 
+def _villager_read(tag: TagCompound, kind: str):
+    """The villager a stored entity holds, and the keys that are its play
+    (:data:`_VILLAGER_PLAY`), or ``(None, ())`` where it is none a value
+    here writes: one whose ``VillagerData`` is a compound naming a type of
+    :data:`_VILLAGER_KINDS` as text. Its type is compared, as the villager
+    made of it writes it; the rest of its ``VillagerData``, the profession
+    and level it has taken, is play with the rest.
+
+    Its age and health are play only as far as the game moves a villager
+    written grown and whole: a baby (``Age`` below 0), which no villager
+    written at age 0 becomes and which takes no profession, and a dying
+    one (``Health`` at 0 or under, or ``DeathTime`` past 0) are other
+    villagers, and read raw, as does one whose age, health or death time
+    is stored in another type than the game saves it in."""
+    for key, kind_of, gone in _VILLAGER_BOUNDS:
+        value = tag.get(key)
+        if value is None:
+            continue
+        if type(value) is not kind_of or gone(value):
+            return None, ()
+    data = tag.get("VillagerData")
+    if not isinstance(data, TagCompound):
+        return None, ()
+    found = data.get("type")
+    if not isinstance(found, TagString) or str(found) not in _VILLAGER_KINDS:
+        return None, ()
+    return Occupant.villager(str(found)), _VILLAGER_PLAY
+
+
 def _typed_occupant(tag: TagCompound, kind: str, data_version: int, facts,
                     cell, uuid) -> "Occupant | None":
     """The typed occupant a stored entity holds, or None where what that
     occupant writes at ``cell`` is not the tag, but for the keys its reader
     leaves uncompared (:func:`_frame_read`, :func:`_painting_read`,
-    :func:`_cart_read`)."""
+    :func:`_cart_read`, :func:`_villager_read`): each such key is taken as
+    the occupant writes it, and one it does not write -- what a villager
+    gains in play, its offers or its memories -- as absent."""
     if kind not in ENTITY_KINDS or data_version not in facts.ENTITY_VERSIONS:
         return None
     reader = (_frame_read if kind in _FRAMES
-              else _painting_read if kind == _PAINTING else _cart_read)
+              else _painting_read if kind == _PAINTING
+              else _villager_read if kind == _VILLAGER else _cart_read)
     try:
         made, rewritten = reader(tag, kind)
         if made is None:
@@ -2634,14 +2822,17 @@ def _typed_occupant(tag: TagCompound, kind: str, data_version: int, facts,
     for key in rewritten:
         if key in written:
             seen[key] = written[key]
+        else:
+            seen.pop(key, None)
     return made if to_snbt(seen) == to_snbt(written) else None
 
 
 class Occupant:
-    """An item frame, a minecart or a painting in a cell, by what it is:
-    ``Occupant.item_frame(Stack("iron_ingot"), on="north", rotation=3)``,
-    ``Occupant.minecart("hopper", [Stack("iron_ingot", 64)])``,
-    ``Occupant.painting("kebab", on="south")``.
+    """An item frame, a minecart, a painting or a villager in a cell, by
+    what it is: ``Occupant.item_frame(Stack("iron_ingot"), on="north",
+    rotation=3)``, ``Occupant.minecart("hopper", [Stack("iron_ingot",
+    64)])``, ``Occupant.painting("kebab", on="south")``,
+    ``Occupant.villager("snow")``.
 
     A frame hangs on the block on its ``on`` side, one of :data:`FACINGS`,
     so it faces ``facing``, the side opposite; it holds one ``item`` or
@@ -2651,8 +2842,10 @@ class Occupant:
     A cart -- ``"plain"``, ``"chest"`` or ``"hopper"`` --
     stands in its cell (``on`` and ``facing`` None, ``hangs`` false); a
     chest or hopper cart holds ``items`` as a container does, and a hopper
-    cart may be disabled. A value read back that no case here reads is
-    :attr:`raw`, kept as stored.
+    cart may be disabled; it is placed on its cell's floor, or on a rail
+    in its cell (``on_rail=``). A villager stands in its cell too, of one
+    ``villager_type``, written unemployed and holding nothing. A value read
+    back that no case here reads is :attr:`raw`, kept as stored.
 
     Immutable and hashable: two typed occupants are equal when their kind,
     their ``on`` and their canonical text are, two raw ones when their
@@ -2669,18 +2862,20 @@ class Occupant:
     :data:`PAINTING_VARIANTS`; a rotation outside 0..7; a flag that is no bool
     (``TypeError``); a cart of another kind; items in a plain cart, and a
     cart other than a hopper cart disabled; items as a container refuses
-    them; a cell that is no three 32-bit ints, and a ``uuid`` that is no
-    four.
+    them; a villager's type that is no id (``TypeError``) or none the game
+    gives a villager; a cell that is no three 32-bit ints, and a ``uuid``
+    that is no four; ``on_rail`` for anything but a minecart.
     """
 
     __slots__ = ("kind", "_on", "_item", "_rotation", "_fixed", "_invisible",
-                 "_items", "_enabled", "_variant", "_raw", "_raw_version",
-                 "_raw_cell", "_key")
+                 "_items", "_enabled", "_variant", "_type", "_raw",
+                 "_raw_version", "_raw_cell", "_key")
 
     def __init__(self, *args, **kwargs):
         raise TypeError("an occupant is made by what it is: "
-                        "Occupant.item_frame, Occupant.minecart or "
-                        "Occupant.painting, and read back by Occupant.read")
+                        "Occupant.item_frame, Occupant.minecart, "
+                        "Occupant.painting or Occupant.villager, and read "
+                        "back by Occupant.read")
 
     def __setattr__(self, name, value):
         raise AttributeError("an Occupant is immutable")
@@ -2701,7 +2896,7 @@ class Occupant:
         return _rebuilt_occupant, (self.kind, self._on, self._item,
                                    self._rotation, self._fixed,
                                    self._invisible, self._items, self._enabled,
-                                   self._variant)
+                                   self._variant, self._type)
 
     def __eq__(self, other) -> bool:
         if not isinstance(other, Occupant):
@@ -2729,6 +2924,8 @@ class Occupant:
             return f"Occupant.item_frame({', '.join(shown)})"
         if self.kind == _PAINTING:
             return f"Occupant.painting({self._variant!r}, on={self._on!r})"
+        if self.kind == _VILLAGER:
+            return f"Occupant.villager({self._type!r})"
         word = _CART_WORD[self.kind]
         shown = [repr(word)] if word != "plain" else []
         if self._items:
@@ -2794,6 +2991,22 @@ class Occupant:
         return _made_occupant(_PAINTING, on=_painting_on(on),
                               variant=_painting_variant(variant))
 
+    @classmethod
+    def villager(cls, type="plains") -> "Occupant":  # noqa: A002 -- the game's word
+        """A villager standing in its cell, of ``type``: one of the seven
+        types the game gives a villager -- ``desert``, ``jungle``,
+        ``plains``, ``savanna``, ``snow``, ``swamp`` and ``taiga``, by id
+        or by bare name. It is written as the game's own empty villager
+        with its ``VillagerData`` -- its type, level 1 and no profession
+        (:func:`profession_id` of ``none``) -- at its cell's center on its
+        floor, looking south, and a villager is written with
+        CanPickUpLoot:1b, as the game makes one: one loaded without it picks
+        nothing up. It takes the profession of
+        the first job site it reaches (:data:`JOB_SITES`), which is play.
+        A type the game lacks is refused before anything is written, since
+        the game would read it as plains without a word."""
+        return _made_occupant(_VILLAGER, villager_type=_villager_kind(type))
+
     # -- what it is ----------------------------------------------------------
 
     @property
@@ -2811,7 +3024,7 @@ class Occupant:
     @property
     def hangs(self) -> bool:
         """Whether it hangs on a side of its cell (a frame or a painting),
-        rather than standing in it (a cart)."""
+        rather than standing in it (a cart or a villager)."""
         return self._on is not None
 
     @property
@@ -2819,6 +3032,12 @@ class Occupant:
         """The variant a painting shows, as its id; None for any other
         occupant."""
         return self._variant
+
+    @property
+    def villager_type(self) -> str | None:
+        """A villager's type, as its id; None for any other occupant and
+        for a raw one."""
+        return self._type
 
     @property
     def item(self):
@@ -2866,7 +3085,7 @@ class Occupant:
 
     def with_on(self, on) -> "Occupant":
         """The same frame or painting hung on its cell's ``on`` side; a
-        cart takes only None, and is itself."""
+        cart or a villager takes only None, and is itself."""
         if self._raw is not None:
             raise NBTError(f"a {self.kind} entity as stored at DataVersion "
                            f"{self._raw_version} hangs as it was read: nothing "
@@ -2876,7 +3095,8 @@ class Occupant:
                                   variant=self._variant)
         if self.kind not in _FRAMES:
             if on is not None:
-                raise NBTError("a minecart stands in its cell and takes no on=")
+                what = "a villager" if self.kind == _VILLAGER else "a minecart"
+                raise NBTError(f"{what} stands in its cell and takes no on=")
             return self
         return _made_occupant(self.kind, on=_hung_on(on), item=self._item,
                               rotation=self._rotation, fixed=self._fixed,
@@ -2904,9 +3124,10 @@ class Occupant:
     def intent(self) -> TagCompound:
         """What it writes beyond the game's own empty entity of its kind and
         its placement: a frame's ``Item``, ``ItemRotation``, ``Fixed`` and
-        ``Invisible``, a cart's ``Items`` and ``Enabled``, each only where
-        it differs from the game's own, and a painting's ``variant``,
-        always. A raw occupant's is what it stored, less its ``id``."""
+        ``Invisible``, and a cart's ``Items`` and ``Enabled``, each only
+        where it differs from the game's own, and a painting's ``variant``
+        and a villager's ``CanPickUpLoot`` and ``VillagerData`` (its type,
+        level 1 and no profession), always. A raw occupant's is what it stored, less its ``id``."""
         if self._raw is not None:
             return _compound((key, _copied(value)) for key, value
                              in self._raw.items() if key != "id")
@@ -2922,6 +3143,9 @@ class Occupant:
                 pairs.append(("Invisible", TagByte(1)))
         elif self.kind == _PAINTING:
             pairs.append(("variant", TagString(self._variant)))
+        elif self.kind == _VILLAGER:
+            pairs += [("CanPickUpLoot", TagByte(1)),
+                      ("VillagerData", _villager_data(self._type))]
         else:
             if self._items:
                 pairs.append(("Items", _items_tag(self._items)))
@@ -2931,20 +3155,22 @@ class Occupant:
 
     def canonical(self) -> str:
         """The intent as SNBT: ``{}`` for an empty frame or a plain cart,
-        and a painting's variant (its ``on`` is a layout line's own word,
-        as a frame's is). A raw occupant's is ``raw `` and what it
-        stored."""
+        a painting's variant (its ``on`` is a layout line's own word, as a
+        frame's is), and a villager's ``CanPickUpLoot`` and
+        ``VillagerData``, which name its type. A raw occupant's is
+        ``raw `` and what it stored."""
         text = self._key[3] if self._raw is None else self._key[2]
         return f"raw {text}" if self._raw is not None else text
 
     def describe(self) -> str:
         """In words: ``"item frame hung on the block to its north, holding
         1 iron_ingot, turned 3"``, ``"item frame hung on the block below
-        it, empty"``, ``"hopper minecart, empty, disabled"``, and a
+        it, empty"``, ``"hopper minecart, empty, disabled"``, a
         painting as ``"painting of <variant> hung on the block to its
-        south"``, its variant's whole id. A frame on a floor hangs on the
-        block below it and one on a ceiling on the block above it, as the
-        parts say it."""
+        south"``, its variant's whole id, and a villager as ``"villager of
+        type <type>, unemployed"``, its type's whole id. A frame on a floor
+        hangs on the block below it and one on a ceiling on the block above
+        it, as the parts say it."""
         if self._raw is not None:
             return (f"a {self.kind} as stored at DataVersion "
                     f"{self._raw_version}, which no case here reads")
@@ -2963,6 +3189,8 @@ class Occupant:
         if self.kind == _PAINTING:
             return (f"painting of {self._variant} hung on "
                     f"{_hung_side(self._on)}")
+        if self.kind == _VILLAGER:
+            return f"villager of type {self._type}, unemployed"
         word = _CART_WORD[self.kind]
         text = "minecart" if word == "plain" else f"{word} minecart"
         if self._items:
@@ -2985,7 +3213,7 @@ class Occupant:
             names += _held(self._stacks())
         return _missing(names, data_version)
 
-    def placement(self, cell, *, uuid=None) -> TagCompound:
+    def placement(self, cell, *, uuid=None, on_rail=False) -> TagCompound:
         """The keys that place it at ``cell``, as the game computes them:
 
         * a frame: ``block_pos`` the cell; ``Pos`` 0.46875 from the cell's
@@ -3007,14 +3235,26 @@ class Occupant:
           game's own empty painting's 0 stands; javap, 26.3);
         * a cart: where it comes to rest off rails, ``Pos`` at the middle of
           its cell's floor and ``OnGround`` true, over a block whose top
-          reaches the top of its cell;
+          reaches the top of its cell; with ``on_rail``, on a rail in its
+          cell, ``Pos`` a sixteenth higher, 0.0625 over the floor, and
+          ``OnGround`` false, as the game leaves a cart on a rail
+          (``OldMinecartBehavior``, javap 26.4, and the group's development
+          runs: a cart written on its floor over a rail is moved there at
+          its first tick, one written there is left as it is);
+        * a villager: ``Pos`` at the middle of its cell's floor, as it
+          stands over a block whose top reaches the top of its cell, and
+          ``Rotation`` ``[0, 0]``, looking south as the game's own empty
+          villager does;
         * ``UUID``, four ints, only where ``uuid`` is given: a placeholder
           the paste replaces with a fresh identity.
 
         ``Pos`` and ``block_pos`` are in whatever frame ``cell`` is given in.
         Refused: a cell that is no three whole numbers in the 32-bit range a
-        ``block_pos`` holds; a ``uuid`` that is no four 32-bit ints; a raw
-        occupant, which keeps the placement it was read with."""
+        ``block_pos`` holds; a ``uuid`` that is no four 32-bit ints;
+        ``on_rail`` that is no bool (``TypeError``), or true for anything
+        but a minecart; a raw occupant, which keeps the placement it was
+        read with."""
+        on_rail = _rail_flag(on_rail, self)
         if self._raw is not None:
             raise NBTError(f"a {self.kind} entity as stored at DataVersion "
                            f"{self._raw_version} keeps the placement it was "
@@ -3046,29 +3286,40 @@ class Occupant:
                 ("block_pos", TagIntArray([x, y, z])),
                 ("facing", TagByte(_FACING_2D.index(facing))),
             ]
+        elif self.kind == _VILLAGER:
+            pairs += [
+                ("Pos", TagList([TagDouble(x + 0.5), TagDouble(float(y)),
+                                 TagDouble(z + 0.5)], TAG_DOUBLE)),
+                ("Rotation", TagList([TagFloat(0.0), TagFloat(0.0)], TAG_FLOAT)),
+            ]
         else:
             pairs += [
-                ("OnGround", TagByte(1)),
-                ("Pos", TagList([TagDouble(x + 0.5), TagDouble(float(y)),
+                ("OnGround", TagByte(0 if on_rail else 1)),
+                ("Pos", TagList([TagDouble(x + 0.5),
+                                 TagDouble(y + _ON_RAIL if on_rail else float(y)),
                                  TagDouble(z + 0.5)], TAG_DOUBLE)),
             ]
         if uuid is not None:
             pairs.append(("UUID", TagIntArray(_uuid(uuid))))
         return _compound(pairs)
 
-    def nbt(self, data_version, *, cell, uuid=None, facts=None) -> TagCompound:
+    def nbt(self, data_version, *, cell, uuid=None, facts=None,
+            on_rail=False) -> TagCompound:
         """The entity as the game stores it at ``data_version``, placed at
-        ``cell``: the game's own empty entity of its kind at that version,
-        with :meth:`placement` and :meth:`intent` laid over it, keys in the
-        order ``to_snbt`` writes them. A raw occupant gives back what it
-        stored, at its own DataVersion and cell alone, with ``uuid`` as its
-        ``UUID`` where one is given (a ``UUID`` of four ints it was read
-        with is :class:`Placed`'s, and not stored).
+        ``cell`` -- a minecart on a rail there with ``on_rail``
+        (:meth:`placement`) -- : the game's own empty entity of its kind at
+        that version, with :meth:`placement` and :meth:`intent` laid over
+        it, keys in the order ``to_snbt`` writes them. A raw occupant gives
+        back what it stored, at its own DataVersion and cell alone, with
+        ``uuid`` as its ``UUID`` where one is given (a ``UUID`` of four ints
+        it was read with is :class:`Placed`'s, and not stored), whatever
+        ``on_rail`` says, since it keeps the placement it was read with.
 
         Refused (``Refused``): a DataVersion no entity was read from the
         game at, inside its test server; an id that version's game lacks
         (the item checks' words); a raw occupant at another DataVersion or
         cell; and what :meth:`placement` refuses."""
+        on_rail = _rail_flag(on_rail, self)
         if self._raw is not None:
             if data_version != self._raw_version:
                 raise _refused(
@@ -3090,7 +3341,7 @@ class Occupant:
             raise _refused(
                 f"{what} cannot be stored at DataVersion {data_version}: "
                 f"{entity_version_fault(data_version, what, facts=facts)}")
-        placed = self.placement(cell, uuid=uuid)
+        placed = self.placement(cell, uuid=uuid, on_rail=on_rail)
         for name, kind in [(self.kind, "entity")] + _held(self._stacks()):
             _checked(name, kind, data_version)
         unread = _unread_component((stack for _, stack in self._stacks()), facts)
@@ -3110,10 +3361,10 @@ class Occupant:
         on, 0 empty and otherwise its rotation and one
         (``ItemFrame.getAnalogOutput``, javap, 26.3); a chest or hopper
         cart its fill, by the game's arithmetic (:func:`container_signal`);
-        None for a plain cart, a painting, which no comparator reads
-        (``ComparatorBlock.getItemFrame`` asks for item frames alone), and
-        a raw occupant."""
-        if self._raw is not None or self.kind == _PAINTING:
+        None for a plain cart, a painting and a villager, which no
+        comparator reads (``ComparatorBlock.getItemFrame`` asks for item
+        frames alone), and a raw occupant."""
+        if self._raw is not None or self.kind in (_PAINTING, _VILLAGER):
             return None
         if self.kind in _FRAMES:
             return 0 if self._item is None else self._rotation % 8 + 1
@@ -3143,9 +3394,18 @@ class Occupant:
         ``StructureTemplate.placeEntities``, javap, 26.3),
         ``FlippedRotation`` (a byte, which the game flips with the yaw as
         a moving cart reverses) and where in its cell its ``Pos`` stands,
-        each of its type. Otherwise raw, kept as stored with its
-        DataVersion and cell, so a cart that rolled to another cell reads
-        where it now stands.
+        each of its type -- so a cart on a rail, a sixteenth up and off the
+        ground, reads as the cart it is -- and every key of a villager's
+        play (:data:`_VILLAGER_PLAY`), whatever it holds or whether it is
+        there: the profession and level it has taken, what it offers, its
+        memories, experience, gossip, inventory, health, and where in its
+        cell it stands and looks, its type alone of its ``VillagerData``
+        compared. A villager of a type the game does not give one, one
+        that picks nothing up, a baby (``Age`` below 0) or one dying
+        (``Health`` at 0 or ``DeathTime`` past 0) is no villager a value
+        writes, and a zombie villager is another kind. Otherwise raw, kept
+        as stored with its DataVersion and cell, so a cart that rolled to
+        another cell reads where it now stands.
 
         The game rewrites a frame's ``Pos`` as well, and a painting's, by
         the same rule (``BlockAttachedEntity``, then
@@ -3192,11 +3452,13 @@ class Occupant:
 
 
 def _rebuilt_occupant(kind, on, item, rotation, fixed, invisible, items,
-                      enabled, variant=None) -> Occupant:
+                      enabled, variant=None, villager_type=None) -> Occupant:
     """A typed occupant rebuilt through its constructor, which is how one
     unpickles."""
     if kind == _PAINTING:
         return Occupant.painting(variant, on=on)
+    if kind == _VILLAGER:
+        return Occupant.villager(villager_type)
     if kind in _FRAMES:
         return Occupant.item_frame(item, on=on, rotation=rotation,
                                    glow=kind == _GLOW_FRAME, fixed=fixed,

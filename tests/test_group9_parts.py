@@ -169,9 +169,11 @@ class CropPartTests(unittest.TestCase):
             self.assertEqual(pickle.loads(pickle.dumps(part)), part)
 
     def test_the_kind_is_appended(self):
-        self.assertEqual(PART_KINDS[-1], "crop",
+        crop = PART_KINDS.index("crop")
+        self.assertEqual(PART_KINDS[crop - 1], "note",
                          "group 9's crop, appended after group 8's note")
-        self.assertEqual(PART_KINDS[-2], "note")
+        self.assertEqual(PART_KINDS[crop + 1:], ("rail", "villager"),
+                         "and group 10's two after it")
 
     def refused(self, kind, make, words):
         with self.assertRaises(kind) as caught:

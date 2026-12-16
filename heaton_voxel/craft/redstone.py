@@ -1,7 +1,7 @@
 """The static signal model: what the game's own redstone code says of a plan
 laid over a world, worked out without running the game.
 
-Twelve families are modeled, each by its block's own class
+Fifteen families are modeled, each by its block's own class
 (:data:`FAMILIES`): dust (``RedstoneWireBlock``), the repeater, the
 standing and the wall redstone torch, the redstone lamp, the lever, the
 comparator, the hopper, the dispenser and the dropper (whose own class is a
@@ -10,8 +10,12 @@ piston (``PistonBaseBlock``), the trapdoor (``TrapDoorBlock``: the iron
 trapdoor, the wooden ones and the four waxed copper ones; the four copper
 trapdoors that are not waxed, each stage of which but the oxidized one
 weathers on a random tick, have ``WeatheringCopperTrapDoorBlock`` for their
-own class and stay unjudged, as the copper chests do), and the note block
-(``NoteBlock``). Five containers are
+own class and stay unjudged, as the copper chests do), the note block
+(``NoteBlock``), the powered rail and the activator rail
+(``PoweredRailBlock``: ``powered`` is a neighbor signal or a chain of
+powered rails of its own block in line, :func:`rail_chain`) and the plain
+rail (``RailBlock``); the detector rail is not judged, naming group 11.
+Five containers are
 judged at rest beside them, each by its own class too, in a table of their
 own (:data:`CONTAINER_RESTS`: the chest, the barrel, the furnace, the
 smoker and the blast furnace), so no block whose classes hold
@@ -97,7 +101,7 @@ up -- an entity standing within a block there makes the answer an
 
 **One update, and rest**: a machine is at rest when no block changes
 without a stimulus. :func:`next_update` is what one round of updates
-does to a cell of the twelve families, the five containers, the arm, the
+does to a cell of the fifteen families, the five containers, the arm, the
 moving piston, the observer or the daylight detector -- a shape update
 from each side (``updateShape``) and a
 neighbor update (``handleNeighborChanged``) -- as an :class:`Update`, the
@@ -236,7 +240,7 @@ slots take items by side; a double or a waterlogged chest's rest; a block
 entity of another type than its block holds; anything in a chunk not
 read; what a piston's travel moves, which :mod:`~heaton_voxel.craft.motion`
 answers; what a daylight detector will read, and an observer's pulse and
-anything else timed; any block but the twelve families, the five containers,
+anything else timed; any block but the fifteen families, the five containers,
 the arm, the moving piston, the observer and the daylight detector, which a
 later phase names rather than judges quietly; a trapdoor's sound and the
 game event it sends as it opens or shuts, which a sculk sensor hears, and
@@ -359,6 +363,7 @@ __all__ = [
     "LECTERN_RESTS",
     "BULB_RESTS",
     "Jammed",
+    "rail_chain",
 ]
 
 
@@ -393,7 +398,7 @@ CLOCKWISE = MappingProxyType({
     "north": "east", "south": "west", "west": "north", "east": "south",
 })
 
-#: The twelve families, by their block's own class (``classes_of(name)[0]``):
+#: The fifteen families, by their block's own class (``classes_of(name)[0]``):
 #: in 26.3 each of the first ten classes makes exactly one block --
 #: ``redstone_wire``, ``repeater``, ``redstone_torch``,
 #: ``redstone_wall_torch``, ``redstone_lamp``, ``lever``, ``comparator``,
@@ -411,10 +416,16 @@ CLOCKWISE = MappingProxyType({
 #: dispenser's rule; ``WeatheringCopperTrapDoorBlock``, the own class of
 #: the trapdoors that are not waxed (each stage but the oxidized one
 #: weathers on a random tick), is no family, so they stay unjudged, as the
-#: copper chests do beside the chest. ``NoteBlock``, the last, makes the
+#: copper chests do beside the chest. ``NoteBlock`` makes the
 #: note block alone (``neighborChanged``, ``updateShape`` and
-#: ``setInstrument``, javap, 26.4). The piston's arm and a moving piston read no
-#: signal and are no family (:data:`ARM_RESTS`).
+#: ``setInstrument``, javap, 26.4). ``PoweredRailBlock`` makes two, the
+#: powered rail and the activator rail, which one rule judges
+#: (``updateState`` and ``findPoweredRailSignal``, javap, 26.4: the chain
+#: reads rails of the block it starts from alone, so neither carries the
+#: other's power), and ``RailBlock`` the plain rail; the detector rail's
+#: own class, ``DetectorRailBlock``, is no family, so it stays unjudged,
+#: naming group 11, which brings it. The piston's arm and a moving piston
+#: read no signal and are no family (:data:`ARM_RESTS`).
 FAMILIES = MappingProxyType({
     "RedstoneWireBlock": "dust",
     "RepeaterBlock": "repeater",
@@ -429,6 +440,8 @@ FAMILIES = MappingProxyType({
     "PistonBaseBlock": "piston",
     "TrapDoorBlock": "trapdoor",
     "NoteBlock": "note",
+    "PoweredRailBlock": "powered rail",
+    "RailBlock": "rail",
 })
 
 #: The containers judged at rest beside the families, by their block's own
@@ -1987,7 +2000,12 @@ def _survives(view, cell, state: BlockState):
     """``BlockState.canSurvive``, by the generated footing: ``True`` where
     it stands anywhere or a side it names holds it, ``False`` where none
     does, and an :class:`Unknown` yes or no where a side that might hold
-    it was not read and none known does."""
+    it was not read and none known does. A rail of the two families stays
+    where :func:`_rail_removed` would not take it at its next neighbor
+    update, the rule its own update follows; :func:`survives` asks the
+    game's ``canSurvive`` of it."""
+    if _family(state) in _RAILS:
+        return _not(_rail_removed(view, cell, state))
     rule = _rule_of(cell, state)
     if not rule:
         return True
@@ -2160,7 +2178,7 @@ def torch_fed(view: PlanView, cell):
     return _torch_fed(view, cell, state)
 
 
-#: What :func:`survives` is asked of: the twelve families, the arm, the
+#: What :func:`survives` is asked of: the fifteen families, the arm, the
 #: observer and the daylight detector.
 _SURVIVING = _FAMILY_WORDS + ("piston arm", "observer", "daylight detector")
 
@@ -2179,19 +2197,22 @@ def survives(view: PlanView, cell):
     and a piston's arm by ``PistonHeadBlock.canSurvive`` (javap, 26.3,
     0-69), whose footing the generated facts leave unmodeled: behind it, a
     piston of its type, extended and facing its way, or a moving piston
-    facing its way. ``NBTError`` for a block that is none of the twelve
+    facing its way. ``NBTError`` for a block that is none of the fifteen
     families, no arm, no observer and no daylight detector."""
     _refuse_experimental(view)
     cell = _cell(cell)
     state = _of_family(view, cell, _SURVIVING,
                        "dust, a repeater, a redstone torch, a lamp, a lever, a "
                        "comparator, a hopper, a dispenser, a dropper, a piston, "
-                       "a trapdoor, a note block, a piston arm, an observer or "
-                       "a daylight detector")
+                       "a trapdoor, a note block, a powered or an activator "
+                       "rail, a rail, a piston arm, an observer or a daylight "
+                       "detector")
     if isinstance(state, Unknown):
         return Unknown(state.reasons, cells=state.cells, high=1)
     if _arm_rest(state) == "piston arm":
         return _arm_held(view, cell, state)
+    if _family(state) in _RAILS:
+        return _rail_survives(view, cell, state)
     return _survives(view, cell, state)
 
 
@@ -3501,7 +3522,7 @@ def _blocked_words(view, piston, facing: str, extending: bool, reason: str,
 
 
 class Update(NamedTuple):
-    """What one round of updates does to a cell of the twelve families, the
+    """What one round of updates does to a cell of the fifteen families, the
     five containers, the arm, the moving piston, the observer or the
     daylight detector: the game's answer to a shape update from each of its
     six sides (``BlockState.updateShape``, the neighbor on that side as it
@@ -4271,6 +4292,321 @@ def _next_bulb(view, cell, state: BlockState):
     return Update(cell, state, (), ("set", after), after)
 
 
+# --------------------------------------------------------------------------
+# The rails
+# --------------------------------------------------------------------------
+
+#: The rail families, by their words in :data:`FAMILIES`.
+_RAILS = ("powered rail", "rail")
+
+#: The detector rail's own class, which no rule here judges before group 11.
+_DETECTOR_RAIL = "DetectorRailBlock"
+
+#: The two lines a straight rail runs along (``RailShape``), and the shapes
+#: that run across each: ``isSameRailWithPower`` (javap, 26.4, 31-98)
+#: refuses a rail lying across the line the chain walks.
+_ACROSS = MappingProxyType({
+    "east_west": ("north_south", "ascending_north", "ascending_south"),
+    "north_south": ("east_west", "ascending_east", "ascending_west"),
+})
+
+#: ``findPoweredRailSignal``'s step for each straight shape (javap, 26.4,
+#: 51-229), ``(forward, back)``, each ``(dx, dy, dz, flat)``: the cell it
+#: looks at next, and whether it looks at the cell under that one too (on
+#: the flat, and on a slope going down). A slope walks along its line,
+#: ``east_west`` or ``north_south``, which is what it tests the next rail
+#: against.
+_CHAIN_STEPS = MappingProxyType({
+    "north_south": (((0, 0, 1, True), (0, 0, -1, True)), "north_south"),
+    "east_west": (((-1, 0, 0, True), (1, 0, 0, True)), "east_west"),
+    "ascending_east": (((-1, 0, 0, True), (1, 1, 0, False)), "east_west"),
+    "ascending_west": (((-1, 1, 0, False), (1, 0, 0, True)), "east_west"),
+    "ascending_north": (((0, 0, 1, True), (0, 1, -1, False)), "north_south"),
+    "ascending_south": (((0, 1, 1, False), (0, 0, -1, True)), "north_south"),
+})
+
+#: How deep the chain reaches: ``findPoweredRailSignal`` answers false at
+#: depth 8 or more (javap, 26.4, 0-8), so a rail is carried by one with a
+#: neighbor signal at most eight rails along its line.
+RAIL_CHAIN_DEPTH = 8
+
+#: The slopes, and the side each climbs to: ``shouldBeRemoved`` (javap,
+#: 26.4, 13-129) wants a rigid top there as well as under the rail.
+_CLIMBS = MappingProxyType({
+    "ascending_east": "east", "ascending_west": "west",
+    "ascending_north": "north", "ascending_south": "south",
+})
+
+
+def _is_rail_block(state: BlockState) -> bool:
+    """``BaseRailBlock.isRail``: a rail of the game's ``rails`` tag, whose
+    block is a ``BaseRailBlock`` -- the four rails, by their classes."""
+    return "BaseRailBlock" in classes_of(state.name)
+
+
+def _chain_step(state: BlockState, cell, forward: bool):
+    """Where ``findPoweredRailSignal`` looks next from the rail ``state`` at
+    ``cell``: ``(next cell, flat, line)``. A shape the walk does not step
+    for (a curve, which no powered rail has) looks at its own cell, as the
+    game's ``default`` branch does."""
+    shape = _properties(state)["shape"]
+    found = _CHAIN_STEPS.get(shape)
+    if found is None:
+        return cell, True, shape
+    steps, line = found
+    dx, dy, dz, flat = steps[0 if forward else 1]
+    return (cell[0] + dx, cell[1] + dy, cell[2] + dz), flat, line
+
+
+def _same_rail_with_power(view, origin: BlockState, cell, forward: bool,
+                          depth: int, line: str):
+    """``PoweredRailBlock.isSameRailWithPower`` (javap, 26.4, 0-141): the
+    block at ``cell`` is ``origin``'s own block, does not lie across
+    ``line``, and is powered, with a neighbor signal or a chain of its own
+    -- a yes, a no, or an unknown yes or no."""
+    state = view.state(cell)
+    if state is None:
+        return _unread(view, cell, high=1)
+    if state.name != origin.name:
+        return False
+    if _properties(state)["shape"] in _ACROSS.get(line, ()):
+        return False
+    stored = _properties(state)["powered"] == "true"
+    if view.__class__ is _Unsure and cell in view.unsure:
+        stored = Unknown(view.unsure[cell].reasons, cells=view.unsure[cell].cells,
+                         high=1)
+    if stored is False:
+        return False
+    carried = _any_positive(each() for each in (
+        lambda: _powered(view, cell),
+        lambda: _find_rail_signal(view, cell, state, forward, depth + 1)))
+    if stored is True or carried is False:
+        return carried
+    return _merged((stored,) + ((carried,) if isinstance(carried, Unknown) else ()),
+                   0, 1)
+
+
+def _find_rail_signal(view, cell, state: BlockState, forward: bool, depth: int):
+    """``PoweredRailBlock.findPoweredRailSignal`` (javap, 26.4, 0-297),
+    line by line: false at depth 8 or more; else one step along the
+    rail's line, a level up where a slope climbs, and the rail there
+    asked :func:`_same_rail_with_power`, and on the flat or going down a
+    slope the cell under it asked too where the first is not."""
+    if depth >= RAIL_CHAIN_DEPTH:
+        return False
+    at, flat, line = _chain_step(state, cell, forward)
+    looks = [lambda: _same_rail_with_power(view, state, at, forward, depth, line)]
+    if flat:
+        below = (at[0], at[1] - 1, at[2])
+        looks.append(lambda: _same_rail_with_power(view, state, below, forward,
+                                                   depth, line))
+    return _any_positive(each() for each in looks)
+
+
+def rail_chain(view: PlanView, cell, forward: bool):
+    """``PoweredRailBlock.findPoweredRailSignal`` of the powered or
+    activator rail at ``cell``, at depth 0, ``forward`` or back: whether a
+    rail of its own block, in line, lying along it and powered, carries it
+    a neighbor signal through at most eight such rails -- ``True``,
+    ``False``, or an unknown yes or no where a cell it reads was not read.
+    Forward is the game's ``true``: south on ``north_south``, west on
+    ``east_west``, and on a slope the way the game's switch goes (javap,
+    26.4, 51-229). It reads the rails' stored ``powered``, never what it
+    would settle to. ``NBTError`` for a cell that holds no powered or
+    activator rail."""
+    _refuse_experimental(view)
+    cell = _cell(cell)
+    if not isinstance(forward, bool):
+        raise NBTError(f"forward={forward!r}: say True or False")
+    state = _of_family(view, cell, ("powered rail",),
+                       "a powered rail or an activator rail")
+    if isinstance(state, Unknown):
+        return Unknown(state.reasons, cells=state.cells, high=1)
+    return _find_rail_signal(view, cell, state, forward, 0)
+
+
+def _rail_chain_cells(view, cell, state: BlockState) -> set:
+    """Every cell :func:`_find_rail_signal` may read a rail's ``powered``
+    at from ``cell``, either way, whatever the rails it meets have stored:
+    the rails of ``state``'s block along its line, each lying along it,
+    each step and the cell under it where the walk looks there, to its
+    depth. What a settle's dependency graph takes from a powered rail."""
+    found: set = set()
+
+    def walk(at_cell, at_state, forward: bool, depth: int) -> None:
+        if depth >= RAIL_CHAIN_DEPTH:
+            return
+        at, flat, line = _chain_step(at_state, at_cell, forward)
+        for each in ((at, (at[0], at[1] - 1, at[2])) if flat else (at,)):
+            other = view.state(each)
+            if (other is None or other.name != state.name
+                    or _properties(other)["shape"] in _ACROSS.get(line, ())):
+                continue
+            if each not in found:
+                found.add(each)
+            walk(each, other, forward, depth + 1)
+
+    for forward in (True, False):
+        walk(cell, state, forward, 0)
+    found.discard(cell)
+    return found
+
+
+def _rail_removed(view, cell, state: BlockState):
+    """``BaseRailBlock.shouldBeRemoved`` (javap, 26.4, 0-129): no rigid top
+    under the rail, or on a slope none on the side it climbs to -- a yes,
+    a no, or an unknown yes or no where a cell it reads was not read."""
+    looks = [_at(cell, "down")]
+    climbs = _CLIMBS.get(_properties(state)["shape"])
+    if climbs is not None:
+        looks.append(_at(cell, climbs))
+    unsure = []
+    for at in looks:
+        under = view.state(at)
+        if under is None:
+            unsure.append(_unread(view, at, high=1))
+        elif not _mechanics(under).rigid:
+            return True
+    if unsure:
+        return _merged(unsure, 0, 1)
+    return False
+
+
+def _rail_survives(view, cell, state: BlockState):
+    """``BaseRailBlock.canSurvive`` (javap, 26.4, 0-8): a rigid top under
+    it, whatever its shape -- the side a slope climbs to is asked only at
+    a neighbor update (:func:`_rail_removed`)."""
+    at = _at(cell, "down")
+    under = view.state(at)
+    if under is None:
+        return _unread(view, at, high=1)
+    return _mechanics(under).rigid
+
+
+def _waterlogged_rail(cell, state: BlockState) -> Unknown | None:
+    """The :class:`Unknown` a waterlogged rail of either family is, in the
+    trapdoor's words: ``BaseRailBlock.updateShape`` (javap, 26.4, 0-29)
+    schedules the water's tick, which nothing here follows; else None."""
+    if _properties(state).get("waterlogged") != "true":
+        return None
+    return Unknown(f"no rest rule for a waterlogged "
+                   f"{_named_block(state).partition(' ')[2]} before phase "
+                   f"{_phase_of(state)}: its updates schedule the water's tick, "
+                   f"which nothing here follows", cells=(cell,))
+
+
+def _next_powered_rail(view, cell, state: BlockState):
+    """:func:`next_update` for a powered or an activator rail, or an
+    :class:`Unknown` (javap, 26.4): ``BaseRailBlock.updateShape`` changes
+    nothing of a dry one, and its ``neighborChanged`` removes it where
+    ``shouldBeRemoved`` (:func:`_rail_removed`), else runs
+    ``PoweredRailBlock.updateState``: ``powered`` becomes
+    ``hasNeighborSignal`` (:func:`powered`) or the chain either way
+    (:func:`rail_chain`, forward first), and where that differs it is set
+    through ``setBlockAndUpdate`` in the tick of the update, with no tick
+    scheduled, then the block under it updated, and on a slope the block
+    over it. So one whose ``powered`` is what that reads rests. A
+    waterlogged one is not judged: its updates schedule the water."""
+    wet = _waterlogged_rail(cell, state)
+    if wet is not None:
+        return wet
+    removed = _rail_removed(view, cell, state)
+    if isinstance(removed, Unknown):
+        return removed
+    if removed:
+        return Update(cell, state, (), ("remove",), None)
+    carried = _any_positive(each() for each in (
+        lambda: _powered(view, cell),
+        lambda: _find_rail_signal(view, cell, state, True, 0),
+        lambda: _find_rail_signal(view, cell, state, False, 0)))
+    if isinstance(carried, Unknown):
+        return carried
+    if (_properties(state)["powered"] == "true") == carried:
+        return Update(cell, state, (), (), state)
+    after = state.with_properties(powered=_text(carried))
+    return Update(cell, state, (), ("set", after), after)
+
+
+#: The cells, as offsets, whose block a plain rail's neighbor update may
+#: name as the block that changed: every cell within two blocks of it
+#: counted along the axes, nearest first, then in offset order. A source
+#: names itself to the neighbors of a cell beside it at the farthest
+#: (``Level.updateNeighborsAt``; javap, 26.4: ``LeverBlock.updateNeighbours``,
+#: ``RedstoneTorchBlock.notifyNeighbors``, ``DefaultRedstoneWireEvaluator``).
+_RAIL_SOURCE_REACH = tuple(sorted(
+    ((dx, dy, dz) for dx in range(-2, 3) for dy in range(-2, 3)
+     for dz in range(-2, 3) if 1 <= abs(dx) + abs(dy) + abs(dz) <= 2),
+    key=lambda offset: (sum(map(abs, offset)), offset)))
+
+
+def _next_rail(view, cell, state: BlockState):
+    """:func:`next_update` for a plain rail, or an :class:`Unknown` (javap,
+    26.4): ``BaseRailBlock.updateShape`` changes nothing of a dry one, and
+    its ``neighborChanged`` removes it where ``shouldBeRemoved``
+    (:func:`_rail_removed`), else runs ``RailBlock.updateState``, which
+    turns it (``updateDir``) only where the block that changed is a
+    signal source and the rail has three potential connections
+    (``RailState.countPotentialConnections``: a rail beside it on a side,
+    at its level, a level up or a level down). Which way it turns is the
+    rail state's whole rule, which no rule here ports. The block that
+    changed is the one ``Level.updateNeighborsAt`` names, and a source
+    names itself to the neighbors of a cell beside it -- dust of its own
+    cell's and each neighbor's (``DefaultRedstoneWireEvaluator``), a torch
+    of each cell beside it, a lever or a button of the block it hangs on,
+    a diode of the cell it faces -- so of every cell within two blocks of
+    it, counted along the axes (:data:`_RAIL_SOURCE_REACH`). So a rail
+    with three such rails beside it and a signal source within two
+    blocks of it is not judged; any other dry one rests. A waterlogged one
+    is not judged: its updates schedule the water."""
+    wet = _waterlogged_rail(cell, state)
+    if wet is not None:
+        return wet
+    removed = _rail_removed(view, cell, state)
+    if isinstance(removed, Unknown):
+        return removed
+    if removed:
+        return Update(cell, state, (), ("remove",), None)
+    rest = Update(cell, state, (), (), state)
+    unsure = []
+    sources = []
+    for dx, dy, dz in _RAIL_SOURCE_REACH:
+        at = (cell[0] + dx, cell[1] + dy, cell[2] + dz)
+        neighbor = view.state(at)
+        if neighbor is None:
+            unsure.append(_unread(view, at, high=1))
+        elif mechanics(neighbor.name).source:
+            sources.append(at)
+    if not sources and not unsure:
+        return rest
+    # Each side: a rail there (1), none (0), or not read (None).
+    rails, open_sides, unread = 0, 0, []
+    for side in HORIZONTAL:
+        beside = _at(cell, side)
+        found = 0
+        for at in (beside, _at(beside, "up"), _at(beside, "down")):
+            neighbor = view.state(at)
+            if neighbor is None:
+                unread.append(_unread(view, at, high=1))
+                found = None
+            elif _is_rail_block(neighbor):
+                found = 1
+                break
+        if found == 1:
+            rails += 1
+        elif found is None:
+            open_sides += 1
+    if not rails <= 3 <= rails + open_sides:
+        return rest
+    if open_sides or not sources:
+        return _merged(unsure + unread, 0, 1)
+    return Unknown(f"{_named_block(state)} with three rails beside it and a "
+                   f"signal source within two blocks of it, at {sources[0]}, "
+                   f"may turn at its next neighbor update (RailBlock.updateState): "
+                   f"which way it turns is the rail's own rule, which nothing "
+                   f"here follows",
+                   cells=(cell, *sources))
+
+
 _NEXT = {"dust": _next_dust, "repeater": _next_repeater, "torch": _next_torch,
          "wall torch": _next_torch, "lamp": _next_lamp, "lever": _next_lever,
          "comparator": _next_comparator, "hopper": _next_hopper,
@@ -4280,11 +4616,12 @@ _NEXT = {"dust": _next_dust, "repeater": _next_repeater, "torch": _next_torch,
          "piston": _next_piston, "piston arm": _next_arm,
          "moving piston": _next_moving, "observer": _next_observer,
          "daylight detector": _next_detector, "trapdoor": _next_trapdoor,
-         "lectern": _next_lectern, "bulb": _next_bulb, "note": _next_note}
+         "lectern": _next_lectern, "bulb": _next_bulb, "note": _next_note,
+         "powered rail": _next_powered_rail, "rail": _next_rail}
 
 
 def _next(view, cell, state: BlockState):
-    """:func:`next_update` for a cell of the twelve families, the five
+    """:func:`next_update` for a cell of the fifteen families, the five
     containers, the arm, the moving piston, the observer or the daylight
     detector: an :class:`Update`, or the :class:`Unknown` an answer it
     needed is."""
@@ -4310,9 +4647,14 @@ def _phase_of(state: BlockState) -> int:
 
 
 def _no_rest_rule(state: BlockState) -> str:
-    """Why a block outside the twelve families, the five containers, the arm,
+    """Why a block outside the fifteen families, the five containers, the arm,
     the moving piston, the observer and the daylight detector is not
-    judged."""
+    judged. A detector rail names group 11, which brings it: its power is
+    the carts on it, which a rule here would have to read (its analog
+    signal names phase 4, as every other unruled reading does)."""
+    if _DETECTOR_RAIL in classes_of(state.name):
+        return (f"no rest rule for {_named_block(state)} before group 11: it is "
+                f"powered by the carts on it, which nothing here follows")
     return f"no rest rule for {_named_block(state)} before phase {_phase_of(state)}"
 
 
@@ -4321,8 +4663,8 @@ _JUDGED_WORDS = ("dust, a repeater, a redstone torch, a lamp, a lever, a "
                  "comparator, a hopper, a dispenser, a dropper, a chest, a "
                  "barrel, a furnace, a smoker, a blast furnace, a piston, a "
                  "piston arm, a moving piston, an observer, a daylight "
-                 "detector, a trapdoor, a lectern, a waxed copper bulb or a "
-                 "note block")
+                 "detector, a trapdoor, a lectern, a waxed copper bulb, a "
+                 "note block, a powered or an activator rail or a rail")
 
 
 def _no_rule(state: BlockState) -> str:
@@ -4338,7 +4680,7 @@ def next_update(view: PlanView, cell):
     stimulus: one shape update from each of its six sides and one neighbor
     update, as an :class:`Update`.
 
-    Asked of the twelve families, the five containers, the arm, the moving
+    Asked of the fifteen families, the five containers, the arm, the moving
     piston, the observer and the daylight detector alone. Any other
     block, a cell of them whose rule does not judge it as it stands -- a
     double chest, a lit furnace -- and a cell whose answer reads something
@@ -4400,6 +4742,12 @@ def _level_words(value) -> str:
 def _because(view, update: Update, changed: tuple) -> str:
     """What ``update`` would do, in the words of the block's rule."""
     stored, after = update.stored, update.after
+    if after is None and _family(stored) in _RAILS:
+        climbs = _CLIMBS.get(_properties(stored)["shape"])
+        more = (f", and one on its {climbs} side, which it climbs to"
+                if climbs is not None else "")
+        return (f"would break at its next neighbor update: "
+                f"{_named_block(stored)} needs a rigid top under it{more}")
     if after is None:
         side = next(side for side, result in update.shape if result is None)
         if _arm_rest(stored) == "piston arm":
@@ -4515,6 +4863,17 @@ def _because(view, update: Update, changed: tuple) -> str:
             parts.append(f"would set powered={now['powered']} at its next "
                          f"neighbor update, staying "
                          f"{'open' if now['open'] == 'true' else 'shut'}: {why}")
+    elif family == "powered rail":
+        if now["powered"] == "true":
+            why = ("something powers it" if _powered(view, update.cell) is True
+                   else f"a chain of powered rails of its own block in line "
+                        f"carries it a neighbor signal, within "
+                        f"{RAIL_CHAIN_DEPTH}")
+        else:
+            why = (f"nothing powers it, and no chain of powered rails of its "
+                   f"own block in line carries it one within {RAIL_CHAIN_DEPTH}")
+        parts.append(f"would set powered={now['powered']} at its next neighbor "
+                     f"update: {why}")
     elif family == "note":
         if "instrument" in changed:
             gives = _note_instrument(view, update.cell)
@@ -4618,6 +4977,9 @@ _COUNTED = (("dust", "dust", "dust"), ("repeater", "repeater", "repeaters"),
             ("lectern", "lectern", "lecterns"),
             ("bulb", "copper bulb", "copper bulbs"),
             ("note", "note block", "note blocks"),
+            ("powered rail", "powered or activator rail",
+             "powered or activator rails"),
+            ("rail", "rail", "rails"),
             ("observer", "observer", "observers"),
             ("daylight detector", "daylight detector", "daylight detectors"))
 
@@ -4657,7 +5019,7 @@ def _section(title: str, lines) -> list:
 
 class RestReport:
     """What :func:`rest_state` found: ``read`` (the cells it read),
-    ``judged`` (the cells of the twelve families, the five containers, the
+    ``judged`` (the cells of the fifteen families, the five containers, the
     arm, the moving piston and the observer whose rule ran and judged them),
     ``faults`` (a :class:`RestFault`
     for each judged cell the game would change with no stimulus, or would
@@ -4731,7 +5093,7 @@ class RestReport:
 
 def rest_state(view: PlanView, cells=None, *, intended=()) -> RestReport:
     """Whether the cells sit at rest: every cell of ``cells`` (the view's
-    plan where none are given) holding one of the twelve families, the five
+    plan where none are given) holding one of the fifteen families, the five
     containers, an arm, a moving piston or an observer is judged by
     :func:`next_update`,
     and is at rest where the next round of updates would change nothing
@@ -5263,6 +5625,16 @@ def _inputs(view, cell, family: str, nodes, gives) -> set:
     elif family in ("lamp", "hopper", "trapdoor", "bulb", "note"):
         for side, _step, back in _AROUND:
             through(_at(cell, side), back, False)
+    elif family == "powered rail":
+        # Its own neighbor signal, and along its chain each rail of its
+        # block's powered and each one's neighbor signal.
+        for side, _step, back in _AROUND:
+            through(_at(cell, side), back, False)
+        for rail in sorted(_rail_chain_cells(view, cell, view.state(cell))):
+            if rail in nodes:
+                found.add(rail)
+            for side, _step, back in _AROUND:
+                through(_at(rail, side), back, False)
     elif family in ("dispenser", "dropper"):
         above = _at(cell, "up")
         for at in (cell, above):
@@ -6548,12 +6920,13 @@ class Finding(NamedTuple):
 
 #: The families a load is read from (:func:`_reading` reads each).
 _READABLE = ("dust", "repeater", "torch", "wall torch", "lamp", "comparator",
-             "hopper", "dispenser", "dropper", "piston", "trapdoor", "note")
+             "hopper", "dispenser", "dropper", "piston", "trapdoor", "note",
+             "powered rail")
 
 #: The loads, in a refusal's words.
 _LOAD_WORDS = ("dust, a lamp, a redstone torch, a repeater, a comparator, a "
-               "hopper, a dispenser, a dropper, a piston, a trapdoor or a note "
-               "block")
+               "hopper, a dispenser, a dropper, a piston, a trapdoor, a note "
+               "block or a powered or an activator rail")
 
 
 def _the(state: BlockState) -> str:
@@ -6572,7 +6945,7 @@ def _reading(value):
     family = _family(value)
     if family == "dust":
         return "powered" if props["power"] != "0" else "unpowered"
-    if family in ("repeater", "comparator", "note"):
+    if family in ("repeater", "comparator", "note", "powered rail"):
         return "powered" if props["powered"] == "true" else "unpowered"
     if family == "hopper":
         return "unlocked" if props["enabled"] == "true" else "locked"

@@ -74,6 +74,7 @@ from heaton_voxel.craft.build.machines.scenario import (  # noqa: E402
     Scenario,
     SetTime,
     Snapshot,
+    Stand,
     Still,
     Wait,
     Wake,
@@ -2381,9 +2382,10 @@ class RuleEntryTests(unittest.TestCase):
 
     def test_the_groups_two_families_are_80_cases_over_9_layouts(self):
         """The group's catalog adds two families, ``droppers`` and
-        ``harvesters``, written to by no other entry and appended last in
-        that order: 40 and 40 cases, 80 in all, over 4 and 5 layouts, 9 in
-        all -- the counts the group's design gives its runs."""
+        ``harvesters``, written to by no other entry and appended after the
+        eighth group's in that order: 40 and 40 cases, 80 in all, over 4
+        and 5 layouts, 9 in all -- the counts the group's design gives its
+        runs."""
         families = ("droppers", "harvesters")
         compiled = [case for case in _compiled() if case.family in families]
         self.assertEqual(Counter(case.family for case in compiled),
@@ -2395,7 +2397,9 @@ class RuleEntryTests(unittest.TestCase):
                       if entry.family == family] for family in families},
             {"droppers": ["DropperElevator"],
              "harvesters": ["PistonHarvester"]})
-        self.assertEqual([entry.rule for entry in RULES][-2:],
+        names = [entry.rule for entry in RULES]
+        start = names.index("BambooFarm") + 1
+        self.assertEqual(names[start:start + 2],
                          ["DropperElevator", "PistonHarvester"])
 
     def test_the_package_lists_the_ninth_groups_modules(self):
@@ -2442,6 +2446,317 @@ class RuleEntryTests(unittest.TestCase):
             with self.subTest(words=words):
                 self.assertIn(words, doc)
         group = doc[doc.index("The later track's group 9"):
+                    doc.index("The later track's group 10")]
+        self.assertEqual(
+            group.count(":data:`ANSWERS` gains nothing for it: its row names "
+                        "its class"), 2)
+
+    #: The later track's group 10 cart station (its design, sections 4.1
+    #: and 5): in the module ``stations`` and the family ``stations``,
+    #: sampled at the rule's :attr:`UNITS`, 1, 2, 3 and 12, cased in stone.
+    STATIONS = RuleEntry("CartStation", "stations", "stations",
+                         tuple((("count", count),
+                                ("casing", "minecraft:stone"))
+                               for count in (1, 2, 3, 12)), "F (tiled)",
+                         ("minecart station, auto-return",))
+
+    #: The same group's trading hall (its design, sections 4.2 and 5): in
+    #: the module ``halls`` and the family ``halls``, its six samples the
+    #: rule's :attr:`SAMPLES` -- librarian rows of 1, 2, 3 and 8, then the
+    #: mixed three and the twelve, named by :class:`Own` -- cased in stone,
+    #: at the row's own depth.
+    HALLS = RuleEntry("TradingHall", "halls", "halls",
+                      tuple((("professions", ("librarian",) * stalls),
+                             ("casing", "minecraft:stone"))
+                            for stalls in (1, 2, 3, 8))
+                      + ((("professions", Own("MIXED")),
+                          ("casing", "minecraft:stone")),
+                         (("professions", Own("TWELVE")),
+                          ("casing", "minecraft:stone"))),
+                      "F for stalls; trades S", ("villager trading hall",))
+
+    def test_the_cart_station_entry(self):
+        """The cart station follows the harvester, in a family no other
+        entry writes to, answering "minecart station, auto-return", whose
+        row names it, so :data:`ANSWERS` gains nothing; built tiled, it is
+        written at "F (tiled)" under the row's "F". Its samples are the
+        rule's own :attr:`UNITS`, the far end 12, its :attr:`MOST`, among
+        them."""
+        from heaton_voxel.craft.build.machines.stations import CartStation
+
+        names = [entry.rule for entry in RULES]
+        self.assertEqual(names.index("CartStation"),
+                         names.index("PistonHarvester") + 1)
+        entry, = [found for found in RULES if found.rule == "CartStation"]
+        self.assertEqual(entry, self.STATIONS)
+        self.assertEqual([found.rule for found in RULES
+                          if found.family == "stations"], ["CartStation"])
+        self.assertNotIn("CartStation", ANSWERS)
+        found = row("CartStation")
+        self.assertEqual(found.requested, "minecart station, auto-return")
+        self.assertEqual(found.rules, ("CartStation",))
+        self.assertEqual(found.depth, "F")
+        self.assertIs(rule_class(entry), CartStation)
+        self.assertEqual(CartStation.UNITS, (1, 2, 3, 12))
+        self.assertEqual(CartStation.UNITS[-1], CartStation.MOST)
+        self.assertEqual(
+            samples(entry),
+            tuple(CartStation(count, casing="minecraft:stone")
+                  for count in CartStation.UNITS))
+
+    def test_the_cart_station_cases_take_the_rules_own(self):
+        """What the probe runs of the station are each sample's own
+        ``cases()``: each count its case to pass, asked ``trips``, at 1 and
+        2 units ``ridden`` beside it, and at 1 unit its twin to fail, asked
+        the rule's ``twin_scenarios()``: ``trips`` less the two ``Expect``s
+        that read the far stop unpowered in the tick of a press, which the
+        twin's away stop, held powered, would fail before its cart moved,
+        so it fails at ``at_away_0``, the cart's first read at the away
+        stop. So the family is 32 trips, 16 rides and 8 twins, 56 in eight
+        frames over five layouts, none positional; a mirrored frame lays
+        what the opposite facing lays, so each sample places four layouts
+        over its eight frames."""
+        from heaton_voxel.craft.build.machines.scenario import (
+            Expect, Present)
+
+        made = [(sample, case) for sample in samples(self.STATIONS)
+                for case in sample.cases()]
+        self.assertEqual(
+            [(case, expect, tuple(found.name for found in scenarios))
+             for _, (case, _, scenarios, expect) in made],
+            [("cart_station_1", "pass", ("trips", "ridden")),
+             ("cart_station_1_twin", "fail", ("trips",)),
+             ("cart_station_2", "pass", ("trips", "ridden")),
+             ("cart_station_3", "pass", ("trips",)),
+             ("cart_station_12", "pass", ("trips",))])
+        unpowered = {f"{stop}_unpowered_{r}" for stop in ("away", "home")
+                     for r in (0, 1)}
+        tilings = set()
+        for sample, (case, circuit, scenarios, expect) in made:
+            with self.subTest(case=case):
+                trips = scenarios[0]
+                named = [getattr(step, "name", None)
+                         for step in trips.steps]
+                if expect == "fail":
+                    self.assertEqual(scenarios, sample.twin_scenarios())
+                    self.assertEqual(circuit.layout_digest(),
+                                     sample.twin().layout_digest())
+                    self.assertIsNone(circuit.tiles)
+                    passing, = [found for found in sample.scenarios()
+                                if found.name == "trips"]
+                    self.assertEqual(
+                        [step for step in passing.steps
+                         if not (isinstance(step, Expect)
+                                 and getattr(step, "name", None)
+                                 in unpowered)],
+                        list(trips.steps))
+                    self.assertFalse(unpowered & set(named))
+                    self.assertIn("at_away_0", named)
+                    first, = [step for step in trips.steps
+                              if getattr(step, "name", None)
+                              == "at_away_0"]
+                    self.assertIsInstance(first, Present)
+                    continue
+                self.assertEqual(scenarios, sample.scenarios())
+                self.assertLessEqual(unpowered, set(named))
+                self.assertEqual(circuit.tiles.count, sample.count)
+                tilings.add(circuit.tiling_digest())
+        self.assertEqual(len(tilings), 1)
+        compiled = [case for case in _compiled()
+                    if case.family == "stations"]
+        self.assertEqual(len(compiled), 56)
+        self.assertEqual(len({case.pin for case in compiled}), 5)
+        self.assertEqual(
+            Counter((case.local.name, case.expect) for case in compiled),
+            {("trips", "pass"): 32, ("ridden", "pass"): 16,
+             ("trips", "fail"): 8})
+        self.assertEqual(
+            {case.rule for case in compiled if case.local.name == "ridden"},
+            {"cart_station_1", "cart_station_2"})
+        self.assertEqual(
+            {case.rule for case in compiled if case.expect == "fail"},
+            {"cart_station_1_twin"})
+        self.assertEqual(len({(case.facing, case.mirrored)
+                              for case in compiled}), 8)
+        self.assertFalse(any(case.positional for case in compiled))
+        placed = {}
+        for case in compiled:
+            placed.setdefault((case.rule, case.local.name),
+                              set()).add(case.placed)
+        self.assertEqual(len(placed), 7)
+        for key, found in placed.items():
+            with self.subTest(case=key):
+                self.assertEqual(len(found), 4)
+
+    def test_the_trading_hall_entry(self):
+        """The trading hall follows the cart station, in a family no other
+        entry writes to, answering "villager trading hall", whose row
+        names it, so :data:`ANSWERS` gains nothing; it keeps the row's
+        depth. Its samples are the rule's own :attr:`SAMPLES`, in their
+        order, the mixed three and the twelve read off the class."""
+        from heaton_voxel.craft.build.machines.halls import TradingHall
+
+        names = [entry.rule for entry in RULES]
+        self.assertEqual(names.index("TradingHall"),
+                         names.index("CartStation") + 1)
+        entry, = [found for found in RULES if found.rule == "TradingHall"]
+        self.assertEqual(entry, self.HALLS)
+        self.assertEqual([found.rule for found in RULES
+                          if found.family == "halls"], ["TradingHall"])
+        self.assertNotIn("TradingHall", ANSWERS)
+        found = row("TradingHall")
+        self.assertEqual(found.requested, "villager trading hall")
+        self.assertEqual(found.rules, ("TradingHall",))
+        self.assertEqual(found.depth, "F for stalls; trades S")
+        self.assertEqual(entry.depth, found.depth)
+        self.assertIs(rule_class(entry), TradingHall)
+        self.assertEqual(TradingHall.ROWS, (1, 2, 3, 8))
+        self.assertEqual(
+            samples(entry),
+            tuple(TradingHall(words, casing="minecraft:stone")
+                  for words in TradingHall.SAMPLES))
+        self.assertEqual(samples(entry)[4].professions, TradingHall.MIXED)
+        self.assertEqual(samples(entry)[5].professions, TradingHall.TWELVE)
+
+    def test_the_trading_hall_cases_take_the_rules_own(self):
+        """What the probe runs of the hall are each sample's own
+        ``cases()``: each hall its case to pass, asked ``stays``, the mixed
+        three ``night`` beside it, and the mixed three alone its twin to
+        fail, asked the rule's ``twin_scenarios()``. So the family is 48
+        stays, 8 nights and 8 twins, 64 in eight frames over seven
+        layouts, none positional; a row of one profession declares the
+        one tiling at a count of its stalls, and a mixed hall and the twin
+        none."""
+        made = [(sample, case) for sample in samples(self.HALLS)
+                for case in sample.cases()]
+        self.assertEqual(
+            [(case, expect, tuple(found.name for found in scenarios))
+             for _, (case, _, scenarios, expect) in made],
+            [("trading_hall_librarian_1", "pass", ("stays",)),
+             ("trading_hall_librarian_2", "pass", ("stays",)),
+             ("trading_hall_librarian_3", "pass", ("stays",)),
+             ("trading_hall_librarian_8", "pass", ("stays",)),
+             ("trading_hall_mixed", "pass", ("stays", "night")),
+             ("trading_hall_mixed_twin", "fail", ("stays",)),
+             ("trading_hall_twelve", "pass", ("stays",))])
+        tilings = set()
+        for sample, (case, circuit, scenarios, expect) in made:
+            with self.subTest(case=case):
+                if expect == "fail":
+                    self.assertEqual(scenarios, sample.twin_scenarios())
+                    self.assertEqual(circuit.layout_digest(),
+                                     sample.twin().layout_digest())
+                    self.assertIsNone(circuit.tiles)
+                    continue
+                self.assertEqual(scenarios, sample.scenarios())
+                if len(set(sample.professions)) == 1:
+                    self.assertEqual(circuit.tiles.count, sample.count)
+                    tilings.add(circuit.tiling_digest())
+                else:
+                    self.assertIsNone(circuit.tiles)
+        self.assertEqual(len(tilings), 1)
+        compiled = [case for case in _compiled() if case.family == "halls"]
+        self.assertEqual(len(compiled), 64)
+        self.assertEqual(len({case.pin for case in compiled}), 7)
+        self.assertEqual(
+            Counter((case.local.name, case.expect) for case in compiled),
+            {("stays", "pass"): 48, ("night", "pass"): 8,
+             ("stays", "fail"): 8})
+        self.assertEqual(
+            {case.rule for case in compiled if case.local.name == "night"},
+            {"trading_hall_mixed"})
+        self.assertEqual(
+            {case.rule for case in compiled if case.expect == "fail"},
+            {"trading_hall_mixed_twin"})
+        self.assertEqual(len({(case.facing, case.mirrored)
+                              for case in compiled}), 8)
+        self.assertFalse(any(case.positional for case in compiled))
+
+    def test_the_groups_two_families_are_120_cases_over_12_layouts(self):
+        """The group's catalog adds two families, ``stations`` and
+        ``halls``, written to by no other entry and appended after the
+        ninth group's in that order: 56 and 64 cases, 120 in all, over 5
+        and 7 layouts, 12 in all -- the counts the group's design gives
+        its runs. The station's ``ridden`` stands its rider before its
+        wake, the one catalog scenario to begin with a ``Stand``, which
+        the rule of a start from rest takes as it takes a ``SetTime``."""
+        families = ("stations", "halls")
+        compiled = [case for case in _compiled() if case.family in families]
+        self.assertEqual(Counter(case.family for case in compiled),
+                         {"stations": 56, "halls": 64})
+        self.assertEqual(len(compiled), 120)
+        self.assertEqual(len({case.pin for case in compiled}), 12)
+        self.assertEqual(
+            {family: [entry.rule for entry in RULES
+                      if entry.family == family] for family in families},
+            {"stations": ["CartStation"], "halls": ["TradingHall"]})
+        names = [entry.rule for entry in RULES]
+        start = names.index("PistonHarvester") + 1
+        self.assertEqual(names[start:start + 2],
+                         ["CartStation", "TradingHall"])
+        standing = {(rule, scenario.name)
+                    for rule, scenario in _catalog_scenarios()
+                    if isinstance(scenario.steps[0], Stand)}
+        self.assertEqual(standing, {("cart_station_1", "ridden"),
+                                    ("cart_station_2", "ridden")})
+        for _, scenario in _catalog_scenarios():
+            if isinstance(scenario.steps[0], Stand):
+                self.assertTrue(_starts_at_rest(scenario))
+
+    def test_the_package_lists_the_tenth_groups_modules(self):
+        """The machines package imports the cart station and the trading
+        hall and exports each, and its docstring lists each module with
+        its rule."""
+        for module, rule in (("stations", "CartStation"),
+                             ("halls", "TradingHall")):
+            with self.subTest(module=module):
+                self.assertIn(rule, machines.__all__)
+                self.assertIs(getattr(machines, rule), getattr(
+                    importlib.import_module(
+                        f"heaton_voxel.craft.build.machines.{module}"), rule))
+                self.assertRegex(" ".join(machines.__doc__.split()),
+                                 rf"\* ``{module}`` -- [^*]*``{rule}``")
+
+    def test_the_package_exports_the_track_a_circuit_derives(self):
+        """``Track``, the cart's track a circuit derives from its rail
+        parts, is exported from the package, as ``Tiles``, ``Stroke`` and
+        ``Flight`` are."""
+        self.assertIn("Track", machines.__all__)
+        self.assertIs(machines.Track, importlib.import_module(
+            "heaton_voxel.craft.build.machines.circuit").Track)
+
+    def test_the_module_docstring_says_what_the_tenth_group_answers(self):
+        """What the cart station and the trading hall answer, their
+        samples, that their cases are the rules' own, what the station's
+        twin is asked and where it fails, at what proof each is written,
+        and that ANSWERS gains nothing for either."""
+        doc = " ".join(catalog.__doc__.split())
+        for words in (
+                "The later track's group 10 adds ``CartStation``, in the "
+                "module ``stations`` and the family ``stations``, which "
+                'answers "minecart station, auto-return"',
+                ":attr:`~.stations.CartStation.UNITS`, 1, 2, 3 and 12 units "
+                "cased in stone",
+                "4 to 11 are ``tiled``",
+                "at 1 and 2 units ``ridden`` beside it",
+                "asked ``twin_scenarios()``, ``trips`` less the two steps "
+                "that read the far stop unpowered in the tick of a press",
+                "at ``at_away_0``",
+                "each sample's eight frames place four layouts",
+                "it is written only at ``run`` or ``tiled``",
+                "The same group adds ``TradingHall``, in the module "
+                "``halls`` and the family ``halls``, which answers "
+                '"villager trading hall"',
+                ':attr:`~.halls.TradingHall.SAMPLES`, six halls cased in '
+                "stone",
+                "the mixed three ``night`` beside it",
+                "its middle stall's workstation moved into the aisle",
+                "Any other hall, casing or type is written at "
+                '``proof="static"``, but for a hall holding a farmer, a '
+                "leatherworker or a librarian"):
+            with self.subTest(words=words):
+                self.assertIn(words, doc)
+        group = doc[doc.index("The later track's group 10"):
                     doc.index(":data:`ANSWERS` is where a written rule")]
         self.assertEqual(
             group.count(":data:`ANSWERS` gains nothing for it: its row names "
@@ -2833,10 +3148,15 @@ def _starts_at_rest(scenario) -> bool:
     """Whether ``scenario`` begins as a catalog scenario must: with a
     ``Snapshot`` and then ``Wake(changes=0)`` -- the machine judged at rest
     before anything works it -- or with a ``SetTime``, which sets the stage
-    at the placement tick and is no working of the machine."""
+    at the placement tick and is no working of the machine. A format-5
+    ``Stand`` before them sets the stage too, as ``scenario._at_rest_rule``
+    lets it, and works nothing: the cart station's ``ridden`` stands its
+    rider so before its wake."""
     steps = scenario.steps
     if isinstance(steps[0], SetTime):
         return True
+    while steps and isinstance(steps[0], Stand):
+        steps = steps[1:]
     return (len(steps) >= 2 and isinstance(steps[0], Snapshot)
             and isinstance(steps[1], Wake) and steps[1].changes == 0)
 
@@ -2904,11 +3224,15 @@ class CatalogScenarioTests(unittest.TestCase):
         passing = (Scenario("a", [rest, Wake()]),
                    Scenario("b", [SetTime(18000), Wait(21)]),
                    Scenario("c", [SetTime(18000), rest, Wake()]))
+        passing += (Scenario("i", [Stand((1, 0, -1)), rest, Wake()]),)
         refused = (Scenario("d", [Wait(5), rest, Wake()]),
                    Scenario("e", [Wake(), rest]),
                    Scenario("f", [rest, Wake(changes=1)]),
                    Scenario("g", [rest, Wait(1), Wake()]),
-                   Scenario("h", [rest]))
+                   Scenario("h", [rest]),
+                   Scenario("j", [Stand((1, 0, -1)), Wait(1), rest,
+                                  Wake()]),
+                   Scenario("k", [rest, Stand((1, 0, -1)), Wake()]))
         for scenario in passing:
             with self.subTest(scenario=scenario.name):
                 self.assertTrue(_starts_at_rest(scenario))
