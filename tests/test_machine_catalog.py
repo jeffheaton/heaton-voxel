@@ -2757,7 +2757,407 @@ class RuleEntryTests(unittest.TestCase):
             with self.subTest(words=words):
                 self.assertIn(words, doc)
         group = doc[doc.index("The later track's group 10"):
+                    doc.index("The later track's group 11")]
+        self.assertEqual(
+            group.count(":data:`ANSWERS` gains nothing for it: its row names "
+                        "its class"), 2)
+
+    #: The later track's group 11 bomber (its design, sections 4.3 and 5):
+    #: in the module ``bomber`` and the family ``bombers``, sampled at the
+    #: rule's :attr:`DISTANCES`, 2, 3 and 4, with no casing, built tiled.
+    BOMBERS = RuleEntry("Bomber", "bomber", "bombers",
+                        tuple((("distance", distance),)
+                              for distance in (2, 3, 4)),
+                        "F (tiled)", ("TNT payloads",))
+
+    def test_the_bomber_entry(self):
+        """The bomber follows the trading hall, in a family no other entry
+        writes to, answering "TNT payloads", whose row names it, so
+        :data:`ANSWERS` gains nothing; built tiled, it is written at "F
+        (tiled)" under the row's "F". Its samples are the rule's own
+        :attr:`DISTANCES`, and it takes no casing."""
+        from heaton_voxel.craft.build.machines.bomber import Bomber
+
+        names = [entry.rule for entry in RULES]
+        self.assertGreater(names.index("Bomber"), names.index("TradingHall"))
+        entry, = [found for found in RULES if found.rule == "Bomber"]
+        self.assertEqual(entry, self.BOMBERS)
+        self.assertEqual([found.rule for found in RULES
+                          if found.family == "bombers"], ["Bomber"])
+        self.assertNotIn("Bomber", ANSWERS)
+        found = row("Bomber")
+        self.assertEqual(found.requested, "TNT payloads")
+        self.assertEqual(found.rules, ("Bomber",))
+        self.assertEqual(found.depth, "F")
+        self.assertIs(rule_class(entry), Bomber)
+        self.assertEqual(Bomber.DISTANCES, (2, 3, 4))
+        self.assertEqual(samples(entry),
+                         tuple(Bomber(distance)
+                               for distance in Bomber.DISTANCES))
+        for sample in samples(entry):
+            with self.subTest(distance=sample.distance):
+                self.assertIsNone(sample.casing)
+
+    def test_the_bomber_cases_take_the_rules_own(self):
+        """What the probe runs of the bomber are each sample's own
+        ``cases()``, every circuit the shelled one the game runs
+        (:meth:`Bomber.bench`), never the circuit a Builder writes: each
+        distance its case to pass, asked ``sortie``, and at
+        :attr:`TWIN_DISTANCE` alone its twin to fail, asked the same, on
+        :meth:`twin_bench`. Every case plans an explosive, so the probe
+        stands each alone in a batch, and its engine holds pistons, so
+        every case is positional. So the family is 24
+        passes and 8 twins, 32 in eight frames over four layouts; a pass
+        declares the corridor's tiling at a count of its distance less
+        one, one tiling at every count, and the twin declares none."""
+        from heaton_voxel.craft.build.machines.scenario import Plan
+
+        made = [(sample, case) for sample in samples(self.BOMBERS)
+                for case in sample.cases()]
+        self.assertEqual(
+            [(case, expect, tuple(found.name for found in scenarios))
+             for _, (case, _, scenarios, expect) in made],
+            [("bomber_2", "pass", ("sortie",)),
+             ("bomber_3", "pass", ("sortie",)),
+             ("bomber_3_twin", "fail", ("sortie",)),
+             ("bomber_4", "pass", ("sortie",))])
+        tilings = set()
+        for sample, (case, circuit, scenarios, expect) in made:
+            with self.subTest(case=case):
+                self.assertEqual(scenarios, sample.scenarios())
+                self.assertEqual(scenarios[0].plan, Plan(explosive=True))
+                if expect == "fail":
+                    self.assertEqual(sample.distance, sample.TWIN_DISTANCE)
+                    self.assertEqual(circuit.layout_digest(),
+                                     sample.twin_bench().layout_digest())
+                    self.assertIsNone(circuit.tiles)
+                    continue
+                self.assertEqual(circuit.layout_digest(),
+                                 sample.bench().layout_digest())
+                self.assertNotEqual(circuit.layout_digest(),
+                                    sample.circuit().layout_digest())
+                self.assertEqual(circuit.tiles.count, sample.distance - 1)
+                tilings.add(circuit.tiling_digest())
+        self.assertEqual(len(tilings), 1)
+        compiled = [case for case in _compiled()
+                    if case.family == "bombers"]
+        self.assertEqual(len(compiled), 32)
+        self.assertEqual(len({case.pin for case in compiled}), 4)
+        self.assertEqual(
+            Counter((case.local.name, case.expect) for case in compiled),
+            {("sortie", "pass"): 24, ("sortie", "fail"): 8})
+        self.assertEqual(
+            {case.rule for case in compiled if case.expect == "fail"},
+            {"bomber_3_twin"})
+        self.assertEqual(len({(case.facing, case.mirrored)
+                              for case in compiled}), 8)
+        self.assertTrue(all(case.plan == Plan(explosive=True)
+                            for case in compiled))
+        self.assertTrue(all(case.positional for case in compiled))
+
+    def test_the_package_lists_the_bomber_module(self):
+        """The machines package imports the bomber and exports it, and its
+        docstring lists the module with its rule."""
+        self.assertIn("Bomber", machines.__all__)
+        self.assertIs(machines.Bomber, importlib.import_module(
+            "heaton_voxel.craft.build.machines.bomber").Bomber)
+        self.assertRegex(" ".join(machines.__doc__.split()),
+                         r"\* ``bomber`` -- [^*]*``Bomber``")
+
+    def test_the_module_docstring_says_what_the_bomber_answers(self):
+        """What the bomber answers, its samples, that its cases are the
+        rule's own and shelled, what its twin is and where it fails, at
+        what proof it is written, and that ANSWERS gains nothing for it."""
+        doc = " ".join(catalog.__doc__.split())
+        for words in (
+                "And the group adds ``Bomber``, in the module ``bomber`` "
+                "and the family ``bombers``, which answers "
+                '"TNT payloads"',
+                ":attr:`~.bomber.Bomber.DISTANCES`, flights of 2, 3 and 4 "
+                "blocks, and any longer flight is ``tiled``",
+                "It has no casing",
+                "every circuit shelled",
+                "asked ``sortie`` under ``Plan(explosive=True)``, so each "
+                "case stands alone in its batch",
+                "the fuse's repeater turned round",
+                "which it fails at ``primed``",
+                "``allow_destruction=True`` from a worksite's builder",
+                "it is written only at ``run`` or ``tiled``",
+                "rule S"):
+            with self.subTest(words=words):
+                self.assertIn(words, doc)
+        group = doc[doc.index("And the group adds ``Bomber``"):
                     doc.index(":data:`ANSWERS` is where a written rule")]
+        self.assertEqual(
+            group.count(":data:`ANSWERS` gains nothing for it: its row names "
+                        "its class"), 1)
+
+    #: The later track's group 11 unload station (its design, sections 4.1
+    #: and 5): in the module ``unload`` and the family ``unloads``, sampled
+    #: at the rule's :attr:`UNITS`, 1, 2, 3 and 12, cased in stone.
+    UNLOADS = RuleEntry("UnloadStation", "unload", "unloads",
+                        tuple((("count", count),
+                               ("casing", "minecraft:stone"))
+                              for count in (1, 2, 3, 12)), "F (tiled)",
+                        ("storage hall, unloading station",))
+
+    #: The same group's storage hall (its design, sections 4.2 and 5): in
+    #: the module ``storage`` and the family ``stores``, sampled at 1, 2
+    #: and 3 kinds, the first that many of the sorter's sample kinds,
+    #: cased in stone.
+    STORES = RuleEntry("StorageHall", "storage", "stores",
+                       tuple((("kinds", (stock.SORTED_FIRST,
+                                         stock.SORTED_SECOND,
+                                         stock.SORTED_THIRD)[:kinds]),
+                              ("casing", "minecraft:stone"))
+                             for kinds in (1, 2, 3)), "F (tiled)",
+                       ("storage hall, unloading station",))
+
+    def test_the_unload_station_entry(self):
+        """The unload station follows the trading hall, in a family no
+        other entry writes to, answering "storage hall, unloading
+        station", whose row names it beside the storage hall, so
+        :data:`ANSWERS` gains nothing; it keeps the row's depth, "F
+        (tiled)". Its samples are the rule's own :attr:`UNITS`, the far
+        end 12, its :attr:`MOST`, among them."""
+        from heaton_voxel.craft.build.machines.unload import UnloadStation
+
+        names = [entry.rule for entry in RULES]
+        self.assertEqual(names.index("UnloadStation"),
+                         names.index("TradingHall") + 1)
+        entry, = [found for found in RULES if found.rule == "UnloadStation"]
+        self.assertEqual(entry, self.UNLOADS)
+        self.assertEqual([found.rule for found in RULES
+                          if found.family == "unloads"], ["UnloadStation"])
+        self.assertNotIn("UnloadStation", ANSWERS)
+        found = row("UnloadStation")
+        self.assertEqual(found.requested, "storage hall, unloading station")
+        self.assertEqual(found.rules, ("StorageHall", "UnloadStation"))
+        self.assertEqual(found.depth, "F (tiled)")
+        self.assertEqual(entry.depth, found.depth)
+        self.assertIs(rule_class(entry), UnloadStation)
+        self.assertEqual(UnloadStation.UNITS, (1, 2, 3, 12))
+        self.assertEqual(UnloadStation.UNITS[-1], UnloadStation.MOST)
+        self.assertEqual(
+            samples(entry),
+            tuple(UnloadStation(count, casing="minecraft:stone")
+                  for count in UnloadStation.UNITS))
+
+    def test_the_unload_station_cases_take_the_rules_own(self):
+        """What the probe runs of the station are each sample's own
+        ``cases()``: each count its case to pass, asked ``unload``, and at
+        :attr:`TWIN_COUNT`, 1, alone its twin to fail, asked
+        ``twin_scenarios()``, the same ``unload``. Every pass declares the
+        one tiling at a count of its units, the twin none. So the family
+        is 32 passes and 8 twins, 40 in eight frames over five layouts,
+        none positional, each case placing a layout a frame."""
+        made = [(sample, case) for sample in samples(self.UNLOADS)
+                for case in sample.cases()]
+        self.assertEqual(
+            [(case, expect, tuple(found.name for found in scenarios))
+             for _, (case, _, scenarios, expect) in made],
+            [("unload_station_1", "pass", ("unload",)),
+             ("unload_station_1_twin", "fail", ("unload",)),
+             ("unload_station_2", "pass", ("unload",)),
+             ("unload_station_3", "pass", ("unload",)),
+             ("unload_station_12", "pass", ("unload",))])
+        tilings = set()
+        for sample, (case, circuit, scenarios, expect) in made:
+            with self.subTest(case=case):
+                if expect == "fail":
+                    self.assertEqual(sample.count, sample.TWIN_COUNT)
+                    self.assertEqual(scenarios, sample.twin_scenarios())
+                    self.assertEqual(circuit.layout_digest(),
+                                     sample.twin().layout_digest())
+                    self.assertIsNone(circuit.tiles)
+                    continue
+                self.assertEqual(scenarios, sample.scenarios())
+                self.assertEqual(circuit.layout_digest(),
+                                 sample.circuit().layout_digest())
+                self.assertEqual(circuit.tiles.count, sample.count)
+                tilings.add(circuit.tiling_digest())
+        self.assertEqual(len(tilings), 1)
+        compiled = [case for case in _compiled()
+                    if case.family == "unloads"]
+        self.assertEqual(len(compiled), 40)
+        self.assertEqual(len({case.pin for case in compiled}), 5)
+        self.assertEqual(
+            Counter((case.local.name, case.expect) for case in compiled),
+            {("unload", "pass"): 32, ("unload", "fail"): 8})
+        self.assertEqual(
+            {case.rule for case in compiled if case.expect == "fail"},
+            {"unload_station_1_twin"})
+        self.assertEqual(len({(case.facing, case.mirrored)
+                              for case in compiled}), 8)
+        self.assertFalse(any(case.positional for case in compiled))
+        placed = {}
+        for case in compiled:
+            placed.setdefault(case.rule, set()).add(case.placed)
+        self.assertEqual(len(placed), 5)
+        for rule, found in placed.items():
+            with self.subTest(rule=rule):
+                self.assertEqual(len(found), 8)
+
+    def test_the_storage_hall_entry(self):
+        """The storage hall follows the unload station, in a family no
+        other entry writes to, answering the same row, so :data:`ANSWERS`
+        gains nothing; it keeps the row's depth. Its samples are halls of
+        the rule's :attr:`KINDS`, 1, 2 and 3 kinds, each the first that
+        many of the sorter's sample kinds, as the sorter's own entry
+        samples it."""
+        from heaton_voxel.craft.build.machines.itemways import ItemSorter
+        from heaton_voxel.craft.build.machines.storage import StorageHall
+
+        names = [entry.rule for entry in RULES]
+        self.assertEqual(names.index("StorageHall"),
+                         names.index("UnloadStation") + 1)
+        entry, = [found for found in RULES if found.rule == "StorageHall"]
+        self.assertEqual(entry, self.STORES)
+        self.assertEqual([found.rule for found in RULES
+                          if found.family == "stores"], ["StorageHall"])
+        self.assertNotIn("StorageHall", ANSWERS)
+        found = row("StorageHall")
+        self.assertIs(found, row("UnloadStation"))
+        self.assertEqual(found.depth, "F (tiled)")
+        self.assertEqual(entry.depth, found.depth)
+        self.assertIs(rule_class(entry), StorageHall)
+        self.assertEqual(StorageHall.KINDS, (1, 2, 3))
+        self.assertEqual(
+            samples(entry),
+            tuple(StorageHall(ItemSorter.SAMPLE[:kinds],
+                              casing="minecraft:stone")
+                  for kinds in StorageHall.KINDS))
+        sorter, = [found for found in RULES if found.rule == "ItemSorter"]
+        self.assertEqual([dict(sample)["items"]
+                          for sample in sorter.samples],
+                         [dict(sample)["kinds"]
+                          for sample in entry.samples])
+
+    def test_the_storage_hall_cases_take_the_rules_own(self):
+        """What the probe runs of the hall are each sample's own
+        ``cases()``: each hall its case to pass, asked ``store``, and at
+        :attr:`TWIN_COUNT`, 1 kind, alone its twin to fail, asked the same
+        ``store``. Every pass declares the one tiling at a count of its
+        bays -- its load the same at every count -- the twin none. The
+        sorter holds dust, so every case is positional. So the family is
+        24 passes and 8 twins, 32 in eight frames over four layouts."""
+        made = [(sample, case) for sample in samples(self.STORES)
+                for case in sample.cases()]
+        self.assertEqual(
+            [(case, expect, tuple(found.name for found in scenarios))
+             for _, (case, _, scenarios, expect) in made],
+            [("storage_hall_1", "pass", ("store",)),
+             ("storage_hall_1_twin", "fail", ("store",)),
+             ("storage_hall_2", "pass", ("store",)),
+             ("storage_hall_3", "pass", ("store",))])
+        tilings = set()
+        for sample, (case, circuit, scenarios, expect) in made:
+            with self.subTest(case=case):
+                self.assertEqual(scenarios, sample.scenarios())
+                if expect == "fail":
+                    self.assertEqual(len(sample.kinds), sample.TWIN_COUNT)
+                    self.assertEqual(circuit.layout_digest(),
+                                     sample.twin().layout_digest())
+                    self.assertIsNone(circuit.tiles)
+                    continue
+                self.assertEqual(circuit.layout_digest(),
+                                 sample.circuit().layout_digest())
+                self.assertEqual(circuit.tiles.count, len(sample.kinds))
+                tilings.add(circuit.tiling_digest())
+        self.assertEqual(len(tilings), 1)
+        compiled = [case for case in _compiled()
+                    if case.family == "stores"]
+        self.assertEqual(len(compiled), 32)
+        self.assertEqual(len({case.pin for case in compiled}), 4)
+        self.assertEqual(
+            Counter((case.local.name, case.expect) for case in compiled),
+            {("store", "pass"): 24, ("store", "fail"): 8})
+        self.assertEqual(
+            {case.rule for case in compiled if case.expect == "fail"},
+            {"storage_hall_1_twin"})
+        self.assertEqual(len({(case.facing, case.mirrored)
+                              for case in compiled}), 8)
+        self.assertTrue(all(case.positional for case in compiled))
+
+    def test_the_groups_three_families_are_104_cases_over_13_layouts(self):
+        """The group's catalog adds three families, ``unloads``,
+        ``stores`` and ``bombers``, written to by no other entry and
+        appended after the tenth group's in that order: 40, 32 and 32
+        cases, 104 in all, over 5, 4 and 4 layouts, 13 in all -- the
+        counts the group's design gives its runs. Only the bomber's plan
+        an explosive."""
+        from heaton_voxel.craft.build.machines.scenario import Plan
+
+        families = ("unloads", "stores", "bombers")
+        compiled = [case for case in _compiled() if case.family in families]
+        self.assertEqual(Counter(case.family for case in compiled),
+                         {"unloads": 40, "stores": 32, "bombers": 32})
+        self.assertEqual(len(compiled), 104)
+        self.assertEqual(len({case.pin for case in compiled}), 13)
+        self.assertEqual(
+            {family: [entry.rule for entry in RULES
+                      if entry.family == family] for family in families},
+            {"unloads": ["UnloadStation"], "stores": ["StorageHall"],
+             "bombers": ["Bomber"]})
+        names = [entry.rule for entry in RULES]
+        start = names.index("TradingHall") + 1
+        self.assertEqual(names[start:],
+                         ["UnloadStation", "StorageHall", "Bomber"])
+        self.assertEqual(
+            {case.family for case in compiled
+             if case.plan == Plan(explosive=True)}, {"bombers"})
+        self.assertFalse(any(case.plan.explosive for case in compiled
+                             if case.family != "bombers"))
+
+    def test_the_package_lists_the_unload_and_storage_modules(self):
+        """The machines package imports the unload station and the storage
+        hall and exports each, and its docstring lists each module with
+        its rule."""
+        for module, rule in (("unload", "UnloadStation"),
+                             ("storage", "StorageHall")):
+            with self.subTest(module=module):
+                self.assertIn(rule, machines.__all__)
+                self.assertIs(getattr(machines, rule), getattr(
+                    importlib.import_module(
+                        f"heaton_voxel.craft.build.machines.{module}"), rule))
+                self.assertRegex(" ".join(machines.__doc__.split()),
+                                 rf"\* ``{module}`` -- [^*]*``{rule}``")
+
+    def test_the_module_docstring_says_what_unload_and_storage_answer(self):
+        """What the unload station and the storage hall answer, their
+        samples, that their cases are the rules' own, what each twin is and
+        where it fails, at what proof each is written, and that ANSWERS
+        gains nothing for either."""
+        doc = " ".join(catalog.__doc__.split())
+        for words in (
+                "The later track's group 11 adds ``UnloadStation``, in the "
+                "module ``unload`` and the family ``unloads``, which "
+                'answers "storage hall, unloading station" for its station',
+                ":attr:`~.unload.UnloadStation.UNITS`, 1, 2, 3 and 12 units "
+                "cased in stone",
+                "4 to 11 are ``tiled``",
+                "Its cart's load is no parameter",
+                "its late repeater turned round",
+                "which it fails at ``home_again``",
+                "none of its cases is positional",
+                "The same group adds ``StorageHall``, in the module "
+                "``storage`` and the family ``stores``, which answers the "
+                "same row for its hall",
+                ":attr:`~.storage.StorageHall.KINDS`, 1, 2 and 3 kinds",
+                "a hall of 4 kinds or more is ``tiled``",
+                "so the three samples are one tiling",
+                "every repeater of the slices turned round",
+                "which it fails at its first bay's chest",
+                "its cases are positional",
+                "judged by the static checks, so it is written only at "
+                "``run`` or ``tiled``",
+                "It is written only at ``run``, ``equivalent`` -- one, two "
+                "or three bays of other kinds stacking to 64, its item class "
+                "open -- or ``tiled``"):
+            with self.subTest(words=words):
+                self.assertIn(words, doc)
+        group = doc[doc.index("The later track's group 11"):
+                    doc.index("And the group adds ``Bomber``")]
         self.assertEqual(
             group.count(":data:`ANSWERS` gains nothing for it: its row names "
                         "its class"), 2)

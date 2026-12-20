@@ -14,8 +14,8 @@ own class and stay unjudged, as the copper chests do), the note block
 (``NoteBlock``), the powered rail and the activator rail
 (``PoweredRailBlock``: ``powered`` is a neighbor signal or a chain of
 powered rails of its own block in line, :func:`rail_chain`) and the plain
-rail (``RailBlock``); the detector rail is not judged, naming group 11.
-Five containers are
+rail (``RailBlock``); the detector rail is not judged: its power is the
+carts on it, and no rule here builds one yet. Five containers are
 judged at rest beside them, each by its own class too, in a table of their
 own (:data:`CONTAINER_RESTS`: the chest, the barrel, the furnace, the
 smoker and the blast furnace), so no block whose classes hold
@@ -26,7 +26,13 @@ observer and the daylight detector, which read none either, in a fourth
 (:data:`SENSOR_RESTS`): an observer at rest whatever its neighbors, but for
 one stored powered, which nothing clears once written into a chunk, and a
 detector whose power is the sky's and the clock's, which the model takes as
-the world's and names, never judges. Every other block takes part only as
+the world's and names, never judges; and the TNT, which reads a signal and
+is no family, in a table of its own (:data:`CHARGE_RESTS`): at rest where
+no neighbor signal reaches it, and primed where one does, its next update
+taking the block away for an entity nothing here follows -- a signal being
+all it reads, so fire beside it, an explosion or a burning projectile,
+which prime it too, are no part of its rest. Every other
+block takes part only as
 the generated facts record it
 (:func:`~heaton_voxel.craft.block_facts.mechanics` and
 :func:`~heaton_voxel.craft.block_facts.facts`): the signal it gives each
@@ -41,7 +47,8 @@ conductor hands on the strongest strong power reaching it),
 :func:`strong_into` (``getDirectSignalTo``), :func:`power_into`
 (``getBestNeighborSignal``, or with ``for_wire=True`` the wire's own
 ``getBlockSignal``, which asks it with every dust silenced),
-:func:`powered` (``hasNeighborSignal``) and :func:`control_input`
+:func:`powered` (``hasNeighborSignal``, also named
+:func:`has_neighbor_signal`) and :func:`control_input`
 (``getControlInputSignal``, what a diode takes from beside it).
 
 **The wire** is ``RedstoneWireBlock`` and its default evaluator:
@@ -102,8 +109,8 @@ up -- an entity standing within a block there makes the answer an
 **One update, and rest**: a machine is at rest when no block changes
 without a stimulus. :func:`next_update` is what one round of updates
 does to a cell of the fifteen families, the five containers, the arm, the
-moving piston, the observer or the daylight detector -- a shape update
-from each side (``updateShape``) and a
+moving piston, the observer, the daylight detector or the TNT -- a shape
+update from each side (``updateShape``) and a
 neighbor update (``handleNeighborChanged``) -- as an :class:`Update`, the
 state it comes to included, the block entity where the update changes it,
 and what a report must say of the cell beyond it (:attr:`Update.note`);
@@ -111,7 +118,8 @@ and what a report must say of the cell beyond it (:attr:`Update.note`);
 :class:`RestReport`: a :class:`RestFault` for each cell that would
 change, or that no update changes and the game would never leave so (a
 piston extended with no arm before it, ``"headless"``; a moving piston,
-``"moving"``; an observer stored powered, ``"stuck"``), a :class:`Jammed`
+``"moving"``; an observer stored powered, ``"stuck"``; a TNT a signal
+reaches, ``"primed"``), a :class:`Jammed`
 for each powered piston held back by what
 stands before it -- at rest by the game, and named, never passed over --
 and an :class:`Unjudged` for each cell no rule here judges
@@ -362,8 +370,10 @@ __all__ = [
     "SENSOR_RESTS",
     "LECTERN_RESTS",
     "BULB_RESTS",
+    "CHARGE_RESTS",
     "Jammed",
     "rail_chain",
+    "has_neighbor_signal",
 ]
 
 
@@ -423,9 +433,12 @@ CLOCKWISE = MappingProxyType({
 #: (``updateState`` and ``findPoweredRailSignal``, javap, 26.4: the chain
 #: reads rails of the block it starts from alone, so neither carries the
 #: other's power), and ``RailBlock`` the plain rail; the detector rail's
-#: own class, ``DetectorRailBlock``, is no family, so it stays unjudged,
-#: naming group 11, which brings it. The piston's arm and a moving piston
-#: read no signal and are no family (:data:`ARM_RESTS`).
+#: own class, ``DetectorRailBlock``, is no family, so it stays unjudged:
+#: its power is the carts on it, which nothing here follows, and no rule
+#: here builds one yet. The piston's arm and a moving piston read no signal
+#: and are no family (:data:`ARM_RESTS`); the TNT reads one and is no family
+#: either, judged at rest in a table of its own (:data:`CHARGE_RESTS`), so
+#: that these fifteen stand as every pin of them holds them.
 FAMILIES = MappingProxyType({
     "RedstoneWireBlock": "dust",
     "RepeaterBlock": "repeater",
@@ -529,6 +542,30 @@ LECTERN_RESTS = MappingProxyType({
 #: a settle follows every bulb's signal alike (:func:`_settle_kind`).
 BULB_RESTS = MappingProxyType({
     "CopperBulbBlock": "bulb",
+})
+
+#: The TNT, judged at rest by its block's own class, in a table of its own
+#: and never in :data:`FAMILIES`, so that the fifteen stand as they are
+#: pinned: ``TntBlock``, the own class of ``minecraft:tnt`` alone. It reads
+#: a signal (``block_facts.family_of`` names it) and gives none. Its
+#: ``onPlace`` (0-36) and ``neighborChanged`` (0-23) each ask
+#: ``hasNeighborSignal`` of its cell and, where that is true and ``prime``
+#: answers true -- which it does where the world's game rule
+#: ``tnt_explodes`` is on, as by default -- remove the block, a primed
+#: entity in its place; it declares no ``updateShape`` (javap, 26.4). So it
+#: is at rest where no neighbor signal reaches its cell, and where one does
+#: its next update takes it away, a fault no rest has (``"primed"``). The
+#: entity ``prime`` makes, its fall and its blast, are play, which nothing
+#: here follows; the world's ``tnt_explodes`` is the writer's to read.
+#: Nor is a signal all that primes one: fire beside it does, at its burn
+#: check (``FireBlock.checkBurnOut`` 99-119 calls ``TntBlock.prime``, and
+#: the TNT is flammable; lava sets fire beside it in turn), as do an
+#: explosion (``wasExploded``) and a burning projectile
+#: (``onProjectileHit``), javap 26.4. None of them is a signal, and this
+#: rule reads none of them: what stands beside a charge is the writer's
+#: surroundings check, never this table's.
+CHARGE_RESTS = MappingProxyType({
+    "TntBlock": "tnt",
 })
 
 #: What a comparator reads of a block whose analog signal reads the world,
@@ -1425,6 +1462,18 @@ def powered(view: PlanView, cell):
     return _powered(view, _cell(cell))
 
 
+def has_neighbor_signal(view: PlanView, cell):
+    """``SignalGetter.hasNeighborSignal`` under its own name: whether any
+    neighbor gives ``cell`` a signal, the one question a TNT's ``onPlace``
+    and ``neighborChanged`` ask before ``prime`` (javap, 26.4), and the one
+    a powered rail's ``updateState`` asks first. The same port as
+    :func:`powered`: ``True``, ``False``, or an :class:`Unknown` yes or no
+    where a neighbor that might give one was not read and none is known to
+    give one."""
+    _refuse_experimental(view)
+    return _powered(view, _cell(cell))
+
+
 def control_input(view: PlanView, cell, toward: str, *, diodes_only: bool):
     """What a diode on ``cell``'s ``toward`` side takes from it as a side
     input: ``SignalGetter.getControlInputSignal(cell, OPPOSITE[toward],
@@ -1912,6 +1961,19 @@ def _bulb_rest(state: BlockState) -> str | None:
     return _BULB_REST[name]
 
 
+_CHARGE_REST: dict[str, str | None] = {}
+
+
+def _charge_rest(state: BlockState) -> str | None:
+    """The word :data:`CHARGE_RESTS` judges ``state``'s block by, by its
+    own class: ``"tnt"``, or None."""
+    name = state.name
+    if name not in _CHARGE_REST:
+        chain = classes_of(name)
+        _CHARGE_REST[name] = CHARGE_RESTS.get(chain[0]) if chain else None
+    return _CHARGE_REST[name]
+
+
 def _settle_kind(state: BlockState) -> str | None:
     """The rule a settle follows ``state``'s block by: its family's word,
     or ``"bulb"`` for any copper bulb, waxed or not. One that is not waxed
@@ -1932,10 +1994,11 @@ def _kind_of(state: BlockState) -> str | None:
     """The rule ``state``'s block is judged by: its family's word, else
     the word of the container it is judged as at rest, else the arm's or
     the moving piston's, else the observer's or the daylight detector's,
-    else the lectern's or the waxed copper bulb's, or None. No word is in
-    two tables."""
+    else the lectern's or the waxed copper bulb's, else the TNT's, or None.
+    No word is in two tables."""
     return (_family(state) or _rest_kind(state) or _arm_rest(state)
-            or _sensor_rest(state) or _lectern_rest(state) or _bulb_rest(state))
+            or _sensor_rest(state) or _lectern_rest(state) or _bulb_rest(state)
+            or _charge_rest(state))
 
 
 def _footing_of(state: BlockState):
@@ -3523,8 +3586,8 @@ def _blocked_words(view, piston, facing: str, extending: bool, reason: str,
 
 class Update(NamedTuple):
     """What one round of updates does to a cell of the fifteen families, the
-    five containers, the arm, the moving piston, the observer or the
-    daylight detector: the game's answer to a shape update from each of its
+    five containers, the arm, the moving piston, the observer, the
+    daylight detector or the TNT: the game's answer to a shape update from each of its
     six sides (``BlockState.updateShape``, the neighbor on that side as it
     stands) and to one neighbor update (``BlockState.handleNeighborChanged``,
     from a block that is not dust).
@@ -3551,7 +3614,9 @@ class Update(NamedTuple):
     piston extended with ``cell`` before it holding no arm of its own;
     ``"moving"``, a moving piston; and ``"stuck"``, an observer stored
     powered, which nothing clears once written into a chunk -- each of the
-    last three a fault though no update changes the cell; and
+    last three a fault though no update changes the cell; ``"primed"``, a
+    TNT a neighbor signal reaches, whose neighbor update removes it
+    (``("remove",)``) and leaves a primed entity nothing here follows; and
     ``"world"``, a daylight detector, whose power is the sky's and the
     clock's, which no update changes and the model takes as the world's:
     named, never a fault and never at rest by a rule here. ``watch`` is
@@ -3625,7 +3690,9 @@ class RestFault(NamedTuple):
     ``headless``, a piston extended with no arm before it, ``moving``, a
     moving piston, or ``stuck``, an observer stored powered, each with no
     ``props``, ``derived`` the stored state,
-    ``by`` ``""`` and ``delay`` 0 -- the
+    ``by`` ``""`` and ``delay`` 0; or ``primed``, a TNT a neighbor signal
+    reaches, with no ``props``, ``derived`` None, ``by`` ``"neighbor"`` and
+    ``delay`` 0, since its next neighbor update takes it away -- the
     ``props`` an update would change (sorted; none for a break), the
     state it comes to (``derived``, None where it breaks), the update
     that changes it first (``by``: ``"shape:<side>"`` for the first side
@@ -4292,6 +4359,33 @@ def _next_bulb(view, cell, state: BlockState):
     return Update(cell, state, (), ("set", after), after)
 
 
+def _next_tnt(view, cell, state: BlockState):
+    """A TNT (javap, 26.4): ``TntBlock`` declares no ``updateShape``, and
+    its ``neighborChanged`` (0-23) asks ``hasNeighborSignal``
+    (:func:`has_neighbor_signal`) and, where it is true and ``prime``
+    answers true -- the world's ``tnt_explodes`` on, as by default -- removes
+    the block through ``Level.removeBlock``, a primed entity in its place,
+    in the tick of the update and with no tick scheduled. So it is at rest
+    where no neighbor signal reaches it; where one does its next update
+    takes it away (``("remove",)``), a fault named ``"primed"``, the entity
+    never followed; and an :class:`Unknown` where what reaches it cannot be
+    said. Its ``unstable`` changes only what a player breaking it does.
+    A signal is all this reads: fire beside it (``FireBlock.checkBurnOut``,
+    javap 26.4), an explosion (``wasExploded``) and a burning projectile
+    (``onProjectileHit``) prime a TNT too, and none of them is judged here
+    -- a TNT beside fire or lava reads at rest."""
+    signal = _powered(view, cell)
+    if isinstance(signal, Unknown):
+        return signal
+    if not signal:
+        return Update(cell, state, (), (), state)
+    words = ("is primed at its next neighbor update: a neighbor signal reaches "
+             "it, so the game takes the block away, a primed TNT in its place "
+             "(TntBlock.neighborChanged and prime, where the world's "
+             "tnt_explodes is on), which nothing here follows")
+    return Update(cell, state, (), ("remove",), None, note=("primed", cell, words))
+
+
 # --------------------------------------------------------------------------
 # The rails
 # --------------------------------------------------------------------------
@@ -4299,7 +4393,8 @@ def _next_bulb(view, cell, state: BlockState):
 #: The rail families, by their words in :data:`FAMILIES`.
 _RAILS = ("powered rail", "rail")
 
-#: The detector rail's own class, which no rule here judges before group 11.
+#: The detector rail's own class, which no rule here judges: its power is
+#: the carts on it, and no rule here builds one yet.
 _DETECTOR_RAIL = "DetectorRailBlock"
 
 #: The two lines a straight rail runs along (``RailShape``), and the shapes
@@ -4617,14 +4712,15 @@ _NEXT = {"dust": _next_dust, "repeater": _next_repeater, "torch": _next_torch,
          "moving piston": _next_moving, "observer": _next_observer,
          "daylight detector": _next_detector, "trapdoor": _next_trapdoor,
          "lectern": _next_lectern, "bulb": _next_bulb, "note": _next_note,
-         "powered rail": _next_powered_rail, "rail": _next_rail}
+         "powered rail": _next_powered_rail, "rail": _next_rail,
+         "tnt": _next_tnt}
 
 
 def _next(view, cell, state: BlockState):
     """:func:`next_update` for a cell of the fifteen families, the five
-    containers, the arm, the moving piston, the observer or the daylight
-    detector: an :class:`Update`, or the :class:`Unknown` an answer it
-    needed is."""
+    containers, the arm, the moving piston, the observer, the daylight
+    detector or the TNT: an :class:`Update`, or the :class:`Unknown` an
+    answer it needed is."""
     return _NEXT[_kind_of(state)](view, cell, state)
 
 
@@ -4648,13 +4744,15 @@ def _phase_of(state: BlockState) -> int:
 
 def _no_rest_rule(state: BlockState) -> str:
     """Why a block outside the fifteen families, the five containers, the arm,
-    the moving piston, the observer and the daylight detector is not
-    judged. A detector rail names group 11, which brings it: its power is
-    the carts on it, which a rule here would have to read (its analog
-    signal names phase 4, as every other unruled reading does)."""
+    the moving piston, the observer, the daylight detector and the TNT is
+    not judged. A detector rail names its reason: its power is the carts on
+    it, which a rule here would have to read, and no rule here builds one
+    yet (its analog signal names phase 4, as every other unruled reading
+    does)."""
     if _DETECTOR_RAIL in classes_of(state.name):
-        return (f"no rest rule for {_named_block(state)} before group 11: it is "
-                f"powered by the carts on it, which nothing here follows")
+        return (f"no rest rule for {_named_block(state)}: it is powered by the "
+                f"carts on it, which nothing here follows, and no rule here "
+                f"builds one yet")
     return f"no rest rule for {_named_block(state)} before phase {_phase_of(state)}"
 
 
@@ -4664,7 +4762,7 @@ _JUDGED_WORDS = ("dust, a repeater, a redstone torch, a lamp, a lever, a "
                  "barrel, a furnace, a smoker, a blast furnace, a piston, a "
                  "piston arm, a moving piston, an observer, a daylight "
                  "detector, a trapdoor, a lectern, a waxed copper bulb, a "
-                 "note block, a powered or an activator rail or a rail")
+                 "TNT, a note block, a powered or an activator rail or a rail")
 
 
 def _no_rule(state: BlockState) -> str:
@@ -4681,7 +4779,7 @@ def next_update(view: PlanView, cell):
     update, as an :class:`Update`.
 
     Asked of the fifteen families, the five containers, the arm, the moving
-    piston, the observer and the daylight detector alone. Any other
+    piston, the observer, the daylight detector and the TNT alone. Any other
     block, a cell of them whose rule does not judge it as it stands -- a
     double chest, a lit furnace -- and a cell whose answer reads something
     that could not be read -- a chunk nobody generated, a block entity of
@@ -4904,8 +5002,12 @@ def _because(view, update: Update, changed: tuple) -> str:
 def _fault(view, update: Update) -> RestFault:
     """The :class:`RestFault` an update that is not at rest makes, or one
     at rest whose note is a fault (``"headless"``, ``"moving"``,
-    ``"stuck"``)."""
+    ``"stuck"``); a TNT's removal is ``"primed"``, by its neighbor update,
+    in the words of its note."""
     stored, after = update.stored, update.after
+    if update.note[:1] == ("primed",):
+        return RestFault(update.cell, stored, "primed", (), None, "neighbor", 0,
+                         update.note[2])
     if update.at_rest:
         return RestFault(update.cell, stored, update.note[0], (), stored, "", 0,
                          update.note[2])
@@ -4980,6 +5082,7 @@ _COUNTED = (("dust", "dust", "dust"), ("repeater", "repeater", "repeaters"),
             ("powered rail", "powered or activator rail",
              "powered or activator rails"),
             ("rail", "rail", "rails"),
+            ("tnt", "TNT", "TNTs"),
             ("observer", "observer", "observers"),
             ("daylight detector", "daylight detector", "daylight detectors"))
 
@@ -5020,10 +5123,11 @@ def _section(title: str, lines) -> list:
 class RestReport:
     """What :func:`rest_state` found: ``read`` (the cells it read),
     ``judged`` (the cells of the fifteen families, the five containers, the
-    arm, the moving piston and the observer whose rule ran and judged them),
-    ``faults`` (a :class:`RestFault`
+    arm, the moving piston, the observer and the TNT whose rule ran and
+    judged them), ``faults`` (a :class:`RestFault`
     for each judged cell the game would change with no stimulus, or would
-    never leave so: a headless piston, a moving piston, a stuck observer),
+    never leave so: a headless piston, a moving piston, a stuck observer, a
+    primed TNT),
     ``intended`` (the
     same, on cells the caller declared not at rest), ``jammed`` (a
     :class:`Jammed` for each powered piston held back, at rest by the game
@@ -5094,14 +5198,15 @@ class RestReport:
 def rest_state(view: PlanView, cells=None, *, intended=()) -> RestReport:
     """Whether the cells sit at rest: every cell of ``cells`` (the view's
     plan where none are given) holding one of the fifteen families, the five
-    containers, an arm, a moving piston or an observer is judged by
+    containers, an arm, a moving piston, an observer or a TNT is judged by
     :func:`next_update`,
     and is at rest where the next round of updates would change nothing
     (no block changes without a stimulus; a hopper's and a furnace's block
     entities tick by themselves, and what they do is not judged). A piston
     extended with no arm before it, and a moving piston, are faults though
     no update changes them, and so is an observer stored powered, which
-    nothing clears once written into a chunk; a powered piston held back
+    nothing clears once written into a chunk, and a TNT a neighbor signal
+    reaches, which its next update primes (``"primed"``); a powered piston held back
     by what stands before it is at rest by the game, and is listed under
     :attr:`RestReport.jammed`, whatever ``intended`` says. A fault on a
     cell of ``intended`` -- a cell the caller declares not at rest -- is
@@ -6200,7 +6305,9 @@ def settle(view: PlanView, cells, *, forced=None, rounds: int = 64) -> Settled:
     is named besides, since no rest rule judges it. A lectern among the cells is held as it stands, giving what its
     state gives, and named where it is stored powered, which nothing
     clears once written into a chunk; what a comparator reads of it is its
-    book's page (:data:`ANALOG_RULES`).
+    book's page (:data:`ANALOG_RULES`). A TNT among the cells is held as it
+    stands and named, since a signal that reaches it as the circuit settles
+    primes it, which is play.
 
     A view that keeps a ``seen`` list is told every place a settle asks
     for entities. ``NBTError`` for a forced cell outside ``cells``."""
@@ -6276,6 +6383,23 @@ def _settle(view: PlanView, cells, *, forced=None, rounds: int = 64,
                 unjudged[cell] = Unjudged(cell, state, found.note[2])
             elif found.watch:
                 watchers.append(cell)
+        elif cell not in held and _charge_rest(state) is not None:
+            # A TNT: held as it stands, and named, since what reaches it as
+            # the circuit settles primes it, and what it does then is play.
+            found = _next(base, cell, state)
+            if isinstance(found, Unknown):
+                unjudged[cell] = Unjudged(cell, state, found.reason)
+            elif found.note[:1] == ("primed",):
+                unjudged[cell] = Unjudged(cell, state, (
+                    "a neighbor signal reaches it as it stands, so its next "
+                    "neighbor update primes it (TntBlock.neighborChanged and "
+                    "prime, where the world's tnt_explodes is on), and what it "
+                    "does then is play, which settling does not follow"))
+            else:
+                unjudged[cell] = Unjudged(cell, state, (
+                    "a TNT is primed wherever a signal reaches it as the circuit "
+                    "settles, and what it does then is play, which settling does "
+                    "not follow"))
         elif cell not in held and _considered(state):
             unjudged[cell] = Unjudged(cell, state, _no_rest_rule(state))
     free = [cell for cell in region if cell not in held]

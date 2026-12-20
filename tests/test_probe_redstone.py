@@ -16,10 +16,10 @@ refused), the fixture (composed, read back and composed again byte for
 byte, each committed case made again from its index and the stored pools),
 the tiles a case carries (sent to the Java and kept in the fixture as the
 game writes a tag, a case with none keeping its line), gate 4 (every one of
-the twenty-two sweeps refused where it comes out otherwise than the fixture
+the twenty-three sweeps refused where it comes out otherwise than the fixture
 of the same game holds it, a sweep the fixture holds no record of among
 them but one ``NEW_SWEEPS`` names, which is said to be new, held with
-``NEW_SWEEPS`` naming the three rail sweeps and with it empty) and the
+``NEW_SWEEPS`` naming the TNT sweep and with it empty) and the
 freeze it rests on (the phase 1 sweeps, the phase 2 sweeps, the sensor
 sweeps, the trapdoor sweeps, the note sweeps and the rail sweeps classify by
 families written out in the probe, whatever the model judges).
@@ -133,7 +133,8 @@ SMALL_COUNTS = {"wire_shape": 30, "signal": 24, "update": 40, "settle": 4,
                 "trapdoor_update": 16, "trapdoor_settle": 4,
                 "lectern_analog": 16, "lectern_settle": 2, "bulb_update": 16,
                 "note_update": 40, "note_settle": 2,
-                "rail_update": 40, "rail_settle": 2, "rail_turn": 92}
+                "rail_update": 40, "rail_settle": 2, "rail_turn": 92,
+                "tnt_update": 16}
 SMALL_CAPS = dict(SMALL_COUNTS)
 #: Smaller still, for the gate's runs, which ask what a run does with the
 #: fixture at its target rather than what it draws, and for any other run
@@ -145,7 +146,8 @@ GATE_COUNTS = {"wire_shape": 4, "signal": 4, "update": 4, "settle": 1,
                "trapdoor_update": 4, "trapdoor_settle": 1,
                "lectern_analog": 4, "lectern_settle": 1, "bulb_update": 4,
                "note_update": 32, "note_settle": 1,
-               "rail_update": 40, "rail_settle": 1, "rail_turn": 92}
+               "rail_update": 40, "rail_settle": 1, "rail_turn": 92,
+               "tnt_update": 16}
 #: How many of the hand cases of the items a run asks where it judges none
 #: of them, as the counts above cut the drawn sweeps: the first eight -- a
 #: hopper locking, unlocking and ticking on its own and a dropper firing,
@@ -907,14 +909,15 @@ class RefusalTests(_Scratch):
 
     def test_a_changed_answer_in_any_sweep_refuses(self):
         """Every sweep is compared, not one: an answer changed in each of
-        the twenty-two is counted and named, and nothing is written."""
+        the twenty-three is counted and named, and nothing is written."""
         changed = {"hand": 3, "wire_shape": 7, "signal": 5, "update": 11, "settle": 1,
                    "hand_items": 50, "analog": 4, "item_update": 6, "containers": 2,
                    "item_settle": 1, "sensor_update": 9, "sensor_settle": 2,
                    "trapdoor_update": 5, "trapdoor_settle": 1,
                    "lectern_analog": 8, "lectern_settle": 1, "bulb_update": 3,
                    "note_update": 6, "note_settle": 1,
-                   "rail_update": 7, "rail_settle": 1, "rail_turn": 13}
+                   "rail_update": 7, "rail_settle": 1, "rail_turn": 13,
+                   "tnt_update": 5}
         self.assertEqual(sorted(changed), sorted(probe.SWEEPS))
 
         def change(made, said):
@@ -925,7 +928,7 @@ class RefusalTests(_Scratch):
         code, out, _err = _run(["--version", GAME_VERSION, "--out", self.target],
                                game=_Game(change), hand_items=None)
         self.assertEqual(code, 1)
-        self.assertIn("22 answers disagree", out)
+        self.assertIn("23 answers disagree", out)
         for sweep, index in changed.items():
             self.assertRegex(out, rf"(?m)^  {sweep} {index}[:( ]", sweep)
         self.assertFalse(os.path.exists(self.target))
@@ -1281,6 +1284,8 @@ class CompositionTests(_Scratch):
         lectern = "net.minecraft.world.level.block.LecternBlock"
         bulb = "net.minecraft.world.level.block.CopperBulbBlock"
         note = "net.minecraft.world.level.block.NoteBlock"
+        tnt = "net.minecraft.world.level.block.TntBlock"
+        primed = "net.minecraft.world.entity.item.PrimedTnt"
         found = {lamp: "9" * 64,
                  f"{observer}.tick(Lx;)V": "8" * 64,
                  f"{observer}.updateShape(Lx;)Lx;": "7" * 64,
@@ -1293,7 +1298,10 @@ class CompositionTests(_Scratch):
                  f"{lectern}.signalPageChange(Lx;)V": "e" * 64,
                  f"{bulb}.checkAndFlip(Lx;)V": "f" * 64,
                  f"{note}.neighborChanged(Lx;)V": "1" * 64,
-                 f"{note}.playNote(Lx;)V": "2" * 64}
+                 f"{note}.playNote(Lx;)V": "2" * 64,
+                 f"{tnt}.neighborChanged(Lx;)V": "3" * 64,
+                 f"{tnt}.prime(Lx;)Z": "4" * 64,
+                 f"{primed}.explode()V": "5" * 64}
         path = os.path.join(self.dir, "premises.json")
         with open(path, "w", encoding="utf-8") as handle:
             json.dump({"premises": committed}, handle)
@@ -1317,15 +1325,22 @@ class CompositionTests(_Scratch):
             "only in part, so the sweep and the rules' game runs decide; read "
             "its bytecode again",
             "NoteBlock.playNote is new to the fixture" + unasked,
+            # Asked only where no signal reaches it: never the priming.
+            "TntBlock.neighborChanged is new to the fixture: the sweep asks it "
+            "only in part, so the sweep and the rules' game runs decide; read "
+            "its bytecode again",
+            "TntBlock.prime is new to the fixture" + unasked,
+            "PrimedTnt.explode is new to the fixture" + unasked,
         ]))
         self.assertEqual(probe.premise_changes(committed, path), [])
         # Every unasked premise is a sensor, a trapdoor, a lectern, a bulb, a
-        # note block or a rail premise the tables name.
+        # note block, a rail or a TNT premise the tables name.
         named = {(owner, name) for owner, names in (*probe.SENSOR_PREMISES,
                                                     *probe.TRAPDOOR_PREMISES,
                                                     *probe.GROUP5_PREMISES,
                                                     *probe.GROUP8_PREMISES,
-                                                    *probe.GROUP10_PREMISES)
+                                                    *probe.GROUP10_PREMISES,
+                                                    *probe.GROUP11_PREMISES)
                  for name in names}
         self.assertLessEqual(probe.UNASKED_PREMISES, named)
         self.assertLessEqual(probe.PARTLY_ASKED_PREMISES, named)
@@ -1334,7 +1349,7 @@ class CompositionTests(_Scratch):
     def test_check_writes_nothing_and_prints_a_moved_premise_that_decides_nothing(self):
         """The fixture at the target is the game's own, as a run of these
         sweeps wrote it, but for its premises: ``--check`` prints each
-        premise that moved, holds all twenty-two sweeps to the fixture and finds
+        premise that moved, holds all twenty-three sweeps to the fixture and finds
         every one as it holds them (gate 4), and writes nothing. The run
         asks every hand case of the items, as the run that wrote it did: a
         hand sweep cut short is a sweep that moved."""
@@ -1352,7 +1367,7 @@ class CompositionTests(_Scratch):
         self.assertIn("Probe.method changed since the fixture: the sweep decides", out)
         self.assertIn("Gone.away is gone since the fixture: the sweep decides", out)
         self.assertEqual(probe.HELD_SWEEPS, probe.SWEEPS)
-        self.assertEqual(len(probe.HELD_SWEEPS), 22)
+        self.assertEqual(len(probe.HELD_SWEEPS), 23)
         for name in probe.HELD_SWEEPS:
             self.assertIn(f"gate 4: the sweep {name} came out as committed\n", out)
         self.assertNotIn("is new", out)
@@ -1701,7 +1716,7 @@ class TileTests(_Scratch):
 
 class GateTests(_Scratch):
     """Gate 4: while the game asked is the one the fixture at the target was
-    asked of, each of the twenty-two sweeps must come out as that fixture holds
+    asked of, each of the twenty-three sweeps must come out as that fixture holds
     it -- its record and its committed cases, read back -- or nothing is
     written, a sweep it holds no record of refused but one of
     ``NEW_SWEEPS``, which is said to be new; a fixture of another game, or
@@ -1781,7 +1796,7 @@ class GateTests(_Scratch):
 
     def test_each_way_a_sweep_can_move_is_named(self):
         """``sweeps_moved`` names the first thing each moved sweep parts
-        at, of all twenty-two: a record's field, its strata, a committed case's
+        at, of all twenty-three: a record's field, its strata, a committed case's
         field, a case gone, a record gone -- but the record of a sweep of
         ``NEW_SWEEPS``, which is new, and refused once ``NEW_SWEEPS`` no
         longer names it; a sweep that did not move is not named, and a state
@@ -1892,16 +1907,16 @@ class GateTests(_Scratch):
         is refused naming that sweep alone, and so is one lacking a new sweep
         once ``NEW_SWEEPS`` names it no longer; and a new sweep the fixture
         does record is held as any other, a moved one refused. The
-        allowance is asked with ``NEW_SWEEPS`` naming the three rail sweeps,
-        as it does until the fixture holds them, so the test stands once it
-        is emptied."""
+        allowance is asked with ``NEW_SWEEPS`` naming the TNT sweep, as it
+        does until the fixture holds it, so the test stands once it is
+        emptied."""
         self.assertIs(probe.NEW_SWEEPS, redstone_cases.NEW_SWEEPS)
-        self.assertIn(probe.NEW_SWEEPS, (RAIL_SWEEPS, ()))
-        self.assertLessEqual(set(RAIL_SWEEPS), set(probe.HELD_SWEEPS))
-        self.assertEqual(probe.NEW.format(name="rail_update"),
-                         "gate 4: the sweep rail_update is new: the committed fixture "
+        self.assertIn(probe.NEW_SWEEPS, (TNT_SWEEPS, ()))
+        self.assertLessEqual(set(TNT_SWEEPS), set(probe.HELD_SWEEPS))
+        self.assertEqual(probe.NEW.format(name="tnt_update"),
+                         "gate 4: the sweep tnt_update is new: the committed fixture "
                          "does not hold it yet")
-        named = mock.patch.object(probe, "NEW_SWEEPS", RAIL_SWEEPS)
+        named = mock.patch.object(probe, "NEW_SWEEPS", TNT_SWEEPS)
         named.start()
         self.addCleanup(named.stop)
 
@@ -2221,10 +2236,13 @@ GROUP5_SWEEPS = ("lectern_analog", "lectern_settle", "bulb_update")
 #: The two that ask of the note block, which the committed fixture has
 #: held since 2026-12-11.
 NOTE_SWEEPS = ("note_update", "note_settle")
-#: The three that ask of the rails, last, which ``NEW_SWEEPS`` names until
-#: ``python tools/probe_redstone.py --version 26.4`` vendors them and is
-#: emptied after it: the tests hold both states.
+#: The three that ask of the rails, which the committed fixture has held
+#: since 2026-12-15.
 RAIL_SWEEPS = ("rail_update", "rail_settle", "rail_turn")
+#: The one that asks of the TNT, last, which ``NEW_SWEEPS`` names until
+#: ``python tools/probe_redstone.py --version 26.4`` vendors it and is
+#: emptied after it: the tests hold both states.
+TNT_SWEEPS = ("tnt_update",)
 
 
 class HeldSweepTests(unittest.TestCase):
@@ -2232,51 +2250,52 @@ class HeldSweepTests(unittest.TestCase):
     ``NEW_SWEEPS`` it does not hold yet (``expected_sweeps``): so the test
     is green before the run that vendors a new sweep and after it, and a
     committed sweep gone from the fixture is red. Gate 4 holds all
-    twenty-two. ``NEW_SWEEPS`` names the three rail sweeps or nothing, and
-    every test here holds both."""
+    twenty-three. ``NEW_SWEEPS`` names the TNT sweep or nothing, and every
+    test here holds both."""
 
     def test_the_committed_fixture_holds_every_sweep_but_a_new_one_it_lacks(self):
         held = _vendored().sweeps
-        self.assertIn(probe.NEW_SWEEPS, (RAIL_SWEEPS, ()))
+        self.assertIn(probe.NEW_SWEEPS, (TNT_SWEEPS, ()))
         self.assertEqual(list(held), list(redstone_cases.expected_sweeps(held)))
         self.assertLessEqual(set(probe.SWEEPS) - set(held), set(probe.NEW_SWEEPS))
         self.assertIs(probe.HELD_SWEEPS, probe.SWEEPS)
-        self.assertEqual(len(probe.HELD_SWEEPS), 22)
+        self.assertEqual(len(probe.HELD_SWEEPS), 23)
         self.assertEqual(probe.SWEEPS[12:14], TRAPDOOR_SWEEPS)
         self.assertEqual(probe.SWEEPS[14:17], GROUP5_SWEEPS)
         self.assertEqual(probe.SWEEPS[17:19], NOTE_SWEEPS)
-        self.assertEqual(probe.SWEEPS[-3:], RAIL_SWEEPS)
-        self.assertLessEqual(set(probe.SWEEPS) - set(RAIL_SWEEPS), set(held))
-        # Both states: naming the rail sweeps, the fixture as it stands and
-        # as the run that vendors them leaves it; emptied, only the latter.
-        vendored = tuple(held) + tuple(name for name in RAIL_SWEEPS if name not in held)
+        self.assertEqual(probe.SWEEPS[19:22], RAIL_SWEEPS)
+        self.assertEqual(probe.SWEEPS[-1:], TNT_SWEEPS)
+        self.assertLessEqual(set(probe.SWEEPS) - set(TNT_SWEEPS), set(held))
+        # Both states: naming the TNT sweep, the fixture as it stands and as
+        # the run that vendors it leaves it; emptied, only the latter.
+        vendored = tuple(held) + tuple(name for name in TNT_SWEEPS if name not in held)
         self.assertEqual(vendored, probe.SWEEPS)
-        for new in (RAIL_SWEEPS, ()):
+        for new in (TNT_SWEEPS, ()):
             with self.subTest(new=new), \
                     mock.patch.object(redstone_cases, "NEW_SWEEPS", new):
                 expected = redstone_cases.expected_sweeps
                 self.assertEqual(expected(vendored), vendored)
                 if new:
                     self.assertEqual(expected(held), tuple(held))
-                elif set(RAIL_SWEEPS) - set(held):
+                elif set(TNT_SWEEPS) - set(held):
                     self.assertNotEqual(expected(held), tuple(held))
 
     def test_expected_sweeps_leaves_out_a_new_sweep_alone_and_only_where_it_is_not_held(self):
         sweeps = redstone_cases.SWEEPS
-        for new in (RAIL_SWEEPS, NOTE_SWEEPS, TRAPDOOR_SWEEPS):
+        for new in (TNT_SWEEPS, RAIL_SWEEPS, NOTE_SWEEPS, TRAPDOOR_SWEEPS):
             with self.subTest(new=new), \
                     mock.patch.object(redstone_cases, "NEW_SWEEPS", new):
                 others = tuple(name for name in sweeps if name not in new)
-                self.assertEqual(len(others), 22 - len(new))
+                self.assertEqual(len(others), 23 - len(new))
                 expected = redstone_cases.expected_sweeps
                 self.assertEqual(expected(others), others)
                 self.assertEqual(expected(sweeps), sweeps)
                 self.assertEqual(expected(reversed(sweeps)), sweeps)
                 self.assertEqual(expected(("hand",)), others)
                 self.assertEqual(expected(()), others)
-                self.assertEqual(expected((*others, new[1])),
+                self.assertEqual(expected((*others, new[-1])),
                                  tuple(name for name in sweeps
-                                       if name not in new or name == new[1]))
+                                       if name not in new or name == new[-1]))
                 self.assertEqual(expected((*others, "no_such_sweep")), others)
                 with mock.patch.object(redstone_cases, "NEW_SWEEPS", ()):
                     self.assertEqual(expected(others), sweeps)
@@ -2565,10 +2584,11 @@ class SensorSweepTests(unittest.TestCase):
                                         - len(probe.TRAPDOOR_PREMISES)
                                         - len(probe.GROUP5_PREMISES)
                                         - len(probe.GROUP8_PREMISES)
-                                        - len(probe.GROUP10_PREMISES):],
+                                        - len(probe.GROUP10_PREMISES)
+                                        - len(probe.GROUP11_PREMISES):],
                          (*probe.SENSOR_PREMISES, *probe.TRAPDOOR_PREMISES,
                           *probe.GROUP5_PREMISES, *probe.GROUP8_PREMISES,
-                          *probe.GROUP10_PREMISES))
+                          *probe.GROUP10_PREMISES, *probe.GROUP11_PREMISES))
 
 
 class TrapdoorSweepTests(unittest.TestCase):
@@ -3393,15 +3413,15 @@ class RailSweepTests(unittest.TestCase):
         cls.pools = probe.make_pools()
 
     def test_the_sweeps_are_numbered_counted_capped_and_made_the_same_twice(self):
-        self.assertEqual(redstone_cases.SWEEPS[-3:], RAIL_SWEEPS)
-        self.assertEqual(len(redstone_cases.SWEEPS), 22)
+        self.assertEqual(redstone_cases.SWEEPS[19:22], RAIL_SWEEPS)
+        self.assertEqual(len(redstone_cases.SWEEPS), 23)
         self.assertIn("rail_settle", redstone_cases.SETTLE_SWEEPS)
         self.assertEqual(tuple(probe.SWEEP_IDS[name] for name in RAIL_SWEEPS),
                          (18, 19, 20))
         self.assertEqual(tuple(probe.COUNTS[name] for name in RAIL_SWEEPS),
                          (4096, 256, 92))
         self.assertEqual(tuple(probe.CAPS[name] for name in RAIL_SWEEPS), (100, 24, 92))
-        self.assertIn(redstone_cases.NEW_SWEEPS, (RAIL_SWEEPS, ()))
+        self.assertFalse(set(RAIL_SWEEPS) & set(redstone_cases.NEW_SWEEPS))
         for index in (0, 7, 131, 4095):
             assert_same_case(self, probe.case("rail_update", index, self.pools),
                              probe.case("rail_update", index, self.pools),
@@ -3812,7 +3832,9 @@ class RailSweepTests(unittest.TestCase):
         self.assertEqual({f"{owner}.{method}" for owner, methods in probe.GROUP10_PREMISES
                           for method in methods}, rails)
         self.assertLessEqual(rails, named)
-        self.assertEqual(probe.PREMISES[-len(probe.GROUP10_PREMISES):],
+        self.assertEqual(probe.PREMISES[-len(probe.GROUP10_PREMISES)
+                                        - len(probe.GROUP11_PREMISES):
+                                        -len(probe.GROUP11_PREMISES)],
                          probe.GROUP10_PREMISES)
         unasked = {f"{owner}.{method}" for owner, method in probe.UNASKED_PREMISES}
         self.assertEqual(rails & unasked, {block + "RailBlock.updateState"})

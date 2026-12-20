@@ -11,7 +11,11 @@ what it cannot judge yet -- a rail, a machine that needs the dark, a
 piston's arm or a travel in progress -- it refuses by name rather than
 writes unjudged. A daylight detector it writes only under open sky in the
 overworld, every cell over it to the world's top empty with the plan
-laid, which is stricter than the game; and where a machine is a clock --
+laid, which is stricter than the game; a charge a flight spends only over
+a fall, rule S -- the 9 cells under its cell empty in the nine columns
+round it, a static rule never run -- a charge only out of the reach of
+fire and lava, which prime one with no signal, and never a shelled
+circuit, the bench's form of one; and where a machine is a clock --
 the signal model finds a loop in it, or it holds a detector -- its result
 names each chunk border it crosses, since the game's test server
 force-loads the chunks it runs a machine in. A piston it writes retracted,
@@ -73,36 +77,42 @@ Part of :mod:`heaton_voxel.craft.build.machines`.
 from __future__ import annotations
 
 import math
+import os
 from typing import NamedTuple
 
 from ....blocks import BlockState
-from ....nbt import NBTError, TagCompound
+from ....nbt import NBT, NBTError, TagByte, TagCompound
 from ....schem import Schematic
 from ....schem.structure import STRUCTURE_VOID
 from ....snbt import to_snbt
 from ... import contents_facts, item_registry
+from ... import motion as _motion
 from ..._plan import (BORDER_CENTER_REACH, PlanView, _walls_said,
                       border_walls, read_flags)
-from ...block_facts import (block_entity_of, classes_of, holds_fluid,
-                            holds_water)
+from ...block_facts import (block_entity_of, classes_of, facts,
+                            holds_fluid, holds_water, mechanics)
 from ...contents import (FACINGS, MINECART_KINDS, PAINTING_VARIANTS,
                          Contents, Occupant, entity_version_fault, noun,
                          version_fault)
 from ...errors import Refused
 from ...redstone import OPPOSITE, settle
+from ...worksite import list_worksites
 from ...survey import StepSpace, reachable
 from .._common import (AIR, HEAD_ROOM, _derived, _empty, _fluid_unlaid,
                        _same_crown, _same_standing, _spill, _state_matches,
                        _takes)
 from . import proven
 from .circuit import (_PLACEHOLDER, HAND, Circuit, _holds_frame, _meets_frame,
-                      _shapes)
+                      _flight_start, _shapes, _spent_at)
 from .parts import _cell, _flag
-from .proof import PROOF_LEVELS, proof_of, refuse_proof, unit_fillings
-from .standing import (_FRAMES, _TRIP_WORDS, _as_ruled, _at, _beings,
-                       _called, _conserved, _crops, _entity_word,
-                       _flight_kind, _held_as, _hung_in, _occupants_said,
-                       _rests, _stops_words, _track_carts, _track_words,
+from .proof import (PROOF_LEVELS, proof_of, proof_subject, refuse_proof,
+                    unit_fillings)
+from .standing import _NEAR as _WITHIN_TWO
+from .standing import (_FRAMES, _TRAVELS, _TRIP_WORDS, _as_ruled, _at,
+                       _beings, _called, _conserved, _crops, _delivery_sinks,
+                       _entity_word, _flight_kind, _held_as, _hung_in,
+                       _laid_at_rest, _occupants_said, _rests, _spent_rest,
+                       _stops_words, _track_carts, _track_words,
                        flight_poses, motion_check, played, signal_check,
                        stroke_poses)
 
@@ -110,6 +120,12 @@ __all__ = ["MachineMixin", "MachineResult"]
 
 #: Air, as a machine writes it into a cell of its volume.
 _AIR = BlockState(AIR)
+
+#: ``MachineResult.flights`` for an engine check 9 found home again with
+#: its charge spent and laid again at rest -- every cell of its rule, its
+#: levers off and its charge hung. A pose of a flight is never ``k`` 0, and
+#: the rest is ``("rest", 0)``, so this is read as none of them.
+_REARMED = ("rearmed", 0)
 
 #: The proof levels at which a cell the static model does not judge is
 #: named and passed, the game having run the layout -- or, at ``tiled``,
@@ -496,6 +512,625 @@ def _sky_faults(view, needs, dimension: str) -> list:
     return faults
 
 
+#: How many cells under a charge's fall cell must be empty in each of the
+#: nine columns round it (rule S, :func:`_fall_faults`): a primed charge
+#: falls from the cell its flight spends it in, so it comes to rest at
+#: least 9 under the lowest cell of the flight and blows at least 8.9
+#: under it -- more than 8 from the engine and both docks, past the 7 a
+#: block breaks within and the 8 an entity is hurt within. Arithmetic on
+#: the bytecode's numbers, never run.
+_FALL_CLEAR = 9
+
+#: What a machine result names as not judged, whatever its proof and never
+#: a fault, where a flight of the circuit spends a charge: rule S.
+_FALL_ASPECT = "S: the fall and the blast are a static rule, never run"
+
+
+def _fall_need(need) -> bool:
+    """Whether ``need``, an entry of ``Circuit.needs`` or ``world_needs``,
+    is the fall under a charge a flight spends, ``("fall", cell)``, which
+    the writer judges by rule S (:func:`_fall_faults`)."""
+    return (isinstance(need, tuple) and len(need) == 2
+            and need[0] == "fall")
+
+
+def _fall_faults(view, needs) -> list:
+    """Rule S over each fall need of ``needs`` (``world_needs()``,
+    ``("fall", world cell)`` pairs; any other need is passed over): in the
+    nine columns round the cell, the :data:`_FALL_CLEAR` cells under its
+    level are empty, every one, read over ``view`` -- the world with the
+    plan laid, or as it stands -- as the game loads it (``_empty``: any of
+    the game's airs, and the void air the view answers past the world's
+    floor). Water, a ledge, a leaf, a torch or anything else is a fault,
+    one a need naming the first cell found, level by level downward and
+    in ``(x, z)`` order within a level, or the first cell that cannot be
+    read. A static rule, never run: the fault says so."""
+    faults = []
+    for need in needs:
+        if not _fall_need(need):
+            continue
+        x, y, z = need[1]
+        found = None
+        for down in range(1, _FALL_CLEAR + 1):
+            for dx in (-1, 0, 1):
+                for dz in (-1, 0, 1):
+                    under = (x + dx, y - down, z + dz)
+                    state = view.state(under)
+                    if state is None:
+                        found = (f"a charge it spends falls from {need[1]}, "
+                                 f"and nothing could be read at {under}: "
+                                 f"{view.why(under)}")
+                    elif not _empty(state):
+                        found = (f"a charge it spends falls from {need[1]}, "
+                                 f"and {state} stands at {under}: rule S "
+                                 f"wants the {_FALL_CLEAR} cells under that "
+                                 f"level empty in the nine columns round "
+                                 f"it, so the charge blows more than 8 from "
+                                 f"the engine and both docks -- water, a "
+                                 f"ledge or a leaf is no fall, and S is a "
+                                 f"static rule, never run")
+                    if found is not None:
+                        break
+                if found is not None:
+                    break
+            if found is not None:
+                break
+        if found is not None:
+            faults.append(found)
+    return faults
+
+
+#: How far a primed charge falls before it blows, in cells under the cell
+#: it is spent in: it falls at 0.04 a tick squared with drag 0.98 and
+#: blows after 80 ticks, 79.8 blocks down (``PrimedTnt``, javap 26.4), so
+#: over a deeper drop it blows in the air, 80 under the charge. That
+#: assumes a block over the cell it is spent in, as the bomber's slime is:
+#: a charge is primed rising at 0.2 a tick, and with that cell open it
+#: rises first and falls only 73.5 in its 80 ticks, which no rule here
+#: lays. Rule S's arithmetic, never run.
+FUSE_FALL = 80
+
+#: How far round a burst point the blast box reaches: a blast of power 4
+#: breaks no block 7 or more away and hurts nothing past 8
+#: (``ServerExplosion``, javap 26.4). Rule S's arithmetic, never run.
+_BLAST_REACH = 8
+
+
+def _passable(state) -> bool:
+    """Whether a falling charge passes through a cell holding ``state``,
+    as rule S reads it for the blast: a cell whose collision shape shows no
+    face (``block_facts``' collision faces, water's wall masks) -- water,
+    lava, a vine, a torch, grass, a cobweb -- which a falling entity meets
+    nothing in. A shape that shows no whole face but stands in its cell, a
+    candle, reads as passable too, which can only take the reading lower,
+    and the box :func:`_blast_box` makes spans both readings."""
+    return not any(facts(state.name, state.properties).collision)
+
+
+def _burst_points(view, needs) -> tuple:
+    """``(points, faults)`` for each fall need of ``needs`` (``("fall",
+    world cell)``; any other need passed over), read over ``view`` -- the
+    world with the plan laid: each of the nine columns round the cell
+    followed down from the level under it to its first block that is not
+    empty (:func:`~.._common._empty`, as rule S reads one), the burst point
+    the cell over that block; and where that block is more than
+    :data:`FUSE_FALL` cells under the charge, or the column runs out of the
+    world with none -- the view answers void air past its floor -- the
+    point :data:`FUSE_FALL` under it, since the charge blows in the air.
+    A charge falls through what has no collision (:func:`_passable`):
+    water, a vine, a torch. So where the first block is one such, the
+    column is followed on to its first block it is not, or to
+    :data:`FUSE_FALL` under, and that lower burst is a point too: the box
+    round them holds where the charge blows whichever way the game reads
+    the cell. ``points`` lists them in need, column and ``(x, z)`` order,
+    the lower after the higher where a column gives two; a cell that
+    cannot be read on the way down is a fault naming it, since what is
+    not read may be the block the charge lands on."""
+    points, faults = [], []
+    for need in needs:
+        if not _fall_need(need):
+            continue
+        x, y, z = need[1]
+        for dx in (-1, 0, 1):
+            for dz in (-1, 0, 1):
+                high = low = None
+                unread = False
+                for down in range(1, FUSE_FALL + 1):
+                    under = (x + dx, y - down, z + dz)
+                    state = view.state(under)
+                    if state is None:
+                        faults.append(
+                            f"a charge it spends falls from {need[1]}, and "
+                            f"nothing could be read at {under}, on its way "
+                            f"down, so where it blows cannot be said: "
+                            f"{view.why(under)}")
+                        unread = True
+                        break
+                    if _empty(state):
+                        continue
+                    if high is None:
+                        high = y - down + 1
+                    if not _passable(state):
+                        low = y - down + 1
+                        break
+                if unread:
+                    continue
+                if high is None:
+                    high = y - FUSE_FALL
+                if low is None:
+                    low = y - FUSE_FALL
+                points.append((x + dx, high, z + dz))
+                if low != high:
+                    points.append((x + dx, low, z + dz))
+    return tuple(points), faults
+
+
+def _blast_box(points) -> tuple | None:
+    """The box :data:`_BLAST_REACH` round the burst points ``points``
+    (:func:`_burst_points`), ``(low, high)`` world corners -- x and z the
+    span of the nine columns, y the lowest and the highest burst -- or None
+    for none."""
+    if not points:
+        return None
+    reach = _BLAST_REACH
+    low = tuple(min(point[i] for point in points) - reach for i in range(3))
+    high = tuple(max(point[i] for point in points) + reach for i in range(3))
+    return low, high
+
+
+def _blast_faults(box, *, site: str, region_dir: str, paths, zones,
+                  others, dimension) -> list:
+    """Why the blast box ``box`` (:func:`_blast_box`) may not be met from
+    the worksite named ``site``: one fault for each region file of
+    ``region_dir`` (world-relative, slashes as a manifest spells them) it
+    reaches that ``paths``, the files the worksite's snapshot holds, does
+    not -- the region of each chunk it spans and of each chunk round
+    those, whose light and blocks a blast settles, as a guard admits a
+    write -- then one for each protected zone of ``zones`` (``(name,
+    (low, high))``, :meth:`~heaton_voxel.craft.worksite.SiteGuard.
+    zones_meeting` of the box), then one for each worksite of ``others``
+    (:func:`~heaton_voxel.craft.worksite.list_worksites`'s summaries, the
+    worksite ``site`` itself left out by :func:`_other_worksites`) whose
+    ground box meets the box's x and z, edges included, in ``dimension``
+    or in none recorded: a restore of one undoes the other's, and a blast
+    over a build somebody snapshotted is theirs to allow. A summary with no
+    box -- a hand-made backup, a damaged or misnamed record -- is no
+    worksite's box and is passed over. Empty where it may be met."""
+    (x0, y0, z0), (x1, y1, z1) = box
+    words = f"the blast box {(x0, y0, z0)}..{(x1, y1, z1)}"
+    faults = []
+    held = set(paths)
+    seen = set()
+    for rx in range(((x0 >> 4) - 1) >> 5, (((x1 >> 4) + 1) >> 5) + 1):
+        for rz in range(((z0 >> 4) - 1) >> 5, (((z1 >> 4) + 1) >> 5) + 1):
+            rel = f"{region_dir}/r.{rx}.{rz}.mca"
+            if rel in held or rel in seen:
+                continue
+            seen.add(rel)
+            faults.append(f"{rel} is not in worksite {site!r}'s snapshot, "
+                          f"and {words} -- 8 round where the charge it "
+                          f"spends blows, rule S, a static rule never run -- "
+                          f"reaches it or the chunks round it: restore() "
+                          f"could not take the blast back")
+    for name, (low, high) in zones:
+        faults.append(f"{words} meets protected zone {name!r} at "
+                      f"{low}..{high}: the charge it spends would blow "
+                      f"within 8 of it (rule S, a static rule never run)")
+    for summary in others:
+        if summary.box is None:
+            continue
+        if summary.dimension not in (None, dimension):
+            continue
+        bx0, bz0, bx1, bz1 = summary.box
+        if bx0 <= x1 and x0 <= bx1 and bz0 <= z1 and z0 <= bz1:
+            faults.append(f"{words} meets worksite {summary.name!r}'s box "
+                          f"{summary.box} (x0, z0, x1, z1): the charge it "
+                          f"spends would blow within 8 of a build another "
+                          f"worksite snapshotted, whose restore and this "
+                          f"one's would undo each other (rule S, a static "
+                          f"rule never run)")
+    return faults
+
+
+def _other_worksites(world, own_directory) -> list:
+    """Every worksite :func:`~heaton_voxel.craft.worksite.list_worksites`
+    finds under ``world`` but the one whose directory is ``own_directory``
+    -- the guard's own, matched by its real path, never by its name, so a
+    worksite opened with ``directory=`` elsewhere leaves every listed one
+    in, a namesake among them."""
+    own = os.path.normcase(os.path.realpath(own_directory))
+    return [summary for summary in list_worksites(world)
+            if os.path.normcase(os.path.realpath(summary.directory)) != own]
+
+
+#: Where a save keeps its game rules, under its root, as the game writes
+#: it: ``data`` holding each rule by its id (fact 14).
+_GAME_RULES = ("data", "minecraft", "game_rules.dat")
+
+#: The game rule ``TntBlock.prime`` reads first (javap, 26.4): off, no
+#: charge is primed and a bomber's engine carries its charge home. Joined
+#: from its word, as a profession's id is: a game rule is no id of the
+#: registries ``tests/test_block_ids.py`` holds the code's ids to.
+_TNT_EXPLODES = "{}:{}".format("minecraft", "tnt_explodes")
+
+
+def _tnt_rule(root) -> tuple:
+    """``(on, words)``: the world's ``tnt_explodes`` game rule read from
+    ``data/minecraft/game_rules.dat`` under the save's root ``root`` with
+    the lower tier's NBT reader -- ``on`` True, False, or None where the
+    file or the key is absent and the game's default, on, is taken, which
+    ``words`` then says. A file that does not read, a ``data`` that is no
+    compound or a rule that is no byte raises ``NBTError`` naming the
+    cause: a damaged world is never taken for the default."""
+    path = os.path.join(root, *_GAME_RULES)
+    shown = "/".join(_GAME_RULES)
+    if not os.path.exists(path):
+        return None, (f"the world's {_TNT_EXPLODES}: no {shown}, so the "
+                      f"game's default, on, is taken")
+    try:
+        loaded = NBT.load(path)
+    except Exception as exc:
+        # Whatever the reader raises on a damaged file -- a short payload
+        # gives struct.error or IndexError, not only NBTError -- is a file
+        # that does not read, never a traceback past the writer.
+        raise NBTError(f"{shown} does not read, so whether the world's "
+                       f"{_TNT_EXPLODES} primes a charge cannot be said: "
+                       f"{type(exc).__name__}: {exc}") from exc
+    rules = loaded.root.get("data") if isinstance(loaded.root,
+                                                  TagCompound) else None
+    if rules is None:
+        return None, (f"the world's {_TNT_EXPLODES}: {shown} keeps no data, "
+                      f"so the game's default, on, is taken")
+    if not isinstance(rules, TagCompound):
+        raise NBTError(f"{shown}'s data is no compound, so whether the "
+                       f"world's {_TNT_EXPLODES} primes a charge cannot be "
+                       f"said")
+    value = rules.get(_TNT_EXPLODES)
+    if value is None:
+        return None, (f"the world's {_TNT_EXPLODES}: {shown} keeps no such "
+                      f"rule, so the game's default, on, is taken")
+    if not isinstance(value, TagByte):
+        raise NBTError(f"{shown}'s {_TNT_EXPLODES} is {to_snbt(value)}, no "
+                       f"byte, so whether it primes a charge cannot be said")
+    return bool(int(value)), None
+
+
+def _item_count(tag) -> int:
+    """How many items a stored container -- a block entity's or an
+    entity's compound -- holds in its ``Items``: each stack's ``count``
+    (``Count`` before 1.20.5), 1 where a stack names none, as the game
+    reads one."""
+    items = tag.get("Items") if hasattr(tag, "get") else None
+    total = 0
+    for entry in items or ():
+        count = entry.get("count", entry.get("Count", 1)) if hasattr(
+            entry, "get") else 0
+        total += int(count)
+    return total
+
+
+#: The six cells beside a cell, as offsets.
+_SIDES = ((-1, 0, 0), (1, 0, 0), (0, -1, 0), (0, 1, 0), (0, 0, -1),
+          (0, 0, 1))
+
+
+def _reach_of(lights) -> tuple:
+    """Every offset from a charge at which a fire or a lava, setting fire at
+    the ``lights`` offsets from itself, lights a cell beside the charge --
+    the charge's own cell left out -- in ``(y, z, x)`` order."""
+    found = {(sx - dx, sy - dy, sz - dz) for sx, sy, sz in _SIDES
+             for dx, dy, dz in lights}
+    found.discard((0, 0, 0))
+    return tuple(sorted(found,
+                        key=lambda cell: (cell[1], cell[2], cell[0])))
+
+
+#: Where a fire, as an offset from a charge, primes it (javap, 26.4):
+#: beside it, where ``FireBlock.tick`` calls ``checkBurnOut`` of each of
+#: its six neighbors and that calls ``TntBlock.prime``; or where the same
+#: tick can light a cell beside it -- x and z -1 to 1 and y -1 to 4 from
+#: the fire -- which the charge's own ignite odds make likely, and a fire so
+#: lit primes the charge at its own tick.
+_FIRE_REACH = _reach_of(
+    [(0, 0, 0)] + [(dx, dy, dz) for dx in (-1, 0, 1) for dy in range(-1, 5)
+                   for dz in (-1, 0, 1) if (dx, dy, dz) != (0, 0, 0)])
+
+#: Where a lava, as an offset from a charge, can light a fire beside it at
+#: its random tick (``LavaFluid.randomTick``, javap 26.4): a walk of 1 or 2
+#: steps (``nextInt(3)``), each a cell up and -1 to 1 along x and z,
+#: lighting the first air it meets that has a flammable neighbor -- the
+#: charge is one -- or, where ``nextInt(3)`` gives 0, three tries at a cell
+#: over a flammable block -1 to 1 along x and z at its own level, which the
+#: walk's first step covers. Read here as a walk of up to 3, stricter than
+#: the game, so a lava from 0 to 4 under a charge and up to 4 across it is
+#: within reach; nor is the walk stopping at what blocks it read.
+_LAVA_REACH = _reach_of(
+    [(dx, k, dz) for k in (1, 2, 3) for dx in range(-k, k + 1)
+     for dz in range(-k, k + 1)])
+
+#: What a machine result names as not judged, whatever its proof and never
+#: a fault, where it holds a charge: what primes one but a signal, beyond
+#: what :func:`_burn_faults` reads.
+_BURN_ASPECT = ("what primes a charge but a signal, beyond fire and lava "
+                "within their reach of a cell beside it: an explosion, a "
+                "burning projectile, and fire that spreads into that reach "
+                "from farther off, which nothing here follows")
+
+
+def _is_fire(state) -> bool:
+    """Whether ``state`` is a fire that burns its neighbors: ``FireBlock``,
+    never soul fire, whose class declares no tick (javap, 26.4)."""
+    return "FireBlock" in classes_of(state.name)
+
+
+def _is_lava(state) -> bool:
+    """Whether ``state`` holds lava: fluid, and no water."""
+    return (holds_fluid(state.name, state.properties)
+            and not holds_water(state.name, state.properties))
+
+
+def _charge_cells(placed) -> dict:
+    """``{world cell: where}``: every cell a charge of ``placed`` stands in,
+    at rest and in every pose of every flight it declares, ``k`` 0 to the
+    flight's cycles (a spent charge in none after it is spent), each with
+    the words that say which pose, the first found -- rest before any
+    flight -- in ``(y, z, x)`` order."""
+    found: dict = {}
+
+    def add(cells, where):
+        for cell in sorted(cells, key=_yzx):
+            if cell not in found and "TntBlock" in classes_of(
+                    cells[cell].name):
+                found[cell] = where
+
+    add(placed.world_cells(), "at rest")
+    for flight in placed.flights:
+        for k in range(flight.cycles + 1):
+            add(placed.world_flight_pose(flight.name, k),
+                f"{k} cycle{'' if k == 1 else 's'} along flight "
+                f"{flight.name!r}")
+    return dict(sorted(found.items(), key=lambda item: _yzx(item[0])))
+
+
+def _burn_faults(view, charges) -> list:
+    """What primes a charge but a signal, read over ``view`` -- the world
+    with the plan laid, or as it stands -- for each cell of ``charges``
+    (:func:`_charge_cells`): fire within :data:`_FIRE_REACH` of it, or lava
+    within :data:`_LAVA_REACH`, one fault a charge naming the first such
+    cell found in ``(y, z, x)`` order, or the first cell that cannot be
+    read there, since a cell not read may hold either. The rest rule a TNT
+    is judged by (``redstone.CHARGE_RESTS``) reads a signal alone, so a
+    charge beside fire reads at rest there: this is the writer's half of
+    its surroundings. Stricter than the game, which may take a while to
+    light a fire and reads its game rules on spreading one."""
+    faults = []
+    for charge, where in charges.items():
+        x, y, z = charge
+        reach = {}
+        for offsets, kind in ((_FIRE_REACH, "fire"), (_LAVA_REACH, "lava")):
+            for dx, dy, dz in offsets:
+                reach.setdefault((x + dx, y + dy, z + dz), set()).add(kind)
+        found = None
+        for cell in sorted(reach, key=_yzx):
+            state = view.state(cell)
+            if state is None:
+                found = (f"a charge stands at {charge} ({where}), and nothing "
+                         f"could be read at {cell}, where fire or lava would "
+                         f"prime it: {view.why(cell)}")
+            elif ("fire" in reach[cell] and _is_fire(state)) or (
+                    "lava" in reach[cell] and _is_lava(state)):
+                source = ("fire beside it burns it at its tick, and fire "
+                          "lights a cell beside it from -1 to 1 across and "
+                          "-4 to 1 under it (FireBlock.tick and "
+                          "checkBurnOut)" if _is_fire(state) else
+                          "lava within the reach its random tick lights a "
+                          "fire from, up to 4 under it and 4 across, lights "
+                          "a fire beside it (LavaFluid.randomTick, a walk "
+                          "of 1 or 2 steps read as up to 3)")
+                found = (f"a charge stands at {charge} ({where}), and "
+                         f"{state} at {cell} would prime it with no signal: "
+                         f"{source}, javap 26.4 -- a static rule, never run")
+            if found is not None:
+                break
+        if found is not None:
+            faults.append(found)
+    return faults
+
+
+#: What a machine result's ``checks made:`` line says of
+#: :func:`_corridor_faults`.
+_CORRIDOR_CHECK = "signal sources beside its flights"
+
+
+def _charge_flown(placed) -> bool:
+    """Whether a flight of the placed circuit ``placed`` carries a charge
+    (:meth:`~.parts.Part.tnt`): the circuits whose flights the writer's
+    own corridor check (:func:`_corridor_faults`) and check 13's charge
+    half (:func:`_charge_flights`) are asked of."""
+    planned = placed.world_cells()
+    return any("TntBlock" in classes_of(planned[cell].name)
+               for flight in placed.world_flights()
+               for cell in flight.carries if cell in planned)
+
+
+def _corridor_faults(view, placed) -> list:
+    """The writer's own source check over the corridor of a placed circuit
+    whose flights carry a charge, read over ``view`` -- the world with the
+    plan laid -- at check 5: every cell within two blocks
+    (``standing._NEAR``) of a block of its engine, or of the cell over a
+    piston of it, in every pose of every flight it declares, ``k`` 1 to
+    the flight's cycles -- the blocks its chain carries, each moved by the
+    steps of its chain so far, a charge it has spent in none -- that the
+    machine lays no block in at rest or in that pose
+    (``world_flight_pose``), holds no signal source of the world's
+    (``mechanics(...).source``), and a cell that cannot be read is a fault
+    too, since it may hold one. One fault a cell, in ``(y, z, x)`` order,
+    each naming the first pose and engine cell it is found beside.
+
+    A signal reaches a piston of the engine -- or primes its charge, or
+    strongly powers a slime block that does -- only from a source beside
+    the cell, or one conductor away: within two blocks, as the
+    surroundings rule (check 12) reads round the machine at rest. That
+    rule reads the rest alone; this reads every cell the engine and its
+    charge pass, and it is not the motion model's signal check
+    (``motion.flight_signals``, check 13), which is asked as well and
+    whose finding nothing is never taken as proof that nothing reaches
+    the engine: it asks only the cells a replayed travel names, and of a
+    flight that never starts, none. Stricter than the game, which a
+    source switched off, or one that only reaches a conductor beside the
+    corridor, may leave unpowered; and a static rule, never run."""
+    planned = placed.world_cells()
+    flights = placed.world_flights()
+    named = {flight.name: flight for flight in flights}
+    found: dict = {}
+    for flight in flights:
+        carries, shift, spent = _flight_start(named, flight)
+        for k in range(1, flight.cycles + 1):
+            pose = placed.world_flight_pose(flight.name, k)
+            gone = spent | (frozenset(flight.spends) if k == flight.cycles
+                            else frozenset())
+            moved = tuple(a + k * b for a, b in zip(shift, flight.step))
+            engine = {(c[0] + moved[0], c[1] + moved[1], c[2] + moved[2])
+                      for c in carries if c not in gone}
+            where = (f"{_count(k, 'cycle', 'cycles')} along flight "
+                     f"{flight.name!r}")
+            centers = {}
+            for cell in engine:
+                state = pose.get(cell)
+                if state is None:
+                    continue
+                centers[cell] = f"its {state.name} at {cell}"
+                if _PISTON in classes_of(state.name):
+                    over = (cell[0], cell[1] + 1, cell[2])
+                    centers.setdefault(
+                        over, f"{over}, over its piston at {cell}, where a "
+                              f"signal powers that piston too")
+            for center in sorted(centers, key=_yzx):
+                for dx, dy, dz in _WITHIN_TWO:
+                    cell = (center[0] + dx, center[1] + dy, center[2] + dz)
+                    if cell in planned or cell in pose or cell in found:
+                        continue
+                    found[cell] = (where, centers[center])
+    faults = []
+    for cell in sorted(found, key=_yzx):
+        where, beside = found[cell]
+        state = view.state(cell)
+        if state is None:
+            faults.append(f"nothing could be read at {cell}, within two "
+                          f"blocks of {beside} {where}, where a signal "
+                          f"source of the world's would reach its engine or "
+                          f"its charge: {view.why(cell)}")
+        elif mechanics(state.name, state.properties).source:
+            faults.append(f"{state} at {cell}, a signal source the machine "
+                          f"does not own, stands within two blocks of "
+                          f"{beside} {where}: a signal of the world's there "
+                          f"powers its engine or primes its charge where its "
+                          f"rule does not -- the writer's own check over the "
+                          f"corridor, a static rule, never run")
+    return faults
+
+
+def _charge_flights(placed, view):
+    """Each flight chain of the placed circuit ``placed`` replayed by the
+    motion model over ``view`` -- the world with the plan laid, brought
+    back to rest from the pose its engine stands in as check 13 brings it
+    (``standing._laid_at_rest``) -- as ``[(flight, begin, flown), ...]``
+    in the order its chains run, ``begin`` the view the flight starts from
+    and ``flown`` what ``motion.flight`` gave, with a limit of one cycle
+    more than it declares, as ``motion_check`` asks it. A flight started
+    after one that did not fly its cycles whole is left out, since
+    ``motion_check`` names it. None where the engine is moving, which
+    ``motion_check`` names as not judged."""
+    pose = flight_poses(placed, view)
+    if _flight_kind(pose) == "moving":
+        return None
+    start = _laid_at_rest(placed, view, pose)
+    ends: dict = {}
+    flown_all = []
+    for flight in placed.world_flights():
+        begin = start if flight.after is None else ends.get(flight.after)
+        if begin is None:
+            ends[flight.name] = None
+            continue
+        travels = [_motion.Travel(cell, *_TRAVELS[kind])
+                   for cell, kind in flight.cycle]
+        flown = _motion.flight(begin, travels, flight.step,
+                               limit=flight.cycles + 1)
+        flown_all.append((flight, begin, flown))
+        whole = not flown.torn and flown.cycles == flight.cycles
+        ends[flight.name] = flown.view if whole else None
+    return flown_all
+
+
+def _primed_faults(placed, flown_all) -> list:
+    """Check 13's hold of the charges the motion model primes to what the
+    flights declare spent (``Flight.spends``): each flight of
+    ``flown_all`` (:func:`_charge_flights`) must prime exactly the charges
+    it spends, each in the cell it is spent at (``circuit._spent_at``), in
+    its last cycle, and nothing else at any cycle. A charge primed
+    anywhere else, or earlier, is a fault; one it declares and the model
+    does not prime is a fault where the flight flew its cycles whole --
+    otherwise ``motion_check`` says why it did not. Each whatever the
+    proof."""
+    found = {flight.name: flight for flight in placed.world_flights()}
+    faults = []
+    for flight, _, flown in flown_all:
+        label = f"flight {flight.name!r}"
+        want = {(flight.cycles, cell) for cell in _spent_at(found, flight)}
+        got = {(cycle, cell) for cycle, _, cell in flown.primed}
+        for cycle, cell in sorted(got - want):
+            declared = (f"its rule spends a charge only at "
+                        f"{_listed([str(c) for _, c in sorted(want)])} in "
+                        f"its last cycle, {flight.cycles}" if want else
+                        "its rule spends no charge")
+            faults.append(f"{label}: the motion model primes the charge it "
+                          f"sets down at {cell} in cycle {cycle}, where "
+                          f"{declared}: a signal reaches the charge where "
+                          f"its rule does not prime it")
+        whole = not flown.torn and flown.cycles >= flight.cycles
+        if whole:
+            for cycle, cell in sorted(want - got):
+                faults.append(f"{label} spends the charge it sets down at "
+                              f"{cell} in its last cycle, {cycle}, and the "
+                              f"motion model primes nothing there: no "
+                              f"signal reaches that cell, so its fuse does "
+                              f"not prime the charge and the engine carries "
+                              f"it on")
+    return faults
+
+
+def _flight_signal_faults(flown_all) -> list:
+    """Check 13's signal half for each flight of ``flown_all``
+    (:func:`_charge_flights`): ``motion.flight_signals`` over the view it
+    starts from, each cell it finds a fault -- a signal of the world's
+    reaching a piston of the engine or the cell over it, directly or
+    through the engine's own slime or honey from a source under or beside
+    it, or a cell where whether one does cannot be said. Its finding
+    nothing is no proof that no signal of the world's reaches the engine
+    -- it asks only the pistons a replayed travel names, at the poses a
+    travel left, and a flight of no replayed travels it answers ``{}`` --
+    so a flight none of whose travels moves anything, which it asks of no
+    pose, is never taken as clean: it is a fault here, stricter than not
+    judged, since a charged engine that never starts carries its charge
+    nowhere its rule says; and the writer's own check over the corridor
+    (:func:`_corridor_faults`, at check 5) is asked beside it. Each
+    whatever the proof."""
+    faults = []
+    for flight, begin, flown in flown_all:
+        label = f"flight {flight.name!r}"
+        if not any(isinstance(done.result, _motion.PushSet)
+                   for done in flown.replayed):
+            faults.append(f"{label} never starts: no travel of it moves, so "
+                          f"whether a signal of the world's reaches its "
+                          f"engine is asked of no pose of it -- the motion "
+                          f"model's signal check finding nothing there is "
+                          f"no proof")
+            continue
+        for cell, words in _motion.flight_signals(begin, flown).items():
+            faults.append(f"{label}: {words}")
+    return faults
+
+
 def _chunk_borders(cells) -> list:
     """``[(axis, at), ...]``: every chunk border, ``x=16k`` and then
     ``z=16k`` in order, that the box of ``cells`` (world cells) crosses --
@@ -699,7 +1334,9 @@ class MachineResult:
     machine's engine stood in at the write (:func:`~.standing.
     flight_poses`): ``("rest", 0)``, or ``(flight name, k)`` for an engine
     found ``k`` cycles along a flight and left as it stands -- told apart
-    by ``k``, 0 only at rest, since a flight may be named ``"rest"``;
+    by ``k``, 0 only at rest, since a flight may be named ``"rest"`` -- or
+    ``("rearmed", 0)`` for an engine found home again with its charge spent
+    and laid again at rest, its levers off and its charge hung;
     empty for a circuit declaring no flight. For a flying machine ``unjudged`` names,
     whatever the proof, that observers start each travel and a pulse of 2
     ticks leaves the pushed half, each chunk border the box of its cells
@@ -712,7 +1349,17 @@ class MachineResult:
     ``"left at its stop"`` where one rested there and ``"left at its other
     stop"`` where one rested in the other, each found wherever in the stop's
     cell it rests and left as it stands; empty for a circuit with no
-    track. For a machine with a track ``unjudged`` names each chunk border
+    track. ``holding`` is what a container cart on its track and each sink
+    of the item net its load is delivered into (:func:`~.standing.
+    _delivery_sinks`) held at the write, ``((cell, block or entity id,
+    items), ...)``, the carts in track order then the sinks in cell order,
+    each left as it stands, its count read as stored -- empty for a
+    circuit with neither. ``blast`` is the box 8 round where each charge a
+    flight spends blows, ``(low, high)`` world corners, by rule S, a static
+    rule never run: each of the nine columns round its fall followed down
+    to its first block, or :data:`FUSE_FALL` under the charge where that is
+    deeper or the column runs out of the world; None for a circuit that
+    spends none. For a machine with a track ``unjudged`` names each chunk border
     the track's rails cross and a cart a player logged out riding, and for
     one with a stall what its villagers offer and what comes for them,
     whatever the proof and never a fault.
@@ -734,14 +1381,15 @@ class MachineResult:
                  "written", "already", "cleared", "removed", "proof",
                  "unjudged", "reach", "pasted", "block_entities", "entities",
                  "entities_already", "kept", "unread", "strokes", "grown",
-                 "flights", "carts", "_checks",
+                 "flights", "carts", "blast", "holding", "_checks",
                  "_verdict_files", "_carried")
 
     def __init__(self, name, circuit, *, written=0, already=0, cleared=0,
                  removed=None, proof=None, unjudged=(), reach=None,
                  pasted=(), block_entities=0, entities=0, entities_already=0,
                  kept=0, unread=0, checks=(), verdict_files=(), carried=(),
-                 strokes=(), grown=0, flights=(), carts=()):
+                 strokes=(), grown=0, flights=(), carts=(), blast=None,
+                 holding=()):
         self.name = name
         self.circuit = circuit
         self.frame = circuit.frame
@@ -765,6 +1413,8 @@ class MachineResult:
         self.grown = grown
         self.flights = tuple(flights)
         self.carts = tuple(carts)
+        self.blast = blast
+        self.holding = tuple(holding)
         # The names of the checks made, in the order made, for describe().
         self._checks = tuple(checks)
         # The verdict files the Builder merged into the table the proof
@@ -818,11 +1468,27 @@ class MachineResult:
         if circuit.flights and self.flights:
             pose, k = self.flights
             out = _count(k, "block", "blocks")
-            lines.append("flights: at rest" if k == 0 else
-                         f"flights: the engine stands {out} out along "
-                         f"{pose!r}, left as it stands")
+            if self.flights == _REARMED:
+                lines.append("flights: rearmed -- found home again with its "
+                             "charge spent, and laid again at rest, its "
+                             "levers off and its charge hung")
+            else:
+                lines.append("flights: at rest" if k == 0 else
+                             f"flights: the engine stands {out} out along "
+                             f"{pose!r}, left as it stands")
         lines += [_CART_WORDS[how].format(stop=stop)
                   for stop, how in self.carts]
+        lines += [f"holding: the {name} at {cell} holds "
+                  f"{_count(count, 'item', 'items')}"
+                  for cell, name, count in self.holding]
+        if self.blast is not None:
+            low, high = self.blast
+            bottom, top = low[1] + _BLAST_REACH, high[1] - _BLAST_REACH
+            where = (f"at y={bottom}" if bottom == top else
+                     f"between y={bottom} and y={top}")
+            lines.append(f"blast (S, a static rule, never run): its charge "
+                         f"bursts {where}, {FUSE_FALL} under it at most; "
+                         f"the box {_BLAST_REACH} round it is {low}..{high}")
         if self.kept:
             blocks = _count(self.kept, "machine block", "machine blocks")
             lines.append(f"kept as they stood: {blocks} holding other "
@@ -882,14 +1548,16 @@ class MachineMixin:
            numbers, or missing while the circuit has a control worked by
            hand and ``walk`` is on; ``spill`` not world cells; ``proof`` not
            one of the five levels; ``name`` not a non-empty string, or one
-           a pad or a reservation already has -- each an ``NBTError``;
+           a pad or a reservation already has; and a shelled circuit
+           (``Circuit.shelled()``, the bench's form of a rule holding a
+           charge), whatever the proof -- each an ``NBTError``;
         2. what nothing here writes yet, read off the circuit and the
            generated facts: a rail on no track (a track's rails, the run a
            cart of the machine stands on, are written), a piston's arm or a
            moving piston (no
            part writes either: a machine is written at rest, its pistons
            retracted), a machine that needs something of where it stands
-           -- one
+           but the sky and the fall check 5 judges -- one
            :class:`~heaton_voxel.craft.errors.Refused` naming each; a
            machine that destroys what it reaches, an ``NBTError`` without
            ``allow_destruction=True`` and refused from a Builder no
@@ -902,7 +1570,13 @@ class MachineMixin:
            in (``Builder.verdicts``) -- against ``level.dat``, and a tiled
            layout by its tiling digests, turned and as placed, its count of
            units and what each holds of its item class, in
-           ``proven.TILINGS``. A layout the
+           ``proven.TILINGS``. Every one of those is asked of the layout
+           the game ran (:func:`~.proof.proof_subject`): the circuit
+           itself, or, for one a flight of which spends a charge, its
+           obsidian shell placed by the same frame, asked with ``shell=``
+           -- so the site's hash class and seam are the shell's box, and
+           only the chunks it is asked of (check 7) are the machine's own.
+           A layout the
            game failed is refused whatever ``proof=`` says; one below
            ``proof=`` is refused, saying why and how to earn it;
         4. a world that runs other rules than the game's test server ran
@@ -912,7 +1586,14 @@ class MachineMixin:
            enables the minecart_improvements experiment, under which a cart
            moves by other rules (``AbstractMinecart.
            useExperimentalMovement``) -- the server's flags have it off
-           (``proven.DISABLED``);
+           (``proven.DISABLED``); and, for a circuit holding a charge, the
+           world's ``tnt_explodes`` game rule off, read from
+           ``data/minecraft/game_rules.dat`` with the lower tier's NBT
+           reader (:func:`_tnt_rule`), since ``TntBlock.prime`` reads it
+           first and nothing then primes the charge -- the file or the key
+           absent, the game's default, on, is taken and named in
+           ``MachineResult.unjudged``, and a file that does not read is
+           refused, naming the cause;
         5. every state one the game has, every chunk it reaches -- an
            entity's cell among them -- generated and finished, every height
            inside the world, as ``_commit`` refuses them; then, the chunks
@@ -922,7 +1603,38 @@ class MachineMixin:
            judged -- and every cell over the detector to the world's top
            empty with the plan laid, its own blocks among them, one fault a
            detector naming the first block over it, stricter than the
-           game, which lets sky light through glass;
+           game, which lets sky light through glass; and the fall under
+           each charge a flight spends (``("fall", cell)`` among
+           ``placed.world_needs()``, :func:`_fall_faults`), rule S: in the
+           nine columns round the cell the 9 cells under its level empty
+           with the plan laid, air as the game loads it -- water, a ledge
+           or a leaf refused, one fault a fall naming the first cell that
+           is not, and ``MachineResult.unjudged`` saying S is a static
+           rule, never run; then the blast (:func:`_burst_points`): each
+           of the nine columns followed down to its first block, or
+           :data:`FUSE_FALL` under the charge where that is deeper or the
+           column runs out of the world -- and where that block has no
+           collision, water or a torch, on through it to the first that
+           has, both bursts in the box -- a cell that cannot be read on the
+           way a fault, and ``MachineResult.blast`` the box 8 round the
+           highest and the lowest burst, refused (:func:`_blast_faults`)
+           where it reaches a region file the worksite's snapshot does not
+           hold, meets a protected zone of it, or meets another
+           worksite's box (``list_worksites``); and what primes a charge but a signal, which
+           the rest rule a TNT is judged by never reads
+           (``redstone.CHARGE_RESTS``): for every cell a charge stands in,
+           at rest and in every pose of every flight
+           (:func:`_charge_cells`), no fire within the reach its tick
+           burns or lights a cell beside it from, and no lava within the
+           reach its random tick lights one from, with the plan laid
+           (:func:`_burn_faults`) -- one fault a charge naming the first
+           such cell, or the first that cannot be read, and
+           ``MachineResult.unjudged`` naming what else primes one; and,
+           where a flight carries a charge, the writer's own source check
+           over its corridor (:func:`_corridor_faults`): no signal source
+           of the world's, and no cell that cannot be read, within two
+           blocks of a block of its engine or the cell over a piston of it
+           in any pose of a flight, with the plan laid -- one fault a cell;
         6. versions, every fault in one refusal, in this order: every chunk
            its cells, its volume and its entities stand in, written or not,
            and every entity chunk it writes an entity in, no newer than
@@ -961,7 +1673,13 @@ class MachineMixin:
            left on and a lamp left lit are the pose still -- every cell its
            rule lays at rest and every cell of its volume the pose fills is
            left as it stands and counted already, and
-           ``MachineResult.flights`` says where; found moving, or in no
+           ``MachineResult.flights`` says where -- but found home again
+           with its charge spent (the ``spent:`` pose, which a sortie
+           leaves with both dock levers thrown, read as the pose still), it
+           is laid again at rest, every cell of its rule, its levers off
+           and its charge hung, and ``MachineResult.flights`` says
+           ``rearmed``, since that is the layout the game ran; found
+           moving, or in no
            pose with a block of its engine in a cell its rule leaves empty
            at rest, it is refused, naming the first such cell, or the
            first cell failing the pose of a flight its engine stands whole
@@ -1067,7 +1785,14 @@ class MachineMixin:
             the proof -- and names, as not judged whatever the proof and so
             a fault below ``run``, ``equivalent`` or ``tiled``, what starts
             each travel, each chunk border its flight crosses and entities
-            and a rider. One refusal names every fault;
+            and a rider. Where a flight carries a charge, the motion
+            model must prime exactly the charges each flight spends, where
+            it spends them, in its last cycle (:func:`_primed_faults`), and
+            ``motion.flight_signals`` must find nothing at any pose of it
+            (:func:`_flight_signal_faults`) -- its finding nothing never
+            taken as proof alone: a flight none of whose travels moves is
+            a fault, and the corridor check at 5 is asked beside it -- each
+            a fault whatever the proof. One refusal names every fault;
         14. the walk from ``doorstep`` to the cell a player stands on to
             work each control it is worked by hand, and back, with the plan
             laid (``walk=False`` skips it, and says so); a hand port nobody
@@ -1123,6 +1848,15 @@ class MachineMixin:
                            f"for the circuit's own, not {name!r}")
         label = name or placed.name
         what = f"machine {label!r}"
+        if placed.shell:
+            # The bench's form of a rule holding a charge (Circuit.shelled):
+            # what the game runs, never what stands in a world, whatever
+            # the proof -- so no shell is ever shelled twice.
+            raise NBTError(f"{what} is shelled: Circuit.shelled() is the "
+                           f"bench's form of a rule holding a charge, in a "
+                           f"hollow box of obsidian, which the game runs and "
+                           f"no Builder writes -- write the rule's own "
+                           f"circuit")
         if placed.frame is None:
             raise NBTError(f"{what} is not placed: put it on a floor with "
                            f".at(x, y, z) or .turned(Frame((x, y, z), "
@@ -1167,8 +1901,14 @@ class MachineMixin:
         self._deferred(placed, cells, what, allow_destruction)
         checks.append("what it holds")
 
-        # 3. The proof from the layout, against level.dat.
-        low, high = placed.box(volume=False)
+        # 3. The proof from the layout, against level.dat. Its subject is
+        # the layout the game ran (proof.proof_subject): the circuit itself,
+        # or, where a flight of it spends a charge, its obsidian shell
+        # placed by the same frame -- every argument taken from the
+        # subject, so the site's class and seam are the shell's box, and
+        # only the chunks it is asked of are the machine's own.
+        subject, shelled = proof_subject(placed)
+        low, high = subject.box(volume=False)
         size = tuple(top - bottom + 1 for bottom, top in zip(low, high))
         world_version = self._world_version()
         frame = placed.frame
@@ -1177,20 +1917,21 @@ class MachineMixin:
         # A tiled layout's three, together or none: proof_of refuses one
         # or two of them given alone.
         tiling = {}
-        if placed.tiles is not None:
-            tiling = dict(tiling=placed.tiling_digest(),
-                          placed_tiling=placed.placed_tiling_digest(),
-                          tiles=(placed.tiles.count, unit_fillings(placed)))
+        if subject.tiles is not None:
+            tiling = dict(tiling=subject.tiling_digest(),
+                          placed_tiling=subject.placed_tiling_digest(),
+                          tiles=(subject.tiles.count,
+                                 unit_fillings(subject)))
 
         def looked_up(chunk_versions=None):
-            return proof_of(placed.layout_digest(), facing=frame.facing,
+            return proof_of(subject.layout_digest(), facing=frame.facing,
                             mirrored=frame.mirrored,
-                            placed=placed.placed_digest(), reference=low,
+                            placed=subject.placed_digest(), reference=low,
                             size=size, world_version=world_version,
                             chunk_versions=chunk_versions, verdicts=table,
-                            class_digest=placed.class_digest(),
-                            placed_class=placed.placed_class_digest(),
-                            **tiling)
+                            class_digest=subject.class_digest(),
+                            placed_class=subject.placed_class_digest(),
+                            shell=shelled, **tiling)
 
         found = looked_up()
         self._proof_refused(found, proof, what, table)
@@ -1207,6 +1948,25 @@ class MachineMixin:
                 and any(occupant.kind in _CARTS
                         for occupant in occupants.values())):
             features.append(_CART_RULES)
+        # A charge: the world's tnt_explodes, which TntBlock.prime reads
+        # first -- off, nothing primes it and the engine carries it home.
+        ruled = []
+        if any("TntBlock" in classes_of(state.name)
+               for state in cells.values()):
+            try:
+                tnt_on, said = _tnt_rule(self.save.path)
+            except NBTError as exc:
+                raise Refused(f"{what} cannot be written: {exc}. Nothing was "
+                              f"written", faults=[str(exc)]) from exc
+            if tnt_on is False:
+                features.append(
+                    f"the world's {_TNT_EXPLODES} is off, so nothing primes "
+                    f"the charge it holds: TntBlock.prime reads it first "
+                    f"(javap 26.4), and its engine would carry the charge "
+                    f"to its far dock and home -- its twin's behavior, not "
+                    f"its rule's")
+            elif said is not None:
+                ruled.append(said)
         if features:
             raise Refused(f"{what} cannot be written: {_first(features)}. "
                           f"Nothing was written", faults=features)
@@ -1233,9 +1993,90 @@ class MachineMixin:
                 raise Refused(f"{what} cannot be written where it stands: "
                               f"{_first(faults)}. Nothing was written",
                               faults=faults)
+        # The fall under each charge a flight spends, rule S, with the plan
+        # laid as the sky is read.
+        falls = tuple(need for need in placed.world_needs()
+                      if _fall_need(need))
+        if falls:
+            laid = {**{cell: _AIR for cell in volume}, **cells}
+            fallen = PlanView.over(self.save, overlay=laid,
+                                   dimension=self.dimension)
+            faults = _fall_faults(fallen, falls)
+            if faults:
+                raise Refused(f"{what} cannot be written where it stands: "
+                              f"{_first(faults)}. Nothing was written",
+                              faults=faults)
+        # The blast, said and bounded (rule S): each of the nine columns
+        # round each fall followed down to its first block, or FUSE_FALL
+        # under the charge, and the box 8 round the bursts kept inside the
+        # worksite's snapshot, out of its zones and out of every other
+        # worksite's box.
+        blast = None
+        if falls:
+            points, faults = _burst_points(fallen, falls)
+            blast = _blast_box(points) if not faults else None
+            guard = self.guard
+            if blast is not None and guard is not None:
+                # The files the guard's own snapshot holds, as its own write
+                # admission reads them, and every other worksite of the
+                # world by its directory, never its name: a worksite opened
+                # with directory= elsewhere is listed nowhere, and a
+                # namesake under <world>/worksites is somebody else's.
+                guard.live()
+                world = guard.site.world
+                region_dir = os.path.relpath(
+                    self.save.dimension(self.dimension).region_dir,
+                    world).replace(os.sep, "/")
+                faults = _blast_faults(
+                    blast, site=guard.name, region_dir=region_dir,
+                    paths=tuple(guard.site._manifest.get("files") or ()),
+                    zones=guard.zones_meeting(*blast),
+                    others=_other_worksites(world, guard.site.directory),
+                    dimension=guard.dimension)
+            if faults:
+                raise Refused(f"{what} cannot be written where it stands: "
+                              f"{_first(faults)}. Nothing was written",
+                              faults=faults)
+        # What primes a charge but a signal -- fire and lava within their
+        # reach of a cell beside it, at rest and in every pose of a flight
+        # -- with the plan laid as the fall is read: the rest rule a TNT is
+        # judged by reads a signal alone (redstone.CHARGE_RESTS).
+        charges = _charge_cells(placed)
+        if charges:
+            laid = {**{cell: _AIR for cell in volume}, **cells}
+            faults = _burn_faults(
+                PlanView.over(self.save, overlay=laid,
+                              dimension=self.dimension), charges)
+            if faults:
+                raise Refused(f"{what} cannot be written where it stands: "
+                              f"{_first(faults)}. Nothing was written",
+                              faults=faults)
+        # The writer's own source check over the corridor of a flight
+        # carrying a charge, with the plan laid as the fire is read: no
+        # signal source of the world's within two blocks of the engine at
+        # any pose, which check 13's motion.flight_signals is never taken
+        # to have proven alone.
+        corridor = _charge_flown(placed) if placed.flights else False
+        if corridor:
+            laid = {**{cell: _AIR for cell in volume}, **cells}
+            faults = _corridor_faults(
+                PlanView.over(self.save, overlay=laid,
+                              dimension=self.dimension), placed)
+            if faults:
+                raise Refused(f"{what} cannot be written where it stands: "
+                              f"{_first(faults)}. Nothing was written",
+                              faults=faults)
         checks.append("states, chunks and heights")
         if sky:
             checks.append("the sky")
+        if falls:
+            checks.append("the fall")
+        if blast is not None:
+            checks.append("the blast")
+        if charges:
+            checks.append("fire and lava")
+        if corridor:
+            checks.append(_CORRIDOR_CHECK)
 
         # 6. Versions: no chunk its cells, volume and entities stand in,
         # written or not, nor entity chunk it writes an entity in, newer
@@ -1291,7 +2132,8 @@ class MachineMixin:
                                    occupants=occupants, presence=presence,
                                    beings=beings, view=view, left=left,
                                    grows=placed.world_grows(),
-                                   tracked=tracked)
+                                   tracked=tracked,
+                                   rearm=flown == _REARMED)
         writes = occupied.writes
         checks.append("occupancy")
         write_ops = [("set", cell, writes[cell])
@@ -1336,6 +2178,19 @@ class MachineMixin:
         flying = self._flight_aspects(placed, cells)
         if flying:
             moves = moves._replace(unjudged=moves.unjudged + tuple(flying))
+        # A flight carrying a charge: the charges the motion model primes
+        # held to what the flights declare spent, and its signal check at
+        # every pose -- neither taken as proof alone, beside the corridor
+        # check at 5 -- each a fault whatever the proof.
+        if corridor:
+            flown_all = _charge_flights(placed, PlanView.over(
+                self.save, overlay=writes or None,
+                block_entities=rendered or None, entities=planned,
+                dimension=self.dimension))
+            if flown_all is not None:
+                moves = moves._replace(faults=moves.faults + tuple(
+                    _primed_faults(placed, flown_all)
+                    + _flight_signal_faults(flown_all)))
         unjudged += self._motion_refused(moves, found, what)
         checks += list(moves.judged)
 
@@ -1403,6 +2258,11 @@ class MachineMixin:
             unjudged.append(_ENTITIES_ASPECT)
         if sky:
             unjudged.append(_SKY_ASPECT)
+        if falls:
+            unjudged.append(_FALL_ASPECT)
+        unjudged += ruled
+        if charges:
+            unjudged.append(_BURN_ASPECT)
         unjudged += clocked
         unjudged += _track_aspects(placed)
         return MachineResult(
@@ -1417,9 +2277,42 @@ class MachineMixin:
             checks=checks, verdict_files=self._verdict_files,
             carried=_carried(contents, versions), strokes=moves.poses,
             grown=len(occupied.grown), flights=flown,
-            carts=_carts_said(tracked))
+            carts=_carts_said(tracked), blast=blast,
+            holding=self._holding(placed, tracked))
 
     # -- the checks -----------------------------------------------------------
+
+    def _holding(self, placed, tracked) -> tuple:
+        """:attr:`MachineResult.holding`: what each container cart on a
+        track of ``placed`` holds -- the one check 9 found resting in a
+        stop (``tracked``, :func:`~.standing._track_carts`), read as
+        stored, or the one written, its rule's load -- then what each sink
+        of the item net its load is delivered into
+        (:func:`~.standing._delivery_sinks`) holds as the save now stores
+        it, each left as it stands and counted, never compared. A plain
+        cart, which holds nothing, is not counted."""
+        said = []
+        for found in tracked:
+            occupant = found.occupant
+            if occupant.slots is None:
+                continue
+            if found.pose == "none":
+                said.append((found.track.cart, occupant.kind,
+                             sum(stack.count for _, stack in occupant.items)))
+            elif len(found.carts) == 1:
+                being = found.carts[0]
+                said.append((being.cell, occupant.kind,
+                             _item_count(being.tag)))
+        sinks = _delivery_sinks(placed)
+        if sinks:
+            cells = placed.world_cells()
+            view = PlanView.over(self.save, dimension=self.dimension)
+            for cell in sorted(sinks, key=_yzx):
+                tile = view.block_entity(cell)
+                said.append((cell, cells[cell].name if cell in cells
+                             else "container",
+                             0 if tile is None else _item_count(tile)))
+        return tuple(said)
 
     def _deferred(self, placed, cells: dict, what: str,
                   allow_destruction: bool) -> None:
@@ -1433,8 +2326,9 @@ class MachineMixin:
         whose rails are written -- a piston's arm or a
         moving piston -- no part writes either, and a machine is written at
         rest, its pistons retracted, so this is a guard -- and what it needs
-        of where it stands, but the sky over a daylight detector, which
-        check 5 judges (:func:`_sky_faults`). A piston is written, and its
+        of where it stands, but the sky over a daylight detector and the
+        fall under a charge a flight spends, which check 5 judges
+        (:func:`_sky_faults`, :func:`_fall_faults`). A piston is written, and its
         strokes judged at
         check 13. A block that keeps a block entity is
         written with it -- every one a circuit holds carries its part's
@@ -1481,9 +2375,11 @@ class MachineMixin:
             faults.append(f"it holds a moving piston -- {_where(moving)} -- "
                           f"a travel in progress, and a machine is written at "
                           f"rest, its pistons retracted")
-        # The sky over a daylight detector is judged at check 5, with the
-        # chunks read (_sky_faults); any other need is not judged yet.
-        needs = tuple(need for need in placed.needs if not _sky_need(need))
+        # The sky over a daylight detector (_sky_faults) and the fall under
+        # a charge a flight spends (_fall_faults, rule S) are judged at
+        # check 5, with the chunks read; any other need is not judged yet.
+        needs = tuple(need for need in placed.needs
+                      if not _sky_need(need) and not _fall_need(need))
         if needs:
             faults.append(f"it needs {', '.join(str(need) for need in needs)} "
                           f"where it stands, which nothing here judges yet")
@@ -1663,7 +2559,7 @@ class MachineMixin:
                    contents: dict, stood: dict, what: str, *, dig: bool,
                    overwrite: bool, occupants=None, presence=None,
                    beings=None, view=None, left=frozenset(),
-                   grows=None, tracked=()) -> _Occupied:
+                   grows=None, tracked=(), rearm=False) -> _Occupied:
         """What stands in the machine's cells (:meth:`machine`'s check 9),
         as an :class:`_Occupied`, or one refusal naming every cell taken.
 
@@ -1725,7 +2621,14 @@ class MachineMixin:
         and never as a stranger; none on the track, and the cart is
         written at its rule's stop. Two or more villagers in a stall are
         refused as a stall holding one (:func:`_stall_crowded`), never as
-        strangers; one there is left, by its entity id alone."""
+        strangers; one there is left, by its entity id alone.
+
+        With ``rearm`` -- a flying machine's engine :meth:`_posed` found home
+        again with its charge spent -- a cell holding its block as the game
+        has played it (a lever left on: a sortie leaves both dock levers
+        thrown) and keeping no block entity is written as its rule lays it,
+        so the engine is laid again at rest, its levers off; the spent
+        charge's cell, empty, is written as any empty cell is."""
         grows = grows or {}
         writes: dict = {}
         written, already, cleared, kept, unread = [], [], [], [], []
@@ -1752,6 +2655,14 @@ class MachineMixin:
             want = cells[cell]
             found = self._read(cell)
             holds = contents.get(cell)
+            if (rearm and holds is None and not _same_standing(found, want)
+                    and _same_standing(found, want, played(want.name))):
+                # Laid again at rest (rearm): its block as the game has
+                # played it -- a lever left on, a lamp left lit -- is
+                # written as its rule lays it.
+                writes[cell] = want
+                written.append(cell)
+                continue
             if _same_standing(found, want, played(want.name)):
                 standing = "already" if holds is None else stood.get(cell,
                                                                      "write")
@@ -1997,7 +2908,14 @@ class MachineMixin:
         write round. A block of an engine's kind alone in its claim is
         somebody else's, and is met as any block in its way. Found whole in a pose of a flight, every
         cell its rule lays at rest and every cell of its volume that pose
-        fills is in ``left``. ``flown`` is the pose, ``("rest", 0)`` or
+        fills is in ``left``. Found home again with its charge spent (the
+        ``spent:`` pose, :func:`~.standing._spent_rest`, its dock levers
+        expected thrown, since a sortie leaves both on, and read as the pose
+        still), it is laid again
+        at rest rather than left: nothing of it is in ``left``, and
+        ``flown`` is :data:`_REARMED`, which :meth:`_occupancy` reads to
+        write every cell of the rule as the rule lays it, its levers off.
+        ``flown`` is the pose, ``("rest", 0)``, :data:`_REARMED` or
         ``(flight name, k)`` -- ``("rest", 0)`` too for a site in no pose
         with none of its engine astray, which is written at rest -- and
         ``()`` for a circuit declaring no flight."""
@@ -2029,6 +2947,11 @@ class MachineMixin:
                               f"written at rest, or left whole in a pose")
             elif kind != "flight":
                 flown = ("rest", 0)
+            elif _spent_rest(placed, (pose, at)):
+                # Home again with its charge spent: laid again at rest,
+                # every cell of the rule -- its levers off and its charge
+                # hung -- which is the layout the game ran.
+                flown = _REARMED
             else:
                 flown = (pose, at)
                 volume = placed.world_volume()
@@ -2338,7 +3261,18 @@ class MachineMixin:
         the signal check says of its claim's cells left out as for a stroke
         found moving. Either way its cells and volume are not compared with
         the rest, and the machine is in play. In no pose, its cells are
-        compared with the rest.
+        compared with the rest. Home again with its charge spent -- the
+        last pose of the last flight of a chain, the rest less the charges
+        it spends (:func:`~.standing._spent_rest`) -- it is at rest but for
+        them, as a row after a harvest is: one ``not_at_rest`` entry for
+        each, ``"spent: <cell> is empty, where its rule hangs its
+        charge"``, in cell order among the grown, in place of the engine
+        standing out along its last flight; the charge's cell neither
+        compared nor asked for, every other cell compared with the rest as
+        a machine in play (``_same_standing`` with ``standing.played``),
+        so the dock levers a sortie leaves thrown are expected and no
+        fault, and no line of their own, where ``verify(at_rest=True)``
+        names each.
 
         Written cells are held to the states written -- exactly, with
         ``exact`` (right after the write, which nothing has touched), and
@@ -2349,7 +3283,12 @@ class MachineMixin:
         block entity the machine wrote to its contents -- with ``exact``
         its stored text, less the position a paste supplies, equal to its
         rendering at its chunk's DataVersion, and otherwise
-        ``Contents.read`` of it equal to the rule's value; the volume
+        ``Contents.read`` of it equal to the rule's value, but for a sink
+        of the item net that starts at the hopper under a stop of one of
+        its tracks (:func:`~.standing._delivery_sinks`), whose contents,
+        once the write is behind it, are play -- a cart may have brought it
+        any part of its load -- and are compared only with ``exact``; the
+        volume
         empty; the expects as expected; every cell an entity of it stands
         or hangs in holding no block, and exactly one entity of the rule's
         id standing there -- an item frame facing its way, hung there by its
@@ -2366,8 +3305,11 @@ class MachineMixin:
         the world's hung
         beside the claim meeting it, the game dropping whichever fails first
         (:func:`_crowded`), and no world border whose collision meets it
-        (:meth:`_border_met`); the sky over each daylight detector, as
-        :meth:`machine`'s check 5 asks it (:func:`_sky_faults`); no entity
+        (:meth:`_border_met`); the sky over each daylight detector and the
+        fall under each charge a flight spends, and fire and lava within
+        reach of every cell a charge stands in, as :meth:`machine`'s check
+        5 asks them (:func:`_sky_faults`, :func:`_fall_faults`,
+        :func:`_burn_faults`); no entity
         standing in its claim that its rule does not hold; its signals by
         ``standing.signal_check`` with the cells the write excused (the
         record's ``spill``: the call's ``spill=`` and the volume kept for a
@@ -2402,6 +3344,7 @@ class MachineMixin:
         faults = []
         cells = placed.world_cells()
         contents = placed.world_block_entities()
+        sinks = _delivery_sinks(placed)
         view = PlanView.over(self.save, dimension=self.dimension)
         not_at_rest = []
         posed: set = set()
@@ -2424,22 +3367,29 @@ class MachineMixin:
         # from rest in a pose of a flight, or moving, never a fault, and its
         # cells and volume not compared with the rest.
         flying = False
+        spent: tuple = ()
         if placed.flights:
             pose, at = flight_poses(placed, view)
             kind = _flight_kind((pose, at))
+            if kind == "flight":
+                # Home again with its charge spent: at rest but for the
+                # charge, its other cells compared as at rest and the
+                # charge's said in their place, as a cut crop's are.
+                spent = _spent_rest(placed, (pose, at))
             if kind == "moving":
                 not_at_rest.append(f"its engine is mid-flight, a moving "
                                    f"piston at {at}")
                 flying = True
-            elif kind == "flight":
+            elif kind == "flight" and not spent:
                 out = _count(at, "block", "blocks")
                 not_at_rest.append(f"flight {pose!r}: the engine stands "
                                    f"{out} out along {pose!r}")
-            if kind in ("moving", "flight"):
+            if kind == "moving" or (kind == "flight" and not spent):
                 posed.update(cells)
                 posed.update(placed.world_volume())
-        grown: set = set()
-        said = []
+        grown: set = set(spent)
+        said = [(cell, f"spent: {cell} is empty, where its rule hangs its "
+                       f"charge") for cell in spent]
         crops = _crops(placed)
         for cell, ids in placed.world_grows().items():
             if cell in posed:
@@ -2485,7 +3435,11 @@ class MachineMixin:
             if tile is None or _tile_kind(tile) != keeps[0]:
                 faults.append(f"{cell}: {found} holds no {keeps[0]} block "
                               f"entity, which the machine keeps there")
-            elif cell in record.contents_written and cell in contents:
+            elif (cell in record.contents_written and cell in contents
+                    and (exact or cell not in sinks)):
+                # What a delivery net's sinks hold is play once the write
+                # is behind it: a cart may have brought them any part of
+                # its load.
                 faults += _contents_written(cell, want, tile, contents[cell],
                                             view.chunk_version(cell),
                                             exact=exact)
@@ -2507,10 +3461,12 @@ class MachineMixin:
             elif not _state_matches(found, want):
                 faults.append(f"{cell} holds {found}, where the machine "
                               f"expects {want}")
-        sky = placed.world_needs()
-        if sky:
+        needs = placed.world_needs()
+        if any(_sky_need(need) for need in needs):
             faults += _sky_faults(
-                view, sky, self.save.dimension(self.dimension).name)
+                view, needs, self.save.dimension(self.dimension).name)
+        faults += _fall_faults(view, needs)
+        faults += _burn_faults(view, _charge_cells(placed))
         occupants = placed.world_entities()
         for cell in sorted(occupants):
             if cell in cells:

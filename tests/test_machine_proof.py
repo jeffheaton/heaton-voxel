@@ -171,7 +171,10 @@ class ReasonTests(unittest.TestCase):
         proof = Proof("run", GAME, "south", False, DIGEST, 0, 0, (), None,
                       "why")
         self.assertEqual(proof.reason, "")
-        self.assertEqual(len(proof), 11)
+        # Group 11 added a twelfth, last, field: whether the layout is a
+        # shelled one, False unless told (tests/test_group11_proof.py).
+        self.assertEqual(len(proof), 12)
+        self.assertIs(proof.shell, False)
         self.assertEqual(str(proof), f"run, {GAME}: why")
 
     def test_1_unknown(self):

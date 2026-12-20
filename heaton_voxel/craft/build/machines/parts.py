@@ -132,7 +132,9 @@ direction by intent, and a raw property keyword (``facing=``, ``face=``,
   names -- straight, or a corner for a plain rail -- and a powered rail's
   ``powered`` its rest value. A minecart may stand in a rail's cell;
 * ``Part.villager(at, type="plains")``: a villager of ``type`` standing in
-  ``at``, written unemployed: an entity part, as a cart is.
+  ``at``, written unemployed: an entity part, as a cart is;
+* ``Part.tnt(at)``: ``minecraft:tnt[unstable=false]``, a charge, which a
+  machine's own work spends: a circuit holding one is destructive.
 
 A piston is written retracted, at rest, always: no argument names its
 ``extended``, and no part writes a piston's arm or a moving piston. Its arm
@@ -168,6 +170,14 @@ own plant, at any age (:attr:`~.circuit.Circuit.grows`) -- lets a stroke's
 arm enter its cell and cut it (:meth:`~.circuit.Circuit.cuts`), and reads
 the cell empty, the row after a harvest, as at rest. Its ``age`` is the
 age the writer plants it at; what it grows to after is play.
+TNT is the other: a charge is primed where a signal reaches the cell it is
+set down in (``TntBlock.onPlace`` and ``neighborChanged`` call ``prime``
+and remove the block, javap 26.4), and a primed charge is an entity, no
+block. So its cell found empty is the charge spent, as a crop's cell found
+empty is the plant cut, and a flight that leaves it primed says so
+(``Flight.spends``). It is written stable, ``unstable=false``, always: an
+unstable TNT primes when it is broken, which no rule here asks, so no
+argument names it.
 A detector's ``power`` is what the sky and the clock give it, re-read every
 20 game ticks (``DaylightDetectorBlock.tickEntity``), so it is declared as
 a lamp's ``lit`` is, and it needs the sky over it (:attr:`.Circuit.needs`).
@@ -231,25 +241,23 @@ both moving. The other is where a rider gets off
 cart's yaw decides nothing under those rules.
 
 **What ``Part.block`` takes** is a plain block. The first of these that
-applies to a block is why it is not one (:func:`_plain`): any of the
-game's airs (a cell kept empty is volume); ``minecraft:structure_void``; a
-block that keeps a block entity (a moving piston, a piston's stroke in
-progress; a block one of the parts above writes, named by that part; a
-trapped chest, whose part comes with M4; or any other, which no part
-writes yet); one that holds fluid, a waterlogged state included, still
-water sent to ``Part.water`` and lava and every other wet state refused,
-naming it; a block a
-part here writes -- a piston, slime, honey, an observer, a plain and a
-powered rail among them; any other block that reads a signal -- a door,
-TNT, an activator or a detector rail --
-which is a part with a rest rule of its own when its phase brings one; a
-signal source the game aims (a lightning rod, a tripwire hook); a target
-holding the power a hit leaves it, which only a scheduled tick takes away
-again, so a target is written at power 0 as a button is written unpressed;
-a sticky block no part writes; a piston's arm, which stands only while its
-piston is out; and a block naming a property a block update derives -- a
-fence's sides, a stair's shape -- which the circuit settles from its
-neighbors.
+applies to a block is why it is not one (:func:`_plain`): any of the game's
+airs (a cell kept empty is volume); ``minecraft:structure_void``; a block
+that keeps a block entity (a moving piston, a piston's stroke in progress;
+a block one of the parts above writes, named by that part; a trapped chest,
+whose part comes with M4; or any other, which no part writes yet); one that
+holds fluid, a waterlogged state included, still water sent to
+``Part.water`` and lava and every other wet state refused, naming it; a
+block a part here writes -- a piston, slime, honey, an observer, a plain
+and a powered rail and TNT among them; any other block that reads a signal
+-- a door, an activator or a detector rail -- which is a part with a rest
+rule of its own when its phase brings one; a signal source the game aims (a
+lightning rod, a tripwire hook); a target holding the power a hit leaves
+it, which only a scheduled tick takes away again, so a target is written at
+power 0 as a button is written unpressed; a sticky block no part writes; a
+piston's arm, which stands only while its piston is out; and a block naming
+a property a block update derives -- a fence's sides, a stair's shape --
+which the circuit settles from its neighbors.
 
 Each mapping is held three ways: to the generated facts of
 :mod:`~heaton_voxel.craft.block_facts` (what each state gives off, which
@@ -271,7 +279,8 @@ and which meets the game in group 8's ``NoteSequencer``; and for the crop,
 which no rig holds and which meets the game in group 9's
 ``PistonHarvester``; and for the rail and the villager, which no rig holds
 and which meet the game in group 10's rules, the rail in ``CartStation``
-and the villager in ``TradingHall``.
+and the villager in ``TradingHall``; and for TNT, which no rig holds and
+which meets the game in group 11's ``Bomber``.
 
 A part read off a world or a schematic is the part its state is, with its
 contents where its block keeps a block entity (:func:`_inferred`), and an
@@ -324,7 +333,8 @@ PART_KINDS = ("block", "dust", "repeater", "torch", "lever", "button",
               "lectern", "bulb", "painting",
               "note",
               "crop",
-              "rail", "villager")
+              "rail", "villager",
+              "tnt")
 
 #: What a torch stands or hangs on: the block below it, or one beside it.
 _TORCH_ON = ("down", "north", "south", "east", "west")
@@ -525,6 +535,10 @@ _TAKES = {
         "a villager stands in its cell and has no side to aim, and its "
         "type is type=",
         "type="),
+    "tnt": (
+        "its cell alone",
+        "TNT has no side to aim",
+        None),
 }
 
 #: Each intent argument at the default a part's repr leaves out: the rest
@@ -588,6 +602,7 @@ _PART_CLASSES = MappingProxyType({
     "TrapDoorBlock": "trapdoor",
     "CopperBulbBlock": "bulb",
     "NoteBlock": "note",
+    "TntBlock": "tnt",
 })
 
 #: A trapdoor's own class: the blocks :meth:`Part.trapdoor` writes. Only by
@@ -659,6 +674,11 @@ _WEATHERING_BULB = "WeatheringCopperBulbBlock"
 
 #: The bulb :meth:`Part.bulb` writes when no block is named.
 _BULB = "minecraft:waxed_copper_bulb"
+
+#: The block :meth:`Part.tnt` writes, and the one state it writes of it:
+#: stable, ``unstable=false``.
+_TNT = "minecraft:tnt"
+_STABLE_TNT = BlockState(_TNT, {"unstable": "false"}).canonical()
 
 #: The block :meth:`Part.water` writes, and the one state it writes of it:
 #: still water, a source, ``level`` 0 (``LiquidBlock.getFluidState`` reads
@@ -733,9 +753,9 @@ CROPS = MappingProxyType({
 #: The signal readers a later phase brings a part for, by a class in each
 #: one's chain: the part and the phase. A plain and a powered rail have
 #: their part since group 10 (:meth:`Part.rail`), and the other two rails
-#: are named by their ids (:data:`_RAILS_LATER`), so no rail row stands.
+#: are named by their ids (:data:`_RAILS_LATER`), so no rail row stands;
+#: TNT has its part since group 11 (:meth:`Part.tnt`), so its row went.
 _READERS_PLANNED = MappingProxyType({
-    "TntBlock": "Part.tnt, phase M6",
     "DoorBlock": "doors and gates, phase M1",
     "FenceGateBlock": "doors and gates, phase M1",
 })
@@ -751,9 +771,9 @@ _RAIL_BLOCKS = MappingProxyType({"plain": "minecraft:rail",
 _RAIL_KINDS = MappingProxyType({block: kind
                                 for kind, block in _RAIL_BLOCKS.items()})
 
-#: The two rails no part writes before group 11, by id: the activator rail
-#: and the detector rail, which ``Part.rail`` and ``Part.block`` both turn
-#: away naming that group.
+#: The two rails no part writes, by id: the activator rail and the detector
+#: rail, which ``Part.rail`` and ``Part.block`` both turn away, saying no
+#: rule here builds one yet.
 _RAILS_LATER = MappingProxyType({"activator": "minecraft:activator_rail",
                                  "detector": "minecraft:detector_rail"})
 
@@ -763,8 +783,8 @@ _BASE_RAIL = "BaseRailBlock"
 
 #: What :meth:`Part.rail` and :meth:`Part.block` say of an activator or a
 #: detector rail.
-_RAIL_LATER_SAID = ("an activator or a detector rail comes with group 11, "
-                    "and Part.rail lays a plain or a powered rail")
+_RAIL_LATER_SAID = ("no rule here builds an activator or a detector rail "
+                    "yet, and Part.rail lays a plain or a powered rail")
 
 #: Why a rail is written dry: what :meth:`Part.rail` says of
 #: ``waterlogged=`` and a circuit read back of a waterlogged rail.
@@ -1051,8 +1071,8 @@ def _plain(state) -> str | None:
        looked up through its chain, why no part writes it
        (:func:`_weathering`), and a crop of :data:`CROPS`, by its id;
        a plain or a powered rail, by its id, sent to :meth:`Part.rail`,
-       and an activator or a detector rail, by its id, named as group
-       11's;
+       TNT, by its class, sent to :meth:`Part.tnt`, and an activator or a
+       detector rail, by its id, refused as no rule here builds one yet;
     6. any other block that reads a signal (``family_of``), with the part
        and phase that bring one where one is planned;
     7. a signal source the game aims: one with a ``facing``, ``face``,
@@ -1177,8 +1197,8 @@ class Part:
     :meth:`comparator`, :meth:`frame`, :meth:`cart`, :meth:`piston`,
     :meth:`slime`, :meth:`honey`, :meth:`observer`, :meth:`detector`,
     :meth:`trapdoor`, :meth:`water`, :meth:`lectern`, :meth:`bulb`,
-    :meth:`painting`, :meth:`note`, :meth:`crop`, :meth:`rail` and
-    :meth:`villager` -- each writing
+    :meth:`painting`, :meth:`note`, :meth:`crop`, :meth:`rail`,
+    :meth:`villager` and :meth:`tnt` -- each writing
     exactly one cell, ``at``, a local ``(across, up, out)`` of the circuit,
     with one complete canonical state, or, for :meth:`frame`,
     :meth:`painting`, :meth:`cart` and :meth:`villager`, putting one entity
@@ -1227,7 +1247,7 @@ class Part:
                         "Part.honey, Part.observer, Part.detector, "
                         "Part.trapdoor, Part.water, Part.lectern, "
                         "Part.bulb, Part.painting, Part.note, Part.crop, "
-                        "Part.rail or Part.villager")
+                        "Part.rail, Part.villager or Part.tnt")
 
     def __setattr__(self, name, value):
         raise AttributeError("a Part is immutable")
@@ -1446,6 +1466,8 @@ class Part:
             return f"{text}, powered" if intent["powered"] else text
         if kind == "villager":
             return f"{_bare(intent['type'])} villager at {at}"
+        if kind == "tnt":
+            return f"TNT at {at}"
         return f"{_bare(intent['state'])} at {at}, as found"
 
     def __repr__(self) -> str:
@@ -1872,8 +1894,9 @@ class Part:
         cell = _cell(at, "a part's cell")
         if not isinstance(kind, str) or kind not in MINECART_KINDS:
             raise NBTError(f"Part.cart's kind is plain, chest or hopper, not "
-                           f"{kind!r}: a TNT cart is a bomber's (phase M6), "
-                           f"a furnace cart moves itself (M4)")
+                           f"{kind!r}: no rule here builds a TNT cart -- a "
+                           f"bomber carries a TNT block, Part.tnt -- and a "
+                           f"furnace cart moves itself (M4)")
         if kind == "plain" and _holds_any(items):
             raise NBTError("a plain minecart holds nothing: items= is for a "
                            "chest or a hopper cart")
@@ -2284,7 +2307,7 @@ class Part:
         ``up`` or ``down`` among them, since it lies flat -- or a shape
         word given for them (``NBTError``); a powered rail turning a corner
         and ``powered`` on a plain rail (``NBTError``); ``kind``
-        ``"activator"`` or ``"detector"``, rails that come with group 11,
+        ``"activator"`` or ``"detector"``, rails no rule here builds yet,
         and any other word (``NBTError``); ``powered`` that is no bool
         (``NBTError``); and ``waterlogged=``, ``shape=`` or any other
         keyword (``TypeError``)."""
@@ -2344,6 +2367,33 @@ class Part:
         occupant = Occupant.villager(type)
         return _made("villager", cell, None,
                      {"type": occupant.villager_type}, occupant=occupant)
+
+    @classmethod
+    def tnt(cls, at, **raw) -> "Part":
+        """A charge at ``at``: ``minecraft:tnt[unstable=false]``, which has
+        no side to aim and takes its cell alone, with no intent.
+
+        TNT is a part a machine's own work takes away, as a crop is: set
+        down beside a signal it is primed (``TntBlock.onPlace`` and
+        ``neighborChanged`` call ``prime`` and remove the block where it
+        answered true, javap 26.4), and a primed charge is an entity, no
+        block. So its cell found empty is the charge spent, and a flight
+        that leaves it primed declares so (``Flight.spends``). A circuit
+        holding one is :attr:`~.circuit.Circuit.destructive` whether it
+        flies or not.
+
+        Refused: ``unstable=`` (``TypeError``) -- a part writes TNT stable,
+        and an unstable TNT primes when it is broken, which no rule here
+        asks -- and any other keyword, ``facing=`` among them
+        (``TypeError``), as every part refuses one."""
+        if "unstable" in raw:
+            raise TypeError("Part.tnt takes no unstable=: a part writes TNT "
+                            "stable, unstable=false, and an unstable TNT "
+                            "primes when it is broken, which no rule here "
+                            "asks")
+        _refuse_raw("tnt", raw)
+        cell = _cell(at, "a part's cell")
+        return _made("tnt", cell, _STABLE_TNT, {})
 
 
 def _rail_joins(joins) -> tuple:
@@ -2536,7 +2586,10 @@ def _named_part(cell, state: BlockState, classes) -> Part | None:
     two sides its shape joins and, a powered one, its ``powered``; a
     sloping one is refused by :meth:`Part.rail`, and a waterlogged one
     names a part that writes another state, so :func:`_inferred` takes
-    each to :func:`_found`, which keeps the first and refuses the second."""
+    each to :func:`_found`, which keeps the first and refuses the second.
+    TNT is :meth:`Part.tnt`, which writes it stable: an unstable one names
+    a part that writes another state, and :func:`_inferred` keeps it as
+    found."""
     p = state.properties
     if "RepeaterBlock" in classes:
         return Part.repeater(cell, toward=OPPOSITE[p["facing"]],
@@ -2579,6 +2632,8 @@ def _named_part(cell, state: BlockState, classes) -> Part | None:
     if kind is not None:
         return Part.rail(cell, tuple(p["shape"].split("_")), kind=kind,
                          powered=p.get("powered") == "true")
+    if "TntBlock" in classes:
+        return Part.tnt(cell)
     return None
 
 
@@ -2768,6 +2823,7 @@ def _inferred(at, state, contents=None) -> Part:
         and is kept as found, as are an activator and a detector rail; a
         waterlogged rail of any of the four is refused (:func:`_found`):
         its updates schedule the water, which nothing here follows.
+    10d. TNT, stable: :meth:`Part.tnt`. An unstable one is kept as found.
     11. a plain block (:func:`_plain`), once the properties a block update
         derives are left to the circuit: :meth:`Part.block`.
     12. anything else: :func:`_found`.

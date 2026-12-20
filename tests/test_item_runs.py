@@ -291,7 +291,16 @@ STAYS_PRESSED = 20
 #: holds a barrel, a blast furnace, a smoker and a lectern and no hopper,
 #: dropper or button. What the station's traces show played is a powered
 #: rail's ``powered``, which that group taught the table; the hall's show
-#: nothing played (``tests/test_group10_runs.py``).
+#: nothing played (``tests/test_group10_runs.py``). The eleventh group's,
+#: ``unloads``, ``stores`` and ``bombers``, are walked too and show none of
+#: the three: the unload station's hopper under its far stop and the hall's
+#: lead show no ``enabled`` played -- the torch beside each is lit only
+#: while it is empty, and the station's scenario asks its hopper enabled at
+#: the end -- and neither's traces read a button's cell; the bomber holds
+#: no hopper, dropper or button. What their traces show played
+#: is a lever's ``powered``, the bomber's, which the table already held; the
+#: station's and the hall's show nothing played
+#: (``tests/test_group11_runs.py``).
 TAUGHT = {
     ("minecraft:hopper", "enabled"): frozenset(
         {("part_hopper_locked", "south", False)}

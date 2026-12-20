@@ -58,6 +58,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 from fixtures import redstone_cases
 from heaton_voxel.craft.build.machines import catalog, proven
@@ -532,16 +533,26 @@ class RecordTests(unittest.TestCase):
         code's order, each with cases -- 100 of ``rail_update``'s 4,096, 72
         of ``rail_settle``'s 256 circuits and all 92 of ``rail_turn``'s --
         and ``NEW_SWEEPS`` names those three until it is emptied, or none:
-        the fixture is what it is expected to hold either way."""
+        the fixture is what it is expected to hold either way.
+        Since the later track's group 11 the code names twenty-three, the
+        TNT's ``tnt_update`` last, which ``NEW_SWEEPS`` names until the run
+        that vendors it and nothing after: this pin sets it aside, holding
+        the rails' three last of the code before it, and holds its two
+        states, ``NEW_SWEEPS`` patched to name it or to be empty."""
         rails = ("rail_update", "rail_settle", "rail_turn")
-        sweeps = redstone_cases.SWEEPS
+        tnt = ("tnt_update",)
+        self.assertEqual((len(redstone_cases.SWEEPS), redstone_cases.SWEEPS[-1:]),
+                         (23, tnt))
+        self.assertIn(redstone_cases.NEW_SWEEPS, (tnt, ()))
+        sweeps = redstone_cases.SWEEPS[:-1]
         self.assertEqual((len(sweeps), sweeps[-3:]), (22, rails))
-        self.assertIn(redstone_cases.NEW_SWEEPS, (rails, ()))
         with open(redstone_cases.FIXTURE_REDSTONE, encoding="utf-8") as handle:
             data = json.load(handle)
         self.assertEqual((data["game"], data["data_version"]), (GAME, DATA_VERSION))
         held = tuple(data["sweeps"])
-        self.assertEqual(held, sweeps)
+        before = tuple(name for name in held if name not in tnt)
+        self.assertEqual(before, sweeps)
+        self.assertIn(held, (before, before + tnt))
         counted = {name: 0 for name in held}
         for case in data["cases"]:
             counted[case["sweep"]] += 1
@@ -549,7 +560,11 @@ class RecordTests(unittest.TestCase):
         self.assertEqual(tuple(counted[name] for name in rails), (100, 72, 92))
         self.assertEqual(tuple(data["sweeps"][name]["count"] for name in rails),
                          (4096, 256, 92))
-        self.assertEqual(redstone_cases.expected_sweeps(held), sweeps)
+        self.assertEqual(redstone_cases.expected_sweeps(held), held)
+        for new, fixture in ((tnt, before), ((), before + tnt)):
+            with self.subTest(tnt=new), \
+                    mock.patch.object(redstone_cases, "NEW_SWEEPS", new):
+                self.assertEqual(redstone_cases.expected_sweeps(fixture), fixture)
 
 
 class StationTests(unittest.TestCase):
@@ -939,14 +954,15 @@ class EarlierTests(unittest.TestCase):
 
     def test_the_thirty_five_families_before_stand_as_they_were(self):
         """The thirty-five families named before the group are the
-        committed families but the group's two, each fixture there and
-        naming 26.4; their verdicts are the 1,636 over 446 the table held
+        committed families but the group's two and the later track's group
+        11's three, each fixture there and naming 26.4; their verdicts are the 1,636 over 446 the table held
         after group 9, each group's families adding what its own pins count,
         no layout of theirs pinned by a family of the group; and each of
         their verdicts is one its own family's fixture still records."""
         before = probe_tests.FAMILIES_BEFORE_GROUP10
         self.assertEqual(len(before), 35)
-        self.assertEqual(before, set(probe_tests.FAMILIES) - set(FAMILIES))
+        self.assertEqual(before, set(probe_tests.FAMILIES) - set(FAMILIES)
+                         - set(probe_tests.GROUP11_FAMILIES))
         families = probe_tests.shipped_families()
         self.assertLessEqual(set(probe_tests.FAMILIES), set(families))
         counted: dict = {}

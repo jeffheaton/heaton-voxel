@@ -16,7 +16,8 @@ a rail with no rigid top under it, or on a slope none on the side it
 climbs to; ``RailBlock.updateState`` turns a plain rail only where the
 block that changed is a signal source and it has three potential
 connections; ``BaseRailBlock.updateShape`` schedules the water's tick for a
-waterlogged rail, which nothing follows. The detector rail is group 11's.
+waterlogged rail, which nothing follows. The detector rail is unjudged:
+its power is the carts on it, and no rule here builds one yet.
 """
 
 import unittest
@@ -431,16 +432,20 @@ class RestTests(unittest.TestCase):
             "no rest rule for a waterlogged rail before phase 4: its updates "
             "schedule the water's tick, which nothing here follows"))
 
-    def test_a_detector_rail_is_unjudged_naming_group_11(self):
+    def test_a_detector_rail_is_unjudged_naming_why_and_no_group(self):
         cells = floored({O: DETECTOR})
         found = next_update(view_of(cells), O)
         self.assertIsInstance(found, Unjudged)
-        self.assertEqual(found.reason, "no rest rule for a detector rail before "
-                         "group 11: it is powered by the carts on it, which "
-                         "nothing here follows")
+        self.assertEqual(found.reason, "no rest rule for a detector rail: it is "
+                         "powered by the carts on it, which nothing here "
+                         "follows, and no rule here builds one yet")
         report = rest_state(view_of(cells))
         self.assertEqual([each.cell for each in report.unjudged], [O])
-        self.assertIn("group 11", settle(view_of(cells), [O]).unjudged[0].reason)
+        settled = settle(view_of(cells), [O]).unjudged[0].reason
+        self.assertEqual(settled, found.reason)
+        for words in (found.reason, settled, redstone.__doc__,
+                      redstone._no_rest_rule.__doc__):
+            self.assertNotIn("group 11", words)
 
 
 class SettleTests(unittest.TestCase):

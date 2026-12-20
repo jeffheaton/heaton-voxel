@@ -78,7 +78,17 @@ of the same piston; and its port is a hand port. Nothing here asks
 whether the game flies it: that is the writer's check, against the motion
 model, and the game's runs. :meth:`Circuit.flight_pose` is the geometry
 of a flight ``k`` cycles along, and a circuit declaring a flight is
-:attr:`~Circuit.destructive`.
+:attr:`~Circuit.destructive`, as is one holding a charge
+(:meth:`~.parts.Part.tnt`). A flight may **spend** a charge it carries
+(:attr:`Flight.spends`): its last cycle leaves the charge primed, so its
+last pose holds no block where the charge landed, no flight after it
+carries one, and the circuit needs that cell to fall from
+(``("fall", cell)`` among :attr:`~Circuit.needs`).
+
+**Its shelled form** (:meth:`Circuit.shelled`) is the bench's alone: a
+circuit holding a charge inside a hollow box of obsidian, reaching
+:data:`SHELL_SHAFT` cells under its lowest fall cell, so what a charge
+does stays the case's. No Builder writes one.
 
 **A port nobody walks to.** A hand port names the floor block a player
 stands on to work it, or says nobody walks to it, ``walked=False``, with
@@ -248,8 +258,8 @@ from .casing import ROLES, unfit as _unfit_as
 from .layout import (CONTENTS_FORMAT, LAYOUT_FORMAT, layout_digest,
                      layout_format, layout_text, state_text)
 from .parts import (_bare, _CART_WORDS, _cell, _CONTENTS_CLASSES,
-                    _entity_part, _inferred, _keeper, _rebuilt_part, Part,
-                    PART_KINDS)
+                    _entity_part, _inferred, _keeper, _rebuilt_part,
+                    _stacks_said, Part, PART_KINDS)
 
 __all__ = ["Circuit", "Flight", "Found", "HAND", "Joined", "LAYOUT_FORMAT",
            "Net", "NET_KINDS", "Port", "PORT_KINDS", "Stroke", "Tiled",
@@ -360,6 +370,7 @@ _KIND_WORDS = {
     "crop": ("crop", "crops"),
     "rail": ("rail", "rails"),
     "villager": ("villager", "villagers"),
+    "tnt": ("TNT", "TNT"),
 }
 
 #: The memo entries that do not depend on where a circuit is placed, which
@@ -388,6 +399,25 @@ _ARM = "minecraft:piston_head"
 #: The two pistons, by the ``type`` of the arm each puts out.
 _ARM_TYPES = MappingProxyType({"minecraft:piston": "normal",
                                "minecraft:sticky_piston": "sticky"})
+
+#: How many cells a shelled circuit's box (:meth:`Circuit.shelled`) reaches
+#: under its lowest fall cell: the cells of air a spent charge falls through
+#: before the shell's floor, counted from the cell it falls from, never from
+#: the claim's lowest cell -- 3, which the bench's runs stood the bomber's
+#: charge over (group 11's ``bomb1`` and ``bomb2``), its fuse repeater's
+#: obsidian a cell under the charge's level standing within them.
+SHELL_SHAFT = 3
+
+#: The block a shelled circuit's walls are of: obsidian, which no blast of
+#: a charge breaks and the probe's rule for an explosive case asks
+#: (``probe_machines.unshelled``).
+_SHELL_BLOCK = "minecraft:obsidian"
+
+#: The block :meth:`~.parts.Part.tnt` writes: a charge.
+_TNT = "minecraft:tnt"
+
+#: A hopper's own class: what takes from a container cart over it.
+_HOPPER = "HopperBlock"
 
 #: Each face's opposite.
 _FACING_BACK = MappingProxyType({
@@ -482,6 +512,10 @@ class Flight(NamedTuple):
     #: The flight declared before it that it starts from the end of; None
     #: for a flight from rest.
     after: str | None = None
+    #: The rest cells of carried charges (:meth:`~.parts.Part.tnt`) that
+    #: its last cycle leaves primed, which no later pose holds: ``()`` for
+    #: a flight that spends nothing.
+    spends: tuple = ()
 
 
 class Tiles(NamedTuple):
@@ -566,8 +600,8 @@ class Found(NamedTuple):
     source: str
     #: What a schematic's metadata gave the circuit, in this order: its
     #: ``"name"`` (where no ``name=`` was given), and its ``"casing"``,
-    #: ``"roles"``, ``"volume"``, ``"ports"``, ``"nets"``, ``"strokes"``
-    #: and ``"flights"``, each where it holds one;
+    #: ``"roles"``, ``"volume"``, ``"ports"``, ``"nets"``, ``"strokes"``,
+    #: ``"flights"`` and ``"shell"``, each where it holds one;
     #: ``()`` where nothing came, as from a world, a structure file or a
     #: schematic read for its cells alone.
     taken: tuple = ()
@@ -1255,9 +1289,15 @@ def _tracks(parts, blocks: dict, owners: dict, space, occupants,
     of their carts' cells, each held as it is made. Refused, in cart
     order: a cart on a ring of rails, which has no stop to rest at; two
     carts on one run; a cart standing on its run but at none of its stops;
-    and a rail of a track whose cell over it is not kept clear as
-    ``access`` -- a cell the circuit puts a block in, one it keeps clear
-    for something else, or one it leaves out of its volume."""
+    a rail of a track whose cell over it is not kept clear as ``access``
+    -- a cell the circuit puts a block in, one it keeps clear for something
+    else, or one it leaves out of its volume; and a cart holding items on a
+    rail over an enabled hopper of the circuit's, which takes from it
+    while it has room (``HopperBlockEntity.getSourceContainer`` finds a
+    container entity in the cell over a hopper, javap 26.4), so it is not
+    at rest. The refusal is made whenever a circuit is, so a world or a
+    file read back holding such a cart is refused too, a hopper that is
+    full and keeps one at rest among them."""
     rails = _rails(parts)
     carts = [cell for cell in sorted(occupants)
              if cell in rails and occupants[cell].kind in _CART_KINDS]
@@ -1279,6 +1319,20 @@ def _tracks(parts, blocks: dict, owners: dict, space, occupants,
                            f"mid-track: a cart rests at a stop of its track, "
                            f"a dead end of its rails -- here "
                            f"{_listed(str(end) for end in ends)}")
+        under = (cart[0], cart[1] - 1, cart[2])
+        below = blocks.get(under)
+        if (occupants[cart].items and below is not None
+                and _HOPPER in classes_of(below.name)
+                and below.properties.get("enabled") == "true"):
+            raise NBTError(f"circuit {name!r} stands "
+                           f"{noun(occupants[cart].kind)} at {cart}, "
+                           f"holding {_stacks_said(occupants[cart].items)}, "
+                           f"on a rail over the enabled hopper at {under}, "
+                           f"which takes from it while it has room "
+                           f"(HopperBlockEntity.getSourceContainer): a "
+                           f"loaded cart is not at rest over a hopper, so "
+                           f"stand it at a stop with no hopper under its "
+                           f"rail")
         for rail in run:
             over = _over(rail)
             why = (f"over the rail at {rail} its cart runs on: the cell over "
@@ -1688,20 +1742,34 @@ _POSE_WORDS = ("rest", "moving", "neither")
 
 
 def _flight_start(found: dict, flight: Flight) -> tuple:
-    """``(carries, shift)``: the rest cells of what ``flight`` carries --
-    its own for a flight from rest, the first in its chain's otherwise --
-    and how far from them it starts, the steps of every cycle of each
-    flight before it in its chain, summed. ``found`` holds every flight
-    its chain names, by name."""
+    """``(carries, shift, spent)``: the rest cells of what ``flight``'s
+    chain carries -- its own for a flight from rest, the first in its
+    chain's otherwise -- how far from them it starts, the steps of every
+    cycle of each flight before it in its chain, summed, and the rest cells
+    of the charges a flight before it spent, which it carries no more.
+    ``found`` holds every flight its chain names, by name."""
     shift = (0, 0, 0)
+    spent: set = set()
     while flight.after is not None:
         flight = found[flight.after]
         shift = _plus(shift, tuple(flight.cycles * value
                                    for value in flight.step))
-    return flight.carries, shift
+        spent.update(flight.spends)
+    return flight.carries, shift, frozenset(spent)
 
 
-def _flights(flights, blocks: dict, space, ports, name: str) -> tuple:
+def _spent_at(found: dict, flight: Flight) -> tuple:
+    """Where each charge ``flight`` spends is spent, sorted: its rest cell
+    moved by the steps of every cycle of each flight before it in its
+    chain and of its own. ``found`` holds every flight its chain names."""
+    _, shift, _ = _flight_start(found, flight)
+    shift = _plus(shift, tuple(flight.cycles * value
+                               for value in flight.step))
+    return tuple(sorted(_plus(cell, shift) for cell in flight.spends))
+
+
+def _flights(flights, blocks: dict, space, ports, name: str,
+             charges=frozenset()) -> tuple:
     """``flights`` as a tuple of :class:`Flight` in the order given, each
     cell a tuple of three whole numbers, each cycle a tuple of ``(cell,
     travel)`` pairs and each flight's carries sorted. Refused: a value that
@@ -1722,7 +1790,12 @@ def _flights(flights, blocks: dict, space, ports, name: str) -> tuple:
     its start cell or a step on -- a ``"drop"`` or a ``"retract"``
     follows an ``"extend"`` of the same piston, no piston extends twice
     without one between, and none is left out when the cycle ends, since a
-    cycle repeats. Nothing here asks whether
+    cycle repeats. A flight's ``spends`` are rest cells of charges its
+    chain carries (``charges``, the cells of the circuit's
+    :meth:`~.parts.Part.tnt` parts), none spent by a flight before it:
+    refused, a single cell given for them, a cell named twice, a cell its
+    chain does not carry, or carries no more, and a carried block that is
+    no charge. Nothing here asks whether
     the game flies it: that is the writer's check, against the motion
     model, and the game's runs."""
     found: dict = {}
@@ -1820,11 +1893,39 @@ def _flights(flights, blocks: dict, space, ports, name: str) -> tuple:
                                f"nothing to carry: name the cells of the "
                                f"blocks it carries, carries=(...)")
             carries = tuple(sorted(held))
+        given = flight.spends
+        if (isinstance(given, (tuple, list)) and len(given) == 3
+                and all(isinstance(v, int) and not isinstance(v, bool)
+                        for v in given)):
+            raise NBTError(f"the spends of flight {label!r} are a tuple of "
+                           f"cells, and {tuple(given)!r} is one cell: pass "
+                           f"({tuple(given)!r},)")
+        spending = []
+        for value in _iterated(given, f"the spends of flight {label!r}"):
+            cell = _cell(value, f"a cell flight {label!r} spends")
+            if cell in spending:
+                raise NBTError(f"circuit {name!r} has flight {label!r} spend "
+                               f"{cell} twice")
+            spending.append(cell)
         made = Flight(label, port.name, tuple(cycle), step, cycles, carries,
-                      after)
-        root, shift = _flight_start(found, made)
+                      after, tuple(sorted(spending)))
+        root, shift, spent = _flight_start(found, made)
+        for cell in made.spends:
+            if cell not in root or cell in spent:
+                gone = (f", which flight {after!r}'s chain spent before it"
+                        if cell in spent else
+                        ", which it does not carry")
+                raise NBTError(f"circuit {name!r} has flight {label!r} spend "
+                               f"{cell}{gone}: a flight spends a charge it "
+                               f"carries, named by the charge's rest cell")
+            if cell not in charges:
+                raise NBTError(f"circuit {name!r} has flight {label!r} spend "
+                               f"{cell}, which holds {blocks[cell]}: a flight "
+                               f"spends a charge, Part.tnt, and leaves every "
+                               f"other block it carries where it lands")
         rest = set(root)
-        start = {_plus(cell, shift): cell for cell in root}
+        start = {_plus(cell, shift): cell for cell in root
+                 if cell not in spent}
         for k in range(1, cycles + 1):
             for cell in sorted(start):
                 into = _plus(cell, tuple(k * value for value in step))
@@ -1901,13 +2002,16 @@ def _flight_pose(flights, blocks, name: str, label: str, k) -> dict:
         raise NBTError(f"flight {label!r} of circuit {name!r} flies "
                        f"{_count(flight.cycles, 'cycle')}, and a pose of it "
                        f"is 0 to {flight.cycles} cycles along, not {k!r}")
-    root, shift = _flight_start(found, flight)
+    root, shift, spent = _flight_start(found, flight)
+    if k == flight.cycles:
+        spent = spent | frozenset(flight.spends)
     shift = _plus(shift, tuple(k * value for value in flight.step))
     posed = dict(blocks)
     for cell in root:
         del posed[cell]
     for cell in root:
-        posed[_plus(cell, shift)] = blocks[cell]
+        if cell not in spent:
+            posed[_plus(cell, shift)] = blocks[cell]
     return dict(sorted(posed.items()))
 
 
@@ -2011,7 +2115,9 @@ def _shifted(circuit: "Circuit", shift, *, name: str,
                      carries=tuple(_plus(cell, shift)
                                    for cell in flight.carries),
                      after=(None if flight.after is None
-                            else flight.after + suffix))
+                            else flight.after + suffix),
+                     spends=tuple(_plus(cell, shift)
+                                  for cell in flight.spends))
                  for flight in circuit._flights],
         grows={_plus(cell, shift): grown
                for cell, grown in circuit._grows.items()},
@@ -2554,7 +2660,14 @@ def _told(meta: TagCompound) -> dict:
             "casing": [_told_cell(tag, "a casing cell")
                        for tag in _told_list(meta, "Casing", "the circuit")],
             "roles": {}, "volume": {}, "ports": [], "nets": [],
-            "strokes": [], "flights": []}
+            "strokes": [], "flights": [], "shell": False}
+    # Shell is written only where a circuit is shelled, so its absence is
+    # no fault: it is not.
+    shell = meta.get("Shell")
+    if shell is not None:
+        if not isinstance(shell, TagByte) or int(shell) not in (0, 1):
+            _refuse_intent("gives the circuit a Shell that is no byte, 0 or 1")
+        told["shell"] = bool(int(shell))
     # Roles are written only where a cell names one, so their absence is
     # no fault: none was named.
     if meta.get("Roles") is not None:
@@ -2661,7 +2774,12 @@ def _told(meta: TagCompound) -> dict:
                 tuple(_told_cell(cell, f"a cell flight {label!r} carries")
                       for cell in _told_list(entry, "Carries",
                                              f"flight {label!r}")),
-                None if after is None else str(after)))
+                None if after is None else str(after),
+                # Spends are written only where a flight spends a charge.
+                () if entry.get("Spends") is None else tuple(
+                    _told_cell(cell, f"a cell flight {label!r} spends")
+                    for cell in _told_list(entry, "Spends",
+                                           f"flight {label!r}"))))
     return told
 
 
@@ -3112,7 +3230,7 @@ class Circuit:
     __slots__ = ("_name", "_parts", "_blocks", "_casing", "_roles", "_ports",
                  "_nets", "_volume", "_strokes", "_contents", "_occupants",
                  "_frame", "_provenance", "_wire", "_memo", "_grows",
-                 "_tiles", "_flights", "_tracks", "_stalls")
+                 "_tiles", "_flights", "_tracks", "_stalls", "_shell")
 
     def __init__(self, parts, *, name: str, ports=(), nets=(), volume=None,
                  strokes=(), grows=None, tiles=None, flights=()):
@@ -3134,7 +3252,8 @@ class Circuit:
         declared = _nets(nets, blocks, occupants, found, name)
         crops = _crop_cells(kept)
         stated = _strokes(strokes, blocks, space, name, frozenset(crops))
-        flown = _flights(flights, blocks, space, found, name)
+        charges = frozenset(part.at for part in kept if part.kind == "tnt")
+        flown = _flights(flights, blocks, space, found, name, charges)
         grown = _growth(grows, blocks, space, name, crops)
         tiled = _tiling(tiles, owners, hung, space, grown, name)
         set_ = object.__setattr__
@@ -3159,6 +3278,7 @@ class Circuit:
         set_(self, "_flights", flown)
         set_(self, "_tracks", tracks)
         set_(self, "_stalls", stalls)
+        set_(self, "_shell", False)
 
     def __setattr__(self, name, value):
         raise AttributeError("a Circuit is immutable")
@@ -3181,21 +3301,27 @@ class Circuit:
                                   dict(self._volume), self._frame,
                                   self._provenance, self._strokes,
                                   dict(self._grows), self._tiles,
-                                  self._flights)
+                                  self._flights, self._shell)
 
-    def _copy(self, *, frame=_KEEP, provenance=_KEEP) -> "Circuit":
-        """This circuit with its frame or its provenance replaced. A frame
-        given is the one it is placed by, None for none; the states are
-        turned for it at once, so a state no frame can turn is refused
-        here."""
+    def _copy(self, *, frame=_KEEP, provenance=_KEEP,
+              shell=_KEEP) -> "Circuit":
+        """This circuit with its frame, its provenance or whether it is
+        shelled replaced. A frame given is the one it is placed by, None for
+        none; the states are turned for it at once, so a state no frame can
+        turn is refused here."""
         made = object.__new__(Circuit)
         set_ = object.__setattr__
         for slot in Circuit.__slots__:
             set_(made, slot, getattr(self, slot))
         if provenance is not _KEEP:
             set_(made, "_provenance", provenance)
+        if shell is not _KEEP:
+            set_(made, "_shell", shell)
         if frame is _KEEP:
-            set_(made, "_memo", dict(self._memo))
+            # The memo's hash is of a key that holds the shell.
+            set_(made, "_memo", {key: value
+                                 for key, value in self._memo.items()
+                                 if shell is _KEEP or key != "hash"})
             return made
         set_(made, "_frame", frame)
         set_(made, "_memo", {key: value for key, value in self._memo.items()
@@ -3420,8 +3546,11 @@ class Circuit:
         cycles, after every flight before it in its chain -- each carried
         block's state as the rule lays it, at its rest cell moved by the
         steps of those cycles, and no block in a rest cell nothing lands
-        in. Geometry, not the game: what the motion model and the game say
-        a flight does is the writer's and the run's. ``flight_pose(name,
+        in. A charge the flight spends (:attr:`Flight.spends`) is in every
+        pose of it but the last, ``k`` its cycles, and in no pose of a
+        flight after it: once primed it is no block. Geometry, not the
+        game: what the motion model and the game say a flight does is the
+        writer's and the run's. ``flight_pose(name,
         0)`` of a flight from rest is ``dict(blocks)``, and of one started
         after another that one's last pose.
 
@@ -3479,32 +3608,54 @@ class Circuit:
         """What it needs of where it stands, ``(what, local cell)`` pairs
         in cell order: ``("sky", cell)`` for each daylight detector
         (:meth:`~.parts.Part.detector`), whose power is what the sky over
-        it gives, and nothing else yet -- no part needs the dark, a light,
-        a dimension or dry ground. Empty for a circuit holding no
-        detector."""
-        return tuple(("sky", cell) for cell in self._detector_cells())
+        it gives, and ``("fall", cell)`` for each cell a flight of it spends
+        a charge in (:attr:`Flight.spends`, the charge's rest cell moved by
+        its chain's steps), where a primed charge falls from -- and nothing
+        else yet: no part needs the dark, a light, a dimension or dry
+        ground. Empty for a circuit holding no detector and spending no
+        charge."""
+        return tuple(sorted(
+            [("sky", cell) for cell in self._detector_cells()]
+            + [("fall", cell) for cell in self._fall_cells()],
+            key=lambda need: (need[1], need[0])))
 
     def world_needs(self) -> tuple:
         """:attr:`needs` of the placed circuit, each cell the world cell
         the frame puts it at, in world cell order. ``NBTError`` for a
         circuit not placed."""
         self._placed()
-        return tuple(("sky", cell) for cell in
-                     sorted(self._lay(cell)
-                            for cell in self._detector_cells()))
+        return tuple(sorted(((what, self._lay(cell))
+                             for what, cell in self.needs),
+                            key=lambda need: (need[1], need[0])))
 
     def _detector_cells(self) -> list:
         """The local cells holding a daylight detector, in cell order."""
         return sorted(part.at for part in self._parts
                       if part.kind == "detector")
 
+    def _fall_cells(self) -> list:
+        """The local cells a flight of it spends a charge in, in cell
+        order (:func:`_spent_at`)."""
+        found = {flight.name: flight for flight in self._flights}
+        return sorted({cell for flight in self._flights
+                       for cell in _spent_at(found, flight)})
+
     @property
     def destructive(self) -> bool:
         """Whether running it destroys what it reaches: a circuit that
         declares a flight is, since what a flying machine carries goes
-        where nobody stands to stop it (PLAN.md's decision 1); no part
-        yet is."""
-        return bool(self._flights)
+        where nobody stands to stop it (PLAN.md's decision 1), and so is
+        one holding TNT (:meth:`~.parts.Part.tnt`), whether it flies or
+        not, since a charge primed is a blast."""
+        return bool(self._flights) or any(state.name == _TNT
+                                          for state in self._blocks.values())
+
+    @property
+    def shell(self) -> bool:
+        """Whether it is a shelled circuit (:meth:`shelled`): the bench's
+        form of a circuit that holds a charge, in a hollow box of obsidian,
+        which no Builder writes."""
+        return self._shell
 
     def __len__(self) -> int:
         return len(self._blocks)
@@ -3518,7 +3669,7 @@ class Circuit:
                 tuple(self._ports.items()), self._nets, self._strokes,
                 tuple(self._contents.items()), tuple(self._occupants.items()),
                 self._frame, tuple(self._grows.items()), self._tiles,
-                self._flights)
+                self._flights, self._shell)
 
     def __eq__(self, other) -> bool:
         if not isinstance(other, Circuit):
@@ -3715,7 +3866,8 @@ class Circuit:
             cycle=tuple((self._lay(cell), travel)
                         for cell, travel in flight.cycle),
             step=tuple(a - b for a, b in zip(self._lay(flight.step), zero)),
-            carries=tuple(sorted(map(self._lay, flight.carries))))
+            carries=tuple(sorted(map(self._lay, flight.carries))),
+            spends=tuple(sorted(map(self._lay, flight.spends))))
             for flight in self._flights)
 
     def world_flight_pose(self, name: str, k: int) -> dict:
@@ -3778,7 +3930,13 @@ class Circuit:
                            f"is placed by {self._frame!r}")
 
     def _grounded(self) -> None:
-        """Refuse to join or tile a circuit that declares a flight."""
+        """Refuse to join or tile a circuit that declares a flight, or one
+        that is shelled (:meth:`shelled`), the bench's form, laid alone."""
+        if self._shell:
+            raise NBTError(f"circuit {self._name!r} is shelled, the bench's "
+                           f"form of a circuit that holds a charge, and a "
+                           f"shelled circuit is neither joined nor tiled: "
+                           f"compose the circuit, then shell it")
         if self._flights:
             names = _listed(repr(flight.name) for flight in self._flights)
             which = "a flight" if len(self._flights) == 1 else "flights"
@@ -3824,14 +3982,16 @@ class Circuit:
                          cycle=tuple((_flipped(cell), travel)
                                      for cell, travel in flight.cycle),
                          step=_flipped(flight.step),
-                         carries=tuple(map(_flipped, flight.carries)))
+                         carries=tuple(map(_flipped, flight.carries)),
+                         spends=tuple(map(_flipped, flight.spends)))
                      for flight in self._flights],
             grows={_flipped(cell): grown
                    for cell, grown in self._grows.items()},
             tiles=_moved_tiles(self._tiles, _flipped,
                                None if self._tiles is None
                                else _flipped(self._tiles.step)))
-        return made._copy(provenance=_mirrored_provenance(self._provenance))
+        return made._copy(provenance=_mirrored_provenance(self._provenance),
+                          shell=self._shell)
 
     def moved(self, across: int = 0, up: int = 0, out: int = 0) -> "Circuit":
         """This circuit with every cell, stand, net cell, volume cell,
@@ -3843,7 +4003,7 @@ class Circuit:
         shift = _cell((across, up, out),
                       f"how far circuit {self._name!r} moves")
         made = _shifted(self, shift, name=self._name, tiles=True)
-        return made._copy(provenance=self._provenance)
+        return made._copy(provenance=self._provenance, shell=self._shell)
 
     def joined(self, *others, connect=None,
                name: str | None = None) -> "Circuit":
@@ -4077,7 +4237,133 @@ class Circuit:
                          port=port_names.get(flight.port, flight.port))
                      for flight in self._flights],
             grows=dict(self._grows), tiles=self._tiles)
-        return made._copy(provenance=self._provenance)
+        return made._copy(provenance=self._provenance, shell=self._shell)
+
+    def shelled(self, falls=None) -> "Circuit":
+        """The bench's form of this circuit, which holds a charge
+        (:meth:`~.parts.Part.tnt`): this circuit, unplaced, inside a hollow
+        box of obsidian, so that what a charge does stays the case's. The
+        box is the bounds of its claim -- its cells, its volume, the cells
+        its entities stand or hang in, and its fall cells -- reaching down
+        to :data:`SHELL_SHAFT`, 3, cells under its lowest fall cell, or to
+        the claim's lowest cell where that is lower, and grown one cell on
+        all six sides for the walls: so a charge spent from the lowest fall
+        cell falls through 3 cells of air onto an obsidian floor, as the
+        bench's runs had it, whatever of the claim stands lower beside it
+        -- a fuse's block a cell under the charge's level is within those
+        3, not a cell more of fall -- and so does anything the machine
+        carries at that level, along the whole of its flight, since the
+        floor runs under the whole box and not under the landing alone.
+        The air is counted from the lowest fall cell, not under each: a
+        fall cell over a block of the circuit's own falls onto that block,
+        and the box has no shaft under it. Every cell inside the box that
+        the circuit does not claim is kept ``clear``.
+
+        ``falls`` are the fall cells, local, by default the circuit's own
+        ``("fall", cell)`` needs (:attr:`needs`); a twin whose flight
+        spends nothing is given its rule's, so rule and twin stand in one
+        box.
+        Named ``"<name>, shelled"``. Its flights, ports, nets, strokes,
+        growth and volume are kept, and its tiles too, each slice of the
+        box's ring -- the walls and the cells kept clear there -- taken
+        into the unit, a copy or the tail by the slice it stands at along
+        the step, which steps along one axis -- every slice past the last
+        copy the tail's, the box's end wall among them, so the tiling is
+        one text at every count. :attr:`shell` is True, and
+        a schematic of it says so (``Shell``). It is what the game runs,
+        never what stands in a world: no Builder writes a shelled circuit.
+
+        Refused (``NBTError``): a circuit placed already, one shelled
+        already, one that holds no charge, one with no fall cell given or
+        declared, ``falls`` that are no cells, and tiles that step along
+        more than one axis."""
+        if self._frame is not None:
+            raise NBTError(f"shell a circuit before placing it: circuit "
+                           f"{self._name!r} is placed by {self._frame!r}, "
+                           f"and its shelled form is laid unplaced, then "
+                           f"placed")
+        if self._shell:
+            raise NBTError(f"circuit {self._name!r} is shelled already: a "
+                           f"shelled circuit stands in one box of obsidian, "
+                           f"never two")
+        if not any(part.kind == "tnt" for part in self._parts):
+            raise NBTError(f"circuit {self._name!r} holds no charge, "
+                           f"Part.tnt: a shelled circuit is the bench's form "
+                           f"of one that holds a charge, walled so that its "
+                           f"blast stays the case's")
+        what = f"the fall cells of circuit {self._name!r}"
+        if falls is None:
+            cells = tuple(cell for kind, cell in self.needs if kind == "fall")
+        else:
+            if (isinstance(falls, (tuple, list)) and len(falls) == 3
+                    and all(isinstance(v, int) and not isinstance(v, bool)
+                            for v in falls)):
+                raise NBTError(f"{what} are a tuple of cells, and "
+                               f"{tuple(falls)!r} is one cell: pass "
+                               f"({tuple(falls)!r},)")
+            cells = _cell_tuple(falls, what)
+        if not cells:
+            raise NBTError(f"circuit {self._name!r} has no fall cell: no "
+                           f"flight of it spends a charge, so name where one "
+                           f"falls from, falls=((a, u, o),), as a twin's "
+                           f"bench is given its rule's")
+        claimed = set(self._blocks) | set(self._volume) | set(self._occupants)
+        (a0, u0, o0), (a1, u1, o1) = _span([*claimed, *cells])
+        # SHELL_SHAFT cells of air under the lowest fall cell, the claim's
+        # own cells beside it standing within them, then the walls.
+        u0 = min(u0, min(cell[1] for cell in cells) - SHELL_SHAFT)
+        a0, u0, o0 = a0 - 1, u0 - 1, o0 - 1
+        a1, u1, o1 = a1 + 1, u1 + 1, o1 + 1
+        walls = []
+        clear = {}
+        for u in range(u0, u1 + 1):
+            for o in range(o0, o1 + 1):
+                for a in range(a0, a1 + 1):
+                    cell = (a, u, o)
+                    if a in (a0, a1) or u in (u0, u1) or o in (o0, o1):
+                        walls.append(cell)
+                    elif cell not in claimed:
+                        clear[cell] = "clear"
+        tiles = self._tiles
+        if tiles is not None:
+            axes = [axis for axis, value in enumerate(tiles.step) if value]
+            if len(axes) != 1:
+                raise NBTError(f"circuit {self._name!r} tiles by the step "
+                               f"{tuple(tiles.step)}, and a shelled "
+                               f"circuit's tiles step along one axis, each "
+                               f"slice of its box's ring the unit's, a "
+                               f"copy's or the tail's")
+            (axis,) = axes
+            along = tiles.step[axis]
+            unit_at = {cell[axis] for cell in tiles.unit}
+            copies_at = {at + k * along for at in unit_at
+                         for k in range(1, tiles.count)}
+            tail_at = {cell[axis] for cell in tiles.tail}
+            # The far end of the last copy along the step: every slice of
+            # the ring past it -- the tail's, and the box's end wall one
+            # past the tail -- moves on with the count, so it is the tail's,
+            # and the tiling is one text at every count.
+            last = [at + (tiles.count - 1) * along for at in unit_at]
+            last = max(last) if along > 0 else min(last)
+            unit, tail = list(tiles.unit), list(tiles.tail)
+            for cell in [*walls, *clear]:
+                if cell[axis] in unit_at:
+                    unit.append(cell)
+                elif cell[axis] in copies_at:
+                    continue
+                elif (cell[axis] in tail_at
+                      or (cell[axis] - last) * along > 0):
+                    tail.append(cell)
+            tiles = Tiles(tiles.count, tiles.step, tuple(unit), tuple(tail),
+                          tiles.items)
+        made = Circuit(
+            list(self._parts) + [Part.block(cell, _SHELL_BLOCK)
+                                 for cell in walls],
+            name=f"{self._name}, shelled",
+            ports=self._ports.values(), nets=self._nets,
+            volume={**self._volume, **clear}, strokes=self._strokes,
+            grows=dict(self._grows), tiles=tiles, flights=self._flights)
+        return made._copy(provenance=self._provenance, shell=True)
 
     # -- schematics ----------------------------------------------------------
 
@@ -4119,8 +4405,10 @@ class Circuit:
         offset, and the casing, volume, ports and nets -- each net's kind
         where it is no signal net, a port's ``Walked`` where nobody walks
         to it, each casing cell's role, under ``Roles``, where any names
-        one, its strokes, under ``Strokes``, where it declares one, and its
-        flights, under ``Flights``, where it declares one -- in the
+        one, its strokes, under ``Strokes``, where it declares one, its
+        flights, under ``Flights``, where it declares one, each flight's
+        ``Spends`` where it spends a charge, and ``Shell`` where it is
+        shelled -- in the
         schematic's own terms -- a
         schematic cell ``(x, y, z)`` is local ``(offset_x + x, offset_y + y
         - 1, offset_z + z)`` -- which :meth:`from_schematic` reads back
@@ -4351,8 +4639,17 @@ class Circuit:
                     "Carries": _cell_list(sorted(map(put, flight.carries)))})
                 if flight.after is not None:
                     entry["After"] = TagString(flight.after)
+                # Said only where a flight spends a charge, so a flying
+                # machine that spends none keeps its bytes.
+                if flight.spends:
+                    entry["Spends"] = _cell_list(sorted(map(put,
+                                                            flight.spends)))
                 flights.append(entry)
             tag["Flights"] = _compounds(flights)
+        # Said only where it is shelled, so every other schematic keeps its
+        # bytes.
+        if self._shell:
+            tag["Shell"] = TagByte(1)
         return tag
 
     @classmethod
@@ -4537,12 +4834,32 @@ class Circuit:
                 raise
             except NBTError as error:
                 _refuse_intent(f"makes no circuit of its cells: {error}")
+            if told["shell"]:
+                # A Shell byte is held to the cells: a charge inside six
+                # faces of obsidian, as shelled() lays them.
+                if not any(part.kind == "tnt" for part in made.parts):
+                    _refuse_intent("says the circuit is shelled, and it holds "
+                                   "no charge, Part.tnt")
+                (a0, u0, o0), (a1, u1, o1) = made.bounds()
+                blocks = made.blocks
+                for u in range(u0, u1 + 1):
+                    for o in range(o0, o1 + 1):
+                        for a in range(a0, a1 + 1):
+                            if (a in (a0, a1) or u in (u0, u1)
+                                    or o in (o0, o1)) and str(
+                                        blocks.get((a, u, o))) != _SHELL_BLOCK:
+                                _refuse_intent(
+                                    f"says the circuit is shelled, and "
+                                    f"{(a, u, o)} on a face of its box holds "
+                                    f"no {_SHELL_BLOCK}")
+                made = made._copy(shell=True)
             taken = tuple(word for word, came in (
                 ("name", name is None), ("casing", told["casing"]),
                 ("roles", told["roles"]), ("volume", told["volume"]),
                 ("ports", told["ports"]), ("nets", told["nets"]),
                 ("strokes", told["strokes"]),
-                ("flights", told["flights"])) if came)
+                ("flights", told["flights"]),
+                ("shell", told["shell"])) if came)
         _replay(made, found,
                 lambda cell: (cell[0] - ox, cell[1] - oy + 1, cell[2] - oz),
                 lambda state: state, source)
@@ -5113,6 +5430,10 @@ class Circuit:
                 text += f", carrying {_count(len(flight.carries), 'block')}"
             else:
                 text += f", after {flight.after!r}, carrying what it carried"
+            if flight.spends:
+                text += (", and leaves the TNT at "
+                         f"{_listed(str(cell) for cell in flight.spends)} "
+                         f"primed")
             lines.append(text)
         return lines
 
@@ -5241,6 +5562,9 @@ class Circuit:
             else:
                 lines.append(f"read from {made.source}: no ports, nets, "
                              f"casing or name came with it")
+        if self._shell:
+            lines.append("shelled: the bench's form, in a hollow box of "
+                         "obsidian, which no Builder writes")
         tiles = self._tiles
         if tiles is not None:
             text = (f"tiles: {_count(tiles.count, 'unit')} of "
@@ -5413,13 +5737,14 @@ class Circuit:
 
 def _rebuilt_circuit(parts, name, ports, nets, volume, frame, provenance,
                      strokes=(), grows=None, tiles=None,
-                     flights=()) -> Circuit:
+                     flights=(), shell=False) -> Circuit:
     """A circuit rebuilt through its constructor, then placed by its frame
-    and given its provenance, which is how one unpickles; a pickle made
-    before circuits had strokes holds seven arguments, and rebuilds with
-    none, one made before growth and tiles rebuilds with neither, and one
-    made before flights with none."""
+    and given its provenance and whether it is shelled, which is how one
+    unpickles; a pickle made before circuits had strokes holds seven
+    arguments, and rebuilds with none, one made before growth and tiles
+    rebuilds with neither, one made before flights with none, and one made
+    before shells unshelled."""
     made = Circuit(parts, name=name, ports=ports, nets=nets, volume=volume,
                    strokes=strokes, grows=grows, tiles=tiles,
                    flights=flights)
-    return made._copy(frame=frame, provenance=provenance)
+    return made._copy(frame=frame, provenance=provenance, shell=shell)

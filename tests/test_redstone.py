@@ -4020,7 +4020,7 @@ class UpdateTests(unittest.TestCase):
                       "barrel, a furnace, a smoker, a blast furnace, a piston, a "
                       "piston arm, a moving piston, an observer, a daylight "
                       "detector, a trapdoor, a lectern, a waxed copper bulb, a "
-                      "note block, a powered or an activator rail or a rail",
+                      "TNT, a note block, a powered or an activator rail or a rail",
                       next_update(view, O).reason)
         for cell in ((1, 0, 0), (2, 0, 0)):
             found = next_update(view, cell)
@@ -4434,9 +4434,10 @@ class PhaseWordTests(unittest.TestCase):
         """Every block one of whose states a rest report must name, and
         that no table judges -- a button, a trapped chest; the observer and
         the daylight detector are judged now, by a table of their own, and
-        the lectern and the waxed copper bulb by one each."""
+        the lectern, the waxed copper bulb and the TNT by one each."""
         tables = (set(FAMILIES) | set(CONTAINER_RESTS) | set(ARM_RESTS)
-                  | set(SENSOR_RESTS) | set(LECTERN_RESTS) | set(BULB_RESTS))
+                  | set(SENSOR_RESTS) | set(LECTERN_RESTS) | set(BULB_RESTS)
+                  | set(redstone.CHARGE_RESTS))
         named = []
         for name in sorted(BLOCK_IDS):
             chain = classes_of(name)
@@ -4458,6 +4459,7 @@ class PhaseWordTests(unittest.TestCase):
         self.assertNotIn("minecraft:piston", named)
         self.assertNotIn("minecraft:lectern", named)
         self.assertNotIn("minecraft:waxed_copper_bulb", named)
+        self.assertNotIn("minecraft:tnt", named)
         self.assertGreater(len(named), 50)
 
     def test_the_memo_of_considered_blocks_is_what_considered_finds(self):
@@ -7560,6 +7562,35 @@ class ExampleTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("(16, 64, 0): not judged: chunk (1, 0) is not generated", out)
 
+    def test_a_tnt_a_lever_reaches_is_named_primed_and_one_beyond_it_rests(self):
+        """A TNT is judged by its own rule (``CHARGE_RESTS``): the one beside
+        a powered lever is named primed, the one a block further at rest,
+        and both counted; the report says the entity is not followed."""
+        folder = tempfile.mkdtemp(prefix="redstone-rest-tnt-")
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        make_save(folder, [(0, 0)])
+        save = MinecraftSave.load(folder)
+        for x in range(4, 8):
+            save.set_block(x, 63, 4, STONE)
+        save.set_block(4, 64, 4, LEVER_ON)
+        save.set_block(5, 64, 4, "minecraft:tnt[unstable=false]")
+        save.set_block(7, 64, 4, "minecraft:tnt[unstable=false]")
+        save.save()
+        code, out, err = self.run_example([folder, "--box", "4", "63", "4",
+                                           "7", "64", "4"])
+        self.assertEqual((code, err), (0, ""))
+        lines = out.splitlines()
+        self.assertEqual(lines[1], "read 8 cells: 1 lever, 2 TNTs; 5 others")
+        self.assertIn("1 would change:", lines)
+        self.assertIn("  (5, 64, 4) minecraft:tnt[unstable=false]: is primed at its "
+                      "next neighbor update: a neighbor signal reaches it, so the game "
+                      "takes the block away, a primed TNT in its place "
+                      "(TntBlock.neighborChanged and prime, where the world's "
+                      "tnt_explodes is on), which nothing here follows", lines)
+        self.assertFalse(any(line.startswith("  (7, 64, 4)") for line in lines))
+        self.assertIn("0 not judged", lines)
+        self.assertIn("A TNT is judged by a rule of its own", self.example.__doc__)
+
     def hopper_world(self, *, enabled: bool) -> str:
         """A powered lever on a stone floor and a hopper beside it facing
         down into the floor, written ``enabled`` as given: on disk."""
@@ -8063,6 +8094,11 @@ class CommittedSampleTests(unittest.TestCase):
         # (``GROUP10_PREMISES``).
         if not {"rail_update", "rail_settle", "rail_turn"} <= set(document.sweeps):
             named -= {f"{owner}.{method}" for owner, methods in _probe().GROUP10_PREMISES
+                      for method in methods}
+        # And one vendored before the TNT sweep none of the TNT's
+        # (``GROUP11_PREMISES``).
+        if "tnt_update" not in document.sweeps:
+            named -= {f"{owner}.{method}" for owner, methods in _probe().GROUP11_PREMISES
                       for method in methods}
         self.assertEqual(sorted({key.split("(")[0] for key in premises}), sorted(named))
         for key, found in sorted(premises.items()):

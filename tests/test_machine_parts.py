@@ -636,6 +636,12 @@ def every_villager_part(at=AT):
     yield Part.villager(at), Occupant.villager("plains")
 
 
+def every_tnt_part(at=AT):
+    """The one part :meth:`Part.tnt` makes, which takes no intent, with
+    the state the parts module's docstring says it writes: TNT, stable."""
+    yield Part.tnt(at), "minecraft:tnt[unstable=false]"
+
+
 def every_entity_part(at=AT):
     """One part for every value of every intent argument of the two
     entity parts, with the occupant it puts in its cell, built here from
@@ -781,6 +787,16 @@ class ConstructorTests(unittest.TestCase):
                 self.assertEqual(part.at, AT)
                 self.assertEqual(part.occupant, occupant)
                 self.assertIsNone(part.contents)
+        for part, state in every_tnt_part():
+            with self.subTest(part=part):
+                seen.add(part.kind)
+                self.assertEqual(list(part.cells), [AT])
+                self.assertEqual(str(part.cells[AT]), state)
+                self.assertIs(part.cells[AT].canonical(), part.cells[AT])
+                self.assertEqual(dict(part.intent), {})
+                self.assertIsNone(part.contents)
+                self.assertIsNone(part.occupant)
+                self.assertFalse(part.casing)
         self.assertEqual(seen, set(PART_KINDS) - {"found"})
 
     def test_a_trapdoor_stands_against_its_side(self):
@@ -962,23 +978,26 @@ class ConstructorTests(unittest.TestCase):
             "lectern", "bulb", "painting",
             "note",
             "crop",
-            "rail", "villager"))
-        self.assertEqual(PART_KINDS[-14:-11], ("piston", "slime", "honey"),
+            "rail", "villager",
+            "tnt"))
+        self.assertEqual(PART_KINDS[-15:-12], ("piston", "slime", "honey"),
                          "phase 3's three, appended")
-        self.assertEqual(PART_KINDS[-11:-9], ("observer", "detector"),
+        self.assertEqual(PART_KINDS[-12:-10], ("observer", "detector"),
                          "group 1's two, appended after them")
-        self.assertEqual(PART_KINDS[-9:-8], ("trapdoor",),
+        self.assertEqual(PART_KINDS[-10:-9], ("trapdoor",),
                          "group 2's one, appended after those")
-        self.assertEqual(PART_KINDS[-8:-7], ("water",),
+        self.assertEqual(PART_KINDS[-9:-8], ("water",),
                          "group 3's one, appended after that")
-        self.assertEqual(PART_KINDS[-7:-4], ("lectern", "bulb", "painting"),
+        self.assertEqual(PART_KINDS[-8:-5], ("lectern", "bulb", "painting"),
                          "group 5's three, appended after that")
-        self.assertEqual(PART_KINDS[-4:-3], ("note",),
+        self.assertEqual(PART_KINDS[-5:-4], ("note",),
                          "group 8's one, appended after those")
-        self.assertEqual(PART_KINDS[-3:-2], ("crop",),
+        self.assertEqual(PART_KINDS[-4:-3], ("crop",),
                          "group 9's one, appended after that")
-        self.assertEqual(PART_KINDS[-2:], ("rail", "villager"),
+        self.assertEqual(PART_KINDS[-3:-1], ("rail", "villager"),
                          "group 10's two, appended after that")
+        self.assertEqual(PART_KINDS[-1:], ("tnt",),
+                         "group 11's one, appended after those")
         self.assertEqual(PHASE1_KINDS,
                          PART_KINDS[:PART_KINDS.index("found") + 1])
 
@@ -1478,6 +1497,7 @@ class RefusalTests(unittest.TestCase):
             "crop": lambda **k: Part.crop(AT, "minecraft:nether_wart", **k),
             "rail": lambda **k: Part.rail(AT, ("east", "west"), **k),
             "villager": lambda **k: Part.villager(AT, **k),
+            "tnt": lambda **k: Part.tnt(AT, **k),
         }
         intent = {"block": "casing=", "dust": "dot=", "repeater": "toward=",
                   "torch": "on=", "lever": "on=", "button": "on=",
@@ -1491,7 +1511,8 @@ class RefusalTests(unittest.TestCase):
                   "trapdoor": "against=", "water": "its cell alone",
                   "lectern": "reader=", "bulb": "lit=",
                   "painting": "variant=", "note": "pitch=",
-                  "crop": "age=", "rail": "kind=", "villager": "type="}
+                  "crop": "age=", "rail": "kind=", "villager": "type=",
+                  "tnt": "its cell alone"}
         self.assertEqual(set(calls), set(PART_KINDS) - {"found"})
         for kind, call in calls.items():
             for raw in ("facing", "face", "axis", "rotation", "orientation",
@@ -1511,7 +1532,7 @@ class RefusalTests(unittest.TestCase):
             self.assertRefused(TypeError, lambda: call(delays=2),
                                f"Part.{kind} takes", "no delays=",
                                f"Part.{kind}'s one argument is its cell"
-                               if kind in ("slime", "honey", "water")
+                               if kind in ("slime", "honey", "water", "tnt")
                                else f"Part.{kind}'s arguments are")
 
     def test_a_repeaters_raw_facing_is_named_for_what_it_is(self):
@@ -1881,8 +1902,8 @@ class RefusalTests(unittest.TestCase):
             self.assertRefusedIn(
                 NBTError, lambda: Part.cart(AT, kind=kind),
                 f"Part.cart's kind is plain, chest or hopper, not {kind!r}: "
-                f"a TNT cart is a bomber's (phase M6), a furnace cart moves "
-                f"itself (M4)")
+                f"no rule here builds a TNT cart -- a bomber carries a TNT "
+                f"block, Part.tnt -- and a furnace cart moves itself (M4)")
         for items in ([Stack(stock.CARGO)], {0: Stack(stock.CARGO)}):
             self.assertRefusedIn(
                 NBTError, lambda: Part.cart(AT, kind="plain", items=items),
@@ -2264,7 +2285,7 @@ class RefusalTests(unittest.TestCase):
             "piston's arm stands only while its piston is out, and a part "
             "writes a piston retracted")
         # A plain and a powered rail have their part since group 10, and
-        # the other two rails are named as group 11's.
+        # no rule here builds the other two yet.
         for block in ("minecraft:rail", "minecraft:powered_rail",
                       "minecraft:rail[shape=north_east]",
                       "minecraft:powered_rail[powered=true]"):
@@ -2272,11 +2293,17 @@ class RefusalTests(unittest.TestCase):
                                "use Part.rail")
         for block in ("minecraft:activator_rail", "minecraft:detector_rail"):
             self.assertRefused(NBTError, lambda: Part.block(AT, block),
-                               "reads a signal", "comes with group 11",
+                               "reads a signal", "no rule here builds an "
+                               "activator or a detector rail yet",
                                "Part.rail lays a plain or a powered rail")
+        # TNT has its part since group 11, sent to it by its class.
+        for block in ("minecraft:tnt", "minecraft:tnt[unstable=true]"):
+            self.assertRefusedIn(
+                NBTError, lambda: Part.block(AT, block),
+                f"Part.block takes a plain block -- casing, a carrier, a "
+                f"floor, glass -- and {block} is not one: use Part.tnt")
         # And the readers a later phase brings a part for.
-        for block, words in (("minecraft:tnt", "Part.tnt, phase M6"),
-                             ("minecraft:oak_door", "doors and gates, "
+        for block, words in (("minecraft:oak_door", "doors and gates, "
                               "phase M1"),
                              ("minecraft:oak_fence_gate", "doors and gates, "
                               "phase M1")):
@@ -2338,13 +2365,14 @@ def _independently_refused(name: str) -> bool:
 #: a group-2 part writes, anywhere in a block's chain -- a piston of either
 #: kind, slime and honey being phase 3's, the observer group 1's and the
 #: trapdoor group 2's (a copper trapdoor not waxed turned away first,
-#: by its own class).
+#: by its own class) -- and a later group's: the bulb group 5's, the note
+#: block group 8's and TNT group 11's.
 PART_CLASSES = {"RedstoneWireBlock", "RepeaterBlock", "RedstoneTorchBlock",
                 "RedstoneWallTorchBlock", "LeverBlock", "ButtonBlock",
                 "BasePressurePlateBlock", "RedstoneLampBlock",
                 "PistonBaseBlock", "SlimeBlock", "HoneyBlock",
                 "ObserverBlock", "TrapDoorBlock", "CopperBulbBlock",
-                "NoteBlock"}
+                "NoteBlock", "TntBlock"}
 #: With its third and tenth: the comparator's class, and a piston arm's.
 PLAIN_REFUSED_CLASSES = PART_CLASSES | {"ComparatorBlock", "PistonHeadBlock"}
 
@@ -2436,9 +2464,9 @@ class PlainTests(unittest.TestCase):
             elif name in ("minecraft:activator_rail",
                           "minecraft:detector_rail"):
                 want = ("a block that reads a signal is a part with a rest "
-                        "rule; none for it yet: an activator or a detector "
-                        "rail comes with group 11, and Part.rail lays a "
-                        "plain or a powered rail")
+                        "rule; none for it yet: no rule here builds an "
+                        "activator or a detector rail yet, and Part.rail "
+                        "lays a plain or a powered rail")
                 if said != want:
                     wrong.append(f"{name}: {said!r} wants {want!r}")
                 continue
@@ -2470,17 +2498,19 @@ class PlainTests(unittest.TestCase):
         self.assertEqual(sorted(named - known), [])
         self.assertEqual(set(parts._PART_CLASSES), PART_CLASSES,
                          "the classes phase 1's, phase 3's, group 1's, "
-                         "group 2's, group 5's and group 8's parts write "
-                         "are _plain's fifth reason")
+                         "group 2's, group 5's, group 8's and group 11's "
+                         "parts write are _plain's fifth reason")
         self.assertNotIn("NoteBlock", parts._READERS_PLANNED,
                          "a note block's part has come")
         self.assertEqual(dict(parts._READERS_PLANNED),
-                         {"TntBlock": "Part.tnt, phase M6",
-                          "DoorBlock": "doors and gates, phase M1",
+                         {"DoorBlock": "doors and gates, phase M1",
                           "FenceGateBlock": "doors and gates, phase M1"},
                          "the readers a later phase still brings a part "
                          "for: the rails' row went when Part.rail came "
-                         "(group 10)")
+                         "(group 10), and TNT's when Part.tnt came (group "
+                         "11)")
+        self.assertNotIn("TntBlock", parts._READERS_PLANNED,
+                         "TNT's part has come")
         self.assertEqual(dict(parts._RAIL_BLOCKS),
                          {"plain": "minecraft:rail",
                           "powered": "minecraft:powered_rail"})
@@ -2492,7 +2522,8 @@ class PlainTests(unittest.TestCase):
              if parts._BASE_RAIL in classes_of(name)},
             set(parts._RAIL_BLOCKS.values())
             | set(parts._RAILS_LATER.values()),
-            "the four rails, each either Part.rail's or group 11's")
+            "the four rails, each either Part.rail's or one no rule "
+            "here builds yet")
         self.assertNotIn("CopperBulbBlock", parts._READERS_PLANNED,
                          "a copper bulb's part has come")
         self.assertEqual(parts._WEATHERING_BULB, "WeatheringCopperBulbBlock")
@@ -2961,6 +2992,8 @@ def _commuting_parts():
         yield part
     for part, _ in every_villager_part():
         yield part
+    for part, _ in every_tnt_part():
+        yield part
     for block in TURNING:
         for casing in FLAGS:
             yield Part.block(AT, block, casing=casing)
@@ -3402,6 +3435,7 @@ ONE_OF_EACH = (
     (lambda: Part.villager((0, 1, 3), type="desert"),
      "Part.villager((0, 1, 3), type='minecraft:desert')",
      "desert villager at (0, 1, 3)"),
+    (lambda: Part.tnt((4, 0, 1)), "Part.tnt((4, 0, 1))", "TNT at (4, 0, 1)"),
 )
 
 
@@ -5094,15 +5128,16 @@ class RigTests(unittest.TestCase):
         # these 146 stand as the game ran them.
         # The observer, the daylight detector, the trapdoor, still water,
         # the lectern, the waxed copper bulb, the painting, the note block,
-        # the crop, the rail and the villager have no rig at all: they meet
-        # the game in the catalog rules SLICE_MET names, so that no rig
-        # sends these 146 to the game again (core set, groups 1 to 3, and
-        # groups 5, 8, 9 and 10).
+        # the crop, the rail, the villager and TNT have no rig at all: they
+        # meet the game in the catalog rules SLICE_MET names, so that no
+        # rig sends these 146 to the game again (core set, groups 1 to 3,
+        # and groups 5, 8, 9, 10 and 11).
         motion = {"piston", "slime", "honey"}
         sliced = set(SLICE_MET)
         self.assertEqual(sliced, {"observer", "detector", "trapdoor",
                                   "water", "lectern", "bulb", "painting",
-                                  "note", "crop", "rail", "villager"})
+                                  "note", "crop", "rail", "villager",
+                                  "tnt"})
         self.assertEqual({case.part for case in self.cases},
                          set(PART_KINDS) - {"found"} - motion - sliced)
         self.assertEqual({case.part for case in self.cases

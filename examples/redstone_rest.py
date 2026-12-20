@@ -41,7 +41,13 @@ for one stored powered, which nothing clears once written into a chunk
 names as a fault; what it would do once the cell it watches changes is a
 pulse, which is not followed. A daylight detector is read and named as not judged: no
 update changes it, and its power is the sky's and the clock's, which the
-report takes as the world's. Every other
+report takes as the world's. A TNT is judged by a rule of its own: at rest
+where no neighbor signal reaches it, and named as primed where one does,
+since its next update takes the block away for a primed TNT, which is not
+followed (nor is the world's ``tnt_explodes``, which decides whether it
+primes at all), and a signal is all it reads: fire beside it, an
+explosion or a burning projectile primes one too, and a TNT beside fire or
+lava reads at rest. Every other
 signal source, reader or block a comparator reads (a button, a trapped
 chest, a double chest, a lit furnace, a shulker box) is named as not
 judged, with why, and so is every cell that could not be read. Where the box

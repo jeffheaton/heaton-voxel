@@ -33,7 +33,9 @@ its eighth, :class:`NoteSequencer`, :class:`FireworkShow` and
 :class:`BambooFarm`, and the item elevator and the harvester of its ninth,
 :class:`DropperElevator` and :class:`PistonHarvester`, and the cart
 station and the trading hall of its tenth, :class:`CartStation` and
-:class:`TradingHall`)
+:class:`TradingHall`, and the unload station, the storage hall and the
+bomber of its eleventh, :class:`UnloadStation`, :class:`StorageHall` and
+:class:`Bomber`)
 and the proof levels -- are
 exported from here; the rest is imported from its module:
 
@@ -107,6 +109,12 @@ exported from here; the rest is imported from its module:
   stop and home again: ``CartStation``.
 * ``halls`` -- a row of villagers, each walled in behind its workstation
   with a window to trade through: ``TradingHall``.
+* ``unload`` -- a cart station whose far stop empties its chest cart into
+  a chest and sends it home when it is empty: ``UnloadStation``.
+* ``storage`` -- that stop laid over an item sorter's lead, so the cart it
+  empties is sorted into a chest a kind: ``StorageHall``.
+* ``bomber`` -- a flying machine that carries one charge to a fuse and
+  comes home without it: ``Bomber``.
 
 Where each design came from
 ---------------------------
@@ -578,6 +586,39 @@ Where each design came from
 |                        | between stalls and the samples run; fixture        |
 |                        | ``fixtures/machines/halls.json``                   |
 +------------------------+----------------------------------------------------+
+| ``UnloadStation``      | a hopper under a rail read by a comparator is the  |
+|                        | long-standing minecart unloader (Minecraft Wiki,   |
+|                        | "Tutorial:Storage minecarts", unloading), which    |
+|                        | holds its rail powered through a torch while the   |
+|                        | hopper is empty (the game's ``HopperBlockEntity``, |
+|                        | ``ComparatorBlock``, ``OldMinecartBehavior``), no  |
+|                        | grid of it copied; ours: ``CartStation``'s line    |
+|                        | whose far stop rests unpowered, the edge detector  |
+|                        | under it that powers the stop for ten ticks when   |
+|                        | the hopper empties, and the twelve-unit limit;     |
+|                        | fixture ``fixtures/machines/unloads.json``         |
++------------------------+----------------------------------------------------+
+| ``StorageHall``        | a storage hall fed by a cart unloaded into an item |
+|                        | sorter is a common player design; ours: the stop   |
+|                        | and detector of ``UnloadStation`` laid over the    |
+|                        | lead of ``ItemSorter`` on a deck four over the     |
+|                        | hall's floor, its fixed load at every number of    |
+|                        | bays, and a frame a bay naming its kind; fixture   |
+|                        | ``fixtures/machines/stores.json``                  |
++------------------------+----------------------------------------------------+
+| ``Bomber``             | a flying machine that drops TNT is a long-standing |
+|                        | design (Minecraft Wiki, "Tutorial:Flying           |
+|                        | machines", TNT bombers), usually by a dispenser or |
+|                        | a duplicator (the game's ``TntBlock``,             |
+|                        | ``PrimedTnt``, ``ServerExplosion``), no grid of it |
+|                        | consulted or copied; ours: ``FlyingMachine``'s     |
+|                        | level slime engine carrying one TNT under its lead |
+|                        | half's far slime, primed as it is set down beside  |
+|                        | a powered obsidian fuse at the far dock, the       |
+|                        | hollow box of obsidian the game runs it in, and    |
+|                        | the tiling; fixture                                |
+|                        | ``fixtures/machines/bombers.json``                 |
++------------------------+----------------------------------------------------+
 """
 
 from . import catalog  # noqa: F401
@@ -585,6 +626,7 @@ from .adders import Calculator  # noqa: F401
 from .amenities import LampSwitch, NightLights, SwitchedLights  # noqa: F401
 from .bamboo import BambooFarm  # noqa: F401
 from .bolts import PistonBolt  # noqa: F401
+from .bomber import Bomber  # noqa: F401
 from .bookkey import BookKey  # noqa: F401
 from .canes import CaneFarm  # noqa: F401
 from .circuit import (HAND, LAYOUT_FORMAT, NET_KINDS, PORT_KINDS,  # noqa: F401
@@ -619,9 +661,11 @@ from .smelters import SmelterArray  # noqa: F401
 from .staged import VaultDoor  # noqa: F401
 from .stations import CartStation  # noqa: F401
 from .standing import played  # noqa: F401
+from .storage import StorageHall  # noqa: F401
 from .timing import DaylightClock, RepeaterClock  # noqa: F401
+from .unload import UnloadStation  # noqa: F401
 
-__all__ = ["BambooFarm", "BookKey", "Calculator", "CaneFarm",
+__all__ = ["BambooFarm", "Bomber", "BookKey", "Calculator", "CaneFarm",
            "CartStation", "Circuit",
            "CombinationLock",
            "DaylightClock", "DropperElevator", "FireworkShow", "Flight",
@@ -636,9 +680,10 @@ __all__ = ["BambooFarm", "BookKey", "Calculator", "CaneFarm",
            "PistonDoor", "PistonDoor3", "PistonDoor4", "PistonElevator",
            "PistonHarvester",
            "Port", "Proof", "Ram", "RepeaterClock",
-           "RetractableBridge", "SevenSegment", "SmelterArray", "Stroke",
+           "RetractableBridge", "SevenSegment", "SmelterArray",
+           "StorageHall", "Stroke",
            "SwitchedLights", "TFlipFlop", "Tiled", "Tiles", "Track",
-           "TradingHall",
+           "TradingHall", "UnloadStation",
            "VOLUMES",
            "VaultDoor",
            "casing_class", "casing_members", "catalog", "played", "proof_of"]

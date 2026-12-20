@@ -4,7 +4,7 @@ its stall, and the claims each makes.
 A rail (``Part.rail(at, joins, kind="plain", powered=False)``) is a plain
 or a powered rail lying flat and dry, named by the two sides of its cell
 it joins -- never a shape word -- each join and its state written out
-here; an activator and a detector rail are refused naming group 11, a
+here; an activator and a detector rail are refused as no rule's yet, a
 waterlogged rail by every way in (``waterlogged=`` and a read of one), a
 slope and a powered corner by name, and the plain and powered rails sent
 to it from ``Part.block``. A minecart standing in a rail part's cell is
@@ -94,8 +94,8 @@ FRAMES = tuple(Frame((20, 70, -4), facing, mirrored=mirrored)
 
 DRY = ("a waterlogged rail's updates schedule the water, which nothing here "
        "follows, so no part writes one")
-LATER = ("an activator or a detector rail comes with group 11, and Part.rail "
-         "lays a plain or a powered rail")
+LATER = ("no rule here builds an activator or a detector rail yet, and "
+         "Part.rail lays a plain or a powered rail")
 
 
 def stone(cell) -> Part:
@@ -315,7 +315,8 @@ class RailPartTests(unittest.TestCase):
                          "the rails' part has come")
         self.assertEqual(dict(circuit_module._ENTITIES_PLANNED), {},
                          "the villager's part has come")
-        self.assertEqual(PART_KINDS[-2:], ("rail", "villager"))
+        self.assertEqual(PART_KINDS[-3:-1], ("rail", "villager"))
+        self.assertEqual(PART_KINDS[-1], "tnt", "group 11's, after them")
 
     def test_a_rail_reads_back_as_its_part(self):
         for block, shapes in ((RAIL, PLAIN_SHAPES),

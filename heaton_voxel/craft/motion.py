@@ -44,7 +44,13 @@ two).
 * :func:`flight` replays a cycle of travels again and again, each time a
   step further on, until a cycle's first travel is blocked -- a flying
   machine's engine, which carries its own pistons -- and says where it
-  stopped, or where the cycle tore (:class:`Flown`).
+  stopped, or where the cycle tore (:class:`Flown`). A charge a travel
+  sets down beside a cell a neighbor signal reaches is primed there: its
+  cell becomes air and :attr:`Flown.primed` says where and when.
+* :func:`flight_signals` is the signal check at every pose of a flight:
+  no piston of the engine, and no cell over one, is ever beside a cell a
+  signal of the world's reaches, through the engine's own blocks as much
+  as round them.
 
 A travel may be a *dropped* return (``Travel(piston, False, True)``): a
 sticky piston whose power ended while its own extension was still under
@@ -60,7 +66,13 @@ and so that a ``dropping`` return's pulse was short, is the caller's word,
 above -- and any travel in progress; a signal that comes or goes while a
 block event waits (``triggerEvent`` 35-84 asks it again); which travels a
 signal starts, and when -- a flight's cycle is the caller's, as a stroke
-is; the experimental update order; anything in a chunk not read.
+is; the experimental update order; anything in a chunk not read; and
+of a primed charge, its tick, the entity it becomes, where that falls and
+what it blows up, the order two charges set down in one travel are primed
+in, and the world's ``tnt_explodes``, which the writer reads; and a charge
+at rest that a travel brings a signal to -- a source, or a powered block,
+set down beside it, which the game's ``TntBlock.neighborChanged`` primes
+-- is not primed here: only a charge a travel sets down is asked.
 
 Each answer is a value or an :class:`~heaton_voxel.craft.redstone.Unknown`
 naming why: a cell the game would read that the view could not -- a chunk
@@ -109,6 +121,7 @@ from .redstone import (
     _unpushable_why,
     _unread,
     considered,
+    has_neighbor_signal,
 )
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -118,7 +131,8 @@ __all__ = ["D7", "PISTONS", "ARM", "MOVING", "STICKY", "arm_of",
            "pushable", "Structure", "structure",
            "Travel", "PushSet", "Blocked", "resolve", "apply",
            "Traveled", "replay", "working_volume",
-           "MotionFault", "check", "Flown", "flight", "describe"]
+           "MotionFault", "check", "Flown", "flight", "flight_signals",
+           "describe"]
 
 #: What every motion report ends with: what it says, and that nothing here
 #: has run it.
@@ -128,6 +142,14 @@ D7 = ("This says where each travel's own writes leave the blocks. Nothing "
 #: The two blocks the resolver drags by, slime and honey, each tested by
 #: identity (``PistonStructureResolver.isSticky`` 0-25, javap, 26.3).
 STICKY = ("minecraft:slime_block", "minecraft:honey_block")
+
+#: The block a flight primes where a travel sets it down beside a cell a
+#: neighbor signal reaches: a charge. ``TntBlock.onPlace`` (javap, 26.4)
+#: returns at 0-12 only where the block it replaces was a TNT already --
+#: a carried one lands in a moving piston's cell, so never -- and at 13-35
+#: asks ``hasNeighborSignal`` and, where ``prime`` answers true, removes
+#: the block.
+_CHARGE = "minecraft:tnt"
 
 
 def _flag(name: str, value) -> bool:
@@ -800,13 +822,21 @@ class Flown(NamedTuple):
     which the cycle no longer fit the engine -- a later travel blocked, a
     travel that cannot be judged, a cell that holds no piston where the
     cycle names one, or a piston already where its travel would take it --
-    or ``""``. With neither, the flight reached its ``limit``."""
+    or ``""``. With neither, the flight reached its ``limit``.
+
+    ``primed`` is each charge a travel set down beside a cell a neighbor
+    signal reaches, as ``(cycle, travel, cell)``, the cycle and the travel
+    within it counted from 1 as ``torn`` counts them, in the order the
+    flight met them: that cell is air in the travel's :class:`Traveled`
+    view and every view after it, while its ``cells`` are still what
+    :func:`apply` wrote. ``()`` where none was."""
 
     cycles: int
     replayed: tuple
     view: PlanView
     stop: Blocked | None
     torn: str
+    primed: tuple = ()
 
 
 #: The resolver's own reasons, which a flight's first travel stops on.
@@ -834,6 +864,18 @@ def flight(view: PlanView, cycle, step, *, limit: int) -> Flown:
     already (``torn`` says which, never an ``NBTError``: a twin whose
     engine falls apart ends so); or ``limit`` whole cycles.
 
+    After each travel, every cell the travel set a ``minecraft:tnt`` down
+    in is asked :func:`~heaton_voxel.craft.redstone.has_neighbor_signal`
+    over the view with the travel laid, as ``TntBlock.onPlace`` asks it
+    when the moving piston sets the block down: where one reaches it the
+    charge is primed -- its cell becomes air before the next travel, and
+    :attr:`Flown.primed` names it -- and where that cannot be said the
+    flight is torn there, as by a travel that cannot be judged. Each
+    charge of one travel is asked over that same view, before any of them
+    is taken away. Nothing else a travel sets down is updated
+    (:func:`apply`), a charge at rest is not asked, whatever a travel sets
+    down beside it, and what a primed charge then does is not followed.
+
     Which travels a signal starts, and when, is the caller's to say, as
     each ``dropping`` is: the model follows no pulse and keeps no tick.
     ``NBTError`` for a ``cycle`` that is no non-empty sequence of travels,
@@ -847,6 +889,7 @@ def flight(view: PlanView, cycle, step, *, limit: int) -> Flown:
         raise NBTError(f"limit={limit!r}: a flight's limit is a whole number "
                        f"of cycles, 1 or more")
     done: list = []
+    primed: list = []
     cycles = 0
     stop = None
     torn = ""
@@ -867,6 +910,16 @@ def flight(view: PlanView, cycle, step, *, limit: int) -> Flown:
             if isinstance(result, PushSet):
                 cells = apply(laid, result)
                 laid = laid.with_cells(cells)
+                spent, unknown = _charges(laid, cells)
+                if unknown is not None:
+                    cell, reason = unknown
+                    done.append(Traveled(moved, result, cells, laid))
+                    torn = (f"{where}: whether the charge it sets down at {cell} "
+                            f"is primed cannot be judged: {reason}")
+                    break
+                if spent:
+                    laid = laid.with_cells({cell: _AIR for cell in spent})
+                    primed.extend((cycles + 1, index + 1, cell) for cell in spent)
                 done.append(Traveled(moved, result, cells, laid))
                 continue
             done.append(Traveled(moved, result, {}, laid))
@@ -880,7 +933,128 @@ def flight(view: PlanView, cycle, step, *, limit: int) -> Flown:
         else:
             cycles += 1
         view = laid
-    return Flown(cycles, tuple(done), view, stop, torn)
+    return Flown(cycles, tuple(done), view, stop, torn, tuple(primed))
+
+
+def _charges(view: PlanView, cells: dict) -> tuple:
+    """``(spent, unknown)`` of the cells one travel wrote, laid in
+    ``view``: ``spent`` the cells, in cell order, where it set a charge
+    down that a neighbor signal reaches; ``unknown`` ``(cell, reason)`` for
+    the first such cell where that cannot be said, or None."""
+    spent = []
+    for cell in sorted(cells):
+        if cells[cell].name != _CHARGE:
+            continue
+        signal = has_neighbor_signal(view, cell)
+        if isinstance(signal, Unknown):
+            return (), (cell, signal.reason)
+        if signal:
+            spent.append(cell)
+    return tuple(spent), None
+
+
+def _engine_poses(view: PlanView, flight) -> list:
+    """``[(pose, engine), ...]`` of a :class:`Flown` replayed over
+    ``view``: ``view`` and the view each travel left, each with the cells
+    the engine holds there. At the start the engine is every cell a travel
+    moves from, its piston's, its pushed blocks' and a retracting arm's,
+    that no earlier travel wrote, and the piston each travel names, moved
+    or not, so a flight blocked at its first travel still has one; after a
+    travel it is the cells it held and those the travel wrote but popped,
+    less those that hold air there. A block of the world's that a later
+    travel only lands in, or pops, is never the engine before it is."""
+    start: set = set()
+    written: set = set()
+    for done in flight.replayed:
+        origins = {done.travel.piston}
+        result = done.result
+        if isinstance(result, PushSet):
+            origins.update(result.to_push)
+            origins.add(result.piston)
+            if not result.extending:
+                origins.add(result.arm)
+        start.update(origins - written)
+        written.update(done.cells)
+
+    def held(pose, cells):
+        kept = set()
+        for cell in cells:
+            state = pose.state(cell)
+            if state is None or state.name not in AIR_BLOCKS:
+                kept.add(cell)
+        return kept
+
+    engine = held(view, start)
+    poses = [(view, engine)]
+    for done in flight.replayed:
+        result = done.result
+        if isinstance(result, PushSet):
+            landed = {_at(cell, result.direction) for cell in result.to_push}
+            popped = set(result.to_destroy) - landed - {result.arm, result.piston}
+            engine = held(done.view, engine | (set(done.cells) - popped))
+        poses.append((done.view, engine))
+    return poses
+
+
+def flight_signals(view: PlanView, flight) -> dict:
+    """The signal check at every pose of a flight: ``{cell: words}`` in
+    cell order, ``{}`` where it finds nothing.
+
+    ``flight`` is a :class:`Flown`, what :func:`flight` gave replayed over
+    ``view``. Its poses are ``view`` and the view each of its travels
+    left, so between every two travels; the engine at each is the cells it
+    holds there: at the start every cell a travel moves from that no
+    earlier travel wrote, and each piston a travel names, and after a
+    travel those and what it wrote, but a cell it only popped and a cell
+    left air. At each pose, each cell of the engine a piston stands in,
+    and the cell over it -- where a signal powers the piston too, by
+    quasi-connectivity (``PistonBaseBlock.getNeighborSignal``) -- is asked
+    :func:`~heaton_voxel.craft.redstone.has_neighbor_signal` over that pose
+    with the engine's own signal sources taken out, each air, and its
+    other blocks kept: a slime or honey block, a piston, a charge stand
+    where they stand, so a source of the world's that powers a block of
+    the engine powers what that block conducts to, as in the game. So
+    what is asked is whether a signal of the world's reaches the piston:
+    a fault where one does, said with the cell and the piston, and where
+    that cannot be said, with why. A cell found at one pose is not asked
+    again. What the engine's own sources power, which is how it flies, is
+    not asked, and nor is what a lever or a button does once it is used;
+    a piston no travel of the flight names and no travel moves is not
+    asked, so a flight of no travels finds nothing. ``NBTError`` for a
+    ``flight`` that is no :class:`Flown`."""
+    if not isinstance(flight, Flown):
+        raise NBTError(f"{flight!r} is not a Flown: ask the signals of what "
+                       f"flight gives")
+    faults: dict = {}
+    for pose, engine in _engine_poses(view, flight):
+        sources = {}
+        for cell in sorted(engine):
+            state = pose.state(cell)
+            if state is not None and _mechanics(state).source:
+                sources[cell] = _AIR
+        bare = pose.with_cells(sources) if sources else pose
+        for cell in sorted(engine):
+            held = pose.state(cell)
+            if held is None or held.name not in PISTONS:
+                continue
+            over = _at(cell, "up")
+            for asked, what, powers in (
+                    (cell, f"a piston of the engine stands at {cell} at a pose "
+                           f"of its flight", ""),
+                    (over, f"{over} is over a piston of the engine at {cell} "
+                           f"at a pose of its flight",
+                     ", which powers that piston")):
+                if asked in faults:
+                    continue
+                signal = has_neighbor_signal(bare, asked)
+                if isinstance(signal, Unknown):
+                    faults[asked] = (f"{what}: whether a signal of the world's "
+                                     f"reaches {asked} cannot be said: "
+                                     f"{signal.reason}")
+                elif signal:
+                    faults[asked] = (f"{what}, and a signal of the world's "
+                                     f"reaches {asked}{powers}")
+    return dict(sorted(faults.items()))
 
 
 def _count(n: int, word: str) -> str:
@@ -924,7 +1098,9 @@ def describe(replayed) -> str:
     :data:`D7`. The first line counts cycles and travels from 1, a travel
     within its cycle; the lines under it count travels from 0 across the
     whole flight, as a replay's do, so where a travel ended the flight the
-    first line names its number below too.
+    first line names its number below too. Each charge the flight primed
+    (:attr:`Flown.primed`) has a line of its own before :data:`D7`, counted
+    as the first line counts.
     ``NBTError`` for what is not a list of :class:`Traveled` or a
     :class:`Flown`."""
     if isinstance(replayed, Flown):
@@ -944,7 +1120,13 @@ def describe(replayed) -> str:
         travels = _travel_lines(replayed.replayed)
         if not replayed.replayed:
             travels = ["no travels"]
-        return "\n".join([f"a flight of {whole}, then {end}", *travels, D7])
+        charges = [f"cycle {cycle}, travel {travel}: the charge set down at "
+                   f"{cell} is primed: a neighbor signal reaches it, so the "
+                   f"game takes the block away, a primed TNT in its place, "
+                   f"which nothing here follows"
+                   for cycle, travel, cell in replayed.primed]
+        return "\n".join([f"a flight of {whole}, then {end}", *travels,
+                          *charges, D7])
     if isinstance(replayed, (str, bytes)):
         raise NBTError(f"{replayed!r} is not a replay: describe what replay "
                        f"gives")

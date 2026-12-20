@@ -768,6 +768,10 @@ NOTE_SWEEPS = ("note_update", "note_settle")
 #: track's group 10 added: the code as it stood before them is every sweep
 #: but these, and this group's pins are held to it.
 RAIL_SWEEPS = ("rail_update", "rail_settle", "rail_turn")
+#: The one that asks of the TNT, after the rails', twenty-third and last,
+#: which the later track's group 11 added: the code as it stood before it
+#: is every sweep but this one.
+TNT_SWEEPS = ("tnt_update",)
 #: The lectern's and the bulb's three, just before them.
 GROUP5_SWEEPS = ("lectern_analog", "lectern_settle", "bulb_update")
 
@@ -790,13 +794,24 @@ class SweepTests(unittest.TestCase):
         the fixture holds them too, and this pin sets them aside. The note
         sweeps' two states are held under ``SWEEPS`` and ``NEW_SWEEPS``
         patched to the code before the rails: naming the note block's two,
-        or empty."""
+        or empty.
+        Since the later track's group 11, the code names twenty-three, the
+        TNT's one, ``tnt_update``, after the rails', and the live
+        ``NEW_SWEEPS`` names it until the run that vendors it and nothing
+        after: this pin sets it aside too, and holds its two states,
+        ``NEW_SWEEPS`` patched to name it or to be empty."""
         # The rails' three came after the note block's, the later track's
         # group 10's, named new until the run that vendored them and not
         # after; the sweeps this pin holds are the code's before them.
-        self.assertEqual(redstone_cases.SWEEPS[-len(RAIL_SWEEPS):], RAIL_SWEEPS)
-        self.assertIn(redstone_cases.NEW_SWEEPS, (RAIL_SWEEPS, ()))
-        sweeps = redstone_cases.SWEEPS[:-len(RAIL_SWEEPS)]
+        # The TNT's one came after them, the later track's group 11's,
+        # twenty-third and last, named new until the run that vendors it and
+        # not after; the rails' three are last of the code before it.
+        self.assertEqual(redstone_cases.SWEEPS[-len(TNT_SWEEPS):], TNT_SWEEPS)
+        self.assertIn(redstone_cases.NEW_SWEEPS, (TNT_SWEEPS, ()))
+        code = redstone_cases.SWEEPS[:-len(TNT_SWEEPS)]
+        self.assertEqual(len(code), 22)
+        self.assertEqual(code[-len(RAIL_SWEEPS):], RAIL_SWEEPS)
+        sweeps = code[:-len(RAIL_SWEEPS)]
         self.assertEqual(len(sweeps), 19)
         self.assertEqual(sweeps[-5:-2], GROUP5_SWEEPS)
         self.assertEqual(sweeps[-2:], NOTE_SWEEPS)
@@ -811,7 +826,21 @@ class SweepTests(unittest.TestCase):
         # The fixture as it stands against ``NEW_SWEEPS`` as it stands,
         # unpatched: every sweep it holds is one it is expected to hold.
         self.assertEqual(redstone_cases.expected_sweeps(every), every)
-        held = tuple(name for name in every if name not in RAIL_SWEEPS)
+        # Both states of the TNT's sweep, ``NEW_SWEEPS`` patched: naming it,
+        # the fixture without it is what it is expected to hold; emptied, the
+        # fixture the run that vendors it writes -- with it added, last -- is
+        # every sweep.
+        before = tuple(name for name in every if name not in TNT_SWEEPS)
+        self.assertEqual(before, code)
+        self.assertEqual(before + TNT_SWEEPS, redstone_cases.SWEEPS)
+        for new, fixture in ((TNT_SWEEPS, before), ((), before + TNT_SWEEPS)):
+            with self.subTest(tnt=new), \
+                    mock.patch.object(redstone_cases, "NEW_SWEEPS", new):
+                self.assertEqual(redstone_cases.expected_sweeps(fixture), fixture)
+                self.assertEqual(redstone_cases.expected_sweeps(()),
+                                 tuple(name for name in redstone_cases.SWEEPS
+                                       if name not in new))
+        held = tuple(name for name in before if name not in RAIL_SWEEPS)
         self.assertEqual(held[:17], sweeps[:17])
         # Both states of the note sweeps, under ``SWEEPS`` and ``NEW_SWEEPS``
         # patched to the code before the rails: naming the note block's two,

@@ -475,6 +475,37 @@ and leaves it there (``--mover``). Every box's blocks are held the same
 at ``last`` as at ``first`` (``--same-blocks``). This is the command
 ``fixtures/machines/seeded/stalls.json`` is vendored by.
 
+**Asking a container entity back empty** (``--emptied TYPE X Y Z``):
+judged in Python off the same entity reads, the driver asked nothing new.
+The container entity of ``TYPE`` -- a chest or a hopper minecart, any
+other type refused -- that the world stores in the cell is held at
+``first`` as every stored entity is, and at ``last`` by its kind and its
+place, its own cell or the one ``--mover`` names, holding nothing. Every
+other entity keeps the standing rule, under which a cart that has unloaded
+is found otherwise than it was stored however well its machine works. A
+cell in no box, a cell the world stores none of that type in, or more than
+one, and one stored holding nothing already are refused before anything is
+seeded.
+
+**Making the cargo world** (``--make-cargo DIR``, :func:`cargo_world`): a
+copy of ``fixtures/v26_4/`` padded as the stalls' world is
+(:data:`CARGO_PADDING`). It holds an unload station of 3 units, written at
+``run``, the same rule at 6 units, written at ``tiled``, a storage hall of
+the sorter's three sample kinds at ``run``, and one of those and
+``stock.STRAY_ELSE`` and ``stock.COUNTER``, whose bays its fixed load
+leaves empty, at ``tiled``, each hall at an interior class. Each is written
+by ``Builder.machine`` at the default ``proof=``, in air and apart, its
+chest cart loaded at home. No bomber stands in it (:data:`CARGO_NO_BOMBER`):
+protocol 1 has no fuse guard, and no Builder writes a shelled circuit. The
+printed command (:func:`cargo_command`, :func:`cargo_steps`) presses each
+machine's home button and, its rule's ``bound()`` after the press, reads
+it: each chest, filter, gate and stop's hopper counted (``--holds-at``),
+the cart resting at home (``--entity-at``), U dark, the far stop's rail
+unpowered and the stop's hopper enabled (``--expect``); and each cart, at
+``last``, at home holding nothing (``--emptied``). No sameness is asked of
+a box whose chests fill. This is the command
+``fixtures/machines/seeded/cargo.json`` is vendored by.
+
 Usage::
 
     python tools/bench_machine.py <world> --box X0 Y0 Z0 X1 Y1 Z1 \\
@@ -494,7 +525,7 @@ Usage::
         [--expect NAME X Y Z STATE ...] [--same NAME OTHER X0 Y0 Z0 X1 Y1 Z1 ...]
         [--same-blocks NAME OTHER X0 Y0 Z0 X1 Y1 Z1 ...]
         [--entity-at NAME X Y Z TYPE [resting] [PATH=VALUE ...] ...]
-        [--mover TYPE X Y Z X Y Z ...]
+        [--mover TYPE X Y Z X Y Z ...] [--emptied TYPE X Y Z ...]
         [--box-ends X0 Y0 Z0 X1 Y1 Z1 ...] [--vendor PATH]
     python tools/bench_machine.py --make-seeded DIR [--away]
     python tools/bench_machine.py --make-slices DIR
@@ -509,6 +540,7 @@ Usage::
     python tools/bench_machine.py --make-shows DIR
     python tools/bench_machine.py --make-harvests DIR
     python tools/bench_machine.py --make-stalls DIR
+    python tools/bench_machine.py --make-cargo DIR
 
 Exit 0: every scenario held in every copy and the model agrees with the game
 where it judges (seeded: nothing found); 1: a disagreement (its reproduction
@@ -518,8 +550,9 @@ written), a fault gate 8 found, a scenario that did not hold, or one
 nothing judged (``--make-seeded``, ``--make-slices``, ``--make-machines``,
 ``--make-clocks``, ``--make-doors``, ``--make-farms``, ``--make-flyers``,
 ``--make-passages``, ``--make-memories``, ``--make-lifts``,
-``--make-shows``, ``--make-harvests``, ``--make-stalls``: a directory that is
-there and holds something, or a refusal while the world was made).
+``--make-shows``, ``--make-harvests``, ``--make-stalls``, ``--make-cargo``: a
+directory that is there and holds something, or a refusal while the world was
+made).
 
 Development tooling, as the probes beside it: it needs the game installed,
 and nothing in the test suite or the package runs it; ``--quick`` (one
@@ -572,6 +605,8 @@ from heaton_voxel.craft.build.machines.pistons import (  # noqa: E402
 from heaton_voxel.craft.build.machines.ram import (  # noqa: E402
     RECALL_DATA as RAM_RECALL_DATA, Ram)
 from heaton_voxel.craft.build.machines.stations import CartStation  # noqa: E402
+from heaton_voxel.craft.build.machines.storage import StorageHall  # noqa: E402
+from heaton_voxel.craft.build.machines.unload import UnloadStation  # noqa: E402
 from heaton_voxel.craft.build.machines.scenario import (  # noqa: E402
     FACINGS, FRAMES, LOCAL_FAMILY, Drop, Expect, Grow, Holds, Lying, Press, Put, Sample,
     Scenario, Snapshot, Still, Unchanged, Use, Wait, Wake, hash_class, layout_cells,
@@ -1158,14 +1193,18 @@ def _rule_kind(state) -> str | None:
     """The rest rule the model judges ``state``'s block by, by its own
     class: a family of ``redstone.FAMILIES`` (the piston base among them),
     a container of ``redstone.CONTAINER_RESTS``, a piston's arm or a
-    moving piston of ``redstone.ARM_RESTS``, or an observer or a daylight
-    detector of ``redstone.SENSOR_RESTS``, or None -- the four tables in
-    the order ``redstone._kind_of`` reads them."""
+    moving piston of ``redstone.ARM_RESTS``, an observer or a daylight
+    detector of ``redstone.SENSOR_RESTS``, or the TNT of
+    ``redstone.CHARGE_RESTS``, or None -- the five tables in the order
+    ``redstone._kind_of`` reads them, the TNT's last. The lectern's and the
+    waxed copper bulb's, which ``_kind_of`` reads between the sensors' and
+    the TNT's, are not read here."""
     chain = classes_of(state.name)
     if not chain:
         return None
     return (redstone.FAMILIES.get(chain[0]) or redstone.CONTAINER_RESTS.get(chain[0])
-            or redstone.ARM_RESTS.get(chain[0]) or redstone.SENSOR_RESTS.get(chain[0]))
+            or redstone.ARM_RESTS.get(chain[0]) or redstone.SENSOR_RESTS.get(chain[0])
+            or redstone.CHARGE_RESTS.get(chain[0]))
 
 
 def wake_moves(trace):
@@ -2030,7 +2069,7 @@ def _press_faults(events, save, dimension) -> list:
 
 def seeded_faults(result, save, boxes, *, holds=(), dimension=None, then=(),
                   expects=(), same=(), counts=(), ends=(), ranges=(), entities_at=(),
-                  movers=(), same_blocks=()) -> list:
+                  movers=(), same_blocks=(), emptied=()) -> list:
     """What a seeded run's protocol-1 ``result`` shows standing otherwise
     than ``save`` stores it, or otherwise than it was asked to, each in
     words; empty where nothing differs.
@@ -2119,7 +2158,16 @@ def seeded_faults(result, save, boxes, *, holds=(), dimension=None, then=(),
       along its track and left at its other stop -- and none stored there
       found as that; in the first read it stands in its own cell, as every
       stored entity does. Without one, the rule stands: every stored
-      entity in its own cell first and last."""
+      entity in its own cell first and last;
+    * each of ``emptied``, ``(kind, cell)``: the container entity of
+      ``kind`` the world stores in ``cell`` held in the first read as
+      every stored entity is, and in the last by its kind and its place --
+      its own cell, or the one a ``movers`` entry from that cell names --
+      holding nothing, whatever else of it moved: one there whose text
+      reads as no entity a case here reads, so what it holds is not
+      counted, and one still holding anything, are found, and none stored
+      there as that. The game is asked nothing new
+      (``--emptied``)."""
     boxes = [_box(low, high) for low, high in boxes]
     ends = [_box(low, high) for low, high in ends]
     every = boxes + ends
@@ -2154,6 +2202,8 @@ def seeded_faults(result, save, boxes, *, holds=(), dimension=None, then=(),
     last_reads = entity_reads.get("last", [])
     faults += read_faults
     movers_met = set()
+    emptying = {(kind, tuple(cell)) for kind, cell in emptied}
+    emptied_met = set()
     for index, (low, high) in enumerate(every):
         shots = [snapshots.get(f"{word}_{index}") for word in ("first", "last")]
         if None in shots:
@@ -2251,6 +2301,12 @@ def seeded_faults(result, save, boxes, *, holds=(), dimension=None, then=(),
                     if moved is not None:
                         movers_met.add((ident, cell))
                 wanted = cell if moved is None else moved
+                # An entity --emptied names is held in the last read by its
+                # kind and its place, holding nothing, and not to what it
+                # was stored holding.
+                empties = word == "last" and (ident, cell) in emptying
+                if empties:
+                    emptied_met.add((ident, cell))
                 match = next((i for i, (other, at, _, _) in enumerate(seen)
                               if other == ident and at == wanted), None)
                 if match is None:
@@ -2279,6 +2335,18 @@ def seeded_faults(result, save, boxes, *, holds=(), dimension=None, then=(),
                     faults.append(f"{cell}: the {ident} there does not read beside "
                                   f"what the world stores: {error}")
                     continue
+                if empties:
+                    asked = (f"--emptied asks the {ident} the world stores at {cell} "
+                             f"empty in the last read")
+                    if found.raw:
+                        faults.append(f"{wanted}: {asked}, and the game's last entity "
+                                      f"read holds one at {wanted} that reads as no "
+                                      f"entity a case here reads, so what it holds is "
+                                      f"not counted")
+                    elif found.count():
+                        faults.append(f"{wanted}: {asked}, and the game's last entity "
+                                      f"read holds {found.describe()} at {wanted}")
+                    continue
                 if written != found:
                     if moved is None:
                         faults.append(f"{cell}: the world stores {written.describe()}, "
@@ -2298,6 +2366,10 @@ def seeded_faults(result, save, boxes, *, holds=(), dimension=None, then=(),
                 faults.append(f"--mover asks the {kind} the world stores at "
                               f"{tuple(at)} at {tuple(to)} in the last read, and the "
                               f"world stores none at {tuple(at)} in a box the run read")
+        for kind, at in sorted(emptying - emptied_met, key=lambda pair: _yzx(pair[1])):
+            faults.append(f"--emptied asks the {kind} the world stores at {at} empty "
+                          f"in the last read, and the world stores none at {at} in a "
+                          f"box the run read")
     for name in names:
         if name in SEEDED_READS:
             continue
@@ -2734,6 +2806,71 @@ def mover_faults(save, boxes, movers, *, dimension=None, ends=()) -> list:
             held = "none" if found == 0 else str(found)
             faults.append(f"{shown}: the world stores {held} of {kind} there, and "
                           f"--mover asks one")
+    return faults
+
+
+def emptied_faults(save, boxes, emptied, *, dimension=None, ends=()) -> list:
+    """Why each of ``emptied``, ``(kind, cell)``, cannot be asked of a
+    seeded run over ``save``, in words, before anything is seeded: a cell
+    named twice; ``cell`` in no box; the world storing no entity of
+    ``kind`` with ``cell`` its cell, or more than one; and the one it
+    stores holding nothing already, or reading as no entity a case here
+    reads, so that what it holds is not counted -- an entity stored empty
+    that comes back empty is the rule without ``--emptied``. A cell named
+    twice is said once. Where a ``--mover`` leaves from ``cell``, the run
+    looks for the entity empty at the mover's second cell, which
+    :func:`seeded_faults` judges and :func:`mover_faults` checks. Empty
+    where each can be asked."""
+    every = [_box(low, high) for low, high in boxes] + [_box(low, high)
+                                                        for low, high in ends]
+    dim = save.dimension(dimension)
+    faults = []
+    cells = [tuple(cell) for _, cell in emptied]
+    said = set()
+    for kind, cell in emptied:
+        cell = tuple(cell)
+        shown = f"--emptied {kind} at {cell}"
+        if cells.count(cell) > 1:
+            if cell not in said:
+                said.add(cell)
+                faults.append(f"--emptied at {cell}: {cell} is named by more than one "
+                              f"--emptied")
+            continue
+        index = _box_index(every, cell)
+        if index is None:
+            faults.append(f"{shown}: {cell} lies in no box")
+            continue
+        low, high = every[index]
+        found = []
+        unread = None
+        for chunk in _chunks(low, high):
+            version, stored, unread = _stored_entities(dim, chunk, low, high)
+            if unread is not None:
+                break
+            found += [(tag, version) for _, tag in stored
+                      if tag.get("id") == kind and _entity_cell(tag, version) == cell]
+        if unread is not None:
+            faults.append(f"{shown}: {unread}")
+            continue
+        if len(found) != 1:
+            held = "none" if not found else str(len(found))
+            faults.append(f"{shown}: the world stores {held} of {kind} there, and "
+                          f"--emptied asks one")
+            continue
+        ((tag, version),) = found
+        try:
+            occupant = Occupant.read(tag, version).occupant
+        except (NBTError, TypeError, ValueError) as error:
+            faults.append(f"{shown}: the {kind} the world stores there does not read: "
+                          f"{error}")
+            continue
+        if occupant.raw:
+            faults.append(f"{shown}: the {kind} the world stores there reads as no "
+                          f"entity a case here reads, so what it holds is not counted")
+        elif not occupant.count():
+            faults.append(f"{shown}: the world stores it holding nothing, and an "
+                          f"entity that comes back as it is stored is the rule without "
+                          f"--emptied")
     return faults
 
 
@@ -7429,6 +7566,346 @@ def stalls_command(directory, made, measures) -> str:
     return _seeded_command(directory, stalls_boxes(made), *words)
 
 
+#: Where each machine of the cargo world stands, by label: its floor block,
+#: unturned, every box three cells or more from the next and 16 or more
+#: inside the padding, every one in the region ``r.-1.0``, the one file a
+#: run seeds: an unload station of 3 units and one of 6, each its line
+#: running east from its home stop, and a storage hall of 3 kinds and one of
+#: 5, each its track running north to south over its lead. A station holds
+#: no dust or piston, so a verdict of it covers every site; a hall's sorter
+#: holds dust, so each hall stands at an interior class (15 and 3).
+CARGO_AT = (("station of 3", (-500, 72, 6)),
+            ("station of 6", (-500, 72, 14)),
+            ("hall of 3", (-490, 72, 30)),
+            ("hall of 5", (-470, 72, 30)))
+#: The rule each label writes, by its catalog name, and what it is written
+#: with: a station's count, a hall's kinds. The station of 3 and the hall of
+#: ``ItemSorter.SAMPLE`` are catalog samples the game ran; the station of 6
+#: and the hall of 5 -- the sample's kinds, then ``stock.STRAY_ELSE`` and
+#: ``stock.COUNTER``, whose bays the hall's fixed load leaves empty -- the
+#: same rules in the samples' casing at a count the game did not run, which
+#: the writer writes at ``tiled``.
+CARGO_RULES = {"station of 3": ("UnloadStation", 3),
+               "station of 6": ("UnloadStation", 6),
+               "hall of 3": ("StorageHall", ItemSorter.SAMPLE),
+               "hall of 5": ("StorageHall", (*ItemSorter.SAMPLE, stock.STRAY_ELSE,
+                                             stock.COUNTER))}
+#: The proof each machine is written at, by label: ``run`` where the game
+#: ran its layout, ``tiled`` where it ran the tiling (the station's at 1,
+#: 2, 3 and 12 units, the hall's at 1, 2 and 3 kinds).
+CARGO_LEVELS = {"station of 3": "run", "station of 6": "tiled",
+                "hall of 3": "run", "hall of 5": "tiled"}
+#: The prefix of each machine's read, by label: its read is
+#: ``<prefix>_home``, taken its bound after its home button's press.
+CARGO_PREFIXES = {"station of 3": "un3", "station of 6": "un6",
+                  "hall of 3": "hall3", "hall of 5": "hall5"}
+#: What ``finish()`` may leave not judged of each machine, by kind
+#: (:func:`_stall_finding`): its nets -- the two a button starts, and its
+#: cargo, whose hopper a comparator reads -- its buttons, and its blocks of
+#: redstone, under its boosters and behind its detector, which the rest
+#: model has no rule for. The seeded run asks each of the game.
+CARGO_LEFT = {label: ("net", "button", "redstone") for label, _ in CARGO_AT}
+#: The finished air chunks the cargo world is padded with round the
+#: fixture's own: as the stalls' world's.
+CARGO_PADDING = ((-528, 0, -16), (-433, 0, 63))
+#: Why the cargo world holds no bomber, which the command ``--make-cargo``
+#: prints: the bomber of the same group is seeded nowhere.
+CARGO_NO_BOMBER = ("the bomber is not seeded: protocol 1 has no fuse guard, so a "
+                   "seeded charge would have to stand in its shell, and no Builder "
+                   "writes a shelled circuit; its runs are "
+                   "fixtures/machines/bombers.json's and the seamed-site route's")
+#: Where the cargo world's seeded run is vendored, from the repository's
+#: root.
+CARGO_VENDOR = "fixtures/machines/seeded/cargo.json"
+#: How many items a sorter's gate hopper holds at rest: one of its kind.
+CARGO_GATE_COUNT = 1
+
+
+def cargo_rule(label: str) -> tuple:
+    """``(entry, rule)``: the catalog entry of the rule ``label`` writes
+    (:data:`CARGO_RULES`), and the rule -- the catalog's sample an unload
+    station or a storage hall is, rebuilt at the count or the kinds
+    :data:`CARGO_RULES` names in that sample's casing. Refused
+    (``NBTError``): a rule the catalog has no entry for, or an entry with no
+    sample to read the casing off."""
+    rule_name, given = CARGO_RULES[label]
+    entry = next((entry for entry in catalog.RULES if entry.rule == rule_name), None)
+    if entry is None:
+        raise NBTError(f"the catalog has no entry for {rule_name}, which the "
+                       f"cargo world writes as its {label}")
+    found = catalog.samples(entry)
+    if not found:
+        raise NBTError(f"the catalog has no sample of {rule_name} the cargo world "
+                       f"could read the {label}'s casing off")
+    sample = found[0]
+    if isinstance(sample, UnloadStation):
+        rule = UnloadStation(given, casing=sample.casing)
+    else:
+        rule = StorageHall(given, casing=sample.casing)
+    return entry, rule
+
+
+def _is_unload(label: str) -> bool:
+    return CARGO_RULES[label][0] == "UnloadStation"
+
+
+def _cargo_cells(label: str, placed, rule) -> dict:
+    """The world cells of a placed machine of the cargo world its seeded
+    run names, by role: its ``home`` and ``away`` stops, its
+    ``home_button`` and ``away_button``, both as ``buttons``, the stop's
+    ``hopper`` -- a station's H, a hall's lead -- and its ``torch``, U; a
+    station's ``chest``; a hall's ``chests``, ``filters`` and ``gates``, bay
+    0's first, and its ``overflow`` chest; and every block of redstone it
+    holds (``redstones``), under a booster or behind the detector. A role of
+    several cells is a tuple."""
+    if _is_unload(label):
+        local = {"home": rule.HOME, "away": rule.away,
+                 "home_button": rule.HOME_BUTTON, "away_button": rule.away_button,
+                 "buttons": (rule.HOME_BUTTON, rule.away_button),
+                 "hopper": rule.hopper, "torch": rule.torch, "chest": rule.chest}
+    else:
+        local = {"home": rule.HOME, "away": rule.FAR,
+                 "home_button": rule.HOME_BUTTON, "away_button": rule.FAR_BUTTON,
+                 "buttons": (rule.HOME_BUTTON, rule.FAR_BUTTON),
+                 "hopper": rule.LEAD, "torch": rule.torch, "chests": rule.chests,
+                 "filters": rule.filters, "gates": rule.gates,
+                 "overflow": rule.overflow}
+    cells = {role: (placed.world_cell(cells) if isinstance(cells[0], int)
+                    else tuple(placed.world_cell(cell) for cell in cells))
+             for role, cells in local.items()}
+    cells["redstones"] = tuple(sorted(
+        (cell for cell, state in placed.world_cells().items()
+         if state.name == "minecraft:redstone_block"), key=_yzx))
+    return cells
+
+
+def cargo_world(directory) -> dict:
+    """The cargo world, made in ``directory``, which must not be there or
+    must be an empty directory (``NBTError`` otherwise):
+    ``fixtures/v26_4/``'s ``level.dat`` and region, padded with finished
+    air chunks (:data:`CARGO_PADDING`) and saved; then, loaded afresh, the
+    unload station of 3 units and of 6 and the storage hall of 3 kinds and
+    of 5 -- each its rule of :func:`cargo_rule` -- written by
+    ``Builder.machine`` at the default ``proof=`` on its floor block of
+    :data:`CARGO_AT`, unturned, under its label (``name=``), its walk left
+    out (the walk to a button and to a chest is the hand test's question);
+    the session finished, and saved. Each machine's chest cart is written
+    loaded at its home stop -- a station's holding ``UnloadStation.SAMPLE``,
+    a hall's ``StorageHall.LOAD`` -- and every chest, the hoppers under the
+    stops and each hall's filters and gates as its rule keeps them. No
+    bomber (:data:`CARGO_NO_BOMBER`).
+
+    Gives ``{label: machine}`` in :data:`CARGO_AT` order, each machine a
+    dict: ``label``, ``rule``, ``family`` its catalog family, ``placed``
+    the placed circuit, ``result`` the writer's result, ``box`` the placed
+    circuit's box, volume and all, which the run reads at every read,
+    ``cells`` the world cells its seeded run names (:func:`_cargo_cells`),
+    ``positional`` whether it holds dust or a piston, ``site`` its site's
+    hash class, and ``unjudged`` what ``finish()`` left not judged of it,
+    each finding in words, of the kinds :data:`CARGO_LEFT` names.
+
+    Refused as the writer refuses -- a machine the verdict table does not
+    hold at a level the default ``proof=`` takes is the writer's
+    :class:`~heaton_voxel.craft.errors.Refused` -- and, as an ``NBTError``,
+    before any machine is written: one holding dust at a seamed site, one
+    whose box overlaps another's, reaches a chunk the copy does not store or
+    holds anything but air there (:func:`_check_sites`); then a machine
+    written at another level than :data:`CARGO_LEVELS` names, naming the
+    family to vendor, and one whose cart the writer did not write at its
+    home stop; and anything ``finish()`` found but what it leaves not judged
+    of a kind :data:`CARGO_LEFT` names: a block the game will not keep, a
+    machine fault, one not at rest, and any other finding not judged. A
+    refusal leaves what was made before it in ``directory``, and no machine
+    saved."""
+    fault = _not_new(directory, "the cargo world")
+    if fault is not None:
+        raise NBTError(fault)
+    region = os.path.join(directory, "dimensions", "minecraft", "overworld", "region")
+    os.makedirs(region)
+    shutil.copyfile(os.path.join(_MODERN, "level.dat"),
+                    os.path.join(directory, "level.dat"))
+    shutil.copyfile(os.path.join(_MODERN, "r.-1.0.mca"),
+                    os.path.join(region, "r.-1.0.mca"))
+    save = MinecraftSave.load(directory)
+    save.create_chunks(*CARGO_PADDING, dimension=OVERWORLD)
+    save.save()
+    save = MinecraftSave.load(directory)
+    rules = {label: cargo_rule(label) for label, _ in CARGO_AT}
+    _check_sites(save, [(label, at, rules[label][1].at(*at)) for label, at in CARGO_AT],
+                 "the cargo world")
+    b = Builder(save, dimension=OVERWORLD)
+    made = {}
+    for label, at in CARGO_AT:
+        entry, rule = rules[label]
+        placed = rule.at(*at)
+        result = b.machine(placed, walk=False, name=label)
+        wanted = CARGO_LEVELS[label]
+        if result.proof.level != wanted:
+            raise NBTError(f"the {label} machine was written at {result.proof}, and the "
+                           f"cargo world's seeded run asks it of the game only written "
+                           f"at {wanted}: vendor its family first (python "
+                           f"tools/probe_machines.py --version {proven.GAME_VERSION} "
+                           f"--family {entry.family})")
+        cells = _cargo_cells(label, placed, rule)
+        if tuple(result.carts) != ((cells["home"], "written"),):
+            raise NBTError(f"the {label} machine's cart was to be written at its home "
+                           f"stop {cells['home']}, and the writer says "
+                           f"{tuple(result.carts)!r}")
+        positional, site = _site_of(placed)
+        made[label] = {"label": label, "rule": rule, "family": entry.family,
+                       "placed": placed, "result": result, "box": placed.box(),
+                       "cells": cells, "positional": positional, "site": site,
+                       "unjudged": []}
+    finished = b.finish()
+    found = [*(f"the game will not keep {fault}" for fault in finished.unsupported),
+             *(f"a machine fault: {fault}" for fault in finished.machines),
+             *(f"not at rest: {fault}" for fault in finished.machines_not_at_rest)]
+    for line in (str(fault) for fault in finished.machines_unjudged):
+        owner = next((label for label, _ in CARGO_AT
+                      if _stall_finding(line, made[label]) in CARGO_LEFT[label]), None)
+        if owner is None:
+            found.append(f"not judged: {line}")
+        else:
+            made[owner]["unjudged"].append(line)
+    if found:
+        raise NBTError("finish() found what a cargo world must not hold: "
+                       + "; ".join(str(line) for line in found))
+    save.save()
+    for machine in made.values():
+        machine["unjudged"] = tuple(machine["unjudged"])
+    return made
+
+
+def cargo_measures(made) -> dict:
+    """``{label: {measure: ticks}}``: for each machine of the cargo world
+    (:func:`cargo_world` gave ``made``) its rule's ``bound``, the ticks from
+    its home button's press until its loaded cart is home again as a wait,
+    which its read waits after the press; and for each machine written at
+    ``run`` what the vendored record of its layout, at the turn and hand it
+    stands at, measured of its own scenario's ``home``, the cart at rest at
+    home again, which must be under the bound. Refused (``NBTError``) as
+    :func:`machine_measures` refuses, a family not vendored among it, and a
+    vendored ``home`` past the bound."""
+    found = {}
+    for label, _ in CARGO_AT:
+        machine = made[label]
+        rule = machine["rule"]
+        measures = {"bound": rule.bound()}
+        if CARGO_LEVELS[label] == "run":
+            (scenario,) = rule.scenarios()
+            measures.update(_vendored_measures(label, machine["placed"], scenario,
+                                               machine["family"], ("home",)))
+            if measures["home"] > measures["bound"]:
+                raise NBTError(f"fixtures/machines/{machine['family']}.json measures "
+                               f"home of the {label} as {measures['home']} ticks, past "
+                               f"its bound of {measures['bound']}, which its run reads "
+                               f"at")
+        found[label] = measures
+    return found
+
+
+def _cargo_loaded(rule) -> tuple:
+    """``((container, item, count), ...)`` in the unturned machine's cells:
+    where its cart's load goes -- a station's chest each stack of
+    ``SAMPLE``, a hall's ``delivered()`` -- and, in a hall, each bay whose
+    kind the load does not hold, its chest empty (``item`` None, every
+    item), each filter ``ItemSorter.FILTER_COUNT`` of its kind and each
+    gate :data:`CARGO_GATE_COUNT`; then the stop's hopper empty."""
+    if isinstance(rule, UnloadStation):
+        found = [(rule.chest, stack.item, stack.count) for stack in rule.SAMPLE]
+        return (*found, (rule.hopper, None, 0))
+    loaded = {stack.item for stack in rule.LOAD}
+    found = list(rule.delivered())
+    found += [(chest, None, 0) for kind, chest in zip(rule.kinds, rule.chests)
+              if kind not in loaded]
+    found += [(cell, kind, ItemSorter.FILTER_COUNT)
+              for kind, cell in zip(rule.kinds, rule.filters)]
+    found += [(cell, kind, CARGO_GATE_COUNT) for kind, cell in zip(rule.kinds, rule.gates)]
+    return (*found, (rule.LEAD, None, 0))
+
+
+def _cargo_steps(machine, measures, then, counts, expects, entities_at,
+                 emptied) -> None:
+    """A machine's steps, from its scenario: its home button pressed
+    (``--then press``, a lever stood in its place for the button's hold)
+    and, its ``bound`` after the press, a read ``<prefix>_home``, in which
+    each container :func:`_cargo_loaded` names holds what it names
+    (``--holds-at``), the cart rests in its home stop's cell
+    (``--entity-at``, the cell and never an offset), U is dark, the far
+    stop's rail unpowered and the stop's hopper enabled (``--expect``); and
+    the cart, at ``last``, in its own cell holding nothing (``--emptied``).
+    No sameness is asked: its chests fill. Refused (``NBTError``): the
+    machine turned or mirrored, and a hold that is not the rule's, or one
+    not under its bound."""
+    rule, placed = machine["rule"], machine["placed"]
+    label = machine["label"]
+    _unturned(label, placed)
+    cells = machine["cells"]
+    hold = button_hold(BlockState(rule.BUTTON))
+    if hold != rule.HOLD or measures["bound"] - hold < 1:
+        raise NBTError(f"the {label}'s button holds {hold} ticks, and its rule's "
+                       f"{rule.HOLD} under its bound of {measures['bound']}")
+    read = f"{CARGO_PREFIXES[label]}_home"
+    then += [("press", cells["home_button"]), ("wait", measures["bound"] - hold),
+             ("read", read)]
+    for cell, item, count in _cargo_loaded(rule):
+        counts.append((read, placed.world_cell(cell), item, count))
+    states = placed.world_cells()
+    for role, props in (("torch", {"lit": "false"}), ("away", {"powered": "false"}),
+                        ("hopper", {"enabled": "true"})):
+        cell = cells[role]
+        expects.append((read, cell, check_state(_expected(states[cell], props))))
+    entities_at.append((read, cells["home"], rule.cart, True, ()))
+    emptied.append((rule.cart, cells["home"]))
+
+
+def cargo_steps(made, measures) -> tuple:
+    """``(then, counts, expects, entities_at, emptied)`` of the cargo run,
+    in the forms the bench's readers give (:func:`_then`,
+    :func:`_holds_at`, :func:`_expects`, :func:`_entities_at`,
+    :func:`_emptied`): each machine in :data:`CARGO_AT` order pressed,
+    waited and read (:func:`_cargo_steps`). Refused (``NBTError``) as that
+    refuses."""
+    then, counts, expects, entities_at, emptied = [], [], [], [], []
+    for label, _ in CARGO_AT:
+        _cargo_steps(made[label], measures[label], then, counts, expects,
+                     entities_at, emptied)
+    return then, counts, expects, entities_at, emptied
+
+
+def cargo_boxes(made) -> list:
+    """The boxes of the cargo run, each machine's whole box, read at every
+    read, in :data:`CARGO_AT` order."""
+    return [made[label]["box"] for label, _ in CARGO_AT]
+
+
+def cargo_command(directory, made, measures) -> str:
+    """The ``--seeded`` command of the cargo run over the world in
+    ``directory`` (:func:`cargo_world` gave ``made``;
+    :func:`cargo_measures` ``measures``): the boxes of
+    :func:`cargo_boxes`; the steps of :func:`cargo_steps` -- each machine's
+    home button pressed and its read taken its bound after -- with their
+    ``--holds-at``s, ``--expect``s, ``--entity-at``s and ``--emptied``s; a
+    wait of :data:`SEEDED_WAIT`; vendored at :data:`CARGO_VENDOR`. No
+    sameness, and no bomber (:data:`CARGO_NO_BOMBER`)."""
+    then, counts, expects, entities_at, emptied = cargo_steps(made, measures)
+    words = _then_words(then)
+    words += ["--wait", SEEDED_WAIT]
+    for name, cell, item, count in counts:
+        words += ["--holds-at", name, *cell, "any" if item is None else item, count]
+    for name, cell, state in expects:
+        words += ["--expect", name, *cell, str(state)]
+    for name, cell, kind, resting, paths in entities_at:
+        words += ["--entity-at", name, *cell, kind]
+        if resting:
+            words.append(RESTING)
+        words += [f"{path}={value}" for path, value in paths]
+    for kind, cell in emptied:
+        words += ["--emptied", kind, *cell]
+    words += ["--vendor", CARGO_VENDOR]
+    return _seeded_command(directory, cargo_boxes(made), *words)
+
+
 # --------------------------------------------------------------------------
 # The command line
 # --------------------------------------------------------------------------
@@ -7539,6 +8016,12 @@ def _parser() -> argparse.ArgumentParser:
                         help="with --seeded: the entity of TYPE the world stores in "
                              "the first cell is found, in the last read, in the "
                              "second, reading as it was stored")
+    parser.add_argument("--emptied", nargs=4, action="append", default=[],
+                        metavar=("TYPE", "X", "Y", "Z"),
+                        help="with --seeded: the container entity of TYPE the world "
+                             "stores in the cell is held at first as stored, and at "
+                             "last by its kind and its place -- its own cell, or "
+                             "--mover's -- holding nothing")
     parser.add_argument("--vendor", metavar="PATH",
                         help="with --seeded: write the result less its timings")
     parser.add_argument("--make-seeded", metavar="DIR",
@@ -7597,6 +8080,11 @@ def _parser() -> argparse.ArgumentParser:
                              "print the --seeded command that lifts a stack up each "
                              "of the two dropper elevators and cuts each of the two "
                              "piston harvesters in place")
+    parser.add_argument("--make-cargo", metavar="DIR",
+                        help="make the cargo world in DIR, a new directory, and "
+                             "print the --seeded command that sends the two unload "
+                             "stations' and the two storage halls' loaded carts by "
+                             "their buttons and asks each come home empty in place")
     parser.add_argument("--make-stalls", metavar="DIR",
                         help="make the stalls' world in DIR, a new directory, and "
                              "print the --seeded command that sends the two cart "
@@ -7876,6 +8364,29 @@ def _entities_at(values, names, parser) -> list:
                 parser.error(f"--entity-at names the path {path} twice: {shown}")
             paths.append((path, value))
         found.append((name, cell, kind, resting, tuple(paths)))
+    return found
+
+
+#: The entity types ``--emptied`` takes: the minecarts that hold items, a
+#: chest minecart and a hopper minecart, by the slots each holds.
+_CONTAINER_CARTS = tuple(Occupant.minecart(word).kind for word in MINECART_KINDS
+                         if Occupant.minecart(word).slots)
+
+
+def _emptied(values) -> list:
+    """``--emptied`` pairs ``(kind, cell)``; refused (``NBTError``): an
+    entity type the game does not save (``iteminfo.check_entity``), one that
+    holds no items -- any but a minecart of :data:`_CONTAINER_CARTS` -- and
+    a cell that is no three whole numbers."""
+    found = []
+    for kind, *numbers in values:
+        kind = iteminfo.check_entity(kind)
+        if kind not in _CONTAINER_CARTS:
+            raise NBTError(f"--emptied {kind}: an entity of that type holds no "
+                           f"items, and --emptied asks a container entity back "
+                           f"empty: {' or '.join(_CONTAINER_CARTS)}")
+        found.append((kind, tuple(_whole_number(v, "--emptied's cell")
+                                  for v in numbers)))
     return found
 
 
@@ -8714,6 +9225,71 @@ def run_make_stalls(args, parser) -> int:
     return 0
 
 
+def run_make_cargo(args, parser) -> int:
+    """``--make-cargo DIR``: the cargo world made in ``DIR``
+    (:func:`cargo_world`), each machine's box, the cells its run works, its
+    site and what ``finish()`` left to the game printed, with why no bomber
+    stands in it (:data:`CARGO_NO_BOMBER`), and the ``--seeded`` command
+    that works them in place (:func:`cargo_command`), from the repository's
+    root, its ticks each machine's bound (:func:`cargo_measures`). It goes
+    with no other mode or option."""
+    for action in parser._actions:
+        if action.dest in ("help", "make_cargo"):
+            continue
+        if getattr(args, action.dest) != parser.get_default(action.dest):
+            given = (action.dest if not action.option_strings
+                     else action.option_strings[0])
+            parser.error(f"--make-cargo makes a world and goes with nothing else, "
+                         f"not {given}")
+    directory = args.make_cargo
+    fault = _not_new(directory, "the cargo world")
+    if fault is not None:
+        return _refused([fault])
+    try:
+        made = cargo_world(directory)
+    except (NBTError, Refused) as error:
+        print(f"refused: {error}")
+        print(f"what was made before the refusal is in {directory}; nothing "
+              f"else written")
+        return 2
+    try:
+        measures = cargo_measures(made)
+        command = cargo_command(directory, made, measures)
+    except (NBTError, Refused) as error:
+        print(f"refused: {error}")
+        print(f"the cargo world is made and saved in {directory}, every machine "
+              f"in it; only the --seeded command, whose ticks are the machines' "
+              f"bounds, is not printed")
+        return 2
+    levels = ", ".join(f"the {label} at {made[label]['result'].proof.level}"
+                       for label, _ in CARGO_AT)
+    unjudged = sum(len(made[label]["unjudged"]) for label, _ in CARGO_AT)
+    print(f"made the cargo world in {directory}: {levels}; finish() found "
+          f"nothing it refuses, and left {_count(unjudged, 'finding', 'findings')} "
+          f"not judged: each machine's nets, which a button starts or a hopper "
+          f"a comparator reads carries, its buttons and its blocks of redstone, "
+          f"all of which the seeded run asks of the game")
+    print(f"no bomber: {CARGO_NO_BOMBER}")
+    for label, _ in CARGO_AT:
+        machine = made[label]
+        low, high = machine["box"]
+        cells = ", ".join(
+            f"its {role} at {cell}" if isinstance(cell[0], int)
+            else f"its {role} at {', '.join(str(c) for c in cell)}"
+            for role, cell in machine["cells"].items())
+        ticks = ", ".join(f"{measure} {value}"
+                          for measure, value in measures[label].items())
+        source = ("its rule's and its record's" if CARGO_LEVELS[label] == "run"
+                  else "its rule's")
+        left = _count(len(machine["unjudged"]), "finding", "findings")
+        print(f"  the {label}: --box {' '.join(str(v) for v in (*low, *high))}; "
+              f"{cells}; hash class {machine['site']}; {source} {ticks} ticks; "
+              f"{left} not judged")
+    print("run it in the game's test server, from the repository's root:")
+    print(f"  {command}")
+    return 0
+
+
 def run_seeded(args, parser) -> int:
     """``--seeded``: the world's files seeded into the test world, every box
     read back in place (:func:`seeded_case`), and the result held by
@@ -8752,6 +9328,7 @@ def run_seeded(args, parser) -> int:
         same_blocks = _sames(args.same_blocks, names, parser, "--same-blocks")
         entities_at = _entities_at(args.entity_at, names, parser)
         movers = _movers(args.mover)
+        emptied = _emptied(args.emptied)
     except (NBTError, Refused, ValueError) as error:
         return _refused([str(error)])
     every = boxes + ends
@@ -8850,6 +9427,7 @@ def run_seeded(args, parser) -> int:
                                   f"watches the button's cell, and the press's stand-in "
                                   f"lever changes it more often than a press would")
         faults += mover_faults(save, boxes, movers, dimension=dimension, ends=ends)
+        faults += emptied_faults(save, boxes, emptied, dimension=dimension, ends=ends)
     except NBTError as error:
         return _refused([str(error)])
     if faults:
@@ -8889,7 +9467,7 @@ def run_seeded(args, parser) -> int:
                                 dimension=dimension, then=then, expects=expects,
                                 same=same, counts=counts, ends=ends, ranges=ranges,
                                 entities_at=entities_at, movers=movers,
-                                same_blocks=same_blocks)
+                                same_blocks=same_blocks, emptied=emptied)
     if faults:
         for fault in faults:
             print(f"  found: {fault}")
@@ -8897,7 +9475,8 @@ def run_seeded(args, parser) -> int:
         return 1
     print("every block entity and entity of each box stands as the world stores "
           "it, and every count, block and sameness asked is held"
-          + (", and every entity asked where it stands" if entities_at or movers else ""))
+          + (", and every entity asked where it stands" if entities_at or movers
+             or emptied else ""))
     if args.vendor:
         text = json.dumps(seeded_record(results[0]), indent=1, sort_keys=True) + "\n"
         pm.write_files([(args.vendor, text)])
@@ -8918,7 +9497,7 @@ def _check_arguments(args, parser) -> None:
     if args.mirrored and not args.frame:
         parser.error("--mirrored goes with --frame")
     for flag in ("put", "holds", "holds_at", "holds_between", "then", "expect", "same",
-                 "same_blocks", "entity_at", "mover"):
+                 "same_blocks", "entity_at", "mover", "emptied"):
         if getattr(args, flag):
             parser.error(f"--{flag.replace('_', '-')} goes with --seeded")
     if args.wait is not None or args.vendor:
@@ -9024,6 +9603,8 @@ def main(argv=None) -> int:
         return run_make_harvests(args, parser)
     if args.make_stalls is not None:
         return run_make_stalls(args, parser)
+    if args.make_cargo is not None:
+        return run_make_cargo(args, parser)
     if args.seeded:
         return run_seeded(args, parser)
     _check_arguments(args, parser)
@@ -9154,6 +9735,13 @@ def main(argv=None) -> int:
     account: dict = {}
     motion = [fault for case in cases
               for fault in pm.motion_faults(judgments[case.id], account)[0]]
+    # Gate 9: containment, held as the probe holds it over every case judged
+    # -- a planned case's trips exactly its plan's, its sweep recorded with
+    # nothing keyed left alive and nothing made by a discard, and rule 2 over
+    # a case that plans nothing -- so a verdict of a layout that plans
+    # entities or a charge is recorded only from a run that held it.
+    containment = [fault for case in cases
+                   for fault in pm.gate9_faults(ran["judges"][case.id], account)]
 
     # What the game did.
     status = 0
@@ -9202,6 +9790,10 @@ def main(argv=None) -> int:
         print(f"  gate 8: {fault}")
     if motion:
         status = 1
+    for fault in containment:
+        print(f"  {fault}" if fault.startswith("gate 9:") else f"  gate 9: {fault}")
+    if containment:
+        status = 1
     # A layout that moves, under a scenario that reads no pose, is replayed
     # by nothing in gate 8: said, so such a run does not read as one with no
     # piston in it. The note itself refuses nothing. Where the circuit
@@ -9223,12 +9815,18 @@ def main(argv=None) -> int:
               f"this run, and a verdict is recorded only where the motion model "
               f"follows every pose the game left; {os.path.basename(args.record)} "
               f"left as it stands")
+    elif args.record and containment:
+        print(f"not recorded: gate 9 found {_count(len(containment), 'fault', 'faults')} "
+              f"in this run, and a verdict is recorded only where every copy was held "
+              f"contained; {os.path.basename(args.record)} left as it stands")
     elif args.record:
         status = max(status, _record(args, cases, judgments, header, existing,
                                      frame=frame, chunks=chunks, level_dat=level_dat,
                                      site=site_origin if residues else None))
     if account.get("cases"):
         print(pm.account_line(account))
+    if account.get("planned"):
+        print(pm.gate9_line(account))
     return status
 
 

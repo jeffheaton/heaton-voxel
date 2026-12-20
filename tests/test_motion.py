@@ -1906,6 +1906,312 @@ class FlightTests(unittest.TestCase):
                     motion.flight(view, cycle, step, limit=limit)
 
 
+TNT = "minecraft:tnt[unstable=false]"
+REDSTONE_BLOCK = "minecraft:redstone_block"
+#: The bomber's fuse repeater (DESIGN 4.3, later group 11): toward north,
+#: so its input is south (its ``facing``) and it powers the obsidian north
+#: of it, and the twin's, turned round, unpowered.
+FUSE = "minecraft:repeater[delay=1,facing=south,locked=false,powered=true]"
+FUSE_TURNED = "minecraft:repeater[delay=1,facing=north,locked=false,powered=false]"
+
+
+def _bomber(d, *, twin=False):
+    """The bomber's cells written by hand (DESIGN 4.3): the level layout,
+    a charge under the lead half's far slime at ``(4, 0, 1)``, and at the
+    far dock the fuse -- obsidian at ``(d + 4, 0, 2)`` beside the cell the
+    charge lands in, a repeater powering it from ``(d + 4, 0, 3)`` on
+    obsidian, and a block of redstone feeding the repeater; the twin's
+    repeater turned round."""
+    return _level(d, extra={at(4, 0, 1): TNT, at(d + 4, 0, 2): OBSIDIAN,
+                            at(d + 4, 0, 3): FUSE_TURNED if twin else FUSE,
+                            at(d + 4, -1, 3): OBSIDIAN,
+                            at(d + 4, 0, 4): REDSTONE_BLOCK})
+
+
+def _box(d):
+    return [at(x, y, z) for x in range(-1, d + 8) for y in range(-2, 4)
+            for z in range(-1, 6)]
+
+
+class ChargeTests(unittest.TestCase):
+    """``flight`` primes a charge a travel sets down beside a cell a
+    neighbor signal reaches (``TntBlock.onPlace`` 13-35, javap, 26.4): its
+    cell becomes air and ``Flown.primed`` names the cycle, the travel and
+    the cell. ``apply`` is unchanged."""
+
+    def holds(self, view, cells, box):
+        want = view_of(cells)
+        wrong = [cell for cell in box if view.state(cell) != want.state(cell)]
+        self.assertEqual(wrong, [])
+
+    def test_a_flown_primes_nothing_unless_it_says_so(self):
+        self.assertEqual(motion.Flown._field_defaults, {"primed": ()})
+        self.assertEqual(motion.Flown._fields[-1], "primed")
+        flown = motion.flight(view_of(_level(3)), LEVEL_OUT, (1, 0, 0), limit=8)
+        self.assertEqual(flown.primed, ())
+
+    def test_a_charge_pushed_beside_a_block_of_redstone_is_primed_there(self):
+        """A piston pushes a charge one cell, beside a block of redstone:
+        primed at that travel, its cell air in the travel's view and the
+        flight's, while the cells ``apply`` wrote still hold it."""
+        cells = {O: PISTON, at(1): TNT, at(2, 0, 1): REDSTONE_BLOCK}
+        flown = motion.flight(view_of(cells), ((O, True),), (0, 0, 0), limit=1)
+        self.assertEqual((flown.cycles, flown.torn, flown.stop), (1, "", None))
+        self.assertEqual(flown.primed, ((1, 1, at(2)),))
+        done = flown.replayed[0]
+        self.assertEqual(done.cells[at(2)], state(TNT))
+        self.assertEqual(done.view.state(at(2)).name, "minecraft:air")
+        self.assertEqual(flown.view.state(at(2)).name, "minecraft:air")
+        self.assertEqual(flown.view.state(at(1)), state(
+            "minecraft:piston_head[facing=east,short=false,type=normal]"))
+        # apply is unchanged: it sets the charge down and primes nothing.
+        pushset = motion.resolve(view_of(cells), O, extending=True)
+        self.assertEqual(motion.apply(view_of(cells), pushset)[at(2)], state(TNT))
+
+    def test_a_charge_beside_unpowered_obsidian_or_none_is_not_primed(self):
+        """Obsidian beside a block of redstone is not powered by it, so a
+        charge beside that obsidian stays; and a charge set down where no
+        signal reaches stays."""
+        for extra in ({at(2, 0, 1): OBSIDIAN, at(2, 0, 2): REDSTONE_BLOCK}, {}):
+            with self.subTest(extra=extra):
+                cells = {O: PISTON, at(1): TNT, **extra}
+                flown = motion.flight(view_of(cells), ((O, True),), (0, 0, 0),
+                                      limit=1)
+                self.assertEqual(flown.primed, ())
+                self.assertEqual(flown.view.state(at(2)), state(TNT))
+
+    def test_a_charge_resting_beside_a_signal_is_not_primed_by_a_travel_that_leaves_it(self):
+        """Only a cell a travel sets a charge down in is asked: a charge the
+        flight does not move is not, though a signal reaches it (the
+        signal model's rest rule names it ``primed``; the flight follows
+        no update)."""
+        cells = {O: PISTON, at(1): STONE, at(5): TNT, at(6): REDSTONE_BLOCK}
+        flown = motion.flight(view_of(cells), ((O, True),), (0, 0, 0), limit=1)
+        self.assertEqual(flown.primed, ())
+        self.assertEqual(flown.view.state(at(5)), state(TNT))
+
+    def test_the_bomber_flies_out_spent_and_home_empty(self):
+        """The charge rides under the lead slime and lands beside the
+        powered obsidian at the first travel of the last cycle: primed
+        there and at no other travel. The engine docks with its charge
+        gone, flies home, and stands at rest less the charge's cell."""
+        for d in (2, 3, 4, 6):
+            with self.subTest(d=d):
+                cells = _bomber(d)
+                out = motion.flight(view_of(cells), LEVEL_OUT, (1, 0, 0), limit=d + 4)
+                self.assertEqual((out.cycles, out.torn), (d, ""))
+                self.assertEqual(out.stop.at, at(d + 5, 1, 1))
+                self.assertEqual(out.primed, ((d, 1, at(d + 4, 0, 1)),))
+                lands = 4 * (d - 1)
+                self.assertEqual(out.replayed[lands].cells[at(d + 4, 0, 1)], state(TNT))
+                for c in range(1, d):
+                    carried = out.replayed[4 * c - 1].view
+                    self.assertEqual(carried.state(at(4 + c, 0, 1)), state(TNT), c)
+                docked = {c: b for c, b in cells.items()
+                          if c not in _engine(0) and c != at(4, 0, 1)}
+                self.holds(out.view, {**docked, **_engine(d)}, _box(d))
+                back = motion.flight(out.view, _level_back(d), (-1, 0, 0),
+                                     limit=d + 4)
+                self.assertEqual((back.cycles, back.torn, back.primed), (d, "", ()))
+                rest = {c: b for c, b in cells.items() if c != at(4, 0, 1)}
+                self.holds(back.view, rest, _box(d))
+
+    def test_the_twin_carries_its_charge_out_and_home(self):
+        """The fuse's repeater turned round: the obsidian is never powered,
+        so the charge rides to the far dock and home again, primed nowhere."""
+        for d in (2, 3, 6):
+            with self.subTest(d=d):
+                cells = _bomber(d, twin=True)
+                out = motion.flight(view_of(cells), LEVEL_OUT, (1, 0, 0), limit=d + 4)
+                self.assertEqual((out.cycles, out.torn, out.primed), (d, "", ()))
+                docked = {c: b for c, b in cells.items()
+                          if c not in _engine(0) and c != at(4, 0, 1)}
+                self.holds(out.view, {**docked, **_engine(d),
+                                      at(d + 4, 0, 1): TNT}, _box(d))
+                back = motion.flight(out.view, _level_back(d), (-1, 0, 0),
+                                     limit=d + 4)
+                self.assertEqual((back.cycles, back.torn, back.primed), (d, "", ()))
+                self.holds(back.view, cells, _box(d))
+
+    def test_a_charge_whose_signal_cannot_be_said_tears_the_flight(self):
+        """The twin's charge lands beside a cell not read, and nothing
+        known gives it a signal: the flight is torn at that travel, as by
+        a travel that cannot be judged, the charge left where it landed."""
+        d = 3
+        cells = _bomber(d, twin=True)
+        box = {cell: "minecraft:air" for cell in _box(d)}
+        del box[at(d + 4, -1, 1)]
+        flown = motion.flight(view_of({**box, **cells}, elsewhere=None),
+                              LEVEL_OUT, (1, 0, 0), limit=8)
+        self.assertEqual((flown.cycles, flown.stop, flown.primed), (d - 1, None, ()))
+        self.assertTrue(flown.torn.startswith(
+            f"cycle {d}, travel 1: whether the charge it sets down at "
+            f"{at(d + 4, 0, 1)} is primed cannot be judged: "), flown.torn)
+        self.assertIn(f"{at(d + 4, -1, 1)} is not in the plan", flown.torn)
+        self.assertEqual(flown.view.state(at(d + 4, 0, 1)), state(TNT))
+        self.assertIsInstance(flown.replayed[-1].result, motion.PushSet)
+        # Where a powered neighbor is known, an unread one does not matter.
+        rule = motion.flight(view_of({**box, **_bomber(d)}, elsewhere=None),
+                             LEVEL_OUT, (1, 0, 0), limit=8)
+        self.assertEqual((rule.torn, rule.primed), ("", ((d, 1, at(d + 4, 0, 1)),)))
+
+
+class FlightSignalTests(unittest.TestCase):
+    """``flight_signals``: at every pose of a flight, no piston of the
+    engine and no cell over one is beside a cell a signal of the world's
+    reaches (DESIGN W3, the pilot's ``fuse_faults`` asked of the model)."""
+
+    def test_the_flyer_and_the_bomber_find_nothing(self):
+        """The engine's own observers power its pistons, which is how it
+        flies; with the engine taken out, nothing of the world's reaches
+        them, and the bomber's fuse is beside no piston nor cell over one,
+        out or home."""
+        for name, cells in (("slime", _level(3)), ("honey", _level(3, HONEY)),
+                            ("bomber 2", _bomber(2)), ("bomber 6", _bomber(6)),
+                            ("twin 3", _bomber(3, twin=True))):
+            with self.subTest(name):
+                view = view_of(cells)
+                out = motion.flight(view, LEVEL_OUT, (1, 0, 0), limit=12)
+                self.assertEqual(out.torn, "")
+                self.assertEqual(motion.flight_signals(view, out), {})
+                back = motion.flight(out.view, _level_back(out.cycles), (-1, 0, 0),
+                                     limit=12)
+                self.assertEqual(back.torn, "")
+                self.assertEqual(motion.flight_signals(out.view, back), {})
+        view = view_of(_upright(3))
+        up = motion.flight(view, UPRIGHT_UP, (0, 1, 0), limit=8)
+        self.assertEqual(motion.flight_signals(view, up), {})
+
+    def test_a_block_of_redstone_beside_a_pistons_quasi_cell_is_found(self):
+        """A block of redstone at ``(4, 2, 2)``, beside ``(4, 2, 1)``: the
+        cell over the trailing piston once it stands at ``(4, 1, 1)``,
+        after the second cycle. Nothing else of the engine comes beside it."""
+        d = 3
+        view = view_of(_level(d, extra={at(4, 2, 2): REDSTONE_BLOCK}))
+        flown = motion.flight(view, LEVEL_OUT, (1, 0, 0), limit=8)
+        self.assertEqual((flown.cycles, flown.torn), (d, ""))
+        self.assertEqual(motion.flight_signals(view, flown), {
+            at(4, 2, 1): "(4, 2, 1) is over a piston of the engine at (4, 1, 1) at "
+                         "a pose of its flight, and a signal of the world's reaches "
+                         "(4, 2, 1), which powers that piston"})
+
+    def test_a_signal_beside_a_pistons_own_cell_is_found(self):
+        """Obsidian at ``(4, 1, 2)`` powered by a lever on it, beside
+        ``(4, 1, 1)``, where the trailing piston stands after the second
+        cycle: the slime passing beside it drags nothing immovable, so the
+        engine flies as before and the piston's cell is found."""
+        d = 3
+        view = view_of(_level(d, extra={
+            at(4, 1, 2): OBSIDIAN,
+            at(4, 1, 3): "minecraft:lever[face=wall,facing=south,powered=true]"}))
+        flown = motion.flight(view, LEVEL_OUT, (1, 0, 0), limit=8)
+        self.assertEqual((flown.cycles, flown.torn), (d, ""))
+        faults = motion.flight_signals(view, flown)
+        self.assertEqual(list(faults), [at(4, 1, 1)])
+        self.assertEqual(faults[at(4, 1, 1)],
+                         "a piston of the engine stands at (4, 1, 1) at a pose of its "
+                         "flight, and a signal of the world's reaches (4, 1, 1)")
+
+    def test_a_lever_on_is_a_signal_of_the_worlds(self):
+        """The launch lever thrown on before the flight powers its obsidian,
+        which is beside no piston: still nothing. Moved so that its
+        obsidian stands under the cell the lead piston rests in, it is
+        found there."""
+        d = 3
+        on = "minecraft:lever[face=wall,facing=south,powered=true]"
+        cells = _level(d, extra={at(0, 1, 1): on})
+        view = view_of(cells)
+        flown = motion.flight(view, LEVEL_OUT, (1, 0, 0), limit=8)
+        self.assertEqual(motion.flight_signals(view, flown), {})
+        under = _level(d, extra={at(3, 0, 0): OBSIDIAN,
+                                 at(3, 0, -1): "minecraft:lever[face=wall,"
+                                               "facing=north,powered=true]"})
+        view = view_of(under)
+        flown = motion.flight(view, LEVEL_OUT, (1, 0, 0), limit=8)
+        self.assertEqual((flown.cycles, flown.torn), (d, ""))
+        self.assertEqual(list(motion.flight_signals(view, flown)), [at(3, 1, 0)])
+
+    def test_a_signal_through_the_engines_own_slime_is_found(self):
+        """A lit torch on stone at ``(6, 0, 1)`` powers the slime the lead
+        half carries over it, strongly, and slime conducts, so the pistons
+        beside that slime are powered as it passes: the engine's slime is
+        asked where it stands, never taken out with the engine."""
+        d = 3
+        view = view_of(_level(d, extra={
+            at(6, -1, 1): STONE, at(6, 0, 1): "minecraft:redstone_torch[lit=true]"}))
+        flown = motion.flight(view, LEVEL_OUT, (1, 0, 0), limit=8)
+        self.assertEqual((flown.cycles, flown.torn), (d, ""))
+        faults = motion.flight_signals(view, flown)
+        self.assertEqual(list(faults), [at(5, 1, 1), at(6, 1, 0)])
+        self.assertEqual(faults[at(6, 1, 0)],
+                         "a piston of the engine stands at (6, 1, 0) at a pose of its "
+                         "flight, and a signal of the world's reaches (6, 1, 0)")
+
+    def test_a_source_the_engine_carries_is_its_own(self):
+        """A block of redstone the piston pushes stands before it at the
+        start: a source of the engine's, taken out, so nothing is found.
+        Beside the piston, where no travel moves it, it is the world's."""
+        carried = {O: PISTON, at(1): REDSTONE_BLOCK}
+        view = view_of(carried)
+        flown = motion.flight(view, ((O, True),), (0, 0, 0), limit=1)
+        self.assertEqual((flown.cycles, flown.torn), (1, ""))
+        self.assertEqual(motion.flight_signals(view, flown), {})
+        beside = {O: PISTON, at(1): STONE, at(0, 0, 1): REDSTONE_BLOCK}
+        view = view_of(beside)
+        flown = motion.flight(view, ((O, True),), (0, 0, 0), limit=1)
+        self.assertEqual(list(motion.flight_signals(view, flown)), [O])
+
+    def test_a_block_a_later_travel_lands_in_is_the_worlds_until_then(self):
+        """A piston pushes an upright piston beside a lit torch; a second
+        travel then pushes stone into the torch's cell. The torch stands
+        beside the pushed piston after the first travel, and is found
+        there: the cell a later travel lands in is not the engine's before
+        it does."""
+        north = at(2, 0, 3)
+        cells = {O: PISTON, at(1): "minecraft:piston[extended=false,facing=up]",
+                 at(2, 0, 1): "minecraft:redstone_torch[lit=true]",
+                 at(2, 0, 2): STONE,
+                 north: "minecraft:piston[extended=false,facing=north]"}
+        view = view_of(cells)
+        flown = motion.flight(view, ((O, True), (north, True)), (0, 0, 0), limit=1)
+        self.assertEqual((flown.cycles, flown.torn), (1, ""))
+        self.assertEqual(flown.replayed[1].result.to_destroy, (at(2, 0, 1),))
+        self.assertEqual(list(motion.flight_signals(view, flown)), [at(2)])
+
+    def test_a_flight_blocked_at_once_still_asks_its_piston(self):
+        """Obsidian in the lead half's way stops the flight before its
+        first travel goes; the trailing piston that travel names is still
+        asked at the start, and a block of redstone beside it found."""
+        view = view_of(_level(3, extra={at(5, 1, 1): OBSIDIAN,
+                                        at(2, 1, 2): REDSTONE_BLOCK}))
+        flown = motion.flight(view, LEVEL_OUT, (1, 0, 0), limit=8)
+        self.assertEqual(flown.cycles, 0)
+        self.assertIsNotNone(flown.stop)
+        self.assertEqual(list(motion.flight_signals(view, flown)), [at(2, 1, 1)])
+
+    def test_what_cannot_be_said_is_a_fault_with_why(self):
+        d = 3
+        cells = _bomber(d)
+        box = {cell: "minecraft:air" for cell in _box(d)}
+        del box[at(4, 3, 1)]
+        view = view_of({**box, **cells}, elsewhere=None)
+        flown = motion.flight(view, LEVEL_OUT, (1, 0, 0), limit=8)
+        self.assertEqual(flown.torn, "")
+        faults = motion.flight_signals(view, flown)
+        self.assertEqual(list(faults), [at(4, 2, 1)])
+        self.assertTrue(faults[at(4, 2, 1)].startswith(
+            "(4, 2, 1) is over a piston of the engine at (4, 1, 1) at a pose of its "
+            "flight: whether a signal of the world's reaches (4, 2, 1) cannot be "
+            "said: (4, 3, 1) is not in the plan"), faults[at(4, 2, 1)])
+
+    def test_what_is_no_flown_is_refused(self):
+        view = view_of(_level(3))
+        for given in (None, [], motion.replay(view, LEVEL_OUT)):
+            with self.subTest(given=type(given).__name__):
+                with self.assertRaises(NBTError):
+                    motion.flight_signals(view, given)
+
+
 class DescribeTests(unittest.TestCase):
     """``describe``: a replay in words, ending with ``D7``."""
 
@@ -2006,6 +2312,21 @@ class DescribeTests(unittest.TestCase):
                              limit=2)
         self.assertEqual(motion.describe(torn).splitlines()[1:],
                          ["no travels", motion.D7])
+
+    def test_a_flight_names_each_charge_it_primed(self):
+        """One line a primed charge, before ``D7``, counted as the first
+        line counts; a flight that primes none has none."""
+        flown = motion.flight(view_of(_bomber(3)), LEVEL_OUT, (1, 0, 0), limit=8)
+        lines = motion.describe(flown).splitlines()
+        self.assertEqual(lines[-2], "cycle 3, travel 1: the charge set down at "
+                                    "(7, 0, 1) is primed: a neighbor signal reaches "
+                                    "it, so the game takes the block away, a primed "
+                                    "TNT in its place, which nothing here follows")
+        self.assertEqual(lines[-1], motion.D7)
+        twin = motion.flight(view_of(_bomber(3, twin=True)), LEVEL_OUT, (1, 0, 0),
+                             limit=8)
+        self.assertFalse(any("primed" in line for line in
+                             motion.describe(twin).splitlines()))
 
     def test_what_is_no_replay_is_refused(self):
         for given in ("text", 5, [1]):

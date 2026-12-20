@@ -17,7 +17,7 @@ runtime.
 | `probe_level.py` | `fixtures/level_stage.json`, written only when `craft.motion` and the piston's rules in `craft.redstone` give the game's own answer to every question it asks, over the grid level and inside the test server, and the re-asked cases of `fixtures/redstone.json` come back as committed (the level stage, below) |
 | `probe_contents.py` | `fixtures/contents.json` and `heaton_voxel/craft/contents_facts.py`, from 26.2, 26.3 and 26.4: what each block-entity kind holds empty, every case of the corpus parsed and saved twice, the comparator sweep, the newest game's fixer's reading of every older game's case, and, in the newest game's test server, item frames, minecarts and paintings; written only when every gate holds, `contents_facts.py` last (below) |
 | `probe_machines.py` | `fixtures/machines/<family>.json` -- `bench`, the rig families `parts` and `motion`, and the catalog's `adders`, `amenities`, `bamboos`, `bolts`, `bookkeys`, `canes`, `clocks`, `displays`, `doors`, `doors3`, `doors4`, `droppers`, `entrances`, `flipflops`, `flyers`, `gourds`, `halls`, `harvesters`, `itemways`, `jebs`, `lifts`, `lights`, `locks`, `memories`, `notes`, `paintings`, `pistons`, `rams`, `sensors`, `shows`, `smelters`, `sorters`, `stations` and `vaults` -- and `heaton_voxel/craft/build/machines/proven.py`, from machines run in the game's test server, written only when every gate holds (the machine bench, below), and, with `--canned`, `fixtures/machines/canned/` |
-| `bench_machine.py` | `fixtures/machines/seeded/` (`hopper_run.json`, `away.json`, `slices.json`, `machines.json`, `clocks.json`, `doors.json`, `farms.json`, `flyers.json`, `passages.json`, `memories.json`, `lifts.json`, `shows.json`, `harvests.json`, `stalls.json`), with `--seeded --vendor` over a world `--make-seeded`, `--make-slices`, `--make-machines`, `--make-clocks`, `--make-doors`, `--make-farms`, `--make-flyers`, `--make-passages`, `--make-memories`, `--make-lifts`, `--make-shows`, `--make-harvests` or `--make-stalls` made; otherwise nothing of the repository: a machine standing in a world, or a schematic, run in the test server beside the signal model's reading of it, held to gate 8 where it moves, and with `--record` a bench file a session's Builder reads (the machine bench, below) |
+| `bench_machine.py` | `fixtures/machines/seeded/` (`hopper_run.json`, `away.json`, `slices.json`, `machines.json`, `clocks.json`, `doors.json`, `farms.json`, `flyers.json`, `passages.json`, `memories.json`, `lifts.json`, `shows.json`, `harvests.json`, `stalls.json`, `cargo.json`), with `--seeded --vendor` over a world `--make-seeded`, `--make-slices`, `--make-machines`, `--make-clocks`, `--make-doors`, `--make-farms`, `--make-flyers`, `--make-passages`, `--make-memories`, `--make-lifts`, `--make-shows`, `--make-harvests`, `--make-stalls` or `--make-cargo` made; otherwise nothing of the repository: a machine standing in a world, or a schematic, run in the test server beside the signal model's reading of it, held to gate 8 where it moves, and with `--record` a bench file a session's Builder reads (the machine bench, below) |
 | `generate_wall_cover.py` | `heaton_voxel/wall_cover.py` and its C# twin |
 | `generate_connect_faces.py` | `heaton_voxel/connect_faces.py` and its C# twin, from the probe's output (no game needed) |
 | `generate_heightmap_blocks.py` | `heaton_voxel/heightmap_blocks.py` and its C# twin, from the probe's output (no game needed) |
@@ -1436,6 +1436,26 @@ nothing.
 | `bench_machine.py --make-stalls`, then its `--seeded`, twice | the server 5.4 s and 5.3 s | development runs over two worlds made the same way: one launch each, 4 boxes, 13 steps after no puts, every count, block and sameness asked holding and every entity asked where it stands; 223,013 and 223,198 bytes, to scratch |
 | the same, with `--vendor` | 0.46 s and 6.16 s | the server 5.3 s, the same boxes, steps and holds; wrote `fixtures/machines/seeded/stalls.json`, 226,183 bytes |
 
+The later track's eleventh group's runs, on 2026-12-20, each through the
+game lock at `--version 26.4` on the driver H1 froze (`65a6f7373fb8`),
+used as frozen, and each family vendored by its own run, `unloads` first.
+No driver step was added, so no family moved another: the steward's
+digests of the tree before and after each run found only the files that
+run writes changed. The development runs wrote nothing.
+
+| run | took | what ran |
+| --- | --- | --- |
+| `probe_redstone.py --check` | 61 s | the twenty-two sweeps and `tnt_update`, 87,661 cases, every answer asked agreeing, `tnt_update` new and the twenty-two as committed; 4,067,918 bytes composed, nothing written |
+| `probe_redstone.py` | 68 s | the write: 2,544 cases kept, 64 of `tnt_update` over 8 strata, `fixtures/redstone.json` 4,067,918 bytes; its `--check` after it 79 s, the game answering in 18.7 s, every sweep as committed |
+| `probe_level.py --older 26.3 --older 26.2 --check` | 81 s | 964,942 answers over the grid and 971,792 inside the test server, 938,696 of them of the `ServerLevel` itself, every one as committed; nothing written |
+| `--family unloads --launches 1 --repeats 1` | 35 s | one launch of 31.1 s, 1 batch, 237 chunks: 40 cases, one copy each, every rule case held and its twin failing; `gate 9: 40 cases contained, 0 tripped as built`; nothing written |
+| `--family stores --launches 1 --repeats 1` | 67 s | one launch of 63.1 s, 1 batch, 2,328 chunks: 32 cases, one copy each; `gate 9: 32 cases contained, 0 tripped as built`; nothing written |
+| `--family bombers --launches 1 --repeats 1` | 61 s | one launch of 57.4 s, 32 batches, 2,098 chunks: 32 cases, one copy each; `gate 8: 0 travels of 32 cases replayed, 64 flights, 0 still poses with none`, `gate 9: 32 cases contained, 0 tripped as built`; nothing written |
+| `--family unloads` | 94 s | two launches of 42.9 s and 46.7 s under bounds of 1,845 s and 1,843 s, 4 batches each, 826 and 753 chunks, no players: 40 cases, 10 copies each at ten interior classes, one copy an execution, the station of 1, 2, 3 and 12 units 10 of 10 in every frame, one trace a frame, `arrived` 19, 31, 44 and 156, `all_in_chest` 235, 247, 260 and 372, `home` 268, 291, 317 and 541 and the empty trip 24, 35, 48 and 160 each way, every wake 0, and its twin at 1 0, failing at `home_again`; `gate 9: 40 cases contained, 0 tripped as built`; wrote `fixtures/machines/unloads.json` (1,428,083 bytes) and `proven.py` |
+| `--family stores --heap 24G` | 1,684 s | two launches of 657.3 s and 754.2 s under bounds of 4,031 s and 4,038 s, 32 batches each, 69,023 and 69,261 chunks, no players: 32 cases, 2,720 copies each at all 256 classes and 16 seams, the hall of 1, 2 and 3 kinds 2,720 of 2,720 in every frame, `overflow` 266, 273 and 280, `home` 292 and `torch_dark` 293, every wake 0, and its twin at 1 0, its first bay's chest gaining nothing; `gate 9: 32 cases contained, 0 tripped as built`; wrote `fixtures/machines/stores.json` (1,254,958 bytes) and `proven.py` |
+| `--family bombers --heap 24G` | 900 s | two launches of 438.0 s and 413.1 s under bounds of 3,795 s and 3,796 s, 32 batches each, one case a batch, 61,155 and 61,196 chunks, no players: 32 cases, 2,720 copies each, the bomber at 2, 3 and 4 2,720 of 2,720 in every frame, `primed` 4, `out_1` 10, `back_1` 24, 34 and 44 and `spent` 25, 35 and 45, every wake 0, and its twin at 3 0, failing at `primed`; `gate 8: 0 travels of 32 cases replayed, 64 flights, 0 still poses with none`, `gate 9: 32 cases contained, 0 tripped as built`; wrote `fixtures/machines/bombers.json` (1,754,945 bytes) and `proven.py`, then 1,297,560 bytes: 1,836 verdicts over 471 layouts, the 1,732 before the group each as it was, `PLAYED` twenty-two entries, `CLASSES` two classes and `TILINGS` twenty-three |
+| `bench_machine.py --make-cargo`, then its `--seeded` with `--vendor` | 0.68 s and 5.79 s | the world made, `finish()` leaving 55 findings not judged, the halls at classes 15 and 3; then one launch, the server 5.2 s, 4 boxes over 2 region files, 12 steps after no puts and a wait of 20 ticks, its 36 `--holds-at`, 12 `--expect`, 4 `--entity-at` and 4 `--emptied` holding; wrote `fixtures/machines/seeded/cargo.json`, 262,318 bytes, 49 events and 6 reads of each box |
+
 ### `bench_machine.py`
 
 ```bash
@@ -1456,7 +1476,7 @@ python tools/bench_machine.py <world> --seeded --box ... [--box ...]
     [--same NAME NAME X0 Y0 Z0 X1 Y1 Z1 ...]
     [--same-blocks NAME NAME X0 Y0 Z0 X1 Y1 Z1 ...]
     [--entity-at NAME X Y Z TYPE [resting] [PATH=VALUE ...] ...]
-    [--mover TYPE X Y Z X Y Z ...]
+    [--mover TYPE X Y Z X Y Z ...] [--emptied TYPE X Y Z ...]
     [--box-ends X0 Y0 Z0 X1 Y1 Z1 ...] [--vendor PATH]
 python tools/bench_machine.py --make-seeded DIR [--away]
 python tools/bench_machine.py --make-slices DIR
@@ -1471,6 +1491,7 @@ python tools/bench_machine.py --make-lifts DIR
 python tools/bench_machine.py --make-shows DIR
 python tools/bench_machine.py --make-harvests DIR
 python tools/bench_machine.py --make-stalls DIR
+python tools/bench_machine.py --make-cargo DIR
 ```
 
 The shipped verdict table holds the layouts `probe_machines.py` vendored. A
@@ -1560,10 +1581,34 @@ at, stands one more copy an execution at the site's residue, gate 8 holding
 the flight poses the file carries. The session then writes the circuit read
 back from that schematic, under `Builder(verdicts=OUT.json)` from a
 worksite's builder with `allow_destruction=True`, since the verdict is
-pinned to its digest and not the rule's. The route has been taken as far
-as a dry run only -- `tests/test_bench_machine.py`'s
+pinned to its digest and not the rule's. For a flyer the route has been
+taken as far as a dry run only -- `tests/test_bench_machine.py`'s
 `FlyerSchematicTests`, a flyer of distance 70 placed facing west at a
-seamed site -- and never run in the game.
+seamed site -- and never run in the game. **It was first run in the game
+for the bomber** (the later track's eleventh group's G-5, a development
+run on 2026-12-20 whose record is kept in the notes, never here):
+`Bomber(6).bench()`, its obsidian shell round it, stood unturned at the
+frame origin (8, 64, -8) -- the machine's own box at an interior class,
+its shell's box seamed, residue 0xfe1e0 -- saved as a schematic, its
+`sortie` as the scenario file, and `--schematic bomber.schem --scenario
+sortie.json --site 8 64 -8 --frames identity --name Bomber --record
+bomber-site.json`: two launches of one batch each, 2,426 and 2,404
+chunks, no players, the servers 55.4 s and 72.8 s and the whole command
+132 s, the case passing in 2,730 copies of
+2,730 at all 256 classes and 17 residues, the site's among them, ending
+`gate 8: 0 travels of 1 cases replayed, 2 flights, 0 still poses with
+none` and `gate 9: 1 cases contained, 0 tripped as built`. With that file
+merged (`proof.merged_verdicts`), `proof_of` asked through
+`proof_subject` of `Bomber(6)` at that origin gives `run, 26.4` at the
+seamed residue, where the shipped table gives `static`. `--site` is the frame origin
+the layout will stand at, never the low corner of the shelled box: the
+route takes the shell's box, and so its residue, from the layout turned by
+a frame at that origin, as the writer does. **The route holds
+gate 8 and gate 9 both** (above): the first development run of the same
+command, before the fix, held gate 8 alone, so until then the record of an
+explosive plan was not held to containment, where every run of every
+family is; a second, after it, its servers 26.3 s and 27.2 s, held both,
+and all three recorded the same bytes.
 
 **Running.** The cases compile as `probe_machines.py` compiles a catalog
 rule's, under the rule `--name` (`bench` unless named), family `"local"`,
@@ -1593,7 +1638,18 @@ case whose scenario reads no pose gives gate 8 nothing to compare and no
 closing line, and where its layout holds a piston the run says so, once a
 scenario -- `gate 8: the layout holds a piston and <scenario> reads no
 pose, ...` -- since a verdict of it is of a moving layout the motion model
-never followed; that refuses nothing. The bench's rule table for comparing
+never followed; that refuses nothing. **Then gate 9**, containment, as the
+probe holds it over every case judged (`probe_machines.gate9_faults`,
+sharing that account): a case whose scenario plans entities or a charge
+must trip exactly its plan's `trips` and record its sweep with nothing
+keyed left alive and nothing a discard made, and a case that plans
+nothing must carry no key, sweep or event of H1's ops (rule 2); each
+fault is printed as `gate 9: <fault>` and the run exits 1, and a run that
+judged a planned case ends with the probe's own line
+(`probe_machines.gate9_line`), `gate 9: <n> cases contained, <t> tripped
+as built`. Gate 9 came to the bench with the later track's eleventh
+group: before it, a bench record of a layout that plans entities or a
+charge was held to gate 8 alone. The bench's rule table for comparing
 reads `redstone.ARM_RESTS` beside the families and the containers, so a
 piston's arm and a moving piston each have a rest rule. `--quick` is one
 launch of one repeat, a positional case at the diagonal's sixteen classes
@@ -1645,7 +1701,12 @@ composed text that does not read back through
 `scenario.read_local_verdicts`, are refused, and nothing is written; and
 so is a run in which gate 8 found a fault -- `not recorded: gate 8 found <n>
 fault(s) ...`, exit 1 -- since a verdict is held to the motion model as a
-vendored one is. A case
+vendored one is, and so is one in which gate 9 found a fault -- `not
+recorded: gate 9 found <n> fault(s) ...`, exit 1 -- since a verdict is
+recorded only where every copy was held contained
+(`tests/test_bench_machine.py`'s
+`test_a_fault_gate_9_finds_exits_1_and_refuses_record` and
+`test_the_real_gate_9_holds_rule_2_over_a_case_that_plans_nothing`). A case
 is written only where the game's verdict is a pass whose copies left one
 trace; any other is printed as not recorded. The file is a family fixture of
 family `"local"`, its header the game, DataVersion, feature flags,
@@ -2366,12 +2427,57 @@ world's own. `tests/test_bench_machine.py`'s `EntityAskTests` and
 reads, and its `StallsWorldTests` the world and its command;
 `tests/test_group10_runs.py`'s `SeededStallsTests` judges the vendored
 file again over the world `stalls_world` makes now.
+`--make-cargo DIR` (`cargo_world(directory)`) makes a copy of
+`fixtures/v26_4/` padded with finished air chunks as the stalls' world is
+(`CARGO_PADDING`), and writes, by `Builder.machine` at the default
+`proof=`, unturned and apart (`CARGO_AT`), the later track's eleventh
+group's unload station of 3 units at `run` and of 6 at `tiled`, and its
+storage hall of the sample's three kinds at `run` and of five kinds --
+those, `stock.STRAY_ELSE` and `stock.COUNTER`, whose bays the fixed load
+leaves empty -- at `tiled`, each hall at an interior class, each cart
+loaded at home. **No bomber** (`CARGO_NO_BOMBER`, which the making
+prints): protocol 1 has no fuse guard, so a seeded charge would have to
+stand in its shell, and no Builder writes a shelled circuit; the bomber's
+runs are `bombers.json`'s and the seamed-site route's. Then `finish()`
+and the save, refused as the writer refuses and for anything `finish()`
+finds but what each machine leaves to the game (`CARGO_LEFT`). It prints
+each box, each site and the `--seeded` command that works them in place
+(`cargo_command`, `cargo_steps`): each home button pressed by `--then
+press`, and each machine read its rule's `bound()` after the press, a
+wait after the button's 20-tick hold of 317 and 541 for the stations and
+360 and 374 for the halls: every chest, filter, gate and stop's hopper counted
+(`--holds-at`), each U dark, each far stop's rail unpowered and each
+stop's hopper enabled (`--expect`), each cart resting at home
+(`--entity-at ... resting`), and each cart, at `last`, empty
+(`--emptied`). No sameness is asked of a box whose chests fill.
+**`--emptied TYPE X Y Z`** names a container cart that comes home
+emptied, judged in Python off the entity reads every seeded run takes,
+the driver asked nothing new: the entity of `TYPE` -- `minecraft:chest_minecart`
+or `minecraft:hopper_minecart`, any other refused -- that the world stores
+in that cell is held at `first` as every stored entity is, and at `last`
+by its kind and its place, its own cell or the one `--mover` names,
+holding nothing; every other stored entity keeps the standing rule, under
+which a cart that has unloaded fails however well its machine works. A
+cell in no box, a cell the world stores none of that type in or more than
+one, a cell named twice and a cart stored empty already are refused
+before anything is seeded. `fixtures/machines/seeded/cargo.json` was
+written by that command with `--vendor fixtures/machines/seeded/cargo.json`
+on 2026-12-20, over a world made in 0.68 s whose `finish()` left 55
+findings not judged: one launch through the game lock, the server 5.2 s
+and 5.79 s for the whole command, 4 boxes over the 2 region files it
+seeded, 12 steps after no puts and a wait of 20 ticks, every count, block
+and entity asked holding and every cart home empty, 262,318 bytes, 49
+events and 6 reads of each box. `tests/test_bench_machine.py`'s
+`CargoWorldTests` and the tests of `--emptied` hold the world, its command
+and the option against canned entity reads; `tests/test_group11_runs.py`'s
+`SeededCargoTests` judges the vendored file again over the world
+`cargo_world` makes now.
 `--make-seeded` and `--make-slices` go with no other mode, and never with a
 world argument that exists and is not empty; `--make-machines`,
 `--make-clocks`, `--make-doors`, `--make-farms`, `--make-flyers`,
 `--make-passages`, `--make-memories`, `--make-lifts`, `--make-shows`,
-`--make-harvests` and `--make-stalls` go with nothing else at all, a world
-argument included.
+`--make-harvests`, `--make-stalls` and `--make-cargo` go with nothing else
+at all, a world argument included.
 
 **Exit** 0: every case passed, the model agrees with the game wherever it
 judges, and every case `--record` was asked for is written; a dry run that
@@ -2806,6 +2912,34 @@ of the press: the powered rail's write (`GROUP10_PREMISES`:
 `RailBlock.updateState`, `rotate` and `mirror`, and `DetectorRailBlock.rotate`
 and `mirror`), and `RailBlock.updateState`, which no sweep asks.
 
+And one of the TNT, the later track's eleventh group's, classified by
+`GROUP11_FAMILIES` (`TntBlock` is `"tnt"`):
+
+- `tnt_update`, 4,096 cells: 2,048 balls of radius 2 drawn as a bulb
+  update ball is, every other one quiet beside its TNT (`TNT_QUIET`), each
+  with a TNT at its center stable and unstable; asked of the center its six
+  shape updates and `hasNeighborSignal`, and its neighbor update **only
+  where the model reads it at rest**, no neighbor signal reaching it.
+  Where one does, `TntBlock.prime` acts only on a `ServerLevel`, which the
+  grid is not, and takes the block away through `Level.removeBlock`, so the
+  grid would answer `none` where the game primes it. The run counts the
+  cases at rest and primed by the model's reading and prints them
+  (`TNT_UNASKED`; on 2026-12-20, 1,388 asked their neighbor update and
+  2,708 a neighbor signal reaches left unasked), refusing before it asks
+  anything where they do not match the draw or either is under a quarter
+  of the cases (`tnt_faults`, `TNT_REST_SHARE`), and holds the TNT's rest
+  rule to the signal the game is asked, at rest where none reaches it and
+  `"primed"`, taken away, where one does (`_tnt_rule_fault`); which cases
+  go unasked follows from `has` alone, which gate 1 holds to the game at
+  every case.
+
+Never asked, and held instead by the premises' digests and by the
+`bombers` family's game run, where exactly one charge is primed under the
+landing in every copy: the TNT's priming (`GROUP11_PREMISES`:
+`TntBlock.onPlace`, `neighborChanged`, `prime` and `wasExploded`, and
+`PrimedTnt.tick` and `explode`, its fall and its blast). `onPlace`, which
+a moving piston's landing runs, is asked by no sweep.
+
 **What stops it.** Every answer of every case is compared token for token
 (gate 1), the first 30 disagreements (`LISTED`, more than one a sweep,
 so a run in which every sweep moved names every one) printed with the
@@ -2946,7 +3080,22 @@ tools/probe_redstone.py --version 26.4`), took 38 s, the game answering in
 the file at 4,038,877 bytes, a sample of 2,480 cases: 100 of
 `rail_update` over 64 strata, 72 of `rail_settle`, 24 circuits over 16
 strata, and all 92 of `rail_turn` over 18; its `--check` after it took
-40 s, every sweep as committed, and wrote nothing. Phase 1's runs, over its five sweeps alone, took
+40 s, every sweep as committed, and wrote nothing. On 2026-12-20, with
+the later track's eleventh group's `tnt_update` (4,096 cells), `--check`
+took 61 s, every answer asked agreeing over 87,661 cases in twenty-three
+sweeps, gate 4 printing the twenty-two committed sweeps as committed and
+`tnt_update` as new, the run printing that the TNT's premises were new to
+the fixture -- `TntBlock.neighborChanged`, which the sweep asks only in
+part, and `onPlace`, `prime`, `wasExploded`, `PrimedTnt.tick` and
+`explode`, which none asks, so the rules' game runs decide those -- and
+composed 4,067,918 bytes and wrote nothing. The write (`python
+tools/probe_redstone.py --version 26.4`) took 68 s, every answer asked
+agreeing and the same cases unasked, and wrote the file at 4,067,918
+bytes, a sample of 2,544 cases, 64 of `tnt_update` over 8 strata; its
+`--check` after it took 79 s, the game answering in 18.7 s over the same
+grid level of 232 methods, every sweep as committed, and wrote nothing.
+`python tools/probe_level.py --version 26.4 --older 26.3 --older 26.2
+--check` then took 81 s, every answer as committed. Phase 1's runs, over its five sweeps alone, took
 17 to 19 s on 2026-11-23, the game answering in about 5 s; one that evening
 at a load average of 25 to 33 took 77 s.
 

@@ -88,6 +88,8 @@ from heaton_voxel.craft.build.machines.proof import proof_of
 from heaton_voxel.craft.build.machines.ram import Ram
 from heaton_voxel.craft.build.machines.smelters import SmelterArray
 from heaton_voxel.craft.build.machines.stations import CartStation
+from heaton_voxel.craft.build.machines.storage import StorageHall
+from heaton_voxel.craft.build.machines.unload import UnloadStation
 from heaton_voxel.craft.build.machines.standing import motion_check
 from heaton_voxel.craft.build.machines.scenario import (
     FACINGS, FRAMES, LOCAL_FAMILY, Expect, Grow, Holds, Put, Sample, Scenario, SetTime,
@@ -98,9 +100,9 @@ from heaton_voxel.craft.contents import Occupant, Stack, kind_of
 from heaton_voxel.craft.errors import Refused
 from heaton_voxel.craft.geometry import Frame
 from heaton_voxel.craft.worksite import list_worksites
-from heaton_voxel.nbt import (NBT, TAG_DOUBLE, TAG_FLOAT, TAG_INT, TAG_STRING, NBTError,
-                              TagByte, TagCompound, TagDouble, TagFloat, TagInt, TagList,
-                              TagLong, TagString)
+from heaton_voxel.nbt import (NBT, TAG_COMPOUND, TAG_DOUBLE, TAG_FLOAT, TAG_INT,
+                              TAG_STRING, NBTError, TagByte, TagCompound, TagDouble,
+                              TagFloat, TagInt, TagList, TagLong, TagString)
 from heaton_voxel.schem import Schematic, properties_rotated_cw
 from heaton_voxel.schem.structure import STRUCTURE_VOID
 from heaton_voxel.snbt import parse_snbt, to_snbt
@@ -1006,8 +1008,9 @@ class CompareTests(unittest.TestCase):
         """The rest rules a cell is judged by, by its block's own class: the
         piston base by its family, its arm and a moving piston by
         ``redstone.ARM_RESTS``, and an observer and a daylight detector by
-        ``redstone.SENSOR_RESTS``, beside the families and the containers;
-        a block no rule reads has none."""
+        ``redstone.SENSOR_RESTS``, and the TNT by ``redstone.CHARGE_RESTS``,
+        beside the families and the containers; a block no rule reads has
+        none."""
         for text, kind in (
                 ("minecraft:piston[extended=true,facing=up]", "piston"),
                 ("minecraft:sticky_piston[extended=false,facing=north]", "piston"),
@@ -1020,6 +1023,7 @@ class CompareTests(unittest.TestCase):
                  redstone.SENSOR_RESTS["ObserverBlock"]),
                 ("minecraft:daylight_detector[inverted=true,power=0]",
                  redstone.SENSOR_RESTS["DaylightDetectorBlock"]),
+                ("minecraft:tnt[unstable=false]", redstone.CHARGE_RESTS["TntBlock"]),
                 ("minecraft:stone", None)):
             with self.subTest(state=text):
                 self.assertEqual(bm._rule_kind(BlockState.parse(text)), kind)
@@ -1702,6 +1706,70 @@ class RunTests(BenchCase):
                 else:
                     self.assertNotIn("not recorded", out)
                     self.assertEqual(len(read_back_cases(self.out)), 1)
+
+    def test_a_fault_gate_9_finds_exits_1_and_refuses_record(self):
+        """Gate 9 stood in for, as for a case whose scenario plans entities:
+        a fault it finds -- a copy that recorded no sweep, a keyed entity
+        left alive -- is printed, the run exits 1, and ``--record`` writes
+        nothing, saying why; with none the case is recorded. Either way each
+        case judged is handed to it once, with its own judge and the run's
+        account, and a run that judged a planned case ends with the probe's
+        gate 9 line."""
+        def gate(found):
+            def gate9_faults(judging, account):
+                handed.append(judging.case.local.name)
+                for key in ("planned", "contained", "tripped"):
+                    account.setdefault(key, 0)
+                account["planned"] += 1
+                account["contained"] += not found
+                return list(found)
+            return gate9_faults
+
+        fault = "gate 9: carry, copy s00 of 1.1 is planned entities, and recorded no sweep"
+        for found, code_wanted in (((fault,), 1), ((), 0)):
+            with self.subTest(found=found):
+                handed: list = []
+                if os.path.exists(self.out):
+                    os.remove(self.out)
+                with mock.patch.object(pm, "gate9_faults", gate(found)):
+                    code, out, harness = self.run_main(self.world(
+                        "--scenario", self.carry, "--record", self.out))
+                self.assertEqual(code, code_wanted, out)
+                self.assertEqual(len(harness.calls), pm.LAUNCHES)
+                self.assertEqual(handed, ["carry"])
+                self.assertEqual(out.splitlines()[-1], pm.gate9_line(
+                    {"planned": 1, "contained": int(not found), "tripped": 0}))
+                if found:
+                    self.assertIn(f"  {fault}\n", out)
+                    self.assertIn("not recorded: gate 9 found 1 fault in this run, and a "
+                                  "verdict is recorded only where every copy was held "
+                                  "contained; v.json left as it stands", out)
+                    self.assertFalse(os.path.exists(self.out))
+                else:
+                    self.assertNotIn("not recorded", out)
+                    self.assertEqual(len(read_back_cases(self.out)), 1)
+
+    def test_the_real_gate_9_holds_rule_2_over_a_case_that_plans_nothing(self):
+        """The probe's own gate 9, unmocked: ``carry`` plans no entity, so a
+        copy that comes back carrying an end sweep is rule 2's fault, the
+        run exits 1 and records nothing; answered as before, gate 9 finds
+        nothing and the run prints no gate 9 line, since it judged no
+        planned case."""
+        def swept(test, plan):
+            return {**answered(test, plan), "swept": {"keyed": {}, "fresh": {},
+                                                       "alive": 0}}
+        code, out, _ = self.run_main(self.world("--scenario", self.carry,
+                                                "--record", self.out), Harness(swept))
+        self.assertEqual(code, 1, out)
+        self.assertTrue(any(line.startswith("  gate 9: ") and line.endswith(": rule 2")
+                            for line in out.splitlines()), out)
+        self.assertIn("not recorded: gate 9 found", out)
+        self.assertFalse(os.path.exists(self.out))
+        code, out, _ = self.run_main(self.world("--scenario", self.carry,
+                                                "--record", self.out))
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("gate 9", out)
+        self.assertEqual(len(read_back_cases(self.out)), 1)
 
     def test_a_world_box_runs_at_the_residue_of_the_site_it_stands_at(self):
         """A lamp line, positional, stamped where its footprint crosses a hash
@@ -3495,9 +3563,13 @@ SEEDED_RESULT = os.path.join(SEEDED_DIR, "hopper_run.json")
 #: run of the world ``bm.lifts_world`` makes, by
 #: ``tests/test_group7_runs.py``'s ``SeededTests``, ``shows.json``, the
 #: run of the world ``bm.shows_world`` makes, by
-#: ``tests/test_group8_runs.py``'s ``SeededTests``, and ``harvests.json``,
+#: ``tests/test_group8_runs.py``'s ``SeededTests``, ``harvests.json``,
 #: the run of the world ``bm.harvests_world`` makes, by
-#: ``tests/test_group9_runs.py``'s ``SeededHarvestsTests``.
+#: ``tests/test_group9_runs.py``'s ``SeededHarvestsTests``, ``stalls.json``,
+#: the run of the world ``bm.stalls_world`` makes, by
+#: ``tests/test_group10_runs.py``'s ``SeededStallsTests``, and
+#: ``cargo.json``, the run of the world ``bm.cargo_world`` makes, by
+#: ``tests/test_group11_runs.py``'s ``SeededCargoTests``.
 SEEDED_FILES = (os.path.basename(SEEDED_RESULT), os.path.basename(bm.AWAY_VENDOR),
                 os.path.basename(bm.SLICES_VENDOR), os.path.basename(bm.MACHINES_VENDOR),
                 os.path.basename(bm.CLOCKS_VENDOR), os.path.basename(bm.DOORS_VENDOR),
@@ -3507,7 +3579,8 @@ SEEDED_FILES = (os.path.basename(SEEDED_RESULT), os.path.basename(bm.AWAY_VENDOR
                 os.path.basename(bm.LIFTS_VENDOR),
                 os.path.basename(bm.SHOWS_VENDOR),
                 os.path.basename(bm.HARVESTS_VENDOR),
-                os.path.basename(bm.STALLS_VENDOR))
+                os.path.basename(bm.STALLS_VENDOR),
+                os.path.basename(bm.CARGO_VENDOR))
 #: What a chunk stores of a block entity beside what the block entity saves
 #: of itself, which is all the driver's snapshot holds of one
 #: (``saveWithoutMetadata``): its id and cell, which
@@ -13382,6 +13455,706 @@ class StallsWorldTests(unittest.TestCase):
                     bm.main(["--make-stalls", new, *more])
                 self.assertEqual(stopped.exception.code, 2)
                 self.assertIn("--make-stalls makes a world and goes with nothing else",
+                              err.getvalue())
+            self.assertFalse(os.path.exists(new))
+
+
+#: The unload station ``--emptied`` is asked of, and the floor block it is
+#: laid on in a stone scene: its chest cart written loaded at its home stop.
+EMPTY_STATION = UnloadStation(1)
+EMPTY_STATION_AT = (0, FLOOR + 1, 6)
+
+
+class EmptiedTests(MachineSceneCase):
+    """``--emptied`` judged by ``seeded_faults`` over canned entity reads: a
+    stone scene with an unload station of 1 unit laid in it by
+    ``Builder.stamp``, its chest cart loaded at its home stop, and the
+    driver's result where the game held it as stored; each test changes
+    only its own copy. The cart is held at ``first`` as every stored entity
+    is, and at ``last`` by its kind and its place holding nothing; what is
+    asked is read off the entity reads every seeded run takes."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.directory, cls.save = stone_scene(
+            SimpleNamespace(addCleanup=cls.addClassCleanup))
+        cls.station = laid(cls.save, EMPTY_STATION.circuit(), EMPTY_STATION_AT)
+        cls.boxes = [cls.station.box()]
+        cls.stored = json.dumps(game_result(cls.save, cls.boxes))
+        cls.home = cls.station.world_cell(EMPTY_STATION.HOME)
+        cls.away = cls.station.world_cell(EMPTY_STATION.away)
+        cls.cart = EMPTY_STATION.cart
+        cls.loaded = craft_contents.Occupant.minecart("chest", EMPTY_STATION.SAMPLE)
+        cls.save.save()
+
+    def setUp(self):
+        self.result = json.loads(self.stored)
+
+    def faults(self, result=None, **asked):
+        return bm.seeded_faults(result or self.result, self.save, self.boxes, **asked)
+
+    def changed(self, read, change, result=None):
+        """``result`` (``self.result``) with the cart of the entity read
+        ``read`` -- ``first``, event 1, or ``last``, event 2 -- changed by
+        ``change(tag, entry)``."""
+        found = json.loads(json.dumps(result or self.result))
+        event = found["events"][{"first": 1, "last": 2}[read]]
+        self.assertEqual(event["op"], "entities_abs")
+        (entry,) = [entry for entry in event["entities"] if entry["id"] == self.cart]
+        tag = parse_snbt(entry["nbt"])
+        change(tag, entry)
+        entry["nbt"] = to_snbt(tag)
+        return found
+
+    @staticmethod
+    def emptied(tag, entry):
+        # As the game writes a chest minecart that holds nothing: an empty
+        # Items list (seen in the cargo world's development run).
+        tag["Items"] = TagList([])
+
+    @staticmethod
+    def kept(count):
+        def change(tag, entry):
+            items = tag["Items"]
+            first = items[0]
+            first["count"] = TagInt(count)
+            tag["Items"] = TagList([first], element_type=items.element_type)
+        return change
+
+    @staticmethod
+    def moved_by(dx):
+        def change(tag, entry):
+            x, y, z = (float(v) for v in tag["Pos"])
+            tag["Pos"] = TagList([TagDouble(x + dx), TagDouble(y), TagDouble(z)],
+                                 element_type=TAG_DOUBLE)
+            entry["pos"] = [x + dx, y, z]
+        return change
+
+    def test_the_scene_holds_the_cart_loaded_and_unchanged_finds_nothing(self):
+        self.assertEqual(craft_contents.Occupant.read(
+            parse_snbt(self.result["events"][1]["entities"][0]["nbt"]), DV).occupant,
+            self.loaded)
+        self.assertEqual(self.faults(), [])
+
+    def test_a_cart_come_home_emptied_is_taken(self):
+        """The cart found at ``last`` in its own cell holding nothing: with
+        ``--emptied`` nothing is found; without it, the standing rule finds
+        it otherwise than stored, as it always has."""
+        result = self.changed("last", self.emptied)
+        empty = craft_contents.Occupant.minecart("chest")
+        self.assertEqual(self.faults(result, emptied=[(self.cart, self.home)]), [])
+        self.assertEqual(self.faults(result), [
+            f"{self.home}: the world stores {self.loaded.describe()}, and the game's "
+            f"last entity read holds {empty.describe()}"])
+
+    def test_one_emptied_and_moved_is_taken_with_mover(self):
+        """The cart found at ``last`` at its far stop holding nothing, asked
+        there by ``--mover`` and empty by ``--emptied``: nothing found; by
+        ``--mover`` alone, found holding otherwise than stored."""
+        result = self.changed("last", lambda tag, entry: (
+            self.emptied(tag, entry),
+            self.moved_by(self.away[0] - self.home[0] - 0.14)(tag, entry)))
+        mover = [(self.cart, self.home, self.away)]
+        self.assertEqual(self.faults(result, movers=mover,
+                                     emptied=[(self.cart, self.home)]), [])
+        found = self.faults(result, movers=mover)
+        self.assertEqual(len(found), 1, found)
+        self.assertTrue(found[0].startswith(
+            f"{self.away}: the world stores {self.loaded.describe()} at {self.home}, "
+            f"which --mover asks here in the last read"), found)
+
+    def test_one_still_holding_an_item_is_found(self):
+        """The cart at home at ``last`` still holding one iron ingot, or its
+        whole load: ``--emptied`` finds it, naming what it holds."""
+        for count in (1, 16):
+            with self.subTest(count=count):
+                result = self.changed("last", self.kept(count))
+                held = craft_contents.Occupant.minecart(
+                    "chest", [craft_contents.Stack(stock.SORTED_FIRST, count)])
+                self.assertEqual(self.faults(result, emptied=[(self.cart, self.home)]), [
+                    f"{self.home}: --emptied asks the {self.cart} the world stores at "
+                    f"{self.home} empty in the last read, and the game's last entity "
+                    f"read holds {held.describe()} at {self.home}"])
+        self.assertEqual(self.faults(emptied=[(self.cart, self.home)]), [
+            f"{self.home}: --emptied asks the {self.cart} the world stores at "
+            f"{self.home} empty in the last read, and the game's last entity read "
+            f"holds {self.loaded.describe()} at {self.home}"])
+
+    def test_the_first_read_keeps_the_standing_rule(self):
+        """A cart found empty already at ``first`` is found as the standing
+        rule finds it, ``--emptied`` or not: it holds only at ``last``."""
+        result = self.changed("first", self.emptied, self.changed("last", self.emptied))
+        found = self.faults(result, emptied=[(self.cart, self.home)])
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("the game's first entity read holds", found[0])
+
+    def test_one_away_from_its_place_or_unreadable_is_found(self):
+        """The cart found empty a block from home with no ``--mover``: found
+        gone from home and unstored where it stands. One whose text reads as
+        no entity a case here reads -- given a name, which no cart is
+        written with -- is found, since what it holds is not counted."""
+        result = self.changed("last", lambda tag, entry: (
+            self.emptied(tag, entry), self.moved_by(1.0)(tag, entry)))
+        beside = (self.home[0] + 1, *self.home[1:])
+        self.assertEqual(self.faults(result, emptied=[(self.cart, self.home)]), [
+            f"{self.home}: the world stores a {self.cart} there, and the game's last "
+            f"entity read holds none there",
+            f"{beside}: the game's last entity read holds a {self.cart} there, which "
+            f"the world does not store"])
+
+        def named(tag, entry):
+            self.emptied(tag, entry)
+            tag["CustomName"] = TagString("home")
+
+        result = self.changed("last", named)
+        self.assertEqual(self.faults(result, emptied=[(self.cart, self.home)]), [
+            f"{self.home}: --emptied asks the {self.cart} the world stores at "
+            f"{self.home} empty in the last read, and the game's last entity read "
+            f"holds one at {self.home} that reads as no entity a case here reads, so "
+            f"what it holds is not counted"])
+
+    def test_a_cell_the_world_stores_none_in_is_found(self):
+        self.assertEqual(self.faults(emptied=[(self.cart, self.away)]), [
+            f"--emptied asks the {self.cart} the world stores at {self.away} empty in "
+            f"the last read, and the world stores none at {self.away} in a box the run "
+            f"read"])
+
+    def test_what_cannot_be_asked_is_refused_before_a_run(self):
+        """``emptied_faults``, asked before anything is seeded: the loaded
+        cart at home is askable; a cell in no box, one holding none of the
+        type, a cell named twice, and a cart stored holding nothing are
+        refused, in words, a cell named twice once."""
+        self.assertEqual(bm.emptied_faults(self.save, self.boxes,
+                                           [(self.cart, self.home)]), [])
+        nowhere = (9000, FLOOR, 9000)
+        hopper_cart = craft_contents.Occupant.minecart("hopper").kind
+        self.assertEqual(bm.emptied_faults(self.save, self.boxes, [
+            (self.cart, nowhere), (hopper_cart, self.home)]), [
+            f"--emptied {self.cart} at {nowhere}: {nowhere} lies in no box",
+            f"--emptied {hopper_cart} at {self.home}: the world stores none of "
+            f"{hopper_cart} there, and --emptied asks one"])
+        self.assertEqual(bm.emptied_faults(self.save, self.boxes, [
+            (self.cart, self.home), (self.cart, self.home)]), [
+            f"--emptied at {self.home}: {self.home} is named by more than one "
+            f"--emptied"])
+        directory, save = self.scene()
+        empty = craft_contents.Occupant.minecart("chest")
+        station = laid(save, Circuit([Part.block((0, -1, 0), "minecraft:stone"),
+                                      Part.rail((0, 0, 0), ("east", "west")),
+                                      Part.cart((0, 0, 0), kind="chest")],
+                                     name="an empty cart", volume={(0, 1, 0): "access"}),
+                       EMPTY_STATION_AT)
+        cell = station.world_cell((0, 0, 0))
+        ((ident, *_, tag),) = save.entities_in(cell, cell, ids=empty.kind).entities
+        self.assertEqual(craft_contents.Occupant.read(tag, DV).occupant, empty)
+        self.assertEqual(bm.emptied_faults(save, [station.box()], [(self.cart, cell)]), [
+            f"--emptied {self.cart} at {cell}: the world stores it holding nothing, "
+            f"and an entity that comes back as it is stored is the rule without "
+            f"--emptied"])
+
+    def test_the_reader_takes_a_container_cart_and_refuses_any_other(self):
+        """``_emptied`` takes a chest and a hopper minecart, by a short name
+        too; a plain minecart, a villager and an item frame, which hold no
+        items, are refused naming the two that do; a type the game lacks and
+        a cell that is no whole number are refused."""
+        parser = bm._parser()
+        args = parser.parse_args(["world", "--seeded", "--emptied", "chest_minecart",
+                                  "1", "2", "3", "--emptied", "minecraft:hopper_minecart",
+                                  "4", "5", "6"])
+        self.assertEqual(bm._emptied(args.emptied), [
+            ("minecraft:chest_minecart", (1, 2, 3)),
+            ("minecraft:hopper_minecart", (4, 5, 6))])
+        self.assertEqual(bm._CONTAINER_CARTS, ("minecraft:chest_minecart",
+                                               "minecraft:hopper_minecart"))
+        for kind in ("minecraft:minecart", "minecraft:villager", "minecraft:item_frame"):
+            with self.subTest(kind=kind), self.assertRaises(NBTError) as caught:
+                bm._emptied([[kind, "1", "2", "3"]])
+            self.assertEqual(str(caught.exception),
+                             f"--emptied {kind}: an entity of that type holds no "
+                             f"items, and --emptied asks a container entity back "
+                             f"empty: minecraft:chest_minecart or "
+                             f"minecraft:hopper_minecart")
+        for given in (["minecraft:chest_minecat", "1", "2", "3"],
+                      ["minecraft:chest_minecart", "1", "x", "3"]):
+            with self.subTest(given=given), self.assertRaises(NBTError):
+                bm._emptied([given])
+        with contextlib.redirect_stderr(io.StringIO()) as err, \
+                self.assertRaises(SystemExit):
+            bm.main(["--schematic", "x.schem", "--emptied", "chest_minecart", "1", "2",
+                     "3"])
+        self.assertIn("--emptied goes with --seeded", err.getvalue())
+
+    def test_a_seeded_run_asks_it_and_refuses_what_it_cannot_ask(self):
+        """``main --seeded`` over a station whose cart the fake game empties
+        at home: with ``--emptied``, held, saying every entity asked is
+        where it stands; without it, found; with a type that holds no items,
+        or of a cart stored at no cell, refused before anything is
+        seeded."""
+        directory, save = self.scene()
+        station = laid(save, EMPTY_STATION.circuit(), EMPTY_STATION_AT)
+        save.save()
+        home = station.world_cell(EMPTY_STATION.HOME)
+        away = station.world_cell(EMPTY_STATION.away)
+        low, high = station.box()
+        handed = []
+
+        def run(cases, version="26.4", *, seed=None, keep=False, **_):
+            (case,) = cases
+            handed.append(case.steps)
+            result = game_result(save, [station.box()])
+            for entry in result["events"][2]["entities"]:
+                tag = parse_snbt(entry["nbt"])
+                tag["Items"] = TagList([])
+                entry["nbt"] = to_snbt(tag)
+            return gh.HarnessRun(returncode=0, seconds=0.0, workdir="",
+                                 results={case.id: [result]})
+
+        def main(*more):
+            with mock.patch.object(pm, "read_version", return_value=dict(VERSION)), \
+                    mock.patch.object(gh, "run", run), quiet() as out:
+                code = bm.main([directory, "--seeded", "--box", *(str(v) for v in low),
+                                *(str(v) for v in high), *more])
+            return code, out.getvalue()
+
+        cell = [str(v) for v in home]
+        code, out = main("--emptied", self.cart, *cell)
+        self.assertEqual(code, 0, out)
+        self.assertIn("every count, block and sameness asked is held, and every entity "
+                      "asked where it stands", out)
+        self.assertEqual([step["op"] for step in handed[-1]], [
+            "force_abs", "player_abs", "await_ticking", "snapshot_abs", "entities_abs",
+            "wait", "snapshot_abs", "entities_abs"])
+        code, out = main()
+        self.assertEqual(code, 1, out)
+        self.assertIn(f"{home}: the world stores {self.loaded.describe()}, and the "
+                      f"game's last entity read holds", out)
+        before = len(handed)
+        code, out = main("--emptied", "minecraft:minecart", *cell)
+        self.assertEqual(code, 2, out)
+        self.assertIn("refused: --emptied minecraft:minecart: an entity of that type "
+                      "holds no items", out)
+        code, out = main("--emptied", self.cart, *(str(v) for v in away))
+        self.assertEqual(code, 2, out)
+        self.assertIn(f"refused: --emptied {self.cart} at {away}: the world stores none "
+                      f"of {self.cart} there, and --emptied asks one", out)
+        self.assertEqual(len(handed), before)
+
+
+_CARGO: dict = {}
+
+
+def _cargo_made() -> tuple:
+    """``(listing, given)``, made once a process, with ``_CARGO["calls"]``
+    what each ``Builder.machine`` call of the making was handed: whether its
+    Builder has a worksite's guard, and its ``name=``,
+    ``allow_destruction=`` and ``walk=``."""
+    if not _CARGO:
+        made = tempfile.mkdtemp(prefix="bench-cargo-made-")
+        calls = []
+        real = Builder.machine
+
+        def recorded(builder, placed, **kwargs):
+            calls.append((builder.guard is not None, kwargs.get("name"),
+                          kwargs.get("allow_destruction"), kwargs.get("walk")))
+            return real(builder, placed, **kwargs)
+
+        try:
+            world = os.path.join(made, "world")
+            with mock.patch.object(Builder, "machine", recorded):
+                given = bm.cargo_world(world)
+            _CARGO["made"] = (_listing(world), given)
+            _CARGO["calls"] = tuple(calls)
+        finally:
+            shutil.rmtree(made, ignore_errors=True)
+    return _CARGO["made"]
+
+
+def cargo_copy(directory) -> dict:
+    """The cargo world, as ``bm.cargo_world`` makes it under the shipped
+    tables, written into ``directory``, and what that call gave; made once a
+    process and written out afresh for every caller."""
+    (folders, files), given = _cargo_made()
+    for folder in folders:
+        os.makedirs(os.path.join(directory, folder), exist_ok=True)
+    for relative, data in files:
+        with open(os.path.join(directory, relative), "wb") as handle:
+            handle.write(data)
+    return given
+
+
+#: The rule each machine of the cargo world is, by label, and the proof it
+#: is written at.
+CARGO_MACHINES = {
+    "station of 3": (UnloadStation(3), "run"),
+    "station of 6": (UnloadStation(6), "tiled"),
+    "hall of 3": (StorageHall(ItemSorter.SAMPLE), "run"),
+    "hall of 5": (StorageHall((*ItemSorter.SAMPLE, stock.STRAY_ELSE, stock.COUNTER)),
+                  "tiled")}
+
+
+class CargoWorldTests(unittest.TestCase):
+    """``cargo_world`` and ``--make-cargo``, under the shipped tables, which
+    hold the unloads and stores verdicts: the unload station of 3 at ``run``
+    and of 6 at ``tiled``, the storage hall of the sorter's three sample
+    kinds at ``run`` and of five at ``tiled``, each written by a plain
+    Builder in air and apart, its chest cart loaded at home, each hall at
+    an interior class, and no bomber; the ``--seeded`` command printed --
+    each home button pressed, a wait of the rule's bound less the button's
+    hold and a read, each chest, filter, gate and stop's hopper counted, the
+    cart asked resting at home and, at ``last``, empty, U dark, the far stop
+    unpowered and the stop's hopper enabled, and no sameness -- read by the
+    bench's own readers, and its dry form planned with no game; and refused
+    as the writer refuses, or in this code's words."""
+
+    def setUp(self):
+        self.directory = tempfile.mkdtemp(prefix="bench-cargo-")
+        self.addCleanup(shutil.rmtree, self.directory, ignore_errors=True)
+
+    def test_each_is_written_at_its_proof_apart_with_what_finish_leaves(self):
+        """Each machine is written by ``Builder.machine`` from a plain
+        Builder under its label, its walk left out, at the proof of
+        :data:`CARGO_MACHINES`, the catalog's own sample where it is
+        ``run``; a hall positional and at an interior class, a station not
+        positional; its cart written at its home stop holding its load; the
+        boxes three cells or more apart in the one region file, 16 blocks
+        or more inside the padding; and only what :data:`bm.CARGO_LEFT`
+        names left not judged."""
+        world = os.path.join(self.directory, "world")
+        given = cargo_copy(world)
+        self.assertEqual(_CARGO["calls"], tuple(
+            (False, label, None, False) for label in CARGO_MACHINES))
+        self.assertEqual(list(given), [label for label, _ in bm.CARGO_AT])
+        self.assertEqual(list(given), list(CARGO_MACHINES))
+        save = MinecraftSave.load(world)
+        boxes = []
+        for label, at in bm.CARGO_AT:
+            with self.subTest(machine=label):
+                made = given[label]
+                rule, level = CARGO_MACHINES[label]
+                entry = next(e for e in catalog.RULES if e.rule == type(rule).__name__)
+                self.assertEqual(made["rule"], rule)
+                self.assertEqual(made["rule"] in catalog.samples(entry), level == "run")
+                self.assertEqual(made["family"], entry.family)
+                self.assertEqual(made["placed"], rule.at(*at))
+                self.assertEqual(made["result"].proof.level, level)
+                self.assertEqual(bm.CARGO_LEVELS[label], level)
+                self.assertEqual(made["box"], made["placed"].box())
+                hall = isinstance(rule, StorageHall)
+                self.assertEqual(made["positional"], hall)
+                if hall:
+                    self.assertIsNotNone(made["site"])
+                home = made["cells"]["home"]
+                self.assertEqual(home, made["placed"].world_cell(rule.HOME))
+                self.assertEqual(made["result"].carts, ((home, "written"),))
+                ((_, *_, cart),) = save.entities_in(home, home, ids=rule.cart).entities
+                load = rule.LOAD if hall else rule.SAMPLE
+                self.assertEqual(craft_contents.Occupant.read(cart, DV).occupant,
+                                 craft_contents.Occupant.minecart("chest", load))
+                kinds = {bm._stall_finding(line, made) for line in made["unjudged"]}
+                self.assertEqual(kinds, set(bm.CARGO_LEFT[label]))
+                redstones = made["cells"]["redstones"]
+                self.assertTrue(redstones)
+                self.assertTrue(all(save.get_block(*cell).name
+                                    == "minecraft:redstone_block" for cell in redstones))
+                low, high = made["box"]
+                plow, phigh = bm.CARGO_PADDING
+                self.assertTrue(all(plow[i] + 16 <= low[i] and high[i] <= phigh[i] - 16
+                                    for i in (0, 2)))
+                self.assertTrue(-512 <= low[0] and high[0] < 0 and 0 <= low[2]
+                                and high[2] < 512)
+                boxes.append(made["box"])
+        for i, (low, high) in enumerate(boxes):
+            for other_low, other_high in boxes[i + 1:]:
+                self.assertTrue(any(high[a] + 3 <= other_low[a] or other_high[a] + 3 <= low[a]
+                                    for a in (0, 1, 2)))
+        self.assertNotIn("Bomber", {rule for rule, _ in bm.CARGO_RULES.values()})
+
+    def make_cargo(self, *more):
+        _cargo_made()
+        with quiet() as out, mock.patch.object(bm, "cargo_world",
+                                               side_effect=cargo_copy) as made:
+            code = bm.main(["--make-cargo", *more])
+        return code, out.getvalue(), made
+
+    def printed(self):
+        world = os.path.join(self.directory, "made")
+        code, out, made = self.make_cargo(world)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(made.call_args_list, [mock.call(world)])
+        given = cargo_copy(os.path.join(self.directory, "again"))
+        (line,) = [line.strip() for line in out.splitlines()
+                   if line.strip().startswith("python tools/bench_machine.py")]
+        self.assertEqual(line, bm.cargo_command(world, given, bm.cargo_measures(given)))
+        parser = bm._parser()
+        args = parser.parse_args(shlex.split(line)[2:])
+        return world, given, args, bm._then(args.then, parser), out
+
+    def test_make_cargo_sends_each_cart_and_asks_it_home_empty(self):
+        """The printed command: each machine's box a ``--box``; each home
+        button pressed, a wait of the rule's bound less the button's hold,
+        and a read; in each read every chest counted with what the load
+        sends it, a hall's empty bays and every filter and gate counted,
+        and the stop's hopper empty; U dark, the far stop's rail unpowered
+        and the stop's hopper enabled; the cart asked resting at home, and
+        empty at ``last``; a wait of 20; vendored at ``cargo.json``. No verb
+        but press, wait and read, and no sameness, mover or put; the bomber
+        said not seeded."""
+        world, given, args, then, out = self.printed()
+        names = bm.read_names(then)
+        parser = bm._parser()
+        boxes = [bm._box(box[:3], box[3:]) for box in args.box]
+        self.assertEqual((args.world, args.seeded, args.vendor, args.wait),
+                         (world, True, bm.CARGO_VENDOR, bm.SEEDED_WAIT))
+        self.assertEqual(args.vendor, "fixtures/machines/seeded/cargo.json")
+        self.assertEqual(boxes, bm.cargo_boxes(given))
+        self.assertFalse(args.box_ends)
+        self.assertEqual({verb for verb, _ in then}, {"press", "wait", "read"})
+        bounds = {label: given[label]["rule"].bound() for label in CARGO_MACHINES}
+        self.assertEqual(bounds["station of 3"], UnloadStation.arithmetic()[3]["home"] + 20)
+        self.assertEqual(bounds["station of 6"],
+                         UnloadStation.arithmetic()[12]["home"] + 20)
+        wanted_then = []
+        for label in CARGO_MACHINES:
+            wanted_then += [("press", given[label]["cells"]["home_button"]),
+                            ("wait", bounds[label] - 20),
+                            ("read", f"{bm.CARGO_PREFIXES[label]}_home")]
+        self.assertEqual(then, wanted_then)
+        measures = bm.cargo_measures(given)
+        for label in ("station of 3", "hall of 3"):
+            self.assertLessEqual(measures[label]["home"], bounds[label])
+        counts = bm._holds_at(args.holds_at, names, parser)
+        cart = UnloadStation(1).cart
+        wanted_counts, wanted_expects, wanted_at, wanted_empty = [], [], [], []
+        for label, (rule, _) in CARGO_MACHINES.items():
+            made = given[label]
+            cells, placed = made["cells"], made["placed"]
+            read = f"{bm.CARGO_PREFIXES[label]}_home"
+            if isinstance(rule, UnloadStation):
+                wanted_counts += [(read, cells["chest"], stack.item, stack.count)
+                                  for stack in rule.SAMPLE]
+            else:
+                bays = dict(zip(rule.kinds, cells["chests"]))
+                for stack in rule.LOAD:
+                    where = bays.get(stack.item, cells["overflow"])
+                    wanted_counts.append((read, where, stack.item, stack.count))
+                wanted_counts += [(read, chest, None, 0)
+                                  for kind, chest in zip(rule.kinds, cells["chests"])
+                                  if kind in (stock.STRAY_ELSE, stock.COUNTER)]
+                wanted_counts += [(read, cell, kind, 41)
+                                  for kind, cell in zip(rule.kinds, cells["filters"])]
+                wanted_counts += [(read, cell, kind, 1)
+                                  for kind, cell in zip(rule.kinds, cells["gates"])]
+            wanted_counts.append((read, cells["hopper"], None, 0))
+            states = placed.world_cells()
+            for role, key, value in (("torch", "lit", "false"),
+                                     ("away", "powered", "false"),
+                                     ("hopper", "enabled", "true")):
+                wanted_expects.append(
+                    (read, cells[role], BlockState(states[cells[role]].name,
+                                                   {key: value})))
+            wanted_at.append((read, cells["home"], cart, True, ()))
+            wanted_empty.append((cart, cells["home"]))
+        self.assertEqual(sorted(counts, key=repr), sorted(wanted_counts, key=repr))
+        self.assertEqual(len(counts), 4 + 4 + (4 + 3 + 3 + 1) + (4 + 2 + 5 + 5 + 1))
+        expects = bm._expects(args.expect, names, parser)
+        self.assertEqual([(name, cell, str(state)) for name, cell, state in expects],
+                         [(name, cell, str(state)) for name, cell, state in wanted_expects])
+        self.assertEqual({state.name for _, _, state in expects}, {
+            "minecraft:redstone_wall_torch", "minecraft:powered_rail", "minecraft:hopper"})
+        self.assertEqual(bm._entities_at(args.entity_at, names, parser), wanted_at)
+        self.assertEqual(bm._emptied(args.emptied), wanted_empty)
+        for flag in (args.same, args.same_blocks, args.mover, args.holds_between,
+                     args.put, args.holds):
+            self.assertEqual(flag, [])
+        self.assertIn(f"no bomber: {bm.CARGO_NO_BOMBER}", out)
+        self.assertIn("the bomber is not seeded", bm.CARGO_NO_BOMBER)
+        self.assertIn("the station of 3: --box", out)
+        self.assertIn("its rule's and its record's bound 337, home ", out)
+
+    def test_the_dry_form_of_the_printed_command_plans_without_a_game(self):
+        world, given, args, then, _ = self.printed()
+        line = bm.cargo_command(world, given, bm.cargo_measures(given))
+        cargo_copy(world)
+        listing = _listing(world)
+
+        def launched(*_, **__):
+            raise AssertionError("a dry run launched the game")
+
+        with mock.patch.object(pm, "read_version", return_value=dict(VERSION)), \
+                mock.patch.object(gh, "run", launched), quiet() as out:
+            code = bm.main(shlex.split(line)[2:] + ["--dry-run"])
+        self.assertEqual(code, 0, out.getvalue())
+        printed = [json.loads(text.strip()) for text in out.getvalue().splitlines()
+                   if text.startswith("  {")]
+        save = MinecraftSave.load(world)
+        buttons = {value: save.get_block(*value, dimension=OVERWORLD)
+                   for verb, value in then if verb == "press"}
+        self.assertEqual(len(buttons), 4)
+        self.assertEqual(printed, bm.seeded_steps(bm.cargo_boxes(given), then=then,
+                                                  wait=args.wait, buttons=buttons))
+        self.assertIn(f"seeded: 4 boxes in {OVERWORLD}", out.getvalue())
+        self.assertIn("a dry run: nothing run, nothing written", out.getvalue())
+        self.assertEqual(_listing(world), listing)
+
+    def test_the_printed_command_holds_a_run_where_every_cart_comes_home_empty(self):
+        """The printed command's asks over a canned result in which the
+        game held every box as the world stores it but each cart, found at
+        ``last`` and at its read at home holding nothing, and each chest,
+        filter, gate and hopper as the load leaves it: nothing found; the
+        same result with one cart still holding its load is found."""
+        world, given, args, then, _ = self.printed()
+        names = bm.read_names(then)
+        parser = bm._parser()
+        save = MinecraftSave.load(world)
+        boxes = bm.cargo_boxes(given)
+        buttons = {value: save.get_block(*value, dimension=OVERWORLD)
+                   for verb, value in then if verb == "press"}
+        result = with_reads(game_result(save, boxes), len(boxes), then, buttons)
+        counts = bm._holds_at(args.holds_at, names, parser)
+        held = {}
+        for name, cell, item, count in counts:
+            stacks = held.setdefault((name, cell), [])
+            if count:
+                stacks.append((item, count))
+        for (name, cell), stacks in held.items():
+            index = bm._box_index(boxes, cell)
+            shot = result["snapshots"][f"{name}_{index}"]
+            key = ",".join(str(c) for c in cell)
+            stored = parse_snbt(shot["block_entities"][key])
+            stored["Items"] = TagList([TagCompound([
+                ("Slot", TagByte(slot)), ("id", TagString(item)), ("count", TagInt(count))])
+                for slot, (item, count) in enumerate(stacks)], element_type=TAG_COMPOUND)
+            shot["block_entities"][key] = to_snbt(stored)
+        carts = {cell for _, cell in bm._emptied(args.emptied)}
+        for event in result["events"][-len(boxes):]:
+            for entry in event["entities"]:
+                tag = parse_snbt(entry["nbt"])
+                if tuple(int(v // 1) for v in entry["pos"]) in carts:
+                    tag["Items"] = TagList([])
+                    entry["nbt"] = to_snbt(tag)
+        asked = dict(then=then, counts=counts,
+                     expects=bm._expects(args.expect, names, parser),
+                     entities_at=bm._entities_at(args.entity_at, names, parser))
+        emptied = bm._emptied(args.emptied)
+        self.assertEqual(bm.seeded_faults(result, save, boxes, emptied=emptied,
+                                          **asked), [])
+        found = bm.seeded_faults(result, save, boxes, **asked)
+        self.assertEqual(len(found), 4, found)
+        self.assertTrue(all("the game's last entity read holds chest minecart, empty"
+                            in line for line in found), found)
+
+    def test_the_cargo_steps_refuse_a_turned_machine(self):
+        _, given = _cargo_made()
+        turned = dict(given)
+        machine = dict(given["hall of 3"])
+        machine["placed"] = machine["rule"].turned(Frame((-490, 72, 30), "west"))
+        turned["hall of 3"] = machine
+        with self.assertRaises(NBTError) as caught:
+            bm.cargo_steps(turned, bm.cargo_measures(given))
+        self.assertIn("the hall of 3's steps are its rule's", str(caught.exception))
+
+    def test_a_machine_written_at_another_proof_is_refused_naming_its_family(self):
+        real = Builder.machine
+
+        def lowered(builder, placed, **kwargs):
+            result = real(builder, placed, **kwargs)
+            if kwargs.get("name") == "hall of 5":
+                result.proof = result.proof._replace(level="run")
+            return result
+
+        world = os.path.join(self.directory, "world")
+        with mock.patch.object(Builder, "machine", lowered), \
+                self.assertRaises(NBTError) as caught:
+            bm.cargo_world(world)
+        self.assertTrue(str(caught.exception).endswith(
+            f", and the cargo world's seeded run asks it of the game only written at "
+            f"tiled: vendor its family first (python tools/probe_machines.py --version "
+            f"{proven.GAME_VERSION} --family stores)"), str(caught.exception))
+
+    def test_what_finish_finds_is_refused_and_nothing_is_saved(self):
+        real = Builder.finish
+
+        def finding(builder, *args, **kwargs):
+            found = real(builder, *args, **kwargs)
+            found.machines_unjudged.append(
+                "machine 'hall of 5': not judged: the walk to its chests")
+            return found
+
+        world = os.path.join(self.directory, "world")
+        with mock.patch.object(Builder, "finish", finding), \
+                self.assertRaises(NBTError) as caught:
+            bm.cargo_world(world)
+        self.assertEqual(str(caught.exception),
+                         "finish() found what a cargo world must not hold: not "
+                         "judged: machine 'hall of 5': not judged: the walk to its "
+                         "chests")
+        save = MinecraftSave.load(world)
+        for label, at in bm.CARGO_AT:
+            self.assertTrue(all(save.get_block(*cell).name in AIR_IDS
+                                for cell in CARGO_MACHINES[label][0].at(
+                                    *at).world_cells()), label)
+
+    def test_a_machine_whose_cart_is_not_written_at_home_is_refused(self):
+        real = Builder.machine
+        said = {}
+
+        def elsewhere(builder, placed, **kwargs):
+            result = real(builder, placed, **kwargs)
+            if kwargs.get("name") == "station of 6":
+                ((home, word),) = result.carts
+                said["home"] = home
+                result.carts = (((home[0] + 1, *home[1:]), word),)
+                said["carts"] = result.carts
+            return result
+
+        world = os.path.join(self.directory, "world")
+        with mock.patch.object(Builder, "machine", elsewhere), \
+                self.assertRaises(NBTError) as caught:
+            bm.cargo_world(world)
+        self.assertEqual(str(caught.exception),
+                         f"the station of 6 machine's cart was to be written at its "
+                         f"home stop {said['home']}, and the writer says "
+                         f"{said['carts']!r}")
+
+    def test_a_vendored_home_past_the_bound_is_refused(self):
+        _, given = _cargo_made()
+        for label in ("station of 3", "hall of 3"):
+            bound = given[label]["rule"].bound()
+            family = given[label]["family"]
+            for ticks, refused in ((bound + 1, True), (bound, False)):
+                def measured(name, placed, scenario, family, wanted, label=label,
+                             ticks=ticks):
+                    return {"home": ticks if name == label else 1}
+
+                with self.subTest(machine=label, ticks=ticks), \
+                        mock.patch.object(bm, "_vendored_measures", measured):
+                    if not refused:
+                        self.assertEqual(bm.cargo_measures(given)[label]["home"], ticks)
+                        continue
+                    with self.assertRaises(NBTError) as caught:
+                        bm.cargo_measures(given)
+                    self.assertEqual(str(caught.exception),
+                                     f"fixtures/machines/{family}.json measures home "
+                                     f"of the {label} as {ticks} ticks, past its bound "
+                                     f"of {bound}, which its run reads at")
+
+    def test_a_directory_that_holds_something_or_another_option_is_refused(self):
+        with open(os.path.join(self.directory, "keep.txt"), "w", encoding="utf-8") as handle:
+            handle.write("kept")
+        code, out, made = self.make_cargo(self.directory)
+        self.assertEqual(code, 2, out)
+        self.assertIn(f"refused: {self.directory} is there and is not empty: the "
+                      f"cargo world is made in a new directory", out)
+        self.assertEqual(made.call_args_list, [])
+        new = os.path.join(self.directory, "new")
+        for more in (["--seeded"], ["--wait", "100"],
+                     ["--emptied", "chest_minecart", "1", "2", "3"]):
+            with self.subTest(more=more), quiet(), \
+                    contextlib.redirect_stderr(io.StringIO()) as err:
+                with self.assertRaises(SystemExit) as stopped:
+                    bm.main(["--make-cargo", new, *more])
+                self.assertEqual(stopped.exception.code, 2)
+                self.assertIn("--make-cargo makes a world and goes with nothing else",
                               err.getvalue())
             self.assertFalse(os.path.exists(new))
 

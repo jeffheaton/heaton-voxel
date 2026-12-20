@@ -125,9 +125,17 @@ entities standing in its cell, one of its id and an item frame facing its
 way, and with ``at_rest=True`` each block entity's contents and each
 entity's among them, read as this library reads a stored block entity at
 its chunk's DataVersion and a stored entity at its entity chunk's, and
-every entity in its claim that its rule does not hold. The writer's own
-check of what it wrote reads its entities through the same helpers
-(:func:`_beings`, :func:`_occupants_said`).
+every entity in its claim that its rule does not hold. Two ways a machine
+stands away from its rest are at rest but for what its work spends, each
+one line with ``at_rest=True``: a container cart on its track holding
+fewer of what its rule loads and nothing else, ``delivered: the cart at
+<cell> holds <n> of the <m> its rule loads``, what the sinks of the item
+net it delivers into hold then play (:func:`_delivery_sinks`); and an
+engine home again at the last pose of its chain, the rest less the charge
+its flight spent, ``spent: <cell> is empty, where its rule hangs its
+charge`` (:func:`_spent_rest`). The writer's own check of what it wrote
+reads its entities through the same helpers (:func:`_beings`,
+:func:`_occupants_said`).
 
 Nothing here writes, and nothing imports ``circuit.py``: a circuit is read
 by what it answers, so the circuit module can import this one.
@@ -1055,7 +1063,12 @@ def _items_reach(placed, planned: dict, round_: _Round, meets: dict) -> tuple:
       comparator's own way.
 
     A machine entity -- one of its occupants, of its kind, standing in its
-    cell -- is the machine's own. Where an ``item_in`` port's face looks
+    cell -- is the machine's own, and so is a track's cart
+    (``world_tracks()``) standing on any rail of its track, where it is the
+    one cart of its id there, as :func:`_occupants_said` reads it: a
+    station's cart resting at its far stop over a hopper is play, never a
+    stranger's. Two or more there own only the rule's cell, as before, and
+    are :func:`_track_said`'s complaint. Where an ``item_in`` port's face looks
     into a cell taken from, or an ``item_out`` port's into a cell put into
     or under a container, what stands there is the world the port meets:
     named, never a fault, and nothing is named where nothing stands. A
@@ -1094,10 +1107,23 @@ def _items_reach(placed, planned: dict, round_: _Round, meets: dict) -> tuple:
     for part, facing in reads:
         looked.append(_plus(part, STEP[facing]))
         looked.append(_plus(_plus(part, STEP[facing]), STEP[facing]))
-    low = tuple(min(cell[i] for cell in looked) - 1 for i in range(3))
-    high = tuple(max(cell[i] for cell in looked) + 1 for i in range(3))
+    tracks = placed.world_tracks()
+    railed = looked + [cell for track in tracks for cell in track.rails]
+    low = tuple(min(cell[i] for cell in railed) - 1 for i in range(3))
+    high = tuple(max(cell[i] for cell in railed) + 1 for i in range(3))
+    read = [(ident, x, y, z, tag)
+            for ident, x, y, z, tag in round_.view.entities(low, high)]
+    for track in tracks:
+        kind = occupants[track.cart].kind
+        rails = set(track.rails)
+        on = [(math.floor(x), math.floor(y), math.floor(z))
+              for ident, x, y, z, _ in read
+              if ident == kind
+              and (math.floor(x), math.floor(y), math.floor(z)) in rails]
+        if len(on) == 1:
+            owned.add((on[0], kind))
     beings = []
-    for ident, x, y, z, tag in round_.view.entities(low, high):
+    for ident, x, y, z, tag in read:
         at = (math.floor(x), math.floor(y), math.floor(z))
         if (at, ident) not in owned:
             beings.append((at, ident, (x, y, z), tag))
@@ -1654,6 +1680,43 @@ def _flight_kind(pose) -> str:
     if isinstance(at, tuple):
         return head
     return "rest" if at == 0 else "flight"
+
+
+def _spent_rest(placed, pose) -> tuple:
+    """The world cells of the charges the placed circuit ``placed`` has
+    spent where ``pose`` (:func:`flight_poses`) is the last pose of the last
+    flight of a chain -- its last cycle, no flight started after it -- and
+    that pose is the rest less those cells, every one of them a charge a
+    flight of the chain spends (``Flight.spends``, a rest cell): the engine
+    home again with its charge gone, at rest but for the charge. Sorted;
+    ``()`` for any other pose, a chain that spends nothing, or one whose
+    last pose is not its rest less what it spent. Geometry against the
+    rule, never the game."""
+    if _flight_kind(pose) != "flight":
+        return ()
+    name, k = pose
+    flights = {flight.name: flight for flight in placed.world_flights()}
+    flight = flights.get(name)
+    if flight is None or k != flight.cycles:
+        return ()
+    if any(other.after == name for other in flights.values()):
+        return ()
+    spent: set = set()
+    seen: set = set()
+    link = flight
+    while link is not None and link.name not in seen:
+        seen.add(link.name)
+        spent.update(link.spends)
+        link = flights.get(link.after) if link.after is not None else None
+    if not spent:
+        return ()
+    rest = placed.world_cells()
+    if not spent <= set(rest):
+        return ()
+    less = {cell: state for cell, state in rest.items() if cell not in spent}
+    if placed.world_flight_pose(name, k) != less:
+        return ()
+    return tuple(sorted(spent))
 
 
 def _laid_at_rest(placed, view, pose):
@@ -2280,8 +2343,56 @@ def _called(ident: str) -> str:
     return f"a {ident}" if ident else "an entity naming no type"
 
 
+def _delivery_sinks(placed) -> frozenset:
+    """The world cells of the sinks of each item net (``world_nets()``,
+    kind ``items``) of the placed circuit ``placed`` that starts at the
+    hopper under a stop of one of its tracks (``world_tracks()``): the net
+    a cart's load is delivered into. What they hold is play -- a cart may
+    have brought them any part of its load -- and is not compared; the
+    containers its route runs through, a sorter's filters and gates among
+    them, are, as every block entity is. Empty for a circuit with no such
+    net."""
+    unders = {(x, y - 1, z) for track in placed.world_tracks()
+              for x, y, z in track.stops}
+    if not unders:
+        return frozenset()
+    return frozenset(sink for net in placed.world_nets()
+                     if net.kind == "items" and unders & set(net.sources)
+                     for sink in net.sinks)
+
+
+def _kinds(occupant) -> dict:
+    """``{stack of one: count}``: what a cart holds, each kind of stack --
+    its item and its components, its count set aside -- and how many of
+    it, in all its slots."""
+    held: dict = {}
+    for _, stack in occupant.items:
+        kind = stack.with_count(1)
+        held[kind] = held.get(kind, 0) + stack.count
+    return held
+
+
+def _delivered(occupant, found) -> tuple | None:
+    """``(n, m)`` where the container cart ``found`` -- read back as the
+    game reads it, of the same kind as ``occupant``, its rule's -- holds
+    nothing its rule does not load and no more of any kind of stack than
+    its rule loads, ``n`` the items it holds and ``m`` those its rule
+    loads; None where it is no such cart: a cart read raw, of another kind
+    or with another ``enabled``, one holding a stranger's item, or more of
+    one, each a complaint as before."""
+    if (found.raw or occupant.raw or found.kind != occupant.kind
+            or occupant.slots is None or found.enabled != occupant.enabled):
+        return None
+    loads = _kinds(occupant)
+    holds = _kinds(found)
+    if any(count > loads.get(kind, 0) for kind, count in holds.items()):
+        return None
+    return sum(holds.values()), sum(loads.values())
+
+
 def _occupant_held(cell, occupant, being: _Being, save, dimension, how: str,
-                   rule: str, *, on_rail: bool = False) -> list:
+                   rule: str, *, on_rail: bool = False,
+                   delivered: list | None = None) -> list:
     """The complaint, if any, that the entity ``being`` -- standing in
     ``cell`` as ``rule`` stands ``occupant`` there -- holds otherwise than
     the occupant, read at the DataVersion of what stores it
@@ -2292,7 +2403,14 @@ def _occupant_held(cell, occupant, being: _Being, save, dimension, how: str,
     with where its cell holds one of the circuit's rails;
     with ``"typed"``, ``Occupant.read`` of it against the occupant, what the
     game rewrites -- a frame's ``Rotation``, a cart's play state -- read as
-    the game reads it."""
+    the game reads it.
+
+    ``delivered``, a list, is given for a cart on its track: with
+    ``"typed"``, a container cart there holding fewer of what its rule
+    loads and nothing else (:func:`_delivered`) is no complaint, and the
+    line ``"delivered: the cart at <cell> holds <n> of the <m> its rule
+    loads"`` is appended to it -- none where it holds as many of each, in
+    other slots."""
     kind = occupant.kind
     version = _entity_version(save, dimension, cell)
     if version is None:
@@ -2317,6 +2435,14 @@ def _occupant_held(cell, occupant, being: _Being, save, dimension, how: str,
                 f"read at DataVersion {version}: {error}"]
     if found == occupant:
         return []
+    if delivered is not None:
+        held = _delivered(occupant, found)
+        if held is not None:
+            n, m = held
+            if n < m:
+                delivered.append(f"delivered: the cart at {cell} holds {n} "
+                                 f"of the {m} its rule loads")
+            return []
     return [f"{cell}: the {kind} there is {_a(found)}, where {rule} has "
             f"{_a(occupant)}"]
 
@@ -2493,7 +2619,13 @@ def _occupants_said(placed, beings: dict, save, dimension, *, held=None,
     one, is a complaint (:func:`_track_said`). Where it does not rest in
     its rule's stop -- at rest in the other, or mid-trip -- the line
     :func:`_cart_away` gives is appended to ``away``, a list, where one is
-    given: never a complaint here. A villager's cell holding no villager
+    given: never a complaint here. A container cart there holding fewer
+    of what its rule loads and nothing else is at rest whatever it holds
+    of it, where ``held`` names its cell ``"typed"``: where it holds fewer,
+    the line ``"delivered: the cart at <cell> holds <n> of the <m> its
+    rule loads"`` is appended to ``away`` after its pose's
+    (:func:`_occupant_held`); a stranger's item, or more of one, is a
+    complaint. A villager's cell holding no villager
     is the complaint ``"stall: <cell> holds no villager"``, and holding more
     than one ``"stall: <cell> holds <n> villagers, where <rule> has one"``;
     one villager there is the stall's by its entity id alone, a baby
@@ -2523,9 +2655,13 @@ def _occupants_said(placed, beings: dict, save, dimension, *, held=None,
             # its rider is play no reading of a cart's holds reads.
             if how is not None and found.pose != "ridden":
                 being = found.carts[0]
+                lines: list = []
                 complaints += _occupant_held(being.cell, occupant, being,
                                              save, dimension, how, rule,
-                                             on_rail=being.cell in blocks)
+                                             on_rail=being.cell in blocks,
+                                             delivered=lines)
+                if away is not None:
+                    away += lines
             continue
         mine = [being for being in beings.get(cell, ()) if being.ident == kind]
         if not mine:
@@ -2622,7 +2758,16 @@ def verify(circuit, save, *, overlay=None, block_entities=None, entities=(),
       not at rest -- the engine stands <k> blocks out along '<name>'"``;
       moving, or in no pose, one line says so before every other
       complaint, and its cells are compared with the rest as every cell
-      is;
+      is. One home again at the last pose of the last flight of its chain,
+      where that pose is the rest less the charges its flights spend
+      (:func:`_spent_rest`), is at rest but for its charge: its cells are
+      compared as at rest, and each spent charge's cell found empty is no
+      complaint -- with ``at_rest=True`` one line in its place in the
+      order, ``"spent: <cell> is empty, where its rule hangs its
+      charge"``, and with ``at_rest=False`` nothing. At rest means its
+      levers off too, as for every machine: a dock lever a sortie has left
+      thrown is its own complaint with ``at_rest=True``, as it is of an
+      engine home again whole;
     * each ``world_volume()`` cell is empty, but one of a stroke found out
       or moving, or of an engine in a pose of a flight, and each
       ``world_expects()`` cell holds what it expects;
@@ -2667,7 +2812,16 @@ def verify(circuit, save, *, overlay=None, block_entities=None, entities=(),
       it is mid-trip, and with ``at_rest=True`` one line, ``"cart: at (x,
       y, z), mid-trip -- <how>"``; with ``at_rest=False`` neither is
       anything. No cart of its id on the track, or more than one, is a
-      complaint in either mode, opened by its rule's cell;
+      complaint in either mode, opened by its rule's cell. With
+      ``at_rest=True`` a container cart there holding nothing its rule
+      does not load, and no more of any item than its rule loads, is at
+      rest whatever it holds of them: where it holds fewer, one line after
+      its pose's, ``"delivered: the cart at <cell> holds <n> of the <m> its
+      rule loads"``; a stranger's item, or more of one, is a complaint as
+      before. The net it delivers into is the item net that starts at the
+      hopper under a stop of its track (:func:`_delivery_sinks`): what
+      that net's sinks hold is play and is not compared, while every
+      container its route runs through -- a filter, a gate -- is;
     * with ``signals=True``, each fault of :func:`signal_check` over the
       world and ``overlay``, and each entry it did not judge, as ``"not
       judged: ..."``;
@@ -2693,6 +2847,8 @@ def verify(circuit, save, *, overlay=None, block_entities=None, entities=(),
     contents = circuit.world_block_entities()
     grows = circuit.world_grows()
     crops = _crops(circuit)
+    sinks = _delivery_sinks(circuit)
+    spent: frozenset = frozenset()
     view = PlanView.over(save, overlay=overlay, block_entities=block_entities,
                          entities=entities, dimension=dimension)
     complaints: list[str] = []
@@ -2757,11 +2913,17 @@ def verify(circuit, save, *, overlay=None, block_entities=None, entities=(),
                               f"neither its rest nor any pose of its "
                               f"flights; its cells against its rest follow")
         elif kind == "flight":
-            moved.update(planned)
-            moved.update(circuit.world_volume())
-            if at_rest:
-                posed.append(f"flight {flown!r}: not at rest -- the engine "
-                             f"stands {_blocks(at)} out along {flown!r}")
+            # Home again with its charge spent: at rest but for the charge,
+            # its cells compared as at rest and the charge's said in its
+            # place, as a crop's cell after a harvest is.
+            spent = frozenset(_spent_rest(circuit, (flown, at)))
+            if not spent:
+                moved.update(planned)
+                moved.update(circuit.world_volume())
+                if at_rest:
+                    posed.append(f"flight {flown!r}: not at rest -- the "
+                                 f"engine stands {_blocks(at)} out along "
+                                 f"{flown!r}")
 
     for cell in sorted(planned):
         if cell in moved:
@@ -2774,6 +2936,10 @@ def verify(circuit, save, *, overlay=None, block_entities=None, entities=(),
             if at_rest:
                 complaints.append(f"cut: {cell} is empty, where its rule "
                                   f"plants {crops[cell]}")
+        elif cell in spent and _empty(found):
+            if at_rest:
+                complaints.append(f"spent: {cell} is empty, where its rule "
+                                  f"hangs its charge")
         elif not (_same_crown(found, want) if at_rest
                   else _same_standing(found, want, played(want.name))):
             if not grown(cell, found):
@@ -2787,7 +2953,8 @@ def verify(circuit, save, *, overlay=None, block_entities=None, entities=(),
                     complaints.append(f"{cell}: {found} holds no {keeps[0]} "
                                       f"block entity, which its rule keeps "
                                       f"there")
-                elif at_rest and cell in contents:
+                elif at_rest and cell in contents and cell not in sinks:
+                    # What a delivery net's sinks hold is play.
                     complaints += _contents_said(cell, want, tile,
                                                  contents[cell],
                                                  view.chunk_version(cell))

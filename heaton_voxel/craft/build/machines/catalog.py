@@ -541,6 +541,67 @@ librarian is written only in a sample or, on stone with plains villagers,
 a librarian row at ``tiled``, and a farmer or a leatherworker only in the
 mixed three or the twelve.
 
+The later track's group 11 adds ``UnloadStation``, in the module
+``unload`` and the family ``unloads``, which answers "storage hall,
+unloading station" for its station, the row naming it beside
+``StorageHall``: ``CartStation``'s line with a hopper under its far stop's
+rail, a chest beside it and a detector under it, which empties a chest
+cart written loaded into the chest and sends it home when the hopper has
+passed its last item. :data:`ANSWERS` gains nothing for it: its row names
+its class. Its entry keeps the row's depth, "F (tiled)". Its samples are
+the rule's :attr:`~.unload.UnloadStation.UNITS`, 1, 2, 3 and 12 units
+cased in stone: the far end, 12, the most it lays
+(:attr:`~.unload.UnloadStation.MOST`), is a run sample, and 4 to 11 are
+``tiled``. Its cart's load is no parameter: written holding
+:attr:`~.unload.UnloadStation.SAMPLE` at every count, it is in the
+layout. Each sample's cases are the rule's own ``cases()``: the station
+asked ``unload``, the loaded trip and then the empty one, and at 1 unit
+alone its twin, its late repeater turned round, asked the same
+``unload``, which it fails at ``home_again``, its cart left emptied at the
+far stop. It holds no dust and no piston, so none of its cases is
+positional. Its button nets and its cart's hop into the hopper are not
+judged by the static checks, so it is written only at ``run`` or
+``tiled``.
+
+The same group adds ``StorageHall``, in the module ``storage`` and the
+family ``stores``, which answers the same row for its hall: the
+station's far stop laid over an ``ItemSorter``'s lead, so the cart it
+empties is sorted into a chest a bay and the overflow chest.
+:data:`ANSWERS` gains nothing for it: its row names its class. Its entry
+keeps the row's depth, "F (tiled)". Its samples are halls of
+:attr:`~.storage.StorageHall.KINDS`, 1, 2 and 3 kinds, the first that
+many of ``ItemSorter``'s sample kinds, cased in stone, and a hall of 4
+kinds or more is ``tiled``. Its cart's load,
+:attr:`~.storage.StorageHall.LOAD`, is the same at every number of bays,
+so the three samples are one tiling. Each sample's cases are the rule's
+own ``cases()``: the hall asked ``store``, and at 1 kind alone its twin,
+the sorter's, every repeater of the slices turned round, asked the same
+``store``, which it fails at its first bay's chest. The sorter holds dust,
+so its cases are positional. It is written only at ``run``,
+``equivalent`` -- one, two or three bays of other kinds stacking to 64,
+its item class open -- or ``tiled``.
+
+And the group adds ``Bomber``, in the module ``bomber`` and
+the family ``bombers``, which answers "TNT payloads", whose row names it:
+``FlyingMachine``'s level slime engine carrying one TNT hung under its
+lead half to a far dock, where a powered obsidian fuse primes it as it is
+set down, and flying home without it. :data:`ANSWERS` gains nothing for
+it: its row names its class. It is built as a tiling of one slice of
+corridor, so its entry's depth is ``"F (tiled)"`` where the row keeps the
+plan's "F"; its samples are the rule's
+:attr:`~.bomber.Bomber.DISTANCES`, flights of 2, 3 and 4 blocks, and any
+longer flight is ``tiled``. It has no casing: its docks and its fuse are
+obsidian. Each sample's cases are the rule's own ``cases()``, every
+circuit shelled -- :meth:`~.bomber.Bomber.bench`, the bomber in a hollow
+box of obsidian, which no Builder writes -- asked ``sortie`` under
+``Plan(explosive=True)``, so each case stands alone in its batch, and at
+3 blocks alone its twin, the fuse's repeater turned round, asked the same
+``sortie``, which it fails at ``primed``. Its flights make it
+destructive, so it is written only with ``allow_destruction=True`` from a
+worksite's builder, and ``proof="static"`` writes no flyer: it is written
+only at ``run`` or ``tiled``. Where its charge falls and what its blast
+reaches are rule S, a static rule the game never ran.
+
 :data:`ANSWERS` is where a written rule answers a row that writes it under
 another name: :data:`CATALOG` is the plan's text and does not move, so a
 class a row does not name says there which of the row's expressions it is,
@@ -944,6 +1005,19 @@ RULES = (
                  (("professions", Own("TWELVE")),
                   ("casing", "minecraft:stone"))),
               "F for stalls; trades S", ("villager trading hall",)),
+    RuleEntry("UnloadStation", "unload", "unloads",
+              tuple((("count", count), ("casing", "minecraft:stone"))
+                    for count in (1, 2, 3, 12)), "F (tiled)",
+              ("storage hall, unloading station",)),
+    RuleEntry("StorageHall", "storage", "stores",
+              tuple((("kinds", (SORTED_FIRST, SORTED_SECOND,
+                                SORTED_THIRD)[:kinds]),
+                     ("casing", "minecraft:stone"))
+                    for kinds in (1, 2, 3)), "F (tiled)",
+              ("storage hall, unloading station",)),
+    RuleEntry("Bomber", "bomber", "bombers",
+              tuple((("distance", distance),) for distance in (2, 3, 4)),
+              "F (tiled)", ("TNT payloads",)),
 )
 
 #: A written rule's class where a row of the plan writes it under another

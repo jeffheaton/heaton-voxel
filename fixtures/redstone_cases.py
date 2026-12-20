@@ -166,13 +166,14 @@ SEEING = frozenset(("neighbor", "input", "cout", "con", "tick", "analog", "cont"
 #: observer and the daylight detector, then the two that ask of the
 #: trapdoor, then the three that ask of the lectern and the waxed copper
 #: bulb, then the two that ask of the note block, then the three that ask
-#: of the rails.
+#: of the rails, then the one that asks of the TNT.
 SWEEPS = ("hand", "wire_shape", "signal", "update", "settle",
           "hand_items", "analog", "item_update", "containers", "item_settle",
           "sensor_update", "sensor_settle", "trapdoor_update", "trapdoor_settle",
           "lectern_analog", "lectern_settle", "bulb_update",
           "note_update", "note_settle",
-          "rail_update", "rail_settle", "rail_turn")
+          "rail_update", "rail_settle", "rail_turn",
+          "tnt_update")
 
 #: The sweeps of :data:`SWEEPS` the committed fixture may not hold yet: added
 #: to the probe before the run that vendors them. The probe's gate 4 lets a
@@ -191,7 +192,8 @@ SWEEPS = ("hand", "wire_shape", "signal", "update", "settle",
 #: tools/probe_redstone.py --version 26.4`` vendored both on 2026-12-11.
 #: The three that ask of the rails, ``rail_update``, ``rail_settle`` and
 #: ``rail_turn``, stood here until the same command vendored all three on
-#: 2026-12-15.
+#: 2026-12-15. The one that asks of the TNT, ``tnt_update``, stood here
+#: until the same command vendored it on 2026-12-20.
 NEW_SWEEPS = ()
 
 #: The sweeps whose cases a person wrote down, each with the answers it

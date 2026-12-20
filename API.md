@@ -4763,6 +4763,59 @@ paste of voids -- gets this pass alone, the others empty (connections
 neither still raises "nothing was built". On a 26.3 test scene a LampSwitch
 `machine()` call takes about 20 ms and its `finish()` about 10 ms.
 
+**A machine that holds a charge** (the later track's eleventh group).
+Check 1 refuses a shelled circuit (`Circuit.shelled()`) by name,
+whatever the proof: it is the bench's form of its rule, and the rule is
+what a Builder writes. Check 3 asks the proof of
+`proof.proof_subject(placed)` ("Proof: what the game was asked",
+below). Check 4 reads, for a circuit holding a `Part.tnt`, the world's
+game rule `minecraft:tnt_explodes` from `data/minecraft/game_rules.dat`,
+under `data`, with the lower tier's NBT reader: off, refused, since
+`TntBlock.prime` reads it first and nothing would be primed, the engine
+carrying its charge to its far dock and home; the file or the key absent,
+the game's default, on, taken and named in `unjudged`; a file that does
+not read -- any exception the reader raises, a cut-short payload's among
+them -- refused, naming the cause. Check 5 holds **rule S**, labeled S
+wherever it is said, a static rule on the bytecode's numbers that no run
+has made: for each `("fall", cell)` need, in the nine columns round the
+cell the 9 cells under its level empty with the plan laid, air as the
+game loads it -- water, a ledge or a leaf is a refusal naming the first
+cell that is not -- so the charge comes to rest at least 9 under the
+flight and blows more than 8 from the engine and both docks, past the 7
+a block of power 4 breaks within and the 8 an entity is hurt within
+(`ServerExplosion`); and `unjudged` says `S: the fall and the blast are a
+static rule, never run`. Then **the blast**: each of the nine columns is
+followed down to its first block, or `FUSE_FALL`, 80, cells under the
+charge where that is deeper or the column runs out of the world (the
+charge falls 79.8 blocks in its 80 ticks and blows in the air), and
+where that block has no collision, on to the first that has, both bursts
+in the box; `MachineResult.blast` is the box 8 round the highest and the
+lowest burst, `(low, high)`, refused where it reaches a region file the
+worksite's snapshot does not hold, meets a protected zone of it, or meets
+another worksite's box (`list_worksites`), since a restore of one would
+undo the other's. Check 5 also asks what primes a charge but a signal,
+which the rest rule never reads: no fire within the reach its tick burns
+from and no lava within the reach its random tick lights one from, of any
+cell a charge stands in at rest or in any pose of a flight
+(`_burn_faults`), and, where a flight carries a charge, no signal source
+of the world's within two blocks of a block of its engine or the cell
+over a piston of it at any pose (`_corridor_faults`). Check 13 replays
+each flight by `motion.flight` over the site, which must prime exactly
+the cells the flights declare spent, at their last cycle and none
+earlier, and `motion.flight_signals` must find nothing; either is a fault
+whatever the proof. And at check 9 an engine found at the `spent:` pose
+-- home again, its charge gone, the dock levers a sortie leaves thrown
+read as the pose still -- is laid again at rest, every cell of its rule,
+its levers off and its charge hung, and `MachineResult.flights` is
+`("rearmed", 0)`, its line `flights: rearmed -- found home again with
+its charge spent, and laid again at rest, its levers off and its charge
+hung`: that is the layout the game ran. Found in any other pose of a
+flight it is left as it stands, as before. A container cart found on its
+track, and the sinks of its item net, are left as they stand, and
+`MachineResult.holding` is what each held at the write, `((cell, block
+or entity id, items), ...)`, the carts in track order then the sinks in
+cell order.
+
 #### What a machine holds, and what stands on it
 
 A block that keeps a block entity is written with what its part declares
@@ -4980,6 +5033,41 @@ compiles to a case the protocol runs, and that `--dry-run` at the site
 plans the copy at the site's own residue. No run has taken it into the
 game, so no bench file of a flyer exists: whether the trip passes at a
 seamed residue is the game's to say.
+
+**The route in the game, with a charge.** The later track's eleventh
+group took it into the game once, for the bomber (its design's G-5, a
+development run on 2026-12-20 whose record is kept in the notes, never in
+this repository). `Bomber(6).bench()` -- the rule in its obsidian shell,
+which is what a layout that spends a charge is proven in
+(`proof_subject`) -- stood unturned at the frame origin (8, 64, -8), where
+the machine's own box is at an interior class and its shell's box is
+seamed, residue 0xfe1e0, was saved as a schematic, and its `sortie` as
+the scenario file; `python tools/bench_machine.py --schematic bomber.schem
+--scenario sortie.json --site 8 64 -8 --frames identity --name Bomber
+--record bomber-site.json` passed in 2,730 copies of 2,730 at all 256
+classes and 17 residues, the site's among them, in two launches of one
+batch each, 2,426 and 2,404 chunks, the servers 55.4 s and 72.8 s and the
+whole command 132 s, ending `gate 8: 0 travels of 1 cases replayed, 2 flights, 0
+still poses with none` and `gate 9: 1 cases contained, 0 tripped as
+built`. With that file merged (`merged_verdicts`), `proof_of` asked
+through `proof_subject` of `Bomber(6)` placed at that origin gives `run,
+26.4` at the seamed residue, where the shipped table gives `static`
+(distance 6 is `tiled` from the shipped table, and a tiling stands on
+its runs only at an interior site). `--site` is the frame origin the layout will
+stand at, never the low corner of the shelled box: the route takes the
+shell's box, and so its residue, from the layout turned by a frame at that
+origin, as the writer does. **The route holds gate 8 and
+gate 9 both**, as the probe does: a gate-9 fault -- a planned case whose
+trips are not its plan's, a sweep that leaves something keyed alive or
+something a discard made, a case that plans nothing carrying a key --
+exits 1 and refuses `--record` (`not recorded: gate 9 found <n>
+fault(s) ...`), as a gate-8 fault does (`tests/test_bench_machine.py`'s
+`RunTests`). Two development runs of the same command
+came before it, the segment's that built the route's half of the group:
+the first, before the fix, held gate 8 alone, so until then a bench
+record of an explosive plan was not held to containment, which every run
+of every family is; the second, after it, its servers 26.3 s and 27.2 s,
+held both. All three recorded the same bytes.
 
 **The example** is `python examples/lamp_switch.py <world> --at X Z [--y Y]
 [--facing F] [--mirrored] [--casing ID] [--name N] [--write]`: a LampSwitch
@@ -5324,8 +5412,9 @@ property keyword -- `facing=`, `face=`, `axis=`, `rotation=`,
 | `Part.painting(at, *, variant, on)` | a painting one block square, `variant` one of `contents.PAINTING_VARIANTS` by id or bare name, hanging in `at` on the block to its side `on`, one of the four sides, facing away from it: no block. It hangs where `HangingEntity.survives` keeps it -- nothing colliding in its cell, and the block behind it solid or a repeater or a comparator -- which the circuit holds as it holds a frame's, and the writer over the world |
 | `Part.note(at, *, pitch, instrument)` | `minecraft:note_block` holding `pitch`, 0 to 24, as its `note`, and `instrument`, one of the twenty instruments the block under a note block gives it, written `powered=false`. There is no `powered=`: the game sets a note block's `powered` to the signal that reaches it at its neighbor update, in that tick with no tick scheduled (`NoteBlock.neighborChanged`, javap 26.4), so a machine writes one unpowered and the writer's rest check judges it; and no `note=`, which is `pitch` (`TypeError` naming the one to use). A head's instrument is refused: a note block sounds one only with the head standing over it, a cell a rule keeps clear. A part knows one cell, so it cannot see the block under it: the rule lays the block that gives `instrument`, and a note block stored with another instrument is not at rest, which the writer refuses. It meets the game in `NoteSequencer`, no rig of its own |
 | `Part.crop(at, plant, *, age=None)` | one plant of `parts.CROPS` -- a plant the writer lays and the machine's own work removes -- at `age`, a whole number from 0 to its last age, or None, the default, for ripe, its last age: `minecraft:nether_wart`, ages 0 to 3, standing on soul sand (the game's `supports_nether_wart`), and, for tranche C's fields, `minecraft:wheat`, `minecraft:carrots` and `minecraft:potatoes`, 0 to 7, and `minecraft:beetroots`, 0 to 3, on farmland (`supports_crops`). `CROPS` maps each id to its `ripe` age and its `soil`. `plant` is the id, whole or bare, so a ripe plant named either way is one part; its state is complete (`minecraft:nether_wart[age=3]`), its intent the plant by its whole id and the age, and its words `ripe nether wart at (0, 1, 0)` or `nether wart at (0, 1, 0), age 1 of 3`. Refused: a plant that is no crop of the table -- the torchflower crop and the pitcher crop among them -- or one given with its properties, whose age is `age=`, and an age that is no whole number in its range (`NBTError`); any other keyword, `facing=` among them (`TypeError`). A part knows one cell, so the rule lays the crop's `soil` under it and the writer's footing audit judges it. A farmland crop is cut by nothing that stands over its farmland: an arm or a block left in its cell is solid and no block `maintains_farmland` names, so the game turns the farmland to dirt (read off the tag, not run), which neither the motion check nor a footing audit of the rest sees; nether wart on soul sand asks nothing of what stands in its cell. It meets the game in `PistonHarvester`, no rig of its own |
-| `Part.rail(at, joins, *, kind="plain", powered=False)` | a rail lying flat on the block below it, `joins` the two sides of its cell it joins, two of north, south, east and west in either order -- `("east", "west")` -- never a shape word; `kind` `"plain"`, `minecraft:rail`, which runs straight or turns a corner, or `"powered"`, `minecraft:powered_rail`, which runs straight alone, as the game's own shapes for it do. `powered` is a powered rail's rest value, what the rail chain gives it at rest (`redstone`'s rail families, below), and no plain rail's. Its state is complete -- `minecraft:rail[shape=east_west,waterlogged=false]` -- its intent the joins in the order its shape names them, its kind and `powered`, so two spellings of one rail are one part. It lies flat, since a slope's footing is unmodeled, and is written dry, always: a waterlogged rail's updates schedule the water, which nothing here follows, so it has no rest rule, and a circuit read back refuses one. A minecart may stand in its cell (`Part.cart`), which a circuit takes as a cart on a rail: the rail's footing is the cart's, and the cart is written 0.0625 over the rail (`Occupant.nbt(..., on_rail=True)`, below). Refused: joins that are no two different sides of the compass, `up` and `down` among them, or a shape word given for them; a powered rail turning a corner and `powered` on a plain rail; `kind` `"activator"` or `"detector"`, rails that come with group 11, and any other word; `powered` that is no bool (each an `NBTError`); and `waterlogged=`, `shape=` or any other keyword (`TypeError`). An activator or a detector rail handed to `Part.block` is refused naming group 11, and a plain or a powered one pointing at `Part.rail`. It meets the game in `CartStation`, no rig of its own |
+| `Part.rail(at, joins, *, kind="plain", powered=False)` | a rail lying flat on the block below it, `joins` the two sides of its cell it joins, two of north, south, east and west in either order -- `("east", "west")` -- never a shape word; `kind` `"plain"`, `minecraft:rail`, which runs straight or turns a corner, or `"powered"`, `minecraft:powered_rail`, which runs straight alone, as the game's own shapes for it do. `powered` is a powered rail's rest value, what the rail chain gives it at rest (`redstone`'s rail families, below), and no plain rail's. Its state is complete -- `minecraft:rail[shape=east_west,waterlogged=false]` -- its intent the joins in the order its shape names them, its kind and `powered`, so two spellings of one rail are one part. It lies flat, since a slope's footing is unmodeled, and is written dry, always: a waterlogged rail's updates schedule the water, which nothing here follows, so it has no rest rule, and a circuit read back refuses one. A minecart may stand in its cell (`Part.cart`), which a circuit takes as a cart on a rail: the rail's footing is the cart's, and the cart is written 0.0625 over the rail (`Occupant.nbt(..., on_rail=True)`, below). Refused: joins that are no two different sides of the compass, `up` and `down` among them, or a shape word given for them; a powered rail turning a corner and `powered` on a plain rail; `kind` `"activator"` or `"detector"`, rails no rule here builds yet, and any other word; `powered` that is no bool (each an `NBTError`); and `waterlogged=`, `shape=` or any other keyword (`TypeError`). An activator or a detector rail handed to `Part.block` is refused, saying no rule here builds one yet and `Part.rail` lays a plain or a powered rail, and a plain or a powered one pointing at `Part.rail`. It meets the game in `CartStation`, no rig of its own |
 | `Part.villager(at, *, type="minecraft:plains")` | no block: a villager standing in `at`, of `type`, one of the seven the game gives a villager, by id or by bare name (`"taiga"`), kept in its intent as its whole id, written unemployed and holding nothing as `Occupant.villager` writes one (below), which takes the profession of the job site it reaches, which is play. A villager stands two cells tall, so a circuit keeps its cell and the cell over it clear, the second as `access`, and stands it on a block of its own whose top is full. A type the game lacks is the `NBTError` the contents value gives, since the game would read one as plains without a word; a type that is no string its `TypeError`; any other keyword, `facing=` among them, a `TypeError`. It meets the game in `TradingHall`, no rig of its own |
+| `Part.tnt(at)` | a charge, `minecraft:tnt[unstable=false]`, which has no side to aim and takes its cell alone, with no intent. A part a machine's own work takes away, as a crop is: set down beside a signal it is primed (`TntBlock.onPlace` and `neighborChanged` call `prime` and take the block away where it answered true, javap 26.4), and a primed charge is an entity, no block, so its cell found empty is the charge spent, which a flight that leaves it primed declares (`Flight.spends`, below). A circuit holding one is `destructive` whether it flies or not, and `Circuit.read` reads a TNT as this part. `unstable=` is a `TypeError` -- an unstable TNT primes when it is broken, which no rule here asks -- as is any other keyword, `facing=` among them; `Part.block` handed a TNT points here. New with the later track's eleventh group, whose `Bomber` hangs one under its engine |
 
 `on=` is the block a part stands or hangs on. `handle=` is which way a lever
 or button on a floor or ceiling lies, north when left out (its block's own
@@ -5570,6 +5659,55 @@ tiles. `describe()` says, a flight, `flight out: from port 'launch', 4
 travels a cycle, 8 cycles of (1, 0, 0), carrying 8 blocks`, and `flight
 back: ..., after 'out', carrying what it carried`.
 
+**A flight that spends a charge.** `Flight` has a last field, `spends`,
+default `()`: the rest cells of carried charges (`Part.tnt`) its last
+cycle leaves primed. Geometry and intent, as the rest of a flight:
+`flight_pose(name, cycles)` holds no block in a spent cell, and a flight
+`after` it carries none; each must be a carried cell holding a
+`Part.tnt`, or the circuit is refused as it is made, an `NBTError`. It is
+written in a schematic's intent as `Spends` only where not empty, so every
+schematic written before keeps its bytes. `needs` names `("fall", cell)`
+for each cell a charge is spent in, the spent cell moved by its flight's
+steps, beside `("sky", cell)`, and the writer judges it by rule S
+("Unload, store, and the bomber", below). An engine home again at the
+last pose of the last flight of its chain, the rest less its spent cells,
+is the `spent:` pose `verify` and the writer read (below).
+
+**`Circuit.shelled(falls=None)`** is the bench's form of a circuit that
+holds a charge: this circuit, unplaced, inside a hollow box of obsidian,
+so that what a charge does stays the case's. The box is the bounds of its
+claim -- its cells, its volume, the cells its entities stand or hang in,
+and its fall cells -- reaching down to `SHELL_SHAFT`, 3, cells under its
+lowest fall cell, or to the claim's lowest cell where that is lower, and
+grown one cell on all six sides for the walls; every cell inside it that
+the circuit does not claim is kept `clear`. So a charge spent from the
+lowest fall cell falls through 3 cells of air onto an obsidian floor
+that runs under the whole box, as the bench's runs had it -- a fuse's
+block a cell under the charge's level is within those 3, not a cell more
+of fall -- and the air is counted from the lowest fall cell, not under
+each. `falls` are the fall cells, local, by default the circuit's own
+`("fall", cell)` needs; a twin whose flight spends nothing is given its
+rule's, so rule and twin stand in one box. Named `"<name>, shelled"`;
+its flights, ports, nets, strokes, growth and volume are kept, and its
+tiles, each slice of the box's ring taken into the unit, a copy or the
+tail by where it stands along the step, so the tiling is one text at
+every count. `.shell` is True, and a schematic of it says so (`Shell`,
+only where true). Refused (`NBTError`): a circuit placed already, one
+shelled already, one that holds no charge, one with no fall cell given or
+declared, `falls` that are no cells, and tiles that step along more than
+one axis. It is the layout the probe's rule for an explosive case asks --
+obsidian on all six faces of the layout's box, the charge strictly inside
+-- and **no Builder writes one**: the writer refuses a shelled circuit by
+name, whatever the proof.
+
+**A loaded cart over a hopper is not at rest**: a circuit whose container
+cart holds items and stands on a rail over an enabled hopper is refused as
+it is made, naming both cells, since the hopper would take from it at
+once. An items net still starts at a block: a container a hopper's route
+runs through, never a cart's cell, so a rule's `cargo` net starts at the
+hopper under its stop and the cart's hop into it is the track's, named not
+judged.
+
 **Growth: what may stand in a cell besides what the rule lays.**
 `grows={local cell: (block id, ...)}` names, for a cell the circuit keeps
 clear or puts a block in, the blocks the game may set there in play, each
@@ -5746,7 +5884,8 @@ rest of each as `occupants` holds it, each a fresh dict a call.
 `world_expects()` is empty yet, and `destructive` (`False`) is a property a
 later phase fills. `needs` is what the circuit needs of where it stands:
 `(("sky", cell), ...)`, one for each daylight detector, in cell order and
-local cells, and `()` for a circuit holding none; `world_needs()` is the
+local cells, then `("fall", cell)` for each cell a flight spends a charge
+in, and `()` for a circuit holding neither; `world_needs()` is the
 same in world cells, which the writer judges ("Lighting and clocks",
 below). A world answer of
 an unplaced circuit is an `NBTError`; a state the turn cannot turn is
@@ -6192,7 +6331,18 @@ depth `F (tiled)`, `("minecart station, auto-return",)`; and
 rows of 1, 2, 3 and 8, `Own("MIXED")` and `Own("TWELVE")`, at depth `F
 for stalls; trades S`, `("villager trading hall",)` ("A cart that comes
 home, villagers that stay", below). Both rows name their class, so
-`ANSWERS` gains nothing. `RULES` holds thirty-eight entries. `rule_class(entry)` and
+`ANSWERS` gains nothing. The later track's eleventh group adds three,
+each in a family of its own: `RuleEntry("UnloadStation", "unload",
+"unloads", ...)`, its samples counts 1, 2, 3 and 12 on `minecraft:stone`,
+at depth `F (tiled)`; `RuleEntry("StorageHall", "storage", "stores",
+...)`, its samples one, two and three of the sorter's kinds
+(`minecraft:iron_ingot`, `minecraft:gold_ingot`, `minecraft:redstone`) on
+`minecraft:stone`, at depth `F (tiled)`, both under `("storage hall,
+unloading station",)`; and `RuleEntry("Bomber", "bomber", "bombers",
+((("distance", 2),), (("distance", 3),), (("distance", 4),)), "F
+(tiled)", ("TNT payloads",))`, distances 2, 3 and 4, with no casing
+("Unload, store, and the bomber", below). Every row names its class, so
+`ANSWERS` gains nothing. `RULES` holds forty-one entries. `rule_class(entry)` and
 `samples(entry)` reach a rule's module only when asked. A value among a
 sample's keyword arguments may be an `Own(name)`, a value its rule holds
 as a class attribute -- `("tune", Own("SAMPLE"))` builds the sample with
@@ -6881,8 +7031,12 @@ H1's `--all --heap 24G`, every family run again under the frozen driver,
 to 1,102,833 bytes and 1,564 verdicts over 437 layouts, every one of the
 1,573 committed records keeping its verdict, measures and digests, and the
 same day by the ninth group's, `--family droppers` and `--family
-harvesters`, to 1,128,483 and then 1,159,486 bytes -- it names 26.4 at
-DataVersion 5136 and holds 1,636 verdicts over 446 layouts. Of
+harvesters`, to 1,128,483 and then 1,159,486 bytes, and on 2026-12-15
+by the tenth group's, `--family stations` and `--family halls`, to
+1,221,388 bytes, and on 2026-12-20 by the eleventh group's, `--family
+unloads`, `--family stores` and `--family bombers`, to 1,297,560 bytes --
+it names 26.4 at DataVersion 5136 and holds 1,836 verdicts over 471
+layouts. Of
 them, the `--all`'s 1,341 over 347 hold each verdict, held count, measure,
 class set, pin and placed digest as the families' runs at 26.3 left it:
 only the game, the seamed residues, which each run plans anew, and what is
@@ -6893,11 +7047,17 @@ them; the eighth group's are `notes`' 16 over 2, `shows`' 16 over 2 and
 `bamboos`' 40 over 5, and none of the 1,421 moved under them; H1's are
 the bench's 71 new self-tests, 71 over 71; and the ninth group's are
 `droppers`' 32 over 4 and `harvesters`' 40 over 5, and none of the 1,564
-moved under them. `PLAYED` holds twenty-one entries, a note block's
-`powered` and a dispenser's `triggered` the eighth group's and nether
-wart's `age` H1's, from `bench.grow_until_state`, `CLASSES` two classes and
-`TILINGS` eighteen tilings, the elevator's, the bolt's, the bamboo farm's,
-the lift's and the row's the last. The runs of the fourth, fifth and sixth groups, at 26.3,
+moved under them; the tenth group's are `stations`' 40 over 5 and
+`halls`' 56 over 7, and none of the 1,636 moved under them; and the
+eleventh group's are `unloads`' 40 over 5, `stores`' 32 over 4 and
+`bombers`' 32 over 4, the bomber's pinned to its shelled layouts, and none
+of the 1,732 moved under them. `PLAYED` holds twenty-two entries, a note
+block's `powered` and a dispenser's `triggered` the eighth group's, nether
+wart's `age` H1's, from `bench.grow_until_state`, and a powered rail's
+`powered` the tenth group's, `CLASSES` two classes and `TILINGS`
+twenty-three tilings, the elevator's, the bolt's, the bamboo farm's, the
+lift's, the row's, the cart station's, the librarian row's, the unloading
+station's, the storage hall's and the bomber's the last. The runs of the fourth, fifth and sixth groups, at 26.3,
 are recorded under each rule below. As the core
 set's third group shipped it -- written on 2026-12-01 by `python
 tools/probe_machines.py --version 26.3 --all`, which ran the fourteen
@@ -7223,6 +7383,33 @@ first villager rule, names none, since nothing its verdict claims reads a
 flag ("A cart that comes home, villagers that stay", below). Only `proof.py`'s
 words may say that a layout ran: they quote the verdict read.
 
+**The proof of a layout that spends a charge.** `proof_of` takes digests
+and a site, never a circuit, so where a circuit is proven by another
+layout the substitution is made in one place: **`proof.proof_subject(placed)`**
+gives `(subject, shell)`, the layout whose proof stands for the placed
+circuit and whether it is a shelled one. A circuit no flight of which
+spends a charge is its own subject, `(placed, False)`; one whose flight
+spends one is run by the game only inside its obsidian shell, so its
+subject is `placed.unplaced().shelled().turned(placed.frame)`, and True.
+The writer takes every argument it hands `proof_of` from the subject --
+`layout_digest()`, `placed_digest()`, the low corner and size of
+`box(volume=False)`, the class and tiling digests and `unit_fillings` --
+so the site's hash class, its seam test and the shifts
+`nearest_interior` names are the **shell's** box's, which is larger than
+the machine's, and more sites are seamed; the chunks asked at check 7 are
+the machine's own. `proof_of` takes a keyword `shell=False`, which sets
+`Proof.shell`, a last field: `str(proof)` then ends `, in an obsidian
+shell`, and `refuse_proof`'s words name the shell where they name a
+layout and say that a machine whose flight spends a charge is run in the
+game only in its shell, the bench's form of its rule, which no Builder
+writes. The shell is surroundings the game ran it in: what stands round
+the machine in a world is the writer's to judge. A circuit that holds a
+charge and spends none -- the bomber's twin -- is its own subject,
+unshelled, since it declares no fall cell; its failing verdicts are
+pinned to its rule's shell, so a Builder writing it finds no verdict of
+its own layout and refuses it as not run, and `proof='static'` writes no
+flyer. `NBTError` for a circuit not placed, and for one shelled already.
+
 ### `Circuit.verify`
 
 `placed.verify(save, *, overlay=None, block_entities=None, entities=None,
@@ -7359,6 +7546,31 @@ strokes. Entity storage it
 must read and cannot raises its `NBTError`, never reads as nobody there. An empty list says the cells stand as the rule
 says, and nothing of what the machine does when a control is used: that is
 the game's to answer, in the proof. An unplaced circuit is an `NBTError`.
+
+**At rest but for what its work spends.** Two ways a machine stands
+away from its rest are at rest but for what it spends, each one line with
+`at_rest=True` and nothing with `at_rest=False`. **`delivered:`** a
+container cart on its track holding nothing its rule does not load, and
+no more of any item than its rule loads, is at rest whatever it holds of
+them; where it holds fewer, one line after its pose's, `delivered: the
+cart at <cell> holds <n> of the <m> its rule loads`. The net it delivers
+into is the item net that starts at the hopper under a stop of its track
+(`standing._delivery_sinks`): what that net's sinks hold is play and is
+not compared, while every container its route runs through -- a filter,
+a gate -- is, so a filter or a gate off its count is a complaint as
+before, and so is a cart holding an item its rule never loaded, or more
+of one. **`spent:`** an engine found whole at the last pose of the last
+flight of its chain, where that pose is the rest less its spent cells
+(`standing._spent_rest`), is at rest but for its charge: its cells are
+compared as at rest, and each spent charge's cell found empty is one
+line in its place in the order, `spent: <cell> is empty, where its rule
+hangs its charge`. At rest means its levers off too: a dock lever a
+sortie has left thrown is its own complaint, as of an engine home whole.
+Part way home it is a pose of a flight as before (`flight 'back': not at
+rest -- the engine stands <k> blocks out along 'back'`), and home with a
+flight still to come it is not spent. `finish()` names a spent engine in
+`machines_not_at_rest`, one entry a charge, as it names a row after a
+harvest, its thrown levers expected and no fault.
 
 ### Casing roles
 
@@ -11796,6 +12008,360 @@ making mints being its own (`tests/test_bench_machine.py`'s `EntityAskTests`,
 `EntityAskArgumentTests` and `StallsWorldTests`, and
 `tests/test_group10_runs.py`'s `SeededStallsTests`).
 
+### Unload, store, and the bomber: the later track's eleventh group
+
+Three rules, three families: `UnloadStation` (`machines/unload.py`,
+family `unloads`, `fixtures/machines/unloads.json`), `StorageHall`
+(`machines/storage.py`, family `stores`, `fixtures/machines/stores.json`)
+and `Bomber` (`machines/bomber.py`, family `bombers`,
+`fixtures/machines/bombers.json`), each exported from `machines` as well
+as its module, built on the driver H1 froze, used as frozen, so each
+family's run left the thirty-seven committed families byte for byte. Each
+by `python tools/probe_machines.py --version 26.4 --family <family>` on
+2026-12-20, `stores` and `bombers` with `--heap 24G`. Each is a value in
+`ItemSorter`'s mold -- `circuit()`, `twin()`, `scenarios()`, `cases()`,
+`at(x, y, z)` and `turned(frame)` -- immutable and hashable, and each says
+what it is honest about in `describe()` and how it is worked in `use()`.
+The groundwork came with them: `Part.tnt`, `Flight.spends` and
+`Circuit.shelled` (above, under the parts and `Circuit`), `verify`'s
+`delivered:` and `spent:` lines (under `Circuit.verify`), `proof_subject`
+(under the proof), the writer's checks for a charge -- `tnt_explodes`,
+rule S, the blast and the rearm -- (under the writer), the TNT's rest rule
+(under `craft.redstone`), and a flight that primes a charge and
+`flight_signals` (under `craft.motion`).
+
+```python
+from heaton_voxel.craft.build.machines import (Bomber, ItemSorter, StorageHall,
+                                             UnloadStation, stock)
+
+UnloadStation(3)                          # 1, 2, 3, 12 run; 4 to 11 tiled
+UnloadStation(3, load=...)                # TypeError: the load is SAMPLE, no parameter
+StorageHall()                             # ItemSorter.SAMPLE's three kinds, run
+StorageHall(("minecraft:diamond",))       # equivalent: one bay of another kind
+StorageHall(ItemSorter.SAMPLE + (stock.STRAY_ELSE,))  # tiled
+Bomber(3)                                 # 2, 3, 4 run, in an obsidian shell; any other tiled
+Bomber(6).bench()                         # what the game runs; no Builder writes it
+```
+
+The station holds no dust or piston, so each of its cases ran one copy an
+execution, two launches of five repeats, 10 copies, and a verdict of it
+covers every site. The hall holds the sorter's dust and the bomber its
+pistons, so each of their cases ran at all 256 hash classes and 16 seamed
+residues, 2,720 copies a turn, the bomber's each alone in its batch under
+`Plan(explosive=True)`, as the probe asks of an explosive case. Every
+rule case held in every copy of every frame, one trace a case, its wake
+changing nothing, and every twin failed in every copy: the station's at
+`home_again`, the hall's at its first bay's chest, the bomber's at
+`primed`. `gate 9` held each family, `<n> cases contained, 0 tripped as
+built`, and the bombers' run ended `gate 8: 0 travels of 32 cases
+replayed, 64 flights, 0 still poses with none`.
+
+#### `UnloadStation`
+
+`UnloadStation(count=1, *, casing="minecraft:stone")`, the unloading
+station of the catalog's "storage hall, unloading station": `CartStation`'s
+line of `L = 5 count + 2` rails, 1 to 12 units (`MOST`; `UNITS`, `(1, 2,
+3, 12)`, are what the game ran), with a chest cart written on its home stop
+holding `SAMPLE`, `(Stack(SORTED_FIRST, 16), Stack(SORTED_SECOND, 8),
+Stack(SORTED_THIRD, 3))`, 27 items. **The load is no parameter** (`load=`
+is a `TypeError`): a cart's contents are in the layout text, so another
+load is another layout with no verdict, and no run varied what the game
+reads of a load. What the owner puts in the cart afterwards is play. At
+the far stop, under the floor course: H, a hopper into south under the
+stop's rail, feeding a chest south of it; K1, a comparator reading H; a
+prompt copy of K1's level through one repeater into the side of K2, a
+subtracting comparator, and a late copy through three, the last of delay
+4, into its rear; K3, subtracting K2 from a block of redstone, stored at
+15 into a block of casing X; and U, a wall torch hung on X under the far
+end block, written unlit -- three comparators, four repeaters and one
+torch, no dust and no piston, casing under each diode. The `detector()`
+names each cell.
+
+**Why it works.** A hopper takes from a container entity whose box meets
+the cell over it (`HopperBlockEntity.getSourceContainer`), so a cart
+resting on the far stop is emptied into the chest an item every 8 ticks;
+a hopper passing a stream pushes and pulls in one act, so it holds an item
+from the first it takes to the last it passes and K1 never reads it
+empty mid-load. While H holds anything the prompt copy rises 10 ticks
+before the late one and K2 gives 0; when H empties the prompt copy falls
+first, and for 10 ticks the late copy stands alone: K2 gives 15, K3 0, X
+is unpowered, U lights and powers the end block, the stop reads powered,
+and the cart, at rest against a conductor, is pushed home. The stop's
+rail lies on H, which carries no signal, so with no dust it is powered
+only through its end block, and a block powered under that end block
+powers no block over it: a signal read off H reaches the rail only on a
+torch, and U, beside H, locks it only while it is empty. **An empty cart sent out stays out**:
+with nothing to take, H never rises and the detector never fires, so the
+far button (`send_home`) brings it home.
+
+**Ports**: `send_away`, the home button, stood at `HOME_STAND`, and
+`send_home`, the far button, stood at `away_stand`, the floor block beside
+the chest. **Tiles**: `CartStation`'s unit of five rails, step `(5, 0,
+0)`, the head the home end with its cart, whose load is the same at every
+count, the tail the far stop with its trench. **It keeps** the cart, and
+in block entities the three comparators' outputs (0, 0, 15), H at
+`TransferCooldown` 0 and the chest, both empty. **The twin** is the line
+of 1 unit with Rb, the late repeater, turned round: at rest all the same,
+so no static check refuses it, but the detector never fires and the
+emptied cart stays at the far stop.
+
+**Its ticks are measured, never argued.** `arithmetic()` is a table by
+count of what the game gave, every tick counted from the press before it
+-- `arrived` 19, 31, 44 and 156 at 1, 2, 3 and 12 units; `all_in_chest`
+216 after the arrival at every count, 8 ticks an item; `home` 268, 291,
+317 and 541; the empty cart's trip out and back 24, 35, 48 and 160 each
+-- the same in every frame. No formula is claimed for a tiled count:
+`bound(count)` is the `home` measure of the run count at or next above
+it, and `SLACK`, 20, more, a wait and never a pinned tick. A full cart, 27
+stacks of 64, made the trip at 1 and 12 units in a development run of the
+design's, never a verdict: at the far stop 20 and 158 ticks after the
+press, its 1,728 items in the chest 13,824 ticks after it arrived, and at
+rest at home 33 and 169 ticks after the last; `describe()` says so in
+those words.
+
+**Nets**: `send_away` and
+`send_home`, each button to its stop, not judged statically, since a
+button is a source no rule throws; and `cargo`, kind `items`, from H to
+the chest. An items net starts at a container a hopper's route runs
+through, which a rail is not, so it starts at H, and the cart's hop into
+H is the track's, named not judged. **The cargo route is judged and
+reached only over its own two containers**, H and the chest, the
+detector read as it stands -- its torch written dark, H enabled.
+**Over the whole circuit the static route check reports it not
+judged**: the signal model reads no counts (`redstone._movers`), so a
+hopper facing a container moves items whatever it holds, K1 reading H is
+an `Unknown`, and so is the lock the detector's torch sets on H. So the
+writer at `proof="static"` names `cargo` not judged beside the two button
+nets, and the station is written at `run` or `tiled` only
+(`tests/test_unload_station.py`'s
+`test_with_the_chest_the_model_calls_k1_unknown` and
+`test_the_cargo_route_from_h_to_the_chest_is_judged_and_reached`).
+
+#### `StorageHall`
+
+`StorageHall(kinds=ItemSorter.SAMPLE, *, casing="minecraft:stone")`, the
+hall of that row: `UnloadStation`'s unloading stop joined to
+`ItemSorter(kinds, casing)`'s slices, one bay a kind, in stream order
+(`KINDS`, `(1, 2, 3)`, are the counts the game ran). The sorter's cells
+stand as they are, its `(0, 0, 0)` the hall's, less its `in` port and the
+`access` cell over its lead, and with them: the sorter's lead hopper
+`LEAD`, `(-1, 3, 0)`, as the stop's hopper; a track of seven rails north
+from it along `across=-1` at `up=4` on a deck of casing at `up=3` -- the
+far stop `FAR` on the lead, a booster on a block of redstone, the home
+stop `HOME`, `(-1, 4, -6)`, end blocks of casing at each end with a stone
+button on each outer face, pressed from the hall's floor at `HOME_STAND`
+and `FAR_STAND`; `UnloadStation`'s detector on a deck at `up=2` west of
+the lead, its cells by the map `(x, u, z) -> (z - 1, u + 4, x - L)`
+(`DETECTOR`), U the wall torch under the far end block; and an item frame
+a bay on the plinth's north face, `(i, 0, -2)`, holding one of the bay's
+kind, the label `read()` holds the filter to. **The track rides a deck**
+because a hopper passes items down or sideways, never up, and the
+sorter's stream runs at `up=3`. Built by one loop of parts, not
+`Circuit.joined`, since the sorter's circuit keeps the cell over its lead
+for `access` and meets its lead by an `item_in` port where the hall lays
+its rail; a test holds the hall's cells inside the sorter's box equal to
+the sorter's. Its casing plays the role `line`, and must conduct and hold
+a wall torch on its north and east sides.
+
+**The cart's load is fixed at every number of bays**: `LOAD`, in slot
+order the sample's three kinds at 16, 8 and 3 and 3 of `stock.STRAY`
+(coal), 30 items, whatever `kinds` is. The cart stands in the tiling's
+head, where a stack is said as itself (`Circuit._tiling_lines`), so a load
+that grew with the bays would give halls of 1, 2 and 3 kinds three tiling
+digests of one count each and `tiled` would never open. A load item with
+no bay goes to the overflow chest, and a bay whose kind is not in the
+load gains nothing; `delivered()` says where `LOAD` goes, `((container,
+item, count), ...)`. **Ports** `send_away` and `send_home`; **nets** the
+two buttons' and `cargo`, items, from the lead to every chest and the
+overflow chest, the sorter's own `items` net with its source the hopper
+itself; **tiles** the sorter's slice with its frame, step `(1, 0, 0)`,
+the item class its kinds, the head the track with its cart and `LOAD`,
+the lead and the detector, the tail the overflow chest. **It keeps** the
+sorter's 41 and four named sticks a filter and one a gate, the
+detector's three outputs, and the cart's load. **The twin** is the
+sorter's, every repeater of the slices turned round, at one kind of the
+load: no gate unlocks, and its bay's kind piles up in the filter, so its
+chest gains nothing.
+
+`bound()` is a wait, never a pinned tick: the station's arrival at 7
+rails, 8 ticks an item of the load, the overflow chest's 7 a bay of
+stream and 7 more, and `SLACK`, 60 -- 380 at the sample's three kinds.
+The game gave, at 1, 2 and 3 kinds in every frame, the last stray in the
+overflow chest 266, 273 and 280 ticks after the press, the cart at rest
+at home at 292 and the torch dark at 293. **Proof**: `run` at the
+samples, `equivalent` for a hall of one, two or three bays of other kinds
+(the item class open, since three fillings passed), `tiled` past three,
+and `proof="static"` writing none, a button being a source no rule
+throws.
+
+**`StorageHall.read(save, frame)`** is the hall standing in `save` placed
+by `frame`, as a rule: `Circuit.read` over the box a hall of `n` bays
+takes, `n` found by walking slices until the overflow chest; each bay's
+kind read off its filter's first slot and held to its frame's item; the
+rule made from them, and its circuit replayed over the world (`verify`),
+refused unless every cell, every filter and every gate holds -- read, then
+verified, as the stair and the vault are. A gate off its count is a
+finding, so a hall whose bay chest filled in play, its gate and filter
+then filling toward 64, does not read back. An `IllegalItem` its sorter
+raises comes through with its `suggestions`; one naming the sorter is
+raised again in the hall's name.
+
+#### `Bomber`
+
+`Bomber(distance=6)`, the catalog's "TNT payloads": `FlyingMachine`'s
+level slime engine with one TNT (`Part.tnt`) hung under its lead half's
+far slime, `CHARGE`, `(4, 0, 1)`, flown `distance` blocks, 2 or more
+(`DISTANCES`, `(2, 3, 4)`, are what the game ran; any other is `tiled`),
+to a far dock where a powered obsidian fuse primes it. There is no casing
+(`casing` is None): the docks and the fuse are obsidian, fixed. To
+FlyingMachine's level layout it adds the charge; `flight` cells for its
+path at `(x, 0, 1)`, `x` 5 to `d + 4`; and the fuse -- obsidian at `(d +
+4, 0, 2)`, beside the cell the charge lands in, a repeater toward north,
+powered, at `(d + 4, 0, 3)` on obsidian, and a block of redstone at `(d +
+4, 0, 4)` (`fuse()`). No engine piston's cell and no piston's quasi cell
+is beside the fuse at any pose (`motion.flight_signals`).
+
+**Why it works.** The engine carries a block stuck under its slime both
+ways, five blocks pushed and five pulled against a limit of 12, and no
+sticky block of it is ever powered, so nothing the engine does primes the
+charge. A moving piston sets its block down through `setBlock`, which
+runs `TntBlock.onPlace`: set down at the far dock beside the obsidian the
+repeater faces into, the charge is primed in the tick it lands, and a
+primed TNT, starting 0.2 up with 0.02 of room under the slime, falls at
+once, drifts under half a block in a fall of 9, and blows 80 ticks after
+it was primed, at power 4 (`PrimedTnt`, `ServerExplosion`, javap 26.4).
+
+**Ports**: `launch`, stood at `(0, -1, 2)`, and `recall`, the far lever,
+`walked=False`, since the far dock stands over the drop and is reached by
+flying. **Flights**: `out` from `launch`, FlyingMachine's cycle and step,
+`d` cycles, carrying the engine's eight blocks and the charge and
+spending it (`spends=(CHARGE,)`); `back` from `recall` after it, carrying
+what `out` carried less the charge. `needs` is `(("fall", landing()),)`,
+`landing()` `(d + 4, 0, 1)`. **Tiles**: step `(1, 0, 0)`, count `d - 1`,
+the unit one slice of corridor, the tail the slice with the fuse and the
+far dock, so distances 2, 3 and 4 are counts 1, 2 and 3. **The twin** is
+the fuse's repeater turned round, toward south and unpowered, and its
+`out` declares no `spends`: the motion model carries the charge out and
+home, no static or motion check refuses it, and the game alone fails it,
+at `primed`. `twin_bench()` is the twin in its rule's own shell
+(`twin().shelled(falls=(landing(),))`).
+
+**`bench()`** is `circuit().shelled()`, what the game runs and no Builder
+writes: the bomber in a hollow box of obsidian, the charge over
+`drop()`, 3, cells of air, read off the box and never argued. Its
+scenario `sortie`, under `Plan(explosive=True)`: the rest, woken and
+unchanged; the launch; no primed TNT inside the shell in flight
+(`in_flight`); exactly one under the landing with its fuse at 11 or more
+(`primed`) and one only; that one discarded; `Still` and a `Snapshot`
+(`out_1`), the pose gate 8 holds to the flight's last, the charge's cell
+air; the recall; `Still` and a `Snapshot` (`back_1`), the engine home; and
+the charge's rest cell air (`spent`). It does not end `Unchanged("rest")`:
+a spent bomber is not its rest. The game gave `out_1` 10 ticks after the
+discard and `back_1` `4 + 10 d` after the recall -- 24, 34 and 44 at 2, 3
+and 4, which `arithmetic()` holds -- in every copy of every frame.
+
+**What is honest about it** (`describe()`). The game ran the flight,
+that nothing is primed before the far dock, that exactly one charge is
+primed there and falls clear of the engine, and that the engine comes
+home. It did not run the charge past 3 cells of fall, its blast, the
+flight over anything but those 3 cells of air and an obsidian floor -- a
+site has its own ground under the corridor at any depth -- a second
+sortie, or a world with `tnt_explodes` off. Where the charge falls and
+what its blast reaches are **rule S**, a static rule on the bytecode's
+numbers never run, which the writer holds (above, under the writer) and
+labels S wherever it is said. **Flying again** is the writer's rearm: an
+engine found home spent is laid again at rest, its levers off and a new
+charge hung, the layout the game ran; hanging a TNT by hand on a bomber
+whose levers both stand on and pushing `launch` back is a second sortie,
+which no run has made. **Proof**: `run` at 2, 3 and 4, `tiled` at any
+other distance, at the shell's site (`proof_subject`), said `in an
+obsidian shell`; `proof="static"` writes no flyer.
+
+#### In place: the cargo world
+
+`tools/bench_machine.py --make-cargo DIR` (`cargo_world`) makes a copy of
+`fixtures/v26_4/` padded with finished air chunks, holding an unload
+station of 3 units at `run` and of 6 at `tiled`, and a storage hall of
+the sample's three kinds at `run` and of five -- those, `stock.STRAY_ELSE`
+and `stock.COUNTER`, whose bays the fixed load leaves empty -- at `tiled`,
+each hall at an interior class, each written by `Builder.machine` with its
+cart loaded at home. **No bomber stands in it** (`CARGO_NO_BOMBER`):
+protocol 1 has no fuse guard, so a seeded charge would have to stand in
+its shell, and no Builder writes a shelled circuit; the bomber's runs are
+`bombers.json`'s and the seamed-site route's. The command it prints
+presses each home button and reads each machine its rule's `bound()`
+after the press, less the button's hold: every chest, filter, gate and
+stop's hopper counted (`--holds-at`), each U dark, each far stop's rail
+unpowered and each stop's hopper enabled (`--expect`), each cart resting
+at home (`--entity-at ... resting`), and each cart, at `last`, empty, by
+**`--emptied TYPE X Y Z`**, judged in Python off the entity reads every
+seeded run takes, the driver asked nothing new: the container entity of
+`TYPE` -- a chest or a hopper minecart, any other refused -- that the
+world stores in that cell is held at `first` as every stored entity is,
+and at `last` by its kind and its place, its own cell or `--mover`'s,
+holding nothing; every other entity keeps the standing rule, under which a
+cart that has unloaded fails however well its machine works. A cell in no
+box, a cell the world stores none of that type in or more than one, a cell
+named twice, and one stored holding nothing already are refused before
+anything is seeded. No sameness is asked of a box whose chests fill.
+`fixtures/machines/seeded/cargo.json` is its vendoring run's
+(`tests/test_bench_machine.py`'s `CargoWorldTests` and the tests of
+`--emptied`, and `tests/test_group11_runs.py`'s `SeededCargoTests`).
+
+#### The examples laid again, and the bomber's drop
+
+**`examples/unload_station.py`'s second session names `--y` one above
+the low corner of the box the first session's first line printed**, not
+two: the box begins at the detector's trench, one block under the floor
+course, and once the station stands the ground at `--at` is its home end
+block. So laid at `--at 8 8` over a floor of 63, its box's low corner at
+y=62, a second session with `--y 63` finds every cell standing and the
+cart resting in either stop, wherever in the stop's cell, and writes
+none, and one with no `--y` is refused, exit 2, nothing written
+(`tests/test_group11_examples.py`).
+
+**The bomber flies again only once the earlier session's worksite is
+retired, or rolled back.** The writer refuses a blast box that meets
+another worksite's box, since a restore of one would undo the other, and
+the worksite `examples/bomber.py` leaves -- the columns of the bomber
+and four blocks round them, at every height -- is such a box wherever the
+bomber stands: run again over it
+with that worksite standing, under any `--name`, the session is refused,
+naming `meets worksite 'bomber''s box`. `python -m heaton_voxel worksite
+retire <world> bomber --delete` removes the way back to before the build
+and touches no file of the world; then a second session with `--y` the
+low corner of the box the first line printed finds a bomber at rest and
+writes none, and one finding the engine home with its charge spent and
+both levers thrown lays it again at rest, `flights: rearmed`, its levers
+off and a new charge hung -- the layout the game ran. A rollback instead
+takes the bomber back with its blast, and the example then lays a fresh
+one. With no `--y` the session stands on its dock and is refused.
+
+**Through `examples/bomber.py` a drop with a floor must hold 14 or more
+empty cells**, under the cell the charge is primed in, in each of the
+nine columns round it (`DROP`), where rule S alone asks 9. The session
+protects a ring round the bomber from four blocks under its floor block
+to four over it (`y - 4` to `y + 4`), which lies within the blast box
+across, and the blast box reaches 8 up from where the charge bursts; so
+with 13 the charge bursts 13 down and its box meets the ring, and the
+writer refuses it, naming the strip (`beside the bomber, <side>`). In
+the suite's scene, pits under a bomber of distance 3 at `--at 8 8` 9, 12
+and 13 deep were refused so, and 14, 15 and 20 deep written. A drop with
+no floor within 80 cells bursts 80 down, clear of everything, and is
+written.
+
+**The example's first line names the hash class of the bomber's obsidian
+shell's site, as its proof line does, never its bare box's**, which is
+what every other machine example's first line names. The proof of a
+layout that spends a charge is read at its shell's site (`proof_subject`),
+the box the game ran it in, and a bare box at an interior class can be a
+shell across a seam: at `--at 8 -1` in the scene the line says `hash
+seamed, residue 0xffc08 at its obsidian shell's site`, with the shifts
+that stand the shell on an interior one, which are the shifts the
+writer's refusal names. The first draft of the example named the bare
+box's class there, beside a proof line naming the shell's; it names the
+shell's in both now.
+
 ## `heaton_voxel.craft.contents` — items, and what a block or an entity holds
 
 ```python
@@ -13766,8 +14332,9 @@ removed where `BaseRailBlock.shouldBeRemoved` says, no rigid top under it
 or, on a slope, none on the side it climbs to; and **a waterlogged rail
 of either family is an `Unknown`**, since `BaseRailBlock.updateShape`
 schedules the water's tick, which nothing here follows. The detector
-rail's own class, `DetectorRailBlock`, is no family and stays unjudged,
-naming group 11, which brings it. A powered rail is a load a net may
+rail's own class, `DetectorRailBlock`, is no family and stays unjudged:
+its power is the carts on it, which nothing here follows, and no rule
+here builds one yet. A powered rail is a load a net may
 name, read `powered` or `unpowered`. Five containers are judged at rest
 beside them, each by its own class too, in a table of their own and never
 among the families (`CONTAINER_RESTS`: the chest, the barrel, the furnace,
@@ -13789,6 +14356,20 @@ change of that cell sends, a stimulus -- but for one stored powered, a fault
 no update clears (`"stuck"`); **a daylight detector** is at rest by every
 update, its power the sky's and the clock's, re-read every 20 game ticks,
 which the model takes as the world's and names (`"world"`), never judges.
+The TNT, which reads none either, is judged at rest in a table of its
+own (`CHARGE_RESTS`: `TntBlock` is `"tnt"`, the later track's eleventh
+group's), so `FAMILIES` stays fifteen: **a TNT** is at rest where no
+neighbor signal reaches its cell, and a `RestFault` `"primed"` where one
+does, since its next update takes it away; the entity it makes is play,
+never followed. `has_neighbor_signal(view, cell)` is public, the port of
+`SignalGetter.hasNeighborSignal` the TNT's `onPlace` and
+`neighborChanged` ask before `prime`, and the powered rail's
+`updateState` first. A signal is all the rule reads: fire beside a TNT
+primes it too (`FireBlock.checkBurnOut` calls `TntBlock.prime`, javap
+26.4), as do an explosion and a burning projectile, and a TNT beside fire
+or lava reads at rest here -- what stands beside a charge is the
+writer's surroundings check, never this table's. Its sweep,
+`tnt_update`, is under `tools/README.md`'s `probe_redstone.py`.
 The lectern and the waxed copper bulb, which read none either, are judged
 at rest in a fifth and a sixth (`LECTERN_RESTS`: `LecternBlock` is
 `"lectern"`; `BULB_RESTS`: `CopperBulbBlock` is `"bulb"`, the own class of
@@ -14485,6 +15066,32 @@ the first travel of cycle 2; a cobblestone ahead of the slime row pushed
 to the far stop, the flight stopped after `d - 1` cycles, and one ahead of
 the observer row pushed into the far lever's cell, the lever among the
 last cycle's `to_destroy`; and a chest in the corridor stopping it short.
+
+**A flight primes a charge** (the later track's eleventh group). After
+each travel of a replayed flight, each cell the travel set a
+`minecraft:tnt` down in is asked `redstone.has_neighbor_signal` over the
+view; where it is powered the cell becomes air, as `TntBlock.onPlace`
+takes the block away, and `Flown.primed`, a last field, gains `(cycle,
+travel, cell)`, each counted from 1, in the order the flight met them:
+that cell is air in the travel's `Traveled` view and every view after
+it, while its `cells` are still what `apply` wrote. `()` where none was.
+`apply` is unchanged: it still models no update on arrival.
+**`flight_signals(view, flown)`** is the signal check at every pose of a
+flight, `{cell: words}` in cell order, `{}` where it finds nothing: at
+`view` and after each travel, each cell an engine piston stands in, and
+the cell over it, where a signal powers the piston too by
+quasi-connectivity, is asked `has_neighbor_signal` over that pose with
+the engine's own signal sources taken out, each air, and its other blocks
+kept -- a slime or honey block, a piston, a charge -- so a source of the
+world's that powers a block of the engine powers what that block conducts
+to, as in the game: a fault where a signal of the world's reaches a
+piston, said with the cell and the piston. Its first draft took the whole
+engine out, and so missed a source of the world's powering a slime the
+engine carries, which conducts to the pistons beside it. What the engine's own sources power,
+which is how it flies, is not asked. The writer's check 13 asks both of
+every flight carrying a charge. Not promised, as before: ticks, entities,
+what a primed charge does, and the world's `tnt_explodes`, which the
+writer reads.
 
 `describe(replayed)` says a replay one travel a line -- the piston extends
 or retracts, moving and popping how many blocks, or pulls nothing and why,

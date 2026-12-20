@@ -172,6 +172,14 @@ says, and one below ``proof=``, with what to do by the proof's reason. It
 never suggests opening a world in a newer game, which converts the
 player's chunks one way.
 
+**The proof's subject** (:func:`proof_subject`). A machine whose flight
+spends a charge is run by the game only in its obsidian shell
+(``Circuit.shelled()``), so its proof is the shell's: the writer looks up
+the shelled layout, at the site of the shell's box, with ``shell=True``,
+and :attr:`Proof.shell` says so -- ``str(proof)`` ends ``, in an obsidian
+shell``, and :func:`refuse_proof` names the shell where it names the
+layout. Every other machine is its own subject.
+
 **Verdict files** (:func:`merged_verdicts`). A session may read verdicts
 beside the shipped table: a family file ``tools/probe_machines.py`` wrote,
 or a bench file ``tools/bench_machine.py --record`` wrote for a session's
@@ -215,7 +223,8 @@ from .scenario import (FACINGS, FRAMES, LOCAL_FAMILY, covers, hash_class,
                        nearest_interior, read_local_verdicts, read_verdicts)
 
 __all__ = ["PROOF_LEVELS", "Proof", "REASONS", "TILED_COUNTS",
-           "merged_verdicts", "proof_of", "refuse_proof", "unit_fillings"]
+           "merged_verdicts", "proof_of", "proof_subject", "refuse_proof",
+           "unit_fillings"]
 
 #: The proof levels, strongest first. A result is its weakest part.
 PROOF_LEVELS = ("run", "equivalent", "tiled", "model", "static")
@@ -293,6 +302,12 @@ class Proof(NamedTuple):
     #: Why a static proof is static, one of :data:`REASONS`; ``""`` for
     #: ``run`` and ``equivalent``.
     reason: str = ""
+    #: Whether the layout looked up is a shelled one
+    #: (``Circuit.shelled()``), the obsidian box the game runs a machine
+    #: in whose flight spends a charge (:func:`proof_subject`): its
+    #: verdicts are of that box, and its site the box's. False for every
+    #: other layout.
+    shell: bool = False
 
     def at_least(self, level: str) -> bool:
         """Whether this proof is ``level`` or stronger, by place in
@@ -302,7 +317,8 @@ class Proof(NamedTuple):
                 <= _rank(level, "a proof level"))
 
     def __str__(self) -> str:
-        return f"{self.level}, {self.game}: {self.why}"
+        shell = ", in an obsidian shell" if self.shell else ""
+        return f"{self.level}, {self.game}: {self.why}{shell}"
 
 
 def _turn(facing: str, mirrored: bool) -> str:
@@ -583,7 +599,7 @@ def proof_of(digest, *, facing, mirrored, placed, reference, size,
              world_version, chunk_versions=None, verdicts=None,
              class_digest=None, placed_class=None, classes=None,
              tiling=None, placed_tiling=None, tiles=None,
-             tilings=None) -> Proof:
+             tilings=None, shell=False) -> Proof:
     """The proof of the layout ``digest`` -- the unturned layout's,
     ``Circuit.layout_digest()``, which every verdict is pinned to -- as it
     would stand placed by a frame of ``facing`` and ``mirrored``.
@@ -630,9 +646,19 @@ def proof_of(digest, *, facing, mirrored, placed, reference, size,
     that is no mapping, a class or a tiling digest that is no text, one
     class digest given without the other, a ``tiles`` that is no count of
     one or more and fillings of item ids, a filling for each unit or none,
-    the tiling's three given other than together, and an entry of
-    ``tilings`` asked that is no ``Tiling(counts, placed, fillings)`` of
-    that shape."""
+    the tiling's three given other than together, an entry of ``tilings``
+    asked that is no ``Tiling(counts, placed, fillings)`` of that shape,
+    and a ``shell`` that is no bool.
+
+    ``shell`` says the layout is a shelled one (``Circuit.shelled()``,
+    which :func:`proof_subject` gives for a circuit whose flight spends a
+    charge): every argument above is then the shelled layout's -- its
+    digests, the low corner and size of its cells' box, which takes in
+    the obsidian walls, and so its hash class, its seam and the shifts
+    :func:`~.scenario.nearest_interior` names -- but ``chunk_versions``,
+    the chunks the machine itself stands in. The lookup is the same at
+    every step; :attr:`Proof.shell` is set, and ``str(proof)`` ends ``,
+    in an obsidian shell``."""
     digest = _text(digest, "digest=")
     placed = _text(placed, "placed=")
     if not isinstance(facing, str) or facing not in FACINGS:
@@ -640,6 +666,9 @@ def proof_of(digest, *, facing, mirrored, placed, reference, size,
                        f"{', '.join(FACINGS)}, not {facing!r}")
     if not isinstance(mirrored, bool):
         raise NBTError(f"mirrored= is True or False, not {mirrored!r}")
+    if not isinstance(shell, bool):
+        raise NBTError(f"shell= is True for a shelled layout and False "
+                       f"otherwise, not {shell!r}")
     site = hash_class(reference, size)
     if world_version is not None and (isinstance(world_version, bool)
                                       or not isinstance(world_version, int)):
@@ -693,7 +722,7 @@ def proof_of(digest, *, facing, mirrored, placed, reference, size,
                      if ran is None else ran,
                      (() if verdict is None else tuple(verdict.scenarios))
                      if scenarios is None else tuple(scenarios),
-                     failed, why, reason)
+                     failed, why, reason, shell)
 
     def exact() -> Proof:
         """Steps 1 to 8, each ``why`` as it has always been."""
@@ -1006,6 +1035,20 @@ _HOW["tiling"] = (
     "Builder(verdicts=), or pass proof='static' to build it on the static "
     "checks alone")
 
+#: How a shelled layout is named in :func:`refuse_proof`'s words: the form
+#: of the rule the game runs a machine whose flight spends a charge in.
+_SHELL_FORM = "Circuit.shelled()"
+
+#: What :func:`refuse_proof` adds for a shelled layout (:attr:`Proof.shell`)
+#: below the level asked for: the layout looked up is the shell's, and a
+#: run of the machine as it stands in a world, unshelled, is no verdict of
+#: it.
+_SHELL_HOW = (
+    "A machine whose flight spends a charge is run in the game only in its "
+    "obsidian shell (" + _SHELL_FORM + ", the bench's form of its rule, "
+    "which no Builder writes), so its proof is the shell's: its layout, "
+    "and its site, the low corner and size of the shell's box")
+
 #: What :func:`refuse_proof` says to do for a tiling's item class not yet
 #: open, reason ``class`` as a casing class's is, told apart by its words.
 _ITEM_HOW = (
@@ -1041,13 +1084,21 @@ def refuse_proof(found, level, what, table=None) -> None:
     tiled rule stands only on all three, and the bench; for a world or a
     chunk another game saved, ``proof='static'``, and for a newer game the
     steps after a game update in ``CLAUDE.md``. It never suggests opening a
-    world in a newer game: that converts the player's chunks one way."""
+    world in a newer game: that converts the player's chunks one way.
+
+    Where ``found`` is a shelled layout's (:attr:`Proof.shell`, a machine
+    whose flight spends a charge, looked up through :func:`proof_subject`),
+    the words name the shell wherever they name the layout: the game runs
+    such a machine in its obsidian shell alone (:data:`_SHELL_HOW`)."""
     bench = _bench_held(found, table)
+    shell = bool(getattr(found, "shell", False))
     if found.failed is not None:
         tool = ("tools/bench_machine.py" if bench
                 else "tools/probe_machines.py")
+        layout = (f"The layout, in the obsidian shell the game runs it in "
+                  f"({_SHELL_FORM}), does" if shell else "The layout does")
         raise Refused(
-            f"{what} failed in the game: {found.failed}. The layout does "
+            f"{what} failed in the game: {found.failed}. {layout} "
             f"not do what its rule says, and proof= does not reach a "
             f"layout the game has failed; {tool} runs it again. Nothing "
             f"was written", faults=[found.failed])
@@ -1070,9 +1121,68 @@ def refuse_proof(found, level, what, table=None) -> None:
                "session's own, or a rule in another casing -- is run "
                "with tools/bench_machine.py --record, its verdict "
                "file handed to Builder(verdicts=)")
+    if shell:
+        how = f"{how}. {_SHELL_HOW}"
+    stands = ("as it would stand here, in the obsidian shell the game runs "
+              "it in" if shell else "as it would stand here")
     raise Refused(
-        f"{what} has not been run in the game as it would stand here "
+        f"{what} has not been run in the game {stands} "
         f"-- {found}. {how}. Nothing was written", faults=[str(found)])
+
+
+# --------------------------------------------------------------------------
+# The proof's subject
+# --------------------------------------------------------------------------
+
+def proof_subject(placed) -> tuple:
+    """``(subject, shell)``: the layout whose proof stands for the placed
+    circuit ``placed``, and whether it is a shelled one. :func:`proof_of`
+    takes digests and a site, never a circuit, so the substitution is made
+    here, where its arguments are: every argument the writer hands it --
+    ``layout_digest()``, ``placed_digest()``, the low corner and size of
+    ``box(volume=False)``, the class and tiling digests and
+    :func:`unit_fillings` -- is taken from ``subject``, and ``shell`` is
+    its ``shell=``.
+
+    A circuit no flight of which spends a charge (``Flight.spends``) is its
+    own subject: ``(placed, False)``. One whose flight spends one is run by
+    the game only inside its obsidian shell (``Circuit.shelled()``), so its
+    subject is that shell, placed by the same frame:
+    ``(placed.unplaced().shelled().turned(placed.frame), True)``. The
+    shell's box is larger than the machine's, so its site -- the hash
+    class, the seam test and the shifts ``scenario.nearest_interior``
+    names -- is the shell's, and more sites are seamed; the chunks the
+    machine stands in are its own, never the shell's. The shell is
+    surroundings the game ran it in: what stands round the machine in a
+    world is the writer's to judge.
+
+    A circuit that holds a charge and spends none -- the bomber's twin,
+    whose ``out`` flight declares no ``spends`` -- is its own subject too,
+    unshelled: it declares no fall cell, and a shell is made only round
+    the fall cells it is given or declares, so nothing here could name the
+    box the game ran it in. The game ran it only in its rule's shell
+    (``twin.shelled(falls=<the rule's fall cell>)``), and its failing
+    verdicts are pinned to that shell's digest, where the probe's gates
+    hold them; a Builder writing the twin finds no verdict of its own
+    layout, so it is refused as not run -- never as failed, as
+    LampSwitch's twin is -- and ``proof='static'`` writes no flyer, so no
+    proof writes it.
+
+    ``NBTError`` for a circuit not placed, and for one shelled already,
+    which is the bench's form of a rule and never a subject of its own."""
+    frame = getattr(placed, "frame", None)
+    if frame is None:
+        raise NBTError(f"the proof's subject is that of a placed circuit, "
+                       f"and {getattr(placed, 'name', placed)!r} is not "
+                       f"placed: put it on a floor with .at(x, y, z) or "
+                       f".turned(Frame(...)) first")
+    if placed.shell:
+        raise NBTError(f"circuit {placed.name!r} is shelled already: a "
+                       f"shelled circuit is the bench's form of a rule, "
+                       f"and the proof's subject is asked of the rule")
+    if not any(flight.spends for flight in placed.flights):
+        return placed, False
+    return placed.unplaced().shelled().turned(frame), True
 
 
 # --------------------------------------------------------------------------

@@ -2,11 +2,14 @@
 """Ask the game's own redstone code what craft's static model answers, and
 vendor the cases where they agree, or nothing.
 
-``heaton_voxel.craft.redstone`` ports the game's signal code for nine
-families -- dust, the repeater, the two redstone torches, the lamp, the
-lever, the comparator, the hopper, and the dispenser with the dropper --
-and the rest of five containers (the chest, the barrel and the three
-furnaces), of the observer and of the daylight detector, line by line,
+``heaton_voxel.craft.redstone`` ports the game's signal code for the
+fifteen families of its ``FAMILIES`` -- dust, the repeater, the two
+redstone torches, the lamp, the lever, the comparator, the hopper, the
+dispenser with the dropper, the piston, the trapdoor, the note block, the
+powered rail with the activator rail, and the rail -- and the rest of the
+blocks its side tables judge (five containers, a piston's arm and a moving
+piston, the observer and the daylight detector, the lectern, the waxed
+copper bulb and the TNT), line by line,
 with the arithmetic a comparator reads a container by, and a port is only a
 reading of the bytecode. This asks the bytecode itself. It runs one Java
 source file, ``tools/gametest/RedstoneProbe.java`` (:data:`PROBE_JAVA`),
@@ -316,7 +319,20 @@ written as SNBT and no Java changed:
   registry, 92, the waterlogged among them, each alone at the center asked
   ``BlockState.rotate`` by the three turns and ``mirror`` by the two
   (:data:`~fixtures.redstone_cases.TURN_OPS`), which read no level: the
-  game's turn held to the schematic vocabulary a frame turns a rail by.
+  game's turn held to the schematic vocabulary a frame turns a rail by;
+* ``tnt_update`` -- 4,096 cells, 2,048 balls of radius 2 drawn as a bulb
+  update ball is, every other one quiet beside its TNT (:data:`TNT_QUIET`),
+  each with a TNT at its center stable and unstable (:func:`tnt_update_case`);
+  asked of the center its six shape updates and ``hasNeighborSignal``, and
+  its neighbor update only where the model reads it at rest, no neighbor
+  signal reaching it: where one does, ``TntBlock.prime`` acts only on a
+  ``ServerLevel``, which the grid is not, so the grid would answer ``none``
+  where the game takes the block away. The run counts the cases at rest
+  and primed by the model's reading, prints them (:data:`TNT_UNASKED`),
+  and refuses before asking anything where they do not match the draw or
+  either is fewer than a quarter of the cases (:func:`tnt_faults`); which
+  cases go unasked follows from ``has`` alone, which gate 1 holds to the
+  game at every case.
 
 Never asked, and held instead by the premises and by the game runs of the
 rules built on them: a trapdoor's neighbor update where it moves ``open``,
@@ -332,7 +348,9 @@ update where it writes ``powered``, which happens in the tick of the update
 with no tick scheduled, its ``playNote`` and its ``triggerEvent``
 (:data:`GROUP8_PREMISES`); a powered or activator rail's neighbor update
 where it writes ``powered``, in the tick of the update, and the plain
-rail's ``updateState``, its reshaping (:data:`GROUP10_PREMISES`).
+rail's ``updateState``, its reshaping (:data:`GROUP10_PREMISES`); and a
+TNT's priming, its ``onPlace``, ``prime`` and ``wasExploded``, and the
+primed entity's ``tick`` and ``explode`` (:data:`GROUP11_PREMISES`).
 
 **Agreement or nothing.** Every answer of every case is compared token for
 token (gate 1); the first 30 disagreements are printed with the case's
@@ -357,7 +375,7 @@ again byte for byte, and written atomically.
 
 **Every sweep stands as committed** (gate 4). While the game asked is the
 one the fixture the run would replace was asked of (``--out``,
-``fixtures/redstone.json`` unless told), each of the twenty-two sweeps
+``fixtures/redstone.json`` unless told), each of the twenty-three sweeps
 (:data:`HELD_SWEEPS`) must come out as that fixture holds it -- its record
 (seed, counts, the ``inputs`` and ``answers`` digests, strata) and every
 committed case read back -- or nothing is written (exit 1), the sweep and
@@ -377,8 +395,9 @@ fifteen it judged when they were, the two that ask of the sensors by
 bulb by :data:`GROUP5_FAMILIES` and :data:`LECTERN_FAMILIES`, what a
 comparator reads drawn by :data:`COMMITTED_ANALOG_RULES`, and the two that
 ask of the note block by :data:`GROUP8_FAMILIES` and :data:`NOTE_FAMILIES`,
-and the three that ask of the rails by :data:`GROUP10_FAMILIES`; so a
-family the model gains moves none of them. A
+and the three that ask of the rails by :data:`GROUP10_FAMILIES`, and the
+one that asks of the TNT by :data:`GROUP11_FAMILIES`; so a family the
+model gains moves none of them. A
 fixture there of another game holds nothing (a new game may move any
 answer), and neither does no fixture; one that cannot be read, or that is
 the game's own and does not read back, refuses the run, since a gate that
@@ -486,7 +505,8 @@ SWEEP_IDS = {"hand": None, "wire_shape": 1, "signal": 2, "update": 3, "settle": 
              "item_settle": 8, "sensor_update": 9, "sensor_settle": 10,
              "trapdoor_update": 11, "trapdoor_settle": 12, "lectern_analog": 13,
              "lectern_settle": 14, "bulb_update": 15, "note_update": 16,
-             "note_settle": 17, "rail_update": 18, "rail_settle": 19, "rail_turn": 20}
+             "note_settle": 17, "rail_update": 18, "rail_settle": 19, "rail_turn": 20,
+             "tnt_update": 21}
 
 
 def _states_of(*names: str) -> int:
@@ -510,7 +530,8 @@ COUNTS = {"wire_shape": 19081, "signal": 8192, "update": 16384, "settle": 512,
           "note_update": 4096, "note_settle": 256,
           "rail_update": 4096, "rail_settle": 256,
           "rail_turn": _states_of("minecraft:rail", "minecraft:powered_rail",
-                                  "minecraft:activator_rail", "minecraft:detector_rail")}
+                                  "minecraft:activator_rail", "minecraft:detector_rail"),
+          "tnt_update": 4096}
 
 #: How many cases of each sweep the committed sample keeps (for a settle
 #: sweep, circuits, with all their configurations): tuned to the suite's
@@ -521,7 +542,8 @@ CAPS = {"wire_shape": 256, "signal": 256, "update": 512, "settle": 12,
         "trapdoor_update": 96, "trapdoor_settle": 12,
         "lectern_analog": 100, "lectern_settle": 60, "bulb_update": 80,
         "note_update": 80, "note_settle": 24,
-        "rail_update": 100, "rail_settle": 24, "rail_turn": 92}
+        "rail_update": 100, "rail_settle": 24, "rail_turn": 92,
+        "tnt_update": 64}
 
 #: How many disagreements a refused run lists, the first of each: more than
 #: one a sweep, so that a run in which every sweep moved names every one.
@@ -4663,6 +4685,203 @@ def _rail_turn_stratum(made: Generated) -> str:
             f"{'waterlogged' if state.properties['waterlogged'] == 'true' else 'dry'}")
 
 
+# --------------------------------------------------------------------------
+# The TNT: the sweep of the later track's eleventh group
+# --------------------------------------------------------------------------
+
+#: The class the TNT sweep adds to what it classifies its cells by, written
+#: out here as the other sweeps' tables are, never read from the model's:
+#: ``TntBlock``, the TNT, which reads a signal and gives none, and which
+#: the model judges at rest in a table of its own
+#: (``redstone.CHARGE_RESTS``), never among its fifteen families.
+GROUP11_FAMILIES = MappingProxyType({"TntBlock": "tnt"})
+
+TNT = "minecraft:tnt"
+
+#: A TNT update case's ``unstable`` by ``index % 2``: false, then true. It
+#: changes only what a player breaking the block does
+#: (``TntBlock.playerWillDestroy``), so a neighborhood's two cases answer
+#: alike, which :func:`tnt_faults` holds.
+TNT_POSES = (False, True)
+
+#: How many times in a hundred a quiet TNT neighborhood -- every odd one --
+#: puts one of :data:`BULB_QUIET_BLOCKS` beside its TNT on each of its six
+#: sides rather than drawing as the others do, as a quiet bulb
+#: neighborhood does, so that a fair share of the sweep finds its TNT with
+#: no signal and asks its neighbor update.
+TNT_QUIET = 85
+
+#: What a run prints of the TNT update sweep's neighbor updates: asked only
+#: where the model reads the TNT at rest, no neighbor signal reaching it.
+#: Where one does, ``TntBlock.neighborChanged`` (javap, 26.4, 0-23) calls
+#: ``prime``, which acts only on a ``ServerLevel`` -- it reads the game rule
+#: ``tnt_explodes`` there and answers false on any other level (``prime``
+#: 0-34) -- and then removes the block through ``Level.removeBlock`` and
+#: adds a primed entity through ``Level.addFreshEntity``. The grid is no
+#: ``ServerLevel``, so it would answer ``none`` where the game takes the
+#: block away: those are left unasked, and held by the premises and by the
+#: ``bombers`` family's game run.
+TNT_UNASKED = ("tnt_update: {cases} cases, {resting} asked their neighbor update, "
+               "where the model reads them at rest; {primed} a neighbor signal "
+               "reaches, left unasked: TntBlock.prime acts only on a ServerLevel, "
+               "which the grid is not, and takes the block away through "
+               "Level.removeBlock; held by the premises and by the bombers game run")
+
+#: The share of the sweep a TNT update sweep must find in each pose, below
+#: which a run refuses (:func:`tnt_faults`): a quarter of its cases at rest,
+#: and a quarter primed.
+TNT_REST_SHARE = 4
+
+
+def _tnt_rests(cells: dict, tiles) -> bool | None:
+    """Whether the model reads the TNT at the center of ``cells`` at rest:
+    no neighbor signal reaching it (``redstone.has_neighbor_signal``). None
+    where the model cannot say."""
+    signal = redstone.has_neighbor_signal(PlanView.of(cells, block_entities=tiles), O)
+    if isinstance(signal, redstone.Unknown):
+        return None
+    return not signal
+
+
+def _tnt_rule_fault(made: Generated, rests: bool) -> str:
+    """Where the TNT's rest rule (``redstone.next_update``) reads the case
+    otherwise than :func:`_tnt_rests` does, why, and otherwise ``""``. The
+    grid answers ``none`` to every TNT neighbor update (:data:`TNT_UNASKED`),
+    so the game never holds the rule's priming; this holds it to the signal
+    the game is asked, before the game is asked: at rest, an :class:`Update`
+    that changes nothing and names nothing; where a signal reaches it, one
+    whose neighbor update takes the block away (``("remove",)``), leaves
+    nothing after it and is named ``"primed"``."""
+    found = redstone.next_update(PlanView.of(made.cells, block_entities=made.tiles), O)
+    if not isinstance(found, redstone.Update):
+        return f"the TNT's rest rule gives no update: {found}"
+    if rests:
+        if not found.at_rest or found.note:
+            return ("the TNT's rest rule reads it otherwise than at rest, where no "
+                    "neighbor signal reaches it")
+    elif not (found.neighbor == ("remove",) and found.after is None
+              and found.note[:1] == ("primed",)):
+        return ("the TNT's rest rule does not prime it, where a neighbor signal "
+                "reaches it")
+    return ""
+
+
+def tnt_update_case(index: int, pools: Pools) -> Generated:
+    """A TNT at the center of a ball of radius 2: the neighborhood
+    ``index // 2`` drawn as a bulb update ball is, each of its six
+    neighbors from :data:`BULB_BESIDE_BLOCKS` 60 times in a hundred and
+    from the signal pool otherwise (:func:`_sensor_draw`) -- in every odd
+    neighborhood each first, :data:`TNT_QUIET` times in a hundred, one of
+    :data:`BULB_QUIET_BLOCKS`, which gives no signal -- the rest of the ball
+    from the signal pool; its ``unstable`` each of :data:`TNT_POSES` by
+    ``index % 2``. Asked of the center its six shape updates and
+    ``hasNeighborSignal`` at every cell, and its neighbor update only where
+    the model reads it at rest (:func:`_tnt_rests`): the grid answers no
+    other as the game does (:data:`TNT_UNASKED`). Every block that holds a
+    block entity is given its tile."""
+    neighborhood, pose = divmod(index, len(TNT_POSES))
+    dice = Dice(SWEEP_IDS["tnt_update"], neighborhood)
+    cells = {O: _state(f"{TNT}[unstable={str(TNT_POSES[pose]).lower()}]")}
+    quiet = neighborhood % 2 == 1
+    for side in SIDES:
+        if quiet and dice.below(100) < TNT_QUIET:
+            cells[STEP[side]] = _state(dice.pick(BULB_QUIET_BLOCKS))
+        elif dice.below(100) < SENSOR_BESIDE:
+            cells[STEP[side]] = _bulb_beside(dice)
+        else:
+            cells[STEP[side]] = _sensor_draw(dice, pools, far=False)
+    for offset in BALL2:
+        if offset not in cells:
+            cells[offset] = _sensor_draw(dice, pools, far=sum(map(abs, offset)) == 2)
+    laid = _laid(cells)
+    tiles = _tiles_for(dice, pools, laid, {}, fill=False) or None
+    asks = [*(f"shape:{side}" for side in SIDES), "has"]
+    if _tnt_rests(laid, tiles):
+        asks.append("neighbor")
+    return Generated("tnt_update", index, O, laid, tuple(asks), tiles=tiles)
+
+
+def tnt_poses(updates) -> dict:
+    """How many TNT update cases the model reads at rest and primed:
+    ``{"resting": n, "primed": n, "unknown": n}``."""
+    found = {"resting": 0, "primed": 0, "unknown": 0}
+    for made in updates:
+        rests = _tnt_rests(made.cells, made.tiles)
+        found["unknown" if rests is None else "resting" if rests else "primed"] += 1
+    return found
+
+
+def tnt_faults(updates) -> list:
+    """What is wrong with a TNT update sweep's draw, one line each, which
+    refuses a run before the game is asked: a case whose center is no TNT
+    (:data:`GROUP11_FAMILIES`) or whose signal the model cannot read; a case
+    whose TNT the rest rule reads otherwise than that signal says
+    (:func:`_tnt_rule_fault`), which the game cannot hold, since the grid
+    answers none of its primings; a case asking its neighbor update where the model reads it primed, or not
+    asking it where the model reads it at rest; the two cases of a
+    neighborhood resting otherwise, or drawn otherwise but for their
+    ``unstable``; the counts (:func:`tnt_poses`) not summing to the cases;
+    the two ``unstable`` poses not half the cases each; and either pose,
+    at rest or primed, fewer than a quarter of the cases
+    (:data:`TNT_REST_SHARE`)."""
+    faults = []
+    stored = {False: 0, True: 0}
+    counted = {"resting": 0, "primed": 0, "unknown": 0}
+    by_neighborhood: dict = {}
+    for made in updates:
+        center = made.cells.get(O)
+        if center is None or _family_word(center, GROUP11_FAMILIES) != "tnt":
+            faults.append(f"tnt_update {made.index}: its center is no TNT")
+            continue
+        stored[center.properties["unstable"] == "true"] += 1
+        rests = _tnt_rests(made.cells, made.tiles)
+        if rests is None:
+            counted["unknown"] += 1
+            faults.append(f"tnt_update {made.index}: the model cannot say whether a "
+                          f"neighbor signal reaches its TNT")
+            continue
+        counted["resting" if rests else "primed"] += 1
+        rule = _tnt_rule_fault(made, rests)
+        if rule:
+            faults.append(f"tnt_update {made.index}: {rule}")
+        if rests != ("neighbor" in made.asks):
+            faults.append(
+                f"tnt_update {made.index}: its neighbor update is "
+                f"{'asked' if 'neighbor' in made.asks else 'left unasked'}, where the "
+                f"model reads it {'at rest' if rests else 'primed'}")
+        rest_of = {cell: state for cell, state in made.cells.items() if cell != O}
+        neighborhood = made.index // len(TNT_POSES)
+        first = by_neighborhood.setdefault(neighborhood, (made.index, rests, rest_of))
+        if first[0] != made.index and (first[1], first[2]) != (rests, rest_of):
+            faults.append(f"tnt_update {made.index}: its neighborhood is drawn or rests "
+                          f"otherwise than tnt_update {first[0]}'s, which differs from "
+                          f"it in its unstable alone")
+    if counted != tnt_poses(updates) and not any("no TNT" in each for each in faults):
+        faults.append(f"tnt_update: the poses counted case by case, {counted}, are not "
+                      f"the poses tnt_poses counts, {tnt_poses(updates)}")
+    if sum(counted.values()) != len(updates):
+        faults.append(f"tnt_update: {sum(counted.values())} poses counted of "
+                      f"{len(updates)} cases")
+    if stored[False] != stored[True]:
+        faults.append(f"tnt_update: {stored[False]} cases stored stable and "
+                      f"{stored[True]} unstable, where the draw stores each in half")
+    for pose in ("resting", "primed"):
+        if counted[pose] * TNT_REST_SHARE < len(updates):
+            faults.append(f"tnt_update: {counted[pose]} of its {len(updates)} cases "
+                          f"{'rest' if pose == 'resting' else 'are primed'}, fewer than "
+                          f"a quarter of them")
+    return faults
+
+
+def _tnt_stratum(made: Generated, by_token: dict) -> str:
+    """A TNT update case's stratum: its ``unstable``, whether the game finds
+    a neighbor signal reaching it, and whether its neighborhood is quiet."""
+    unstable = made.cells[O].properties["unstable"] == "true"
+    quiet = (made.index // len(TNT_POSES)) % 2 == 1
+    return (f"{'unstable' if unstable else 'stable'}, has {by_token['has']}, "
+            f"{'quiet' if quiet else 'loud'}")
+
+
 #: How each drawn sweep makes a case from its index and the pools, and
 #: each settle sweep a circuit's configurations from its number.
 _DRAWN = {"wire_shape": wire_shape_case, "signal": signal_case, "update": update_case,
@@ -4670,7 +4889,8 @@ _DRAWN = {"wire_shape": wire_shape_case, "signal": signal_case, "update": update
           "containers": containers_case, "sensor_update": sensor_update_case,
           "trapdoor_update": trapdoor_update_case, "lectern_analog": lectern_analog_case,
           "bulb_update": bulb_update_case, "note_update": note_update_case,
-          "rail_update": rail_update_case, "rail_turn": rail_turn_case}
+          "rail_update": rail_update_case, "rail_turn": rail_turn_case,
+          "tnt_update": tnt_update_case}
 _CONFIGURATIONS = {"settle": settle_cases, "item_settle": item_settle_cases,
                    "sensor_settle": sensor_settle_cases,
                    "trapdoor_settle": trapdoor_settle_cases,
@@ -4802,6 +5022,23 @@ GROUP10_PREMISES = (
     ("net.minecraft.world.level.block.DetectorRailBlock", ("rotate", "mirror")),
 )
 
+#: The TNT's methods among :data:`PREMISES`, which a fixture vendored before
+#: the TNT sweep does not digest: its neighbor update, which ``tnt_update``
+#: asks only where no neighbor signal reaches it -- where one does,
+#: ``prime`` acts only on a ``ServerLevel``, which the grid is not, and the
+#: block is taken away through ``Level.removeBlock`` (:data:`TNT_UNASKED`)
+#: -- its ``onPlace``, which asks the same of a block set down, a moving
+#: piston's landing among them, and which no sweep asks; ``prime`` and
+#: ``wasExploded``, which make the primed entity; and that entity's own
+#: ``tick`` and ``explode``, its fall and its blast. So the priming rests on
+#: these digests and on the ``bombers`` family's game run, and a game update
+#: that moves any of them is named.
+GROUP11_PREMISES = (
+    ("net.minecraft.world.level.block.TntBlock",
+     ("onPlace", "neighborChanged", "prime", "wasExploded")),
+    ("net.minecraft.world.entity.item.PrimedTnt", ("tick", "explode")),
+)
+
 #: The methods whose bytecode ``heaton_voxel.craft.redstone`` ports, by
 #: class and name: every overload of each is digested.
 PREMISES = (
@@ -4880,6 +5117,7 @@ PREMISES = (
     *GROUP5_PREMISES,
     *GROUP8_PREMISES,
     *GROUP10_PREMISES,
+    *GROUP11_PREMISES,
 )
 
 
@@ -5366,6 +5604,8 @@ def stratum(made: Generated, said) -> str:
         return _rail_stratum(made, by_token)
     if made.sweep == "rail_turn":
         return _rail_turn_stratum(made)
+    if made.sweep == "tnt_update":
+        return _tnt_stratum(made, by_token)
     if made.sweep == "containers":
         center = made.cells.get(O)
         chain = classes_of(center.name) if center is not None else ()
@@ -5589,13 +5829,14 @@ ENTITIES_WHY = ("none: every entity query answers an empty list, recorded where 
 #: The sweeps phase 1 vendored, in their order.
 PHASE1_SWEEPS = ("hand", "wire_shape", "signal", "update", "settle")
 
-#: The sweeps gate 4 holds, in their order: all twenty-two, each as the
+#: The sweeps gate 4 holds, in their order: all twenty-three, each as the
 #: fixture holds it while the game asked is the fixture's -- but a sweep of
 #: :data:`~fixtures.redstone_cases.NEW_SWEEPS` the fixture does not hold
 #: yet, which is said to be new. Each classifies its cells by a table
 #: written out here (:data:`PHASE1_FAMILIES`, :data:`PHASE2_FAMILIES`,
 #: :data:`GROUP1_FAMILIES`, :data:`GROUP2_FAMILIES`, :data:`GROUP5_FAMILIES`,
-#: :data:`GROUP8_FAMILIES`, :data:`GROUP10_FAMILIES`),
+#: :data:`GROUP8_FAMILIES`, :data:`GROUP10_FAMILIES`,
+#: :data:`GROUP11_FAMILIES`),
 #: so a family the model gains moves none of them.
 HELD_SWEEPS = SWEEPS
 
@@ -5747,7 +5988,10 @@ def read_back(text: str) -> Redstone:
 #: shape, the ladder's and the climb over one, a lectern's page turn and the
 #: tick that clears it, and the copper bulb's update, which acts only on a
 #: ``ServerLevel`` (:data:`BULB_UNASKED`), and a note block's ``playNote`` and
-#: ``triggerEvent``, the sound a rise plays (:data:`NOTE_UNASKED`). A digest
+#: ``triggerEvent``, the sound a rise plays (:data:`NOTE_UNASKED`), the plain
+#: rail's ``updateState``, and the TNT's ``onPlace``, ``prime`` and
+#: ``wasExploded`` and the primed entity's ``tick`` and ``explode``
+#: (:data:`GROUP11_PREMISES`). A digest
 #: of one that moves is held by no answer here, so
 #: :func:`premise_changes` says the rules' game runs decide it, a prompt to
 #: read the bytecode again.
@@ -5771,6 +6015,11 @@ UNASKED_PREMISES = frozenset({
     ("net.minecraft.world.level.block.NoteBlock", "playNote"),
     ("net.minecraft.world.level.block.NoteBlock", "triggerEvent"),
     ("net.minecraft.world.level.block.RailBlock", "updateState"),
+    ("net.minecraft.world.level.block.TntBlock", "onPlace"),
+    ("net.minecraft.world.level.block.TntBlock", "prime"),
+    ("net.minecraft.world.level.block.TntBlock", "wasExploded"),
+    ("net.minecraft.world.entity.item.PrimedTnt", "tick"),
+    ("net.minecraft.world.entity.item.PrimedTnt", "explode"),
 })
 
 
@@ -5781,12 +6030,15 @@ UNASKED_PREMISES = frozenset({
 #: (:data:`NOTE_UNASKED`); and the powered rail's ``updateState`` and the
 #: base rail's ``neighborChanged``, which ``rail_update`` asks only where
 #: the rail rests or is removed, never where its ``powered`` moves
-#: (:data:`RAIL_UNASKED`). :func:`premise_changes` says the sweep and the
+#: (:data:`RAIL_UNASKED`); and the TNT's ``neighborChanged``, which
+#: ``tnt_update`` asks only where no neighbor signal reaches it, never the
+#: priming (:data:`TNT_UNASKED`). :func:`premise_changes` says the sweep and the
 #: rules' game runs decide it, a prompt to read the bytecode again.
 PARTLY_ASKED_PREMISES = frozenset({
     ("net.minecraft.world.level.block.NoteBlock", "neighborChanged"),
     ("net.minecraft.world.level.block.PoweredRailBlock", "updateState"),
     ("net.minecraft.world.level.block.BaseRailBlock", "neighborChanged"),
+    ("net.minecraft.world.level.block.TntBlock", "neighborChanged"),
 })
 
 
@@ -6061,6 +6313,16 @@ def main(argv=None) -> int:
         print(f"the rail sweeps' draw is not what it must be, {len(railed)} faults; "
               f"nothing asked", file=sys.stderr)
         for fault in railed[:20]:
+            print(f"  {fault}", file=sys.stderr)
+        return 1
+    charges = by_sweep["tnt_update"]
+    print(TNT_UNASKED.format(cases=len(charges), **{
+        key: value for key, value in tnt_poses(charges).items() if key != "unknown"}))
+    primed = tnt_faults(charges)
+    if primed:
+        print(f"the TNT update sweep's draw is not what it must be, {len(primed)} "
+              f"faults; nothing asked", file=sys.stderr)
+        for fault in primed[:20]:
             print(f"  {fault}", file=sys.stderr)
         return 1
     unasked = unasked_faults(updates)

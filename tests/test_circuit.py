@@ -715,7 +715,8 @@ class ConstructionTests(unittest.TestCase):
                                             "honey", "observer", "detector",
                                             "trapdoor", "water", "lectern",
                                             "bulb", "painting", "note",
-                                            "crop", "rail", "villager"})
+                                            "crop", "rail", "villager",
+                                            "tnt"})
         self.assertIsInstance(SAMPLES["repeater chain"].provenance, Tiled)
         self.assertIsInstance(SAMPLES["switch and lamp"].provenance, Joined)
         self.assertEqual([net.kind for net in SAMPLES["containers"].nets],
@@ -8261,7 +8262,9 @@ class FlightTests(unittest.TestCase):
         c = flyer()
         out, back = flyer_flights()
         self.assertEqual(Flight._fields, ("name", "port", "cycle", "step",
-                                          "cycles", "carries", "after"))
+                                          "cycles", "carries", "after",
+                                          "spends"),
+                         "group 11's spends, appended last")
         self.assertEqual(c.flights, (out, back), "the order given, which is "
                          "the order the chain runs")
         self.assertEqual(c.flight("back"), back)
