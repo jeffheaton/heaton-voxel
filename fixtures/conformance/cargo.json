@@ -1,0 +1,780 @@
+{
+ "mobs": [
+  {
+   "after": "0a00000800026964000f6d696e6563726166743a686f7273650b0004555549440000000400000001000000020000000300000004090003506f730600000003c078f800000000004052000000000000403200000000000001000454616d650103000756617269616e74000001010a000965717569706d656e740a0004626f6479080002696400136469616d6f6e645f686f7273655f61726d6f720a000a636f6d706f6e656e74730a000b637573746f6d5f646174610100046b656570010000000a00086d61696e68616e6408000269640005737469636b000a0006736164646c6508000269640006736164646c6500000a000c64726f705f6368616e636573050004626f64793f0000000009000a50617373656e676572730a0000000108000269640003706967090003506f730600000003c078f80000000000405240000000000040320000000000000000",
+   "before": {
+    "1": "{id:\"iron_horse_armor\"}"
+   },
+   "capacity": 2,
+   "changed": true,
+   "chest_after": false,
+   "chest_before": false,
+   "edit": {
+    "0": "{id:saddle}",
+    "1": "{id:diamond_horse_armor,components:{custom_data:{keep:1b}}}"
+   },
+   "equipment_slots": [
+    "saddle",
+    "body"
+   ],
+   "input": "{id:\"minecraft:horse\",UUID:[I;1,2,3,4],Pos:[-399.5d,72d,18d],Tame:1b,Variant:257,equipment:{body:{id:iron_horse_armor},mainhand:{id:stick}},drop_chances:{body:0.5f},Passengers:[{id:pig,Pos:[-399.5d,73d,18d]}]}",
+   "locked": false,
+   "ordered": false,
+   "strength": 0,
+   "version": 5136
+  },
+  {
+   "after": "0a00000800026964000f6d696e6563726166743a686f7273650b0004555549440000000400000001000000020000000300000004090003506f730600000003c078f800000000004052000000000000403200000000000001000454616d650100",
+   "before": {},
+   "capacity": 2,
+   "changed": null,
+   "chest_after": false,
+   "chest_before": false,
+   "edit": {
+    "0": "{id:saddle}",
+    "1": "{id:iron_chestplate}"
+   },
+   "equipment_slots": [
+    "saddle",
+    "body"
+   ],
+   "input": "{id:\"minecraft:horse\",UUID:[I;1,2,3,4],Pos:[-399.5d,72d,18d],Tame:1b}",
+   "locked": false,
+   "ordered": false,
+   "strength": 0,
+   "version": 5136
+  },
+  {
+   "after": "0a0000080002696400166d696e6563726166743a7a6f6d6269655f686f7273650b0004555549440000000400000001000000020000000300000004090003506f730600000003c078f80000000000405200000000000040320000000000000a000965717569706d656e740a0004626f647908000269640012676f6c64656e5f686f7273655f61726d6f72000000",
+   "before": {
+    "0": "{id:\"saddle\"}"
+   },
+   "capacity": 2,
+   "changed": true,
+   "chest_after": false,
+   "chest_before": false,
+   "edit": {
+    "0": null,
+    "1": "{id:golden_horse_armor}"
+   },
+   "equipment_slots": [
+    "saddle",
+    "body"
+   ],
+   "input": "{id:\"minecraft:zombie_horse\",UUID:[I;1,2,3,4],Pos:[-399.5d,72d,18d],equipment:{saddle:{id:saddle}}}",
+   "locked": false,
+   "ordered": false,
+   "strength": 0,
+   "version": 5136
+  },
+  {
+   "after": "0a0000080002696400106d696e6563726166743a646f6e6b65790b0004555549440000000400000001000000020000000300000004090003506f730600000003c078f800000000004052000000000000403200000000000001000c43686573746564486f7273650101000454616d65010a000965717569706d656e740a0006736164646c6508000269640006736164646c6500000900054974656d730a00000002010004536c6f7400080002696400056170706c65030005636f756e740000000200010004536c6f740e08000269640010626c75655f7368756c6b65725f626f780a000a636f6d706f6e656e7473090009636f6e7461696e65720a00000001030004736c6f74000000170a00046974656d080002696400076469616d6f6e640000000000",
+   "before": {},
+   "capacity": 16,
+   "changed": true,
+   "chest_after": true,
+   "chest_before": false,
+   "edit": {
+    "0": "{id:saddle}",
+    "1": "{id:apple,count:2}",
+    "15": "{id:blue_shulker_box,components:{container:[{slot:23,item:{id:diamond}}]}}"
+   },
+   "equipment_slots": [
+    "saddle"
+   ],
+   "input": "{id:\"minecraft:donkey\",UUID:[I;1,2,3,4],Pos:[-399.5d,72d,18d],ChestedHorse:0b,Tame:1b}",
+   "locked": false,
+   "ordered": false,
+   "strength": 0,
+   "version": 4903
+  },
+  {
+   "after": "0a0000080002696400106d696e6563726166743a646f6e6b65790b0004555549440000000400000001000000020000000300000004090003506f730600000003c078f800000000004052000000000000403200000000000001000c43686573746564486f7273650000",
+   "before": {},
+   "capacity": 16,
+   "changed": null,
+   "chest_after": false,
+   "chest_before": false,
+   "edit": {
+    "1": "{id:bread}"
+   },
+   "equipment_slots": [
+    "saddle"
+   ],
+   "input": "{id:\"minecraft:donkey\",UUID:[I;1,2,3,4],Pos:[-399.5d,72d,18d],ChestedHorse:0b}",
+   "locked": false,
+   "ordered": false,
+   "strength": 0,
+   "version": 4903
+  },
+  {
+   "after": "0a00000800026964000e6d696e6563726166743a6d756c650b0004555549440000000400000001000000020000000300000004090003506f730600000003c078f800000000004052000000000000403200000000000001000c43686573746564486f727365010900054974656d730a00000001010004536c6f7400080002696400056170706c650000",
+   "before": {
+    "1": "{id:\"apple\"}"
+   },
+   "capacity": 16,
+   "changed": null,
+   "chest_after": false,
+   "chest_before": true,
+   "edit": {},
+   "equipment_slots": [
+    "saddle"
+   ],
+   "input": "{id:\"minecraft:mule\",UUID:[I;1,2,3,4],Pos:[-399.5d,72d,18d],ChestedHorse:1b,Items:[{Slot:0b,id:apple}]}",
+   "locked": false,
+   "ordered": false,
+   "strength": 0,
+   "version": 5136
+  },
+  {
+   "after": "0a00000800026964000e6d696e6563726166743a6d756c650b0004555549440000000400000001000000020000000300000004090003506f730600000003c078f800000000004052000000000000403200000000000001000c43686573746564486f7273650000",
+   "before": {
+    "15": "{id:\"bread\"}"
+   },
+   "capacity": 16,
+   "changed": true,
+   "chest_after": false,
+   "chest_before": true,
+   "edit": {
+    "15": null
+   },
+   "equipment_slots": [
+    "saddle"
+   ],
+   "input": "{id:\"minecraft:mule\",UUID:[I;1,2,3,4],Pos:[-399.5d,72d,18d],ChestedHorse:1b,Items:[{Slot:14b,id:bread}]}",
+   "locked": false,
+   "ordered": false,
+   "strength": 0,
+   "version": 5136
+  },
+  {
+   "after": "0a00000800026964000f6d696e6563726166743a6c6c616d610b0004555549440000000400000001000000020000000300000004090003506f730600000003c078f800000000004052000000000000403200000000000001000c43686573746564486f72736501030008537472656e677468000000020900054974656d730a00000001010004536c6f7400080002696400057768656174030005636f756e7400000010000a000965717569706d656e740a0004626f6479080002696400116c696768745f626c75655f636172706574000000",
+   "before": {
+    "6": "{id:\"hay_block\"}"
+   },
+   "capacity": 7,
+   "changed": true,
+   "chest_after": true,
+   "chest_before": true,
+   "edit": {
+    "0": "{id:light_blue_carpet}",
+    "1": "{id:wheat,count:16}",
+    "6": null
+   },
+   "equipment_slots": [
+    "body"
+   ],
+   "input": "{id:\"minecraft:llama\",UUID:[I;1,2,3,4],Pos:[-399.5d,72d,18d],ChestedHorse:1b,Strength:2,Items:[{Slot:5b,id:hay_block}]}",
+   "locked": false,
+   "ordered": false,
+   "strength": 2,
+   "version": 5136
+  },
+  {
+   "after": "0a00000800026964000f6d696e6563726166743a6c6c616d610b0004555549440000000400000001000000020000000300000004090003506f730600000003c078f800000000004052000000000000403200000000000001000c43686573746564486f72736501030008537472656e6774680000000200",
+   "before": {},
+   "capacity": 7,
+   "changed": null,
+   "chest_after": true,
+   "chest_before": true,
+   "edit": {
+    "7": "{id:wheat}"
+   },
+   "equipment_slots": [
+    "body"
+   ],
+   "input": "{id:\"minecraft:llama\",UUID:[I;1,2,3,4],Pos:[-399.5d,72d,18d],ChestedHorse:1b,Strength:2}",
+   "locked": false,
+   "ordered": false,
+   "strength": 2,
+   "version": 5136
+  },
+  {
+   "after": "0a0000080002696400166d696e6563726166743a7472616465725f6c6c616d610b0004555549440000000400000001000000020000000300000004090003506f730600000003c078f8000000000040520000000000004032000000000000030008537472656e6774680000000301000c43686573746564486f727365010900054974656d730a00000001010004536c6f740808000269640007656d6572616c640000",
+   "before": {
+    "0": "{id:\"red_carpet\"}"
+   },
+   "capacity": 10,
+   "changed": true,
+   "chest_after": true,
+   "chest_before": true,
+   "edit": {
+    "0": null,
+    "9": "{id:emerald}"
+   },
+   "equipment_slots": [
+    "body"
+   ],
+   "input": "{id:\"minecraft:trader_llama\",UUID:[I;1,2,3,4],Pos:[-399.5d,72d,18d],Strength:3,ChestedHorse:1b,equipment:{body:{id:red_carpet}}}",
+   "locked": false,
+   "ordered": false,
+   "strength": 3,
+   "version": 4903
+  },
+  {
+   "after": "0a0000080002696400126d696e6563726166743a76696c6c616765720b0004555549440000000400000001000000020000000300000004090003506f730600000003c078f8000000000040520000000000004032000000000000090009496e76656e746f72790a0000000208000269640006636172726f740008000269640006706f7461746f030005636f756e74000000040003000258700000000900",
+   "before": {
+    "0": "{count:5,id:\"bread\"}",
+    "1": "{id:\"carrot\"}"
+   },
+   "capacity": 8,
+   "changed": true,
+   "chest_after": false,
+   "chest_before": false,
+   "edit": {
+    "0": null,
+    "7": "{id:potato,count:4}"
+   },
+   "equipment_slots": [],
+   "input": "{id:\"minecraft:villager\",UUID:[I;1,2,3,4],Pos:[-399.5d,72d,18d],Inventory:[{id:bread,count:5},{id:carrot}],Xp:9}",
+   "locked": false,
+   "ordered": true,
+   "strength": 0,
+   "version": 5136
+  },
+  {
+   "after": "0a00000800026964001a6d696e6563726166743a77616e646572696e675f7472616465720b0004555549440000000400000001000000020000000300000004090003506f730600000003c078f800000000004052000000000000403200000000000003000c4465737061776e44656c617900000064090009496e76656e746f72790a0000000108000269640007656d6572616c640000",
+   "before": {},
+   "capacity": 8,
+   "changed": true,
+   "chest_after": false,
+   "chest_before": false,
+   "edit": {
+    "7": "{id:emerald}"
+   },
+   "equipment_slots": [],
+   "input": "{id:\"minecraft:wandering_trader\",UUID:[I;1,2,3,4],Pos:[-399.5d,72d,18d],DespawnDelay:100,Inventory:[]}",
+   "locked": false,
+   "ordered": true,
+   "strength": 0,
+   "version": 5136
+  },
+  {
+   "after": "0a00000800026964000f6d696e6563726166743a616c6c61790b0004555549440000000400000001000000020000000300000004090003506f730600000003c078f80000000000405200000000000040320000000000000a000965717569706d656e740a00086d61696e68616e6408000269640005737469636b0000090009496e76656e746f72790a0000000108000269640005737469636b030005636f756e74000000080000",
+   "before": {
+    "0": "{id:\"apple\"}",
+    "1": "{count:2,id:\"apple\"}"
+   },
+   "capacity": 2,
+   "changed": true,
+   "chest_after": false,
+   "chest_before": false,
+   "edit": {
+    "0": "{id:stick}",
+    "1": "{id:stick,count:8}"
+   },
+   "equipment_slots": [
+    "mainhand"
+   ],
+   "input": "{id:\"minecraft:allay\",UUID:[I;1,2,3,4],Pos:[-399.5d,72d,18d],equipment:{mainhand:{id:apple}},Inventory:[{id:apple,count:2}]}",
+   "locked": false,
+   "ordered": true,
+   "strength": 0,
+   "version": 5136
+  },
+  {
+   "after": "0a0000080002696400126d696e6563726166743a70696c6c616765720b0004555549440000000400000001000000020000000300000004090003506f730600000003c078f80000000000405200000000000040320000000000000a000965717569706d656e740a00086d61696e68616e640800026964000863726f7373626f77000a00076f666668616e6408000269640006736869656c640000090009496e76656e746f72790a00000001080002696400056172726f77030005636f756e74000000200000",
+   "before": {
+    "0": "{id:\"crossbow\"}"
+   },
+   "capacity": 7,
+   "changed": true,
+   "chest_after": false,
+   "chest_before": false,
+   "edit": {
+    "1": "{id:shield}",
+    "6": "{id:arrow,count:32}"
+   },
+   "equipment_slots": [
+    "mainhand",
+    "offhand"
+   ],
+   "input": "{id:\"minecraft:pillager\",UUID:[I;1,2,3,4],Pos:[-399.5d,72d,18d],equipment:{mainhand:{id:crossbow}},Inventory:[]}",
+   "locked": false,
+   "ordered": true,
+   "strength": 0,
+   "version": 5136
+  },
+  {
+   "after": "0a0000080002696400106d696e6563726166743a7069676c696e0b0004555549440000000400000001000000020000000300000004090003506f730600000003c078f8000000000040520000000000004032000000000000090009496e76656e746f72790a000000020800026964000a676f6c645f696e676f74000800026964000b676f6c645f6e7567676574030005636f756e7400000003000a000965717569706d656e740a0004686561640800026964000d676f6c64656e5f68656c6d6574000a00086d61696e68616e640800026964000c676f6c64656e5f73776f7264000000",
+   "before": {
+    "0": "{id:\"golden_helmet\"}",
+    "6": "{id:\"gold_ingot\"}"
+   },
+   "capacity": 14,
+   "changed": true,
+   "chest_after": false,
+   "chest_before": false,
+   "edit": {
+    "13": "{id:gold_nugget,count:3}",
+    "4": "{id:golden_sword}"
+   },
+   "equipment_slots": [
+    "head",
+    "chest",
+    "legs",
+    "feet",
+    "mainhand",
+    "offhand"
+   ],
+   "input": "{id:\"minecraft:piglin\",UUID:[I;1,2,3,4],Pos:[-399.5d,72d,18d],Inventory:[{id:gold_ingot}],equipment:{head:{id:golden_helmet}}}",
+   "locked": false,
+   "ordered": true,
+   "strength": 0,
+   "version": 4903
+  },
+  {
+   "after": "0a00000800026964000f6d696e6563726166743a686f7273650b0004555549440000000400000001000000020000000300000004090003506f730600000003c078f80000000000405200000000000040320000000000000a000965717569706d656e740a0006736164646c6508000269640006736164646c65000000",
+   "before": {
+    "0": "{id:\"saddle\"}"
+   },
+   "capacity": 2,
+   "changed": false,
+   "chest_after": false,
+   "chest_before": false,
+   "edit": {},
+   "equipment_slots": [
+    "saddle",
+    "body"
+   ],
+   "input": "{id:\"minecraft:horse\",UUID:[I;1,2,3,4],Pos:[-399.5d,72d,18d],equipment:{saddle:{id:saddle}}}",
+   "locked": false,
+   "ordered": false,
+   "strength": 0,
+   "version": 4903
+  },
+  {
+   "after": "0a0000080002696400156d696e6563726166743a68617070795f67686173740b0004555549440000000400000001000000020000000300000004090003506f730600000003c078f80000000000405200000000000040320000000000000a000965717569706d656e740a0004626f64790800026964000e6f72616e67655f6861726e657373000000",
+   "before": {
+    "0": "{id:\"lime_harness\"}"
+   },
+   "capacity": 1,
+   "changed": true,
+   "chest_after": false,
+   "chest_before": false,
+   "edit": {
+    "0": "{id:orange_harness}"
+   },
+   "equipment_slots": [
+    "body"
+   ],
+   "input": "{id:\"minecraft:happy_ghast\",UUID:[I;1,2,3,4],Pos:[-399.5d,72d,18d],equipment:{body:{id:lime_harness}}}",
+   "locked": false,
+   "ordered": false,
+   "strength": 0,
+   "version": 4435
+  },
+  {
+   "after": "0a00000800026964000f6d696e6563726166743a686f7273650b0004555549440000000400000001000000020000000300000004090003506f730600000003c078f80000000000405200000000000040320000000000000a000f626f64795f61726d6f725f6974656d08000269640012676f6c64656e5f686f7273655f61726d6f720000",
+   "before": {
+    "0": "{id:\"saddle\"}",
+    "1": "{id:\"iron_horse_armor\"}"
+   },
+   "capacity": 2,
+   "changed": true,
+   "chest_after": false,
+   "chest_before": false,
+   "edit": {
+    "0": null,
+    "1": "{id:golden_horse_armor}"
+   },
+   "equipment_slots": [
+    "saddle",
+    "body"
+   ],
+   "input": "{id:\"minecraft:horse\",UUID:[I;1,2,3,4],Pos:[-399.5d,72d,18d],saddle:{id:saddle},body_armor_item:{id:iron_horse_armor}}",
+   "locked": false,
+   "ordered": false,
+   "strength": 0,
+   "version": 4300
+  },
+  {
+   "after": "0a00000800026964000f6d696e6563726166743a686f7273650b0004555549440000000400000001000000020000000300000004090003506f730600000003c078f80000000000405200000000000040320000000000000a000f626f64795f61726d6f725f6974656d0800026964001069726f6e5f686f7273655f61726d6f72010005436f756e74010000",
+   "before": {
+    "0": "{Count:1b,id:\"saddle\"}"
+   },
+   "capacity": 2,
+   "changed": true,
+   "chest_after": false,
+   "chest_before": false,
+   "edit": {
+    "0": null,
+    "1": "{id:iron_horse_armor,Count:1b}"
+   },
+   "equipment_slots": [
+    "saddle",
+    "body"
+   ],
+   "input": "{id:\"minecraft:horse\",UUID:[I;1,2,3,4],Pos:[-399.5d,72d,18d],SaddleItem:{id:saddle,Count:1b}}",
+   "locked": false,
+   "ordered": false,
+   "strength": 0,
+   "version": 3817
+  },
+  {
+   "after": "0a00000800026964000e6d696e6563726166743a6d756c650b0004555549440000000400000001000000020000000300000004090003506f730600000003c078f800000000004052000000000000403200000000000001000c43686573746564486f727365010900054974656d730a00000001010004536c6f741008000269640003626f77010005436f756e74010a000374616703000644616d61676500000009000000",
+   "before": {
+    "1": "{Count:5b,id:\"apple\"}"
+   },
+   "capacity": 16,
+   "changed": true,
+   "chest_after": true,
+   "chest_before": true,
+   "edit": {
+    "1": null,
+    "15": "{id:bow,Count:1b,tag:{Damage:9}}"
+   },
+   "equipment_slots": [
+    "saddle"
+   ],
+   "input": "{id:\"minecraft:mule\",UUID:[I;1,2,3,4],Pos:[-399.5d,72d,18d],ChestedHorse:1b,Items:[{Slot:2b,id:apple,Count:5b}]}",
+   "locked": false,
+   "ordered": false,
+   "strength": 0,
+   "version": 3808
+  },
+  {
+   "after": "0a00000800026964000f6d696e6563726166743a6c6c616d610b0004555549440000000400000001000000020000000300000004090003506f730600000003c078f800000000004052000000000000403200000000000001000c43686573746564486f72736501030008537472656e677468000000010a00094465636f724974656d0800026964000b626c75655f636172706574010005436f756e7401000900054974656d730a00000001010004536c6f7404080002696400057768656174010005436f756e74080000",
+   "before": {
+    "0": "{Count:1b,id:\"red_carpet\"}"
+   },
+   "capacity": 4,
+   "changed": true,
+   "chest_after": true,
+   "chest_before": true,
+   "edit": {
+    "0": "{id:blue_carpet,Count:1b}",
+    "3": "{id:wheat,Count:8b}"
+   },
+   "equipment_slots": [
+    "body"
+   ],
+   "input": "{id:\"minecraft:llama\",UUID:[I;1,2,3,4],Pos:[-399.5d,72d,18d],ChestedHorse:1b,Strength:1,DecorItem:{id:red_carpet,Count:1b}}",
+   "locked": false,
+   "ordered": false,
+   "strength": 1,
+   "version": 3700
+  }
+ ],
+ "nested": [
+  {
+   "after": "0a000008000269640010626c75655f7368756c6b65725f626f780a000a636f6d706f6e656e74730900136d696e6563726166743a636f6e7461696e65720a00000003030004736c6f740000001a0a00046974656d080002696400056170706c65030005636f756e7400000009000100046b6565700100030004736c6f74000000000800046974656d00056170706c6500030004736c6f74000000040a00046974656d08000269640003626f770a000a636f6d706f6e656e747303000664616d616765000000070000000a00156d696e6563726166743a637573746f6d5f646174610b00057361766564000000020000000100000002000000",
+   "before": {
+    "0": "{id:\"apple\"}",
+    "26": "{count:6,id:\"torch\"}"
+   },
+   "bundle": false,
+   "capacity": 27,
+   "edit": {
+    "26": "{id:apple,count:9}",
+    "4": "{id:bow,components:{damage:7}}"
+   },
+   "input": "{id:blue_shulker_box,components:{'minecraft:container':[{slot:26,item:{id:torch,count:6},keep:1b},{slot:0,item:apple}],'minecraft:custom_data':{saved:[I;1,2]}}}",
+   "locked": false,
+   "version": 5136
+  },
+  {
+   "after": null,
+   "before": {},
+   "bundle": false,
+   "capacity": 27,
+   "edit": {
+    "1": "{id:red_shulker_box}"
+   },
+   "input": "{id:shulker_box}",
+   "locked": false,
+   "version": 5136
+  },
+  {
+   "after": "0a0000080002696400056368657374030005636f756e74000000080a000a636f6d706f6e656e7473090009636f6e7461696e65720a000000000000",
+   "before": {
+    "1": "{id:\"apple\"}"
+   },
+   "bundle": false,
+   "capacity": 27,
+   "edit": {
+    "1": null
+   },
+   "input": "{id:chest,count:8,components:{container:[{slot:1,item:{id:apple}}]}}",
+   "locked": false,
+   "version": 4903
+  },
+  {
+   "after": null,
+   "before": {},
+   "bundle": false,
+   "capacity": 27,
+   "edit": {
+    "0": "{id:stone}"
+   },
+   "input": "{id:chest,components:{'minecraft:container_loot':{loot_table:pending}}}",
+   "locked": true,
+   "version": 4903
+  },
+  {
+   "after": "0a00000800026964000e63686573745f6d696e65636172740a000a636f6d706f6e656e74730a00156d696e6563726166743a656e746974795f646174610800026964000e63686573745f6d696e65636172740900054974656d730a00000001010004536c6f740308000269640005746f72636800000000",
+   "before": {},
+   "bundle": false,
+   "capacity": 27,
+   "edit": {
+    "3": "{id:torch}"
+   },
+   "input": "{id:chest_minecart}",
+   "locked": false,
+   "version": 4903
+  },
+  {
+   "after": "0a0000080002696400136461726b5f6f616b5f63686573745f626f61740a000a636f6d706f6e656e74730a00156d696e6563726166743a656e746974795f64617461080002696400146d696e6563726166743a63686573745f626f61740800045479706500086461726b5f6f616b0900054974656d730a00000001010004536c6f741a08000269640005746f72636800000000",
+   "before": {},
+   "bundle": false,
+   "capacity": 27,
+   "edit": {
+    "26": "{id:torch}"
+   },
+   "input": "{id:dark_oak_chest_boat}",
+   "locked": false,
+   "version": 4066
+  },
+  {
+   "after": "0a00000800026964001162616d626f6f5f63686573745f726166740a000a636f6d706f6e656e74730a00156d696e6563726166743a656e746974795f646174610800026964001162616d626f6f5f63686573745f726166740900054974656d730a00000001010004536c6f741a08000269640005746f72636800000000",
+   "before": {},
+   "bundle": false,
+   "capacity": 27,
+   "edit": {
+    "26": "{id:torch}"
+   },
+   "input": "{id:bamboo_chest_raft}",
+   "locked": false,
+   "version": 4067
+  },
+  {
+   "after": "0a00000800026964000573746f6e650a000a636f6d706f6e656e7473090009636f6e7461696e65720a00000001030004736c6f74000000ff0a00046974656d080002696400056170706c6500000000",
+   "before": {},
+   "bundle": false,
+   "capacity": 256,
+   "edit": {
+    "255": "{id:apple}"
+   },
+   "input": "{id:stone,components:{container:[]}}",
+   "locked": false,
+   "version": 4903
+  },
+  {
+   "after": "0a00000800026964000b7368756c6b65725f626f78010005436f756e74010a00037461670a000e426c6f636b456e746974795461670900054974656d730a00000001010004536c6f741a0800026964000573746f6e65010005436f756e740600000000",
+   "before": {
+    "2": "{Count:1b,id:\"bow\"}"
+   },
+   "bundle": false,
+   "capacity": 27,
+   "edit": {
+    "2": null,
+    "26": "{id:stone,Count:6b}"
+   },
+   "input": "{id:shulker_box,Count:1b,tag:{BlockEntityTag:{Items:[{Slot:2b,id:bow,Count:1b}]}}}",
+   "locked": false,
+   "version": 3817
+  },
+  {
+   "after": "0a00000800026964000662756e646c65010005436f756e74010a00037461670900054974656d730a000000000000",
+   "before": {
+    "0": "{Count:2b,id:\"stone\"}"
+   },
+   "bundle": true,
+   "capacity": 99,
+   "edit": {
+    "0": null
+   },
+   "input": "{id:bundle,Count:1b,tag:{Items:[{id:stone,Count:2b}]}}",
+   "locked": false,
+   "version": 3817
+  },
+  {
+   "after": "0a0000080002696400106d696e6563726166743a62756e646c650a000a636f6d706f6e656e74730900196d696e6563726166743a62756e646c655f636f6e74656e74730a00000002080002696400056170706c65030005636f756e7400000030000800026964000b656e6465725f706561726c030005636f756e7400000004000000",
+   "before": {
+    "0": "{count:48,id:\"apple\"}"
+   },
+   "bundle": true,
+   "capacity": 99,
+   "edit": {
+    "4": "{id:ender_pearl,count:4}"
+   },
+   "input": "{id:'minecraft:bundle',components:{'minecraft:bundle_contents':[{id:apple,count:48}]}}",
+   "locked": false,
+   "version": 5136
+  },
+  {
+   "after": null,
+   "before": {},
+   "bundle": true,
+   "capacity": 99,
+   "edit": {
+    "2": "{id:ender_pearl,count:17}"
+   },
+   "input": "{id:blue_bundle}",
+   "locked": false,
+   "version": 5136
+  },
+  {
+   "after": null,
+   "before": {},
+   "bundle": true,
+   "capacity": 99,
+   "edit": {
+    "0": "{id:bundle,components:{bundle_contents:[{id:apple,count:8}]}}",
+    "1": "{id:apple,count:53}"
+   },
+   "input": "{id:bundle}",
+   "locked": false,
+   "version": 5136
+  },
+  {
+   "after": "0a00000800026964000662756e646c650a000a636f6d706f6e656e74730900196d696e6563726166743a62756e646c655f636f6e74656e74730a00000001080002696400056170706c65030005636f756e74000000030a000a636f6d706f6e656e747303000e6d61785f737461636b5f73697a650000000300000000",
+   "before": {},
+   "bundle": true,
+   "capacity": 99,
+   "edit": {
+    "0": "{id:apple,count:3,components:{max_stack_size:3}}"
+   },
+   "input": "{id:bundle}",
+   "locked": false,
+   "version": 5136
+  },
+  {
+   "after": null,
+   "before": {},
+   "bundle": true,
+   "capacity": 99,
+   "edit": {
+    "0": "{id:apple,components:{'!max_stack_size':{}}}",
+    "1": "{id:stone}"
+   },
+   "input": "{id:bundle}",
+   "locked": false,
+   "version": 5136
+  },
+  {
+   "after": null,
+   "before": {},
+   "bundle": true,
+   "capacity": 99,
+   "edit": {
+    "0": "{id:bundle,components:{'!minecraft:bundle_contents':{}}}",
+    "1": "{id:stone}"
+   },
+   "input": "{id:bundle}",
+   "locked": false,
+   "version": 5136
+  },
+  {
+   "after": null,
+   "before": {},
+   "bundle": true,
+   "capacity": 99,
+   "edit": {
+    "0": "{id:bee_nest,components:{bees:[{}]}}",
+    "1": "{id:stone}"
+   },
+   "input": "{id:bundle}",
+   "locked": false,
+   "version": 5136
+  }
+ ],
+ "sizes": {
+  "minecraft:apple": 64,
+  "minecraft:ender_pearl": 16,
+  "minecraft:stone": 64
+ },
+ "vehicles": [
+  {
+   "after": "0a0000080002696400186d696e6563726166743a63686573745f6d696e65636172740b0004555549440000000400000001000000020000000300000004090003506f730600000003c078f80000000000405200000000000040320000000000000900054974656d730a00000002010004536c6f741a08000269640005746f726368030005636f756e740000000800010004536c6f74030800026964000562726561640000",
+   "before": {
+    "0": "{count:4,id:\"apple\"}",
+    "26": "{id:\"torch\"}"
+   },
+   "capacity": 27,
+   "changed": true,
+   "edit": {
+    "0": null,
+    "26": "{id:torch,count:8}",
+    "3": "{id:bread}"
+   },
+   "input": "{id:\"minecraft:chest_minecart\",UUID:[I;1,2,3,4],Pos:[-399.5d,72d,18d],Items:[{id:apple,count:4},{Slot:26b,id:torch}]}",
+   "locked": false,
+   "version": 4903
+  },
+  {
+   "after": "0a0000080002696400196d696e6563726166743a686f707065725f6d696e65636172740b0004555549440000000400000001000000020000000300000004090003506f730600000003c078f8000000000040520000000000004032000000000000010007456e61626c6564000900054974656d730a00000001010004536c6f74040800026964000a69726f6e5f696e676f74030005636f756e74000000050000",
+   "before": {},
+   "capacity": 5,
+   "changed": true,
+   "edit": {
+    "4": "{id:iron_ingot,count:5}"
+   },
+   "input": "{id:\"minecraft:hopper_minecart\",UUID:[I;1,2,3,4],Pos:[-399.5d,72d,18d],Enabled:0b}",
+   "locked": false,
+   "version": 4903
+  },
+  {
+   "after": "0a00000800026964001b6d696e6563726166743a62616d626f6f5f63686573745f726166740b0004555549440000000400000001000000020000000300000004090003506f730600000003c078f80000000000405200000000000040320000000000000900054974656d730a00000002010004536c6f74030800026964000a69726f6e5f696e676f7400010004536c6f741a080002696400076469616d6f6e640009000a50617373656e676572730a0000000108000269640003706967090003506f730600000003c078f80000000000405240000000000040320000000000000000",
+   "before": {
+    "3": "{id:\"iron_ingot\"}"
+   },
+   "capacity": 27,
+   "changed": true,
+   "edit": {
+    "26": "{id:diamond}"
+   },
+   "input": "{id:\"minecraft:bamboo_chest_raft\",UUID:[I;1,2,3,4],Pos:[-399.5d,72d,18d],Items:[{Slot:3b,id:iron_ingot}],Passengers:[{id:pig,Pos:[-399.5d,73d,18d]}]}",
+   "locked": false,
+   "version": 5136
+  },
+  {
+   "after": "0a0000080002696400186d696e6563726166743a6f616b5f63686573745f626f61740b0004555549440000000400000001000000020000000300000004090003506f730600000003c078f80000000000405200000000000040320000000000000800094c6f6f745461626c650008646566657272656404000d4c6f6f745461626c6553656564000000000000000100",
+   "before": {},
+   "capacity": 27,
+   "changed": null,
+   "edit": {
+    "0": "{id:bow}"
+   },
+   "input": "{id:\"minecraft:oak_chest_boat\",UUID:[I;1,2,3,4],Pos:[-399.5d,72d,18d],LootTable:deferred,LootTableSeed:1L}",
+   "locked": true,
+   "version": 5136
+  },
+  {
+   "after": "0a0000080002696400146d696e6563726166743a63686573745f626f61740b0004555549440000000400000001000000020000000300000004090003506f730600000003c078f80000000000405200000000000040320000000000000800045479706500036f616b0900054974656d730a00000001010004536c6f740008000269640003626f77010005436f756e74010a000374616703000644616d61676500000009000000",
+   "before": {},
+   "capacity": 27,
+   "changed": true,
+   "edit": {
+    "0": "{id:bow,Count:1b,tag:{Damage:9}}"
+   },
+   "input": "{id:\"minecraft:chest_boat\",UUID:[I;1,2,3,4],Pos:[-399.5d,72d,18d],Type:oak}",
+   "locked": false,
+   "version": 3817
+  },
+  {
+   "after": "0a0000080002696400196d696e6563726166743a686f707065725f6d696e65636172740b0004555549440000000400000001000000020000000300000004090003506f730600000003c078f80000000000405200000000000040320000000000000900054974656d73000000000000",
+   "before": {},
+   "capacity": 5,
+   "changed": null,
+   "edit": {
+    "5": "{id:coal}"
+   },
+   "input": "{id:\"minecraft:hopper_minecart\",UUID:[I;1,2,3,4],Pos:[-399.5d,72d,18d],Items:[]}",
+   "locked": false,
+   "version": 4903
+  },
+  {
+   "after": "0a0000080002696400186d696e6563726166743a63686573745f6d696e65636172740b0004555549440000000400000001000000020000000300000004090003506f730600000003c078f80000000000405200000000000040320000000000000900054974656d730a00000001080002696400056170706c650000",
+   "before": {
+    "0": "{id:\"apple\"}"
+   },
+   "capacity": 27,
+   "changed": false,
+   "edit": {},
+   "input": "{id:\"minecraft:chest_minecart\",UUID:[I;1,2,3,4],Pos:[-399.5d,72d,18d],Items:[{id:apple}]}",
+   "locked": false,
+   "version": 4903
+  }
+ ]
+}

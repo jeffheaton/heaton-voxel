@@ -870,6 +870,49 @@ class EntityTests(TempSaveBase):
         self.assertEqual(len(set(uuids)), 4)
         self.assertNotIn(tuple(FRAME_UUID), uuids)
 
+    def test_unselected_leash_holder_keeps_its_identity(self):
+        # Only the pig and its rider fit. The UUID inside leash is a
+        # reference to the frame outside the box, not a third entity.
+        cell = (2, 64, 3)
+        schematic = Schematic.from_save(self.save, cell, cell, entities=True)
+        self.assertEqual(len(schematic.entities), 1)
+        schematic[0, 0, 0] = "minecraft:structure_void"
+        at = (-1, 70, 1)
+        result = self.save.import_schem(schematic, at, anchor="min")
+        self.assertEqual((result.entities_added, result.blocks_pasted), (1, 0))
+        pig = self.save.entities_in(at, at).entities[0][-1]
+        self.assertEqual(list(pig["leash"]["UUID"]), FRAME_UUID)
+        self.assertNotEqual(list(pig["UUID"]), PIG_UUID)
+        self.assertNotEqual(list(pig["Passengers"][0]["UUID"]), CHICKEN_UUID)
+
+    def test_skipped_holder_does_not_get_a_phantom_identity(self):
+        # At this offset the pig lands at x=30, but the frame would land
+        # at x=32, just past the last generated column in this save.
+        schematic = Schematic.from_save(self.save, *self.box, entities=True)
+        result = self.save.import_schem(schematic, (28, 60, 0), anchor="min")
+        self.assertEqual(result.entities_added, 1)
+        self.assertEqual([name for name, _ in result.entities_skipped], ["minecraft:item_frame"])
+        cell = (30, 64, 3)
+        pig = self.save.entities_in(cell, cell).entities[0][-1]
+        self.assertEqual(list(pig["leash"]["UUID"]), FRAME_UUID)
+
+    def test_paste_reports_corrupt_entity_storage_without_replacing_it(self):
+        cell = (2, 64, 3)
+        schematic = Schematic.from_save(self.save, cell, cell, entities=True)
+        schematic[0, 0, 0] = "minecraft:structure_void"
+        chunk = self.save.dimension().entity_chunk(1, 1, create=True, data_version=DATA_VERSION)
+        for value in (None, TagInt(9), TagList(element_type=nbt.TAG_INT)):
+            with self.subTest(value=value):
+                if value is None:
+                    del chunk.data["Entities"]
+                else:
+                    chunk.data["Entities"] = value
+                before = encode(chunk.data)
+                result = self.save.import_schem(schematic, (16, 70, 16), anchor="min")
+                self.assertEqual(result.entities_added, 0)
+                self.assertEqual(result.entities_skipped, [("minecraft:pig", (16.25, 70, 16.75))])
+                self.assertEqual(encode(chunk.data), before)
+
     def test_entities_can_be_left_behind_on_paste(self):
         schematic = Schematic.from_save(self.save, *self.box, entities=True)
         result = self.save.import_schem(

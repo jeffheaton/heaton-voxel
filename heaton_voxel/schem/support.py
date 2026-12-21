@@ -7,6 +7,8 @@ from typing import Any, Iterable
 
 from ..blocks import AIR_BLOCKS
 from ..nbt import (
+    TAG_COMPOUND,
+    TAG_END,
     NBTError,
     TagByteArray,
     TagCompound,
@@ -16,6 +18,7 @@ from ..nbt import (
     TagList,
     TagLongArray,
     TagShort,
+    encode,
 )
 from ..nbt import fresh_uuid as _fresh_uuid
 
@@ -92,19 +95,53 @@ def _copy_tag(tag: Any) -> Any:
     return tag
 
 
+def _entity_list(stored: object) -> TagList | None:
+    """An entity destination must be a list of compounds. Empty lists
+    sometimes carry the End type until a first entity is added.
+    """
+    if not isinstance(stored, TagList) or not all(isinstance(e, TagCompound) for e in stored):
+        return None
+    if not stored and stored.element_type not in (TAG_END, TAG_COMPOUND):
+        return None
+    return stored
 
 
-def _collect_uuids(tag: Any, found: dict) -> None:
-    """Record every ``UUID`` int-array in a tree (passengers included)."""
-    if isinstance(tag, TagCompound):
-        stored = tag.get("UUID")
-        if isinstance(stored, TagIntArray) and len(stored) == 4:
-            found.setdefault(tuple(stored), None)
-        for value in tag.values():
-            _collect_uuids(value, found)
-    elif isinstance(tag, TagList):
-        for item in tag:
-            _collect_uuids(item, found)
+def _entity_tree(tag: TagCompound) -> Iterable[TagCompound]:
+    """An entity and its riders, the places where UUID defines an identity.
+    Other compounds (notably leash.UUID) only refer to one.
+    """
+    yield tag
+    passengers = tag.get("Passengers")
+    if isinstance(passengers, TagList):
+        for passenger in passengers:
+            if isinstance(passenger, TagCompound):
+                yield from _entity_tree(passenger)
+
+
+def _entity_mapping(entities: Iterable[TagCompound]) -> dict:
+    """Only remap identities whose owners are really being pasted."""
+    mapping: dict = {}
+    for root in entities:
+        for entity in _entity_tree(root):
+            stored = entity.get("UUID")
+            if isinstance(stored, TagIntArray) and len(stored) == 4:
+                key = tuple(stored)
+                if key not in mapping:
+                    mapping[key] = _fresh_uuid()
+    return mapping
+
+
+def _placed_entity(entity: TagCompound, dx: int, dy: int, dz: int,
+                   mapping: dict | None = None) -> TagCompound:
+    """Translate a detached tree. A move keeps identities; a paste remaps."""
+    copy = _copy_tag(entity)
+    _shift_entity(copy, dx, dy, dz)
+    if mapping is not None:
+        _remap_uuids(copy, mapping)
+        for member in _entity_tree(copy):
+            if "UUID" not in member:
+                member["UUID"] = _fresh_uuid()
+    return copy
 
 
 def _remap_uuids(tag: Any, mapping: dict) -> None:
@@ -125,11 +162,16 @@ def _remap_uuids(tag: Any, mapping: dict) -> None:
             else:
                 _remap_uuids(value, mapping)
     elif isinstance(tag, TagList):
-        for item in tag:
-            _remap_uuids(item, mapping)
+        for i, item in enumerate(tag):
+            if isinstance(item, TagIntArray) and len(item) == 4 and tuple(item) in mapping:
+                tag[i] = TagIntArray(mapping[tuple(item)])
+            else:
+                _remap_uuids(item, mapping)
 
 
-def _shift_entity(tag: TagCompound, dx: float, dy: float, dz: float) -> None:
+def _shift_entity(tag: TagCompound, dx: float, dy: float, dz: float, *,
+                  before: TagCompound | None = None,
+                  cells: tuple[int, int, int] | None = None) -> None:
     """Translate an entity compound, in place.
 
     ``Pos`` always moves. The other stored absolute positions this rewrites
@@ -138,31 +180,42 @@ def _shift_entity(tag: TagCompound, dx: float, dy: float, dz: float) -> None:
     saved before the rename), a leashed mob's ``leash`` {X, Y, Z}, a
     ``sleeping_pos``, and the same again for every passenger. Anything more
     exotic (villager brain memories, patrol targets) is copied verbatim.
+
+    For an exact Pos edit the caller supplies the original, so fields it
+    edited explicitly win. An anchor moves by the change of cell even if
+    the entity crossed the cell boundary by less than a whole block.
     """
+    def moves(key: str) -> bool:
+        if before is None:
+            return True
+        return (key in before and encode(TagCompound({key: before[key]}))
+                == encode(TagCompound({key: tag[key]})))
+
+    def shifted(value: int, delta: int) -> int:
+        if not isinstance(value, int) or not -2**31 <= value + delta < 2**31:
+            raise NBTError("Invalid or out-of-range entity attachment coordinate.")
+        return value + delta
+
     pos = tag.get("Pos")
-    if isinstance(pos, TagList) and len(pos) == 3:
+    if isinstance(pos, TagList) and len(pos) == 3 and moves("Pos"):
         for axis, delta in enumerate((dx, dy, dz)):
             pos[axis] = TagDouble(float(pos[axis]) + delta)
-    block = tag.get("block_pos")
-    if isinstance(block, TagIntArray) and len(block) == 3:
-        tag["block_pos"] = TagIntArray(
-            [int(block[0]) + int(dx), int(block[1]) + int(dy), int(block[2]) + int(dz)]
-        )
-    for name, delta in (("TileX", dx), ("TileY", dy), ("TileZ", dz)):
-        if name in tag:
-            tag[name] = TagInt(int(tag[name]) + int(delta))
+    delta_cells = cells or (int(dx), int(dy), int(dz))
+    for key in ("block_pos", "sleeping_pos"):
+        block = tag.get(key)
+        if isinstance(block, TagIntArray) and len(block) == 3 and moves(key):
+            tag[key] = TagIntArray([shifted(v, d) for v, d in zip(block, delta_cells)])
+    for name, change in zip(("TileX", "TileY", "TileZ"), delta_cells):
+        if name in tag and moves(name):
+            tag[name] = TagInt(shifted(tag[name], change))
     for key in ("leash", "Leash"):
         leash = tag.get(key)
-        if isinstance(leash, TagCompound) and all(k in leash for k in "XYZ"):
-            for letter, delta in (("X", dx), ("Y", dy), ("Z", dz)):
-                leash[letter] = TagInt(int(leash[letter]) + int(delta))
-    sleeping = tag.get("sleeping_pos")
-    if isinstance(sleeping, TagIntArray) and len(sleeping) == 3:
-        tag["sleeping_pos"] = TagIntArray(
-            [int(sleeping[0]) + int(dx), int(sleeping[1]) + int(dy), int(sleeping[2]) + int(dz)]
-        )
+        if isinstance(leash, TagCompound) and all(k in leash for k in "XYZ") and moves(key):
+            for letter, change in zip("XYZ", delta_cells):
+                leash[letter] = TagInt(shifted(leash[letter], change))
     passengers = tag.get("Passengers")
     if isinstance(passengers, TagList):
-        for passenger in passengers:
+        for i, passenger in enumerate(passengers):
             if isinstance(passenger, TagCompound):
-                _shift_entity(passenger, dx, dy, dz)
+                previous = before["Passengers"][i] if before is not None else None
+                _shift_entity(passenger, dx, dy, dz, before=previous, cells=cells)

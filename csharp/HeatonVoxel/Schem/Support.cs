@@ -89,9 +89,9 @@ namespace HeatonVoxel.Schem
         }
 
         /// <summary>Deep-copy a tag tree. Lists must keep their declared
-        /// ElementType and arrays their own storage; scalars are immutable
-        /// in effect and shared.</summary>
-        internal static Tag CopyTag(Tag tag)
+        /// ElementType and arrays their own storage. Unlike Python's
+        /// scalars, C# scalar tags can also be edited in place.</summary>
+        public static Tag CopyTag(Tag tag)
         {
             switch (tag)
             {
@@ -115,29 +115,72 @@ namespace HeatonVoxel.Schem
                     return new TagIntArray((int[])ints.Values.Clone());
                 case TagLongArray longs:
                     return new TagLongArray((long[])longs.Values.Clone());
+                case TagByte b: return new TagByte(b.Value);
+                case TagShort s: return new TagShort(s.Value);
+                case TagInt i: return new TagInt(i.Value);
+                case TagLong l: return new TagLong(l.Value);
+                case TagFloat f: return new TagFloat(f.Value) { RawBits = f.RawBits?.ToArray() };
+                case TagDouble d: return new TagDouble(d.Value) { RawBits = d.RawBits?.ToArray() };
+                case TagString text:
+                    return new TagString(text.Value) { RawBytes = text.RawBytes?.ToArray() };
                 default:
-                    return tag;
+                    throw new NbtException($"Cannot copy tag type {tag.Id}.");
             }
         }
 
-        /// <summary>Record every UUID int-array in a tree (passengers
-        /// included), in first-seen order.</summary>
-        internal static void CollectUuids(Tag tag, List<int[]> found,
-                                          HashSet<string> seen)
+        /// <summary>An entity destination must be a list of compounds.
+        /// Empty lists sometimes carry the End type until filled.</summary>
+        internal static TagList? EntityList(Tag? stored)
         {
-            if (tag is TagCompound compound)
+            if (stored is not TagList list || list.Any(t => t is not TagCompound)
+                || (list.Count == 0 && list.ElementType != TagId.End && list.ElementType != TagId.Compound))
+                return null;
+            return list;
+        }
+
+        /// <summary>An entity and its riders, the places where UUID defines
+        /// an identity. Other compounds (notably leash.UUID) refer to one.</summary>
+        internal static IEnumerable<TagCompound> EntityTree(TagCompound tag)
+        {
+            yield return tag;
+            if (tag.Get("Passengers") is TagList passengers)
+                foreach (var item in passengers)
+                    if (item is TagCompound passenger)
+                        foreach (var member in EntityTree(passenger))
+                            yield return member;
+        }
+
+        /// <summary>Only remap identities whose owners are really being pasted.</summary>
+        internal static Dictionary<string, int[]> EntityMapping(IEnumerable<TagCompound> entities)
+        {
+            var mapping = new Dictionary<string, int[]>(StringComparer.Ordinal);
+            foreach (var entity in entities.SelectMany(EntityTree))
             {
-                if (compound.Get("UUID") is TagIntArray stored
-                    && stored.Values.Length == 4 && seen.Add(UuidKey(stored.Values)))
-                    found.Add(stored.Values);
-                foreach (var pair in compound)
-                    CollectUuids(pair.Value, found, seen);
+                if (entity.Get("UUID") is TagIntArray stored && stored.Values.Length == 4)
+                {
+                    string key = UuidKey(stored.Values);
+                    if (!mapping.ContainsKey(key))
+                        mapping[key] = Tag.FreshUuid().Values;
+                }
             }
-            else if (tag is TagList list)
+            return mapping;
+        }
+
+        /// <summary>Translate a detached tree. A move keeps identities;
+        /// a paste remaps.</summary>
+        internal static TagCompound PlacedEntity(TagCompound entity, int dx, int dy, int dz,
+                                                 Dictionary<string, int[]>? mapping = null)
+        {
+            var copy = (TagCompound)CopyTag(entity);
+            ShiftEntity(copy, dx, dy, dz);
+            if (mapping != null)
             {
-                foreach (var item in list)
-                    CollectUuids(item, found, seen);
+                RemapUuids(copy, mapping);
+                foreach (var member in EntityTree(copy))
+                    if (!member.ContainsKey("UUID"))
+                        member["UUID"] = Tag.FreshUuid();
             }
+            return copy;
         }
 
         internal static string UuidKey(int[] words) =>
@@ -171,8 +214,14 @@ namespace HeatonVoxel.Schem
             }
             else if (tag is TagList list)
             {
-                foreach (var item in list)
-                    RemapUuids(item, mapping);
+                for (int i = 0; i < list.Count; i++)
+                {
+                    if (list[i] is TagIntArray array && array.Values.Length == 4
+                        && mapping.TryGetValue(UuidKey(array.Values), out var replacement))
+                        list[i] = new TagIntArray((int[])replacement.Clone());
+                    else
+                        RemapUuids(list[i], mapping);
+                }
             }
         }
 
@@ -184,52 +233,62 @@ namespace HeatonVoxel.Schem
         /// saved before the rename), a leashed mob's leash {X, Y, Z}, a
         /// sleeping_pos, and the same again for every passenger. Anything
         /// more exotic (villager brain memories, patrol targets) is copied
-        /// verbatim.</summary>
-        internal static void ShiftEntity(TagCompound tag, double dx, double dy, double dz)
+        /// verbatim. For exact Pos edits, fields explicitly edited win and
+        /// anchors follow the change in cell across fractional moves.</summary>
+        internal static void ShiftEntity(TagCompound tag, double dx, double dy, double dz,
+                                         TagCompound? before = null,
+                                         (int X, int Y, int Z)? cells = null)
         {
-            if (tag.Get("Pos") is TagList pos && pos.Count == 3)
+            bool Moves(string key) =>
+                before == null || (before.Get(key) is Tag old &&
+                    Codec.Encode(new TagCompound { [key] = old }).AsSpan().SequenceEqual(
+                        Codec.Encode(new TagCompound { [key] = tag[key] })));
+
+            static int Shifted(long value, int delta)
+            {
+                if (value < int.MinValue - (long)delta || value > int.MaxValue - (long)delta)
+                    throw new NbtException("Invalid or out-of-range entity attachment coordinate.");
+                return (int)(value + delta);
+            }
+
+            if (tag.Get("Pos") is TagList pos && pos.Count == 3 && Moves("Pos"))
             {
                 pos[0] = new TagDouble(Tag.AsDouble(pos[0]) + dx);
                 pos[1] = new TagDouble(Tag.AsDouble(pos[1]) + dy);
                 pos[2] = new TagDouble(Tag.AsDouble(pos[2]) + dz);
             }
-            if (tag.Get("block_pos") is TagIntArray block && block.Values.Length == 3)
-                tag["block_pos"] = new TagIntArray(new[]
-                {
-                    block.Values[0] + (int)dx,
-                    block.Values[1] + (int)dy,
-                    block.Values[2] + (int)dz,
-                });
-            foreach (var (name, delta) in new[]
-                     { ("TileX", dx), ("TileY", dy), ("TileZ", dz) })
+            var (x, y, z) = cells ?? ((int)dx, (int)dy, (int)dz);
+            foreach (string key in new[] { "block_pos", "sleeping_pos" })
             {
-                if (tag.ContainsKey(name))
-                    tag[name] = new TagInt(Tag.AsInt(tag[name]) + (int)delta);
+                if (tag.Get(key) is TagIntArray block && block.Values.Length == 3 && Moves(key))
+                    tag[key] = new TagIntArray(new[]
+                    {
+                        Shifted(block.Values[0], x), Shifted(block.Values[1], y),
+                        Shifted(block.Values[2], z),
+                    });
+            }
+            foreach (var (name, change) in new[] { ("TileX", x), ("TileY", y), ("TileZ", z) })
+            {
+                if (tag.ContainsKey(name) && Moves(name))
+                    tag[name] = new TagInt(Shifted(Tag.AsLong(tag[name]), change));
             }
             foreach (string key in new[] { "leash", "Leash" })
             {
                 if (tag.Get(key) is TagCompound leash && leash.ContainsKey("X")
-                    && leash.ContainsKey("Y") && leash.ContainsKey("Z"))
+                    && leash.ContainsKey("Y") && leash.ContainsKey("Z") && Moves(key))
                 {
-                    leash["X"] = new TagInt(Tag.AsInt(leash["X"]) + (int)dx);
-                    leash["Y"] = new TagInt(Tag.AsInt(leash["Y"]) + (int)dy);
-                    leash["Z"] = new TagInt(Tag.AsInt(leash["Z"]) + (int)dz);
+                    leash["X"] = new TagInt(Shifted(Tag.AsLong(leash["X"]), x));
+                    leash["Y"] = new TagInt(Shifted(Tag.AsLong(leash["Y"]), y));
+                    leash["Z"] = new TagInt(Shifted(Tag.AsLong(leash["Z"]), z));
                 }
             }
-            if (tag.Get("sleeping_pos") is TagIntArray sleeping
-                && sleeping.Values.Length == 3)
-                tag["sleeping_pos"] = new TagIntArray(new[]
-                {
-                    sleeping.Values[0] + (int)dx,
-                    sleeping.Values[1] + (int)dy,
-                    sleeping.Values[2] + (int)dz,
-                });
             if (tag.Get("Passengers") is TagList passengers)
             {
-                foreach (var passenger in passengers)
+                var previous = before?.Get("Passengers") as TagList;
+                for (int i = 0; i < passengers.Count; i++)
                 {
-                    if (passenger is TagCompound compound)
-                        ShiftEntity(compound, dx, dy, dz);
+                    if (passengers[i] is TagCompound passenger)
+                        ShiftEntity(passenger, dx, dy, dz, previous?[i] as TagCompound, cells);
                 }
             }
         }

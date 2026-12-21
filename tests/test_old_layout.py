@@ -23,6 +23,7 @@ import unittest
 
 from heaton_voxel.blocks import ReadOnlyChunk
 from heaton_voxel.nbt import NBTError, TagDouble, TagInt, TagList
+from heaton_voxel.snbt import parse_snbt
 from heaton_voxel.world import (
     DIMENSION_STORAGE_DATA_VERSION,
     END,
@@ -105,6 +106,17 @@ class AgainstTheGameTests(unittest.TestCase):
         self.assertEqual(versions, [1631, 2586, 4189, 4556, 4671])
         self.assertTrue(all(v < DIMENSION_STORAGE_DATA_VERSION for v in versions))
 
+    def test_equipment_follows_the_same_player_as_position(self):
+        external = self.open(_GAME["cases"][0], "before")
+        embedded = self.open(_GAME["cases"][2], "before")
+        for save in (external, embedded):
+            save.level.root["Data"]["Player"]["Inventory"] = parse_snbt(
+                "[{Slot:102b,id:elytra,Count:1b}]")
+        # The matching playerdata file has an empty inventory. Only the
+        # world without that file uses the copy embedded in level.dat.
+        self.assertEqual(external.player_equipment(), {})
+        self.assertEqual(embedded.player_equipment()["chest"]["id"], "elytra")
+
     def test_every_answer_is_the_one_the_game_s_move_gives(self):
         for case in _GAME["cases"]:
             with self.subTest(case=case["name"]):
@@ -179,6 +191,22 @@ class OldLayoutTests(unittest.TestCase):
         for index in (0, 2):
             with self.subTest(case=_GAME["cases"][index]["name"]):
                 self.refuses_every_write(self.assemble(index))
+
+    def test_copy_a_legacy_entity_but_refuse_every_write(self):
+        before = self.snapshot(self.world)
+        box = ((0, 0, -2448), (15, 255, -2433))
+        entity = self.save.entities_in(*box).entities[0][-1]
+        snapshot = self.save.copy_entity(entity)
+        self.assertEqual(snapshot, entity)
+        for write, args in (
+            (self.save.update_entity, (entity, snapshot)),
+            (self.save.move_entity, (entity, box[0])),
+            (self.save.paste_entity, (snapshot, box[0])),
+            (self.save.delete_entity, (entity,)),
+        ):
+            with self.subTest(write=write.__name__), self.assertRaises(ReadOnlySave):
+                write(*args)
+        self.assertEqual(self.snapshot(self.world), before)
 
     def refuses_every_write(self, world):
         before = self.snapshot(world)

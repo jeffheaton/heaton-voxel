@@ -12,6 +12,7 @@ from typing import Callable, Iterable
 
 from ..nbt import NBT, NBTError, TagCompound
 from .aftercare import AftercareOps
+from .containers import ContainerOps
 from .dimension import (
     _DIMENSION_DIRS,
     _OLD_DIMENSION_DIRS,
@@ -21,12 +22,13 @@ from .dimension import (
     ReadOnlySave,
 )
 from .editing import EditingOps
+from .entities import EntityOps
 from .interchange import InterchangeOps
 from .player import PlayerOps
 from .settings import SettingsOps
 from .history import HistoryOps
 
-class MinecraftSave(PlayerOps, EditingOps, AftercareOps, InterchangeOps,
+class MinecraftSave(PlayerOps, ContainerOps, EditingOps, EntityOps, AftercareOps, InterchangeOps,
                     SettingsOps, HistoryOps):
     """An entire Minecraft save.
 

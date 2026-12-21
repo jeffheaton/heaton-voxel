@@ -1,0 +1,41 @@
+{
+ "cases": [
+  {
+   "equipment": "0a000000",
+   "player": "{}"
+  },
+  {
+   "equipment": "0a00000a0004686561640800026964000b69726f6e5f68656c6d6574000a0005636865737408000269640006656c79747261000a00046c6567730800026964000d69726f6e5f6c656767696e6773000a0004666565740800026964000a69726f6e5f626f6f7473000a00076f666668616e6408000269640006736869656c64000a00086d61696e68616e640800026964000d6469616d6f6e645f73776f7264010005436f756e74010a000374616703000644616d61676500000003000000",
+   "player": "{DataVersion:4311, SelectedItemSlot:8, Inventory:[{Slot:100b,id:iron_boots},{Slot:101b,id:iron_leggings}, {Slot:102b,id:elytra},{Slot:103b,id:iron_helmet},{Slot:-106b,id:shield}, {Slot:0b,id:stone},{Slot:8b,id:diamond_sword,Count:1b,tag:{Damage:3}}], equipment:{chest:{id:diamond_chestplate}}}"
+  },
+  {
+   "equipment": "0a00000a00056368657374080002696400126c6561746865725f6368657374706c6174650a000a636f6d706f6e656e74730300146d696e6563726166743a647965645f636f6c6f720000ff0000000a00046c656773080002696400106469616d6f6e645f6c656767696e6773000a00076f666668616e6408000269640006736869656c64000a00086d61696e68616e6408000269640003626f77030005636f756e74000000010a000a636f6d706f6e656e74730300106d696e6563726166743a64616d61676500000020000000",
+   "player": "{DataVersion:4312, SelectedItemSlot:2, Inventory:[{Slot:2b,id:apple},{Slot:102b,id:elytra},{Slot:103b,id:iron_helmet}, {Slot:2b,id:bow,count:1,components:{'minecraft:damage':32}}], equipment:{head:{id:air},feet:{id:leather_boots,count:0}, legs:{id:diamond_leggings},chest:{id:leather_chestplate, components:{'minecraft:dyed_color':65280}},offhand:{id:shield}, mainhand:{id:stone}}}"
+  },
+  {
+   "equipment": "0a00000a0005636865737408000269640006656c797472610000",
+   "player": "{DataVersion:4903,SelectedItemSlot:3,Inventory:[{Slot:4b,id:bow}], EnderItems:[{Slot:3b,id:arrow}],SelectedItem:{id:shield}, equipment:{mainhand:{id:apple},chest:{id:elytra}}}"
+  },
+  {
+   "equipment": "0a00000a0005636865737408000269640006656c79747261000a00086d61696e68616e64080002696400056170706c650000",
+   "player": "{Inventory:[{id:apple},{Slot:102b,id:elytra}]}"
+  },
+  {
+   "equipment": "0a00000a0004686561640800026964000d747572746c655f68656c6d65740000",
+   "player": "{equipment:{head:{id:turtle_helmet}},Inventory:[{Slot:100b,id:iron_boots}]}"
+  },
+  {
+   "equipment": null,
+   "player": "{SelectedItemSlot:9}"
+  },
+  {
+   "equipment": null,
+   "player": "{Inventory:[1]}"
+  },
+  {
+   "equipment": null,
+   "player": "{equipment:{head:1}}"
+  }
+ ],
+ "player_target": "players/data/be0f5711-95ac-467f-bac2-a2e5b1c4157c.dat"
+}

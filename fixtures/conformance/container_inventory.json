@@ -1,0 +1,259 @@
+{
+ "at": [
+  -384,
+  72,
+  18
+ ],
+ "cases": [
+  {
+   "after": [
+    "af7903307e2c3ed1f23cbdda5ea33b80f529ab4897cbfd96cb7eb297f49113d1"
+   ],
+   "before": {
+    "0": "{count:2,id:\"bread\"}",
+    "5": "{id:\"apple\"}"
+   },
+   "blocks": [
+    [
+     "minecraft:barrel",
+     "{Items:[{count:2,id:\"bread\"},{Slot:5b,id:\"apple\"},{Slot:50b,id:\"modded\"}],Lock:\"L\",id:\"minecraft:barrel\",x:-384,y:72,z:18}"
+    ]
+   ],
+   "capacity": 27,
+   "changed": true,
+   "edit": {
+    "0": "{id:bread,count:6}",
+    "26": "{id:torch,count:9}",
+    "5": null
+   },
+   "locked": false
+  },
+  {
+   "after": [
+    "095411871f285abb2fd488449d9420c3cd38e01085fa1ee5bf4448476378c5e0",
+    "d8ac3c072fac997f36203ce405d6867b07b43b2f263d80b3ad6fb64a336578a0"
+   ],
+   "before": {
+    "2": "{components:{damage:3},id:\"bow\"}",
+    "27": "{id:\"diamond\"}"
+   },
+   "blocks": [
+    [
+     "minecraft:chest[type=right,facing=north]",
+     "{Items:[{Slot:2b,components:{damage:3},id:\"bow\"}],id:\"minecraft:chest\",x:-384,y:72,z:18}"
+    ],
+    [
+     "minecraft:chest[type=left,facing=north]",
+     "{Items:[{Slot:0b,id:\"diamond\"}],id:\"minecraft:chest\",x:-385,y:72,z:18}"
+    ]
+   ],
+   "capacity": 54,
+   "changed": true,
+   "edit": {
+    "2": null,
+    "53": "{id:bow,components:{damage:3}}"
+   },
+   "locked": false
+  },
+  {
+   "after": [
+    "a5a115ce4218af9225cb91cbb8d3232735bdca2d74a9102c6e135608a514b317"
+   ],
+   "before": {},
+   "blocks": [
+    [
+     "minecraft:waxed_copper_chest",
+     null
+    ]
+   ],
+   "capacity": 27,
+   "changed": true,
+   "edit": {
+    "25": "{id:apple}"
+   },
+   "locked": false
+  },
+  {
+   "after": [
+    "9d88661e0c94aa31089a86be271d8e9245aed63a3a07d1ef2f4294932005d7c7"
+   ],
+   "before": {},
+   "blocks": [
+    [
+     "minecraft:trapped_chest",
+     "{Items:[{id:\"stale\"}],LootTable:\"minecraft:chests/simple_dungeon\",LootTableSeed:42L,id:\"minecraft:trapped_chest\",x:-384,y:72,z:18}"
+    ]
+   ],
+   "capacity": 27,
+   "changed": null,
+   "edit": {
+    "1": "{id:bread}"
+   },
+   "locked": true
+  },
+  {
+   "after": [
+    "8e8235f5c0e197649209afd08378e13fd57c3135701f4ab7eca2b4f1bb04234b"
+   ],
+   "before": {},
+   "blocks": [
+    [
+     "minecraft:lime_shulker_box",
+     null
+    ]
+   ],
+   "capacity": 27,
+   "changed": null,
+   "edit": {
+    "1": "{id:red_shulker_box}"
+   },
+   "locked": false
+  },
+  {
+   "after": [
+    "8c4271070c5b4637c93fa12c5412590cc502d2ef56b3a5152cc6556d104c863b"
+   ],
+   "before": {},
+   "blocks": [
+    [
+     "minecraft:hopper",
+     null
+    ]
+   ],
+   "capacity": 5,
+   "changed": null,
+   "edit": {
+    "5": "{id:coal}"
+   },
+   "locked": false
+  },
+  {
+   "after": [
+    "5ca1add07558cf91362cb617cd6a3882ad1be32bdf0d83ea554de6fb890a8ca4"
+   ],
+   "before": {},
+   "blocks": [
+    [
+     "minecraft:crafter",
+     "{disabled_slots:[I;2,3],id:\"minecraft:crafter\",x:-384,y:72,z:18}"
+    ]
+   ],
+   "capacity": 9,
+   "changed": null,
+   "edit": {
+    "3": "{id:stone}"
+   },
+   "locked": false
+  },
+  {
+   "after": [
+    "394f7e461e207ce98ff9f91f4440f689cf667803dad1c7d479a2454e2800e58f"
+   ],
+   "before": {},
+   "blocks": [
+    [
+     "minecraft:brewing_stand",
+     null
+    ]
+   ],
+   "capacity": 5,
+   "changed": true,
+   "edit": {
+    "2": "{id:glass_bottle}"
+   },
+   "locked": false
+  },
+  {
+   "after": [
+    "674560def3cd0ac49590f96baf578c89567578ff1ee517c1545326d7345c9f83"
+   ],
+   "before": {},
+   "blocks": [
+    [
+     "minecraft:chiseled_bookshelf",
+     null
+    ]
+   ],
+   "capacity": 6,
+   "changed": true,
+   "edit": {
+    "4": "{id:book}"
+   },
+   "locked": false
+  },
+  {
+   "after": [
+    "7ecf24c8b9f9a5b8bb7eebc942bc7ca3bf311be4be0f2bb18c0d392fab1e5cf7"
+   ],
+   "before": {
+    "0": "{id:\"brick\"}"
+   },
+   "blocks": [
+    [
+     "minecraft:decorated_pot",
+     "{id:\"minecraft:decorated_pot\",item:{id:\"brick\"},sherds:[\"one\",\"two\"],x:-384,y:72,z:18}"
+    ]
+   ],
+   "capacity": 1,
+   "changed": true,
+   "edit": {
+    "0": null
+   },
+   "locked": false
+  },
+  {
+   "after": [
+    "53dfa630793f96320a570ed3c7ec7ef7b79a4e9cc66664c57fd208f659b7fb41"
+   ],
+   "before": {},
+   "blocks": [
+    [
+     "minecraft:soul_campfire",
+     null
+    ]
+   ],
+   "capacity": 4,
+   "changed": true,
+   "edit": {
+    "1": "{id:potato}"
+   },
+   "locked": false
+  },
+  {
+   "after": [
+    "bee9faec7ff63b830ea892cd767ec350e38498b29992d432656cc7bbcef59cee"
+   ],
+   "before": {
+    "1": "{id:\"coal\"}"
+   },
+   "blocks": [
+    [
+     "minecraft:furnace",
+     "{Items:[{Slot:1b,id:\"coal\"}],id:\"minecraft:furnace\",lit_time_remaining:22,x:-384,y:72,z:18}"
+    ]
+   ],
+   "capacity": 3,
+   "changed": false,
+   "edit": {},
+   "locked": false
+  },
+  {
+   "after": [
+    "c129e345e57abd77ce7c986b8451741d2775d51e5909d12579d49814dce1968a"
+   ],
+   "before": {},
+   "blocks": [
+    [
+     "minecraft:smoker",
+     "{Items:[],cooking_time_spent:0s,cooking_total_time:0s,id:\"minecraft:smoker\",x:-384,y:72,z:18}"
+    ]
+   ],
+   "capacity": 3,
+   "changed": true,
+   "edit": {
+    "0": "{id:chicken,count:3}"
+   },
+   "locked": false
+  }
+ ]
+}

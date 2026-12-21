@@ -225,6 +225,8 @@ class DownstreamApiTests(unittest.TestCase):
         "heaton_voxel.craft.blockinfo": ("cut_shapes",),
         "heaton_voxel.craft.block_registry": (
             "BLOCK_IDS", "properties_of", "GAME_VERSION", "DATA_VERSION"),
+        "heaton_voxel.craft.item_registry": (
+            "ITEM_IDS", "VERSIONS", "DATA_VERSION", "GAME_VERSION", "max_stack_size"),
         "heaton_voxel.block_defaults": ("default_properties",),
     }
 

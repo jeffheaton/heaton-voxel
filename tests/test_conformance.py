@@ -28,10 +28,10 @@ BYTE_COMPARED = {
     "empty/r.0.0.mca", "nbt_cases.json", "packing.json", "varints.json",
     "nibbles.json", "region.json", "world.json", "world_edits.json",
     "modern.json", "v26_4.json", "legacy.json", "older_chunks.json",
-    "old_layout.json",
+    "old_layout.json", "player_equipment.json", "player_inventory.json", "container_inventory.json", "cargo.json",
     "block_defaults.json", "wall_cover.json",
     "heightmaps.json",
-    "world_settings.json", "history.json", "save_hook.json",
+    "world_settings.json", "block_details.json", "entity_edits.json", "history.json", "save_hook.json",
     # The chunk-deletion inputs are byte-compared like everything else here
     # because their chunks are stored uncompressed; a zlib-compressed input
     # would have to join the goldens below instead.

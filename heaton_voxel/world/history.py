@@ -8,10 +8,9 @@ so undoing an edit after saving still produces a modified file on the next save.
 
 from __future__ import annotations
 
-import copy
 import os
 
-from ..nbt import NBT, NBTError, encode, decode
+from ..nbt import NBT, NBTError, encode
 from ._state import SaveState
 
 
@@ -34,16 +33,7 @@ def _clear_accessors(save: SaveState) -> None:
 
 
 def _snapshot(handle: NBT) -> NBT:
-    for chunk in handle.chunks.values():
-        chunk.release()
-    result = copy.copy(handle)
-    result.root = (decode(encode(handle.root))[1]
-                   if handle.root is not None else None)
-    result.chunks = {key: copy.copy(chunk) for key, chunk in handle.chunks.items()}
-    result._timestamps = handle._timestamps.copy()
-    result._gap_sectors = handle._gap_sectors.copy()
-    result._loaded_sidecars = handle._loaded_sidecars.copy()
-    return result
+    return handle._snapshot(release_source=True)
 
 
 def _signature(handle: NBT) -> tuple:
@@ -107,11 +97,14 @@ class SaveEdit:
         self._complete = True
         self._save._active_edit = None
 
-    def _restore(self, states: dict[str, NBT]) -> None:
+    def _check_restore(self) -> None:
         if not self._complete:
             raise NBTError("complete the edit before restoring it")
         if self._save._active_edit is not None:
             raise NBTError("finish the active edit before restoring history")
+
+    def _restore(self, states: dict[str, NBT]) -> None:
+        self._check_restore()
         _clear_accessors(self._save)
         for path, state in sorted(states.items()):
             target = self._targets[path]
@@ -127,6 +120,23 @@ class SaveEdit:
 
     def redo(self) -> None:
         self._restore(self._after)
+
+    def try_redo(self) -> bool:
+        """Apply a rolled-back preview only if every target still matches.
+
+        Check the open save, not the disk. Restoring changes whole files,
+        so even an unrelated edit in the same region invalidates a preview.
+        A mismatch leaves every file and live accessor alone.
+        """
+        self._check_restore()
+        current = _files(self._save)
+        for path, before in self._before.items():
+            if current.get(path) is not self._targets[path]:
+                return False
+            if _signature(current[path].snapshot()) != _signature(before):
+                return False
+        self.redo()
+        return True
 
     def rollback(self) -> None:
         self.complete()

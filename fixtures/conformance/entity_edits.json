@@ -1,0 +1,32 @@
+{
+ "at": [
+  -446,
+  66,
+  226
+ ],
+ "clone": "{Health:6.0f,Motion:[0.0d,0.0d,0.0d],Passengers:[{Motion:[0.0d,0.0d,0.0d],Pos:[-445.75d,66.875d,226.5d],Rotation:[0.0f,0.0f],UUID:$rider,id:\"minecraft:chicken\",leash:{UUID:$root}}],Pos:[-445.75d,66.0d,226.5d],Rotation:[0.0f,0.0f],UUID:$root,id:\"minecraft:pig\",leash:{UUID:[I;7,8,9,3]}}",
+ "counts_reopened": [
+  0,
+  2,
+  0
+ ],
+ "missing": [
+  -430,
+  70,
+  225
+ ],
+ "moved": "{Health:12.5f,Motion:[0.0d,0.0d,0.0d],Passengers:[{Motion:[0.0d,0.0d,0.0d],Pos:[-382.75d,80.875d,21.5d],Rotation:[0.0f,0.0f],UUID:[I;7,8,9,2],id:\"minecraft:chicken\",leash:{UUID:[I;7,8,9,1]}}],Pos:[-382.75d,80.0d,21.5d],Rotation:[0.0f,0.0f],UUID:[I;7,8,9,1],id:\"minecraft:pig\",leash:{UUID:[I;7,8,9,3]}}",
+ "original": "{Health:6.0f,Motion:[0.0d,0.0d,0.0d],Passengers:[{Motion:[0.0d,0.0d,0.0d],Pos:[-399.75d,72.875d,18.5d],Rotation:[0.0f,0.0f],UUID:[I;7,8,9,2],id:\"minecraft:chicken\",leash:{UUID:[I;7,8,9,1]}}],Pos:[-399.75d,72.0d,18.5d],Rotation:[0.0f,0.0f],UUID:[I;7,8,9,1],id:\"minecraft:pig\",leash:{UUID:[I;7,8,9,3]}}",
+ "source": [
+  -400,
+  72,
+  18
+ ],
+ "to": [
+  -383,
+  80,
+  21
+ ],
+ "turned": "{Health:12.5f,Motion:[0.0d,0.0d,0.0d],Passengers:[{Motion:[0.0d,0.0d,0.0d],Pos:[-399.5d,72.875d,18.25d],Rotation:[90.0f,0.0f],UUID:[I;7,8,9,2],id:\"minecraft:chicken\",leash:{UUID:[I;7,8,9,1]}}],Pos:[-399.5d,72.0d,18.25d],Rotation:[90.0f,0.0f],UUID:[I;7,8,9,1],id:\"minecraft:pig\",leash:{UUID:[I;7,8,9,3]}}",
+ "updated": "{Health:12.5f,Motion:[0.0d,0.0d,0.0d],Passengers:[{Motion:[0.0d,0.0d,0.0d],Pos:[-399.75d,72.875d,18.5d],Rotation:[0.0f,0.0f],UUID:[I;7,8,9,2],id:\"minecraft:chicken\",leash:{UUID:[I;7,8,9,1]}}],Pos:[-399.75d,72.0d,18.5d],Rotation:[0.0f,0.0f],UUID:[I;7,8,9,1],id:\"minecraft:pig\",leash:{UUID:[I;7,8,9,3]}}"
+}

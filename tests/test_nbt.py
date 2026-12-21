@@ -259,6 +259,25 @@ class TagRoundTripTests(unittest.TestCase):
 
 
 class StandaloneFileTests(unittest.TestCase):
+    def test_snapshot_copies_nested_edits_and_disk_baseline(self):
+        level = NBT.load(FIXTURE_LEVEL_DAT)
+        original = level.to_bytes()
+        self.assertFalse(level.snapshot().is_modified())
+        values = TagIntArray([1, 2])
+        level.root["Probe"] = TagCompound({"values": values})
+        snapshot = level.snapshot()
+        self.assertEqual(snapshot.path, level.path)
+        self.assertTrue(snapshot.from_disk)
+        self.assertTrue(snapshot.is_modified())
+        values[0] = 3
+        copied = snapshot.root["Probe"]["values"]
+        copied[1] = 4
+        self.assertEqual(list(values), [3, 2])
+        self.assertEqual(list(copied), [1, 4])
+        del level.root["Probe"]
+        self.assertEqual(level.to_bytes(), original)
+        self.assertFalse(level.is_modified())
+
     def _write_and_reload(self, compression: int):
         source = NBT()
         source.kind = "nbt"
@@ -369,6 +388,30 @@ class RegionFileTests(unittest.TestCase):
         # Re-reads transparently, and the file is still byte-exact.
         self.assertEqual(str(chunk.data["Status"]), status)
         self.assertEqual(region.to_bytes(), self.original)
+
+    def test_snapshot_preserves_live_tree_and_lazy_chunks(self):
+        region = NBT.load(REGION)
+        live = region.chunks[self.any_key]
+        tree = live.data
+        tree["Probe"] = TagString("pending")
+        size = live.compressed_size
+        snapshot = region.snapshot()
+        self.assertIs(live.data, tree)
+        self.assertFalse(live.dirty)
+        self.assertEqual(live.compressed_size, size)
+        self.assertTrue(all(not chunk.loaded for chunk in region if chunk is not live))
+        self.assertTrue(all(not chunk.loaded for chunk in snapshot))
+        self.assertTrue(snapshot.is_modified())
+        tree["Probe"] = TagString("later")
+        copied = snapshot.chunks[self.any_key]
+        self.assertEqual(copied.data["Probe"], "pending")
+        copied.data["Probe"] = TagString("private")
+        copied.release()
+        self.assertEqual(live.data["Probe"], "later")
+        del tree["Probe"]
+        self.assertEqual(region.to_bytes(), self.original)
+        self.assertFalse(region.is_modified())
+        self.assertEqual(copied.data["Probe"], "private")
 
     def test_release_flushes_pending_edits(self):
         """Releasing a modified chunk must not discard the modification."""
@@ -730,6 +773,22 @@ class SaveSafetyTests(unittest.TestCase):
 
 
 class RegionEdgeCaseTests(unittest.TestCase):
+    def test_snapshot_includes_new_chunks_before_any_save(self):
+        region = NBT()
+        region.kind = "region"
+        tree = TagCompound({"Probe": TagInt(1)})
+        live = Chunk(5, 9, tree, data_name="new")
+        region.chunks[(5, 9)] = live
+        snapshot = region.snapshot()
+        self.assertFalse(snapshot.from_disk)
+        self.assertEqual(live.compressed_size, 0)
+        self.assertIs(live.data, tree)
+        tree["Probe"] = TagInt(2)
+        region.chunks.clear()
+        copied = snapshot.chunk(5, 9)
+        self.assertEqual(copied.data_name, "new")
+        self.assertEqual(copied.data["Probe"], 1)
+
     def test_empty_region(self):
         region = NBT()
         region.kind = "region"

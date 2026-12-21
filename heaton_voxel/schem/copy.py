@@ -20,10 +20,10 @@ from .schematic import Schematic
 from .structure import STRUCTURE_VOID
 from .support import (
     AIR_BLOCKS,
-    _collect_uuids,
     _copy_tag,
-    _fresh_uuid,
-    _remap_uuids,
+    _entity_list,
+    _entity_mapping,
+    _placed_entity,
     _shift_entity,
 )
 
@@ -674,16 +674,9 @@ def _paste_chunk_block_entities(
 def _paste_entities(save, dim, schematic, place, result) -> None:
     px, py, pz = place
 
-    # Fresh identities for everything pasted, remapped consistently so the
-    # pasted copies still reference each other (leads, riders, owners). The
-    # originals keep their UUIDs; a world cannot hold two entities with one
-    # identity, and pasting the same file twice must not try.
-    mapping: dict = {}
-    for entity in schematic.entities:
-        _collect_uuids(entity, mapping)
-    for old in mapping:
-        mapping[old] = list(_fresh_uuid())
-
+    # Build the map only after screening destinations. A leash to a
+    # skipped entity, like a leash outside the box, stays external.
+    ready = []
     level = getattr(save, "level", None)
     stamp = level.root["Data"].get("DataVersion") if level is not None else None
     fallback_version = int(stamp) if stamp is not None else schematic.data_version
@@ -707,18 +700,16 @@ def _paste_entities(save, dim, schematic, place, result) -> None:
         chunk = dim.entity_chunk(
             chunk_x, chunk_z, create=True, data_version=fallback_version
         )
-        if chunk.data is None:
+        stored = _entity_list(chunk.data.get("Entities")) if chunk.data is not None else None
+        if stored is None:
             result.entities_skipped.append((identity, (ex, ey, ez)))
             continue
-        stored = chunk.data.get("Entities")
-        if stored is None:
-            stored = TagList(element_type=TAG_COMPOUND)
-            chunk.data["Entities"] = stored
 
-        copy = _copy_tag(entity)
-        _shift_entity(copy, px, py, pz)
-        _remap_uuids(copy, mapping)
-        stored.append(copy)
+        ready.append((stored, entity))
+
+    mapping = _entity_mapping(entity for _, entity in ready)
+    for stored, entity in ready:
+        stored.append(_placed_entity(entity, px, py, pz, mapping))
         result.entities_added += 1
 
 

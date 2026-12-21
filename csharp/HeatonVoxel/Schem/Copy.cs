@@ -740,19 +740,9 @@ namespace HeatonVoxel.Schem
         {
             var (px, py, pz) = place;
 
-            // Fresh identities for everything pasted, remapped consistently so
-            // the pasted copies still reference each other (leads, riders,
-            // owners). The originals keep their UUIDs; a world cannot hold two
-            // entities with one identity, and pasting the same file twice must
-            // not try.
-            var found = new List<int[]>();
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var entity in schematic.Entities)
-                Support.CollectUuids(entity, found, seen);
-            var mapping = new Dictionary<string, int[]>(StringComparer.Ordinal);
-            foreach (var old in found)
-                mapping[Support.UuidKey(old)] = Tag.FreshUuid().Values;
-
+            // Build the map only after screening destinations. A leash
+            // to a skipped entity, like one outside the box, stays external.
+            var ready = new List<(TagList Stored, TagCompound Entity)>();
             var levelData = save.Level?.Root?.Get("Data") as TagCompound;
             int fallbackVersion = levelData?.Get("DataVersion") is Tag stamp
                 ? Tag.AsInt(stamp) : schematic.DataVersion;
@@ -781,21 +771,20 @@ namespace HeatonVoxel.Schem
                 }
                 var chunk = dim.EntityChunk(chunkX, chunkZ, create: true,
                                             dataVersion: fallbackVersion)!;
-                if (chunk.Data == null)
+                var stored = Support.EntityList(chunk.Data?.Get("Entities"));
+                if (stored == null)
                 {
                     result.EntitiesSkipped.Add((identity, (ex, ey, ez)));
                     continue;
                 }
-                if (chunk.Data.Get("Entities") is not TagList stored)
-                {
-                    stored = new TagList(TagId.Compound);
-                    chunk.Data["Entities"] = stored;
-                }
 
-                var copy = (TagCompound)Support.CopyTag(entity);
-                Support.ShiftEntity(copy, px, py, pz);
-                Support.RemapUuids(copy, mapping);
-                stored.Add(copy);
+                ready.Add((stored, entity));
+            }
+
+            var mapping = Support.EntityMapping(ready.Select(pair => pair.Entity));
+            foreach (var (stored, entity) in ready)
+            {
+                stored.Add(Support.PlacedEntity(entity, px, py, pz, mapping));
                 result.EntitiesAdded++;
             }
         }

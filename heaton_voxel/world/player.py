@@ -1,4 +1,4 @@
-"""The player's side of a save: position, spawn, and the ``~`` notation.
+"""The player's side of a save: position, equipment, spawn, and the ``~`` notation.
 
 A mixin of :class:`~heaton_voxel.world.MinecraftSave` -- one file per
 concern, mirroring the C# port's partial classes (see PORTING.md).
@@ -19,6 +19,7 @@ from ..nbt import (
     TagString,
 )
 from ._state import SaveState
+from .inventory import PlayerInventory
 from .dimension import END, NETHER, OVERWORLD
 
 #: A dimension as a number, the way a player compound named it before
@@ -131,6 +132,33 @@ class PlayerOps(SaveState):
         raise NBTError(
             f"no player data in {self.path!r}: no Player in level.dat and no .dat "
             f"under playerdata/")
+
+    def player_equipment(self) -> TagCompound:
+        """Detached stacks worn and held by the player at :meth:`player_position`.
+
+        The keys are the occupied slots of an entity's ``equipment`` compound.
+        Reading or changing the result never edits the save.
+        """
+        return self.equipment_from_player(self._load_player())
+
+    @staticmethod
+    def equipment_from_player(player: TagCompound) -> TagCompound:
+        """Resolve a player record's armor, offhand and selected hotbar item.
+
+        The main hand always comes from the sparse Inventory, even when
+        equipment.mainhand or SelectedItem is present. Preserve the full
+        stack, including legacy tags and components, except its slot index.
+        """
+        return PlayerInventory._read(player, equipped_only=True)._equipment()
+
+    def player_inventory(self) -> PlayerInventory:
+        """Detached stacks from the player's inventory, equipment and ender chest."""
+        return PlayerInventory._read(self._load_player())
+
+    def set_player_inventory(self, before: PlayerInventory, after: PlayerInventory) -> bool:
+        """Stage an inventory edit if before is still current. Return whether it changed."""
+        self._refuse_read_only("edit the player inventory of")
+        return before._apply(self._load_player(), after)
 
     def player_position(self) -> tuple[float, float, float]:
         """The player's exact position in global coordinates.

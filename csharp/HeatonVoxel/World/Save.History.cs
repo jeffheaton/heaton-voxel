@@ -91,7 +91,7 @@ namespace HeatonVoxel.World
                 var chunk = pair.Value;
                 if (chunk.Timestamp != other.Timestamp
                     || chunk.CompressionScheme != other.CompressionScheme
-                    || !chunk.Payload().AsSpan().SequenceEqual(other.Payload())) return false;
+                    || !chunk.PayloadBytes().AsSpan().SequenceEqual(other.PayloadBytes())) return false;
             }
             return true;
         }
@@ -129,11 +129,16 @@ namespace HeatonVoxel.World
             _save.ActiveEdit = null;
         }
 
-        private void Restore(Dictionary<string, NbtFile> states)
+        private void CheckRestore()
         {
             if (!_complete) throw new NbtException("complete the edit before restoring it");
             if (_save.ActiveEdit != null)
                 throw new NbtException("finish the active edit before restoring history");
+        }
+
+        private void Restore(Dictionary<string, NbtFile> states)
+        {
+            CheckRestore();
             _save.ClearBlockAccessors();
             foreach (var pair in states.OrderBy(pair => pair.Key, StringComparer.Ordinal))
                 _targets[pair.Key].RestoreHistory(pair.Value);
@@ -141,6 +146,24 @@ namespace HeatonVoxel.World
 
         public void Undo() => Restore(_before);
         public void Redo() => Restore(_after);
+
+        /// <summary>Apply a rolled-back preview only if every file the record
+        /// would restore still matches its original state in the open save.
+        /// On a mismatch, leave all files and live accessors untouched.</summary>
+        public bool TryRedo()
+        {
+            CheckRestore();
+            var current = _save.HistoryFiles();
+            foreach (var pair in _before)
+            {
+                if (!current.TryGetValue(pair.Key, out var file)
+                    || !ReferenceEquals(file, _targets[pair.Key])
+                    || !Same(file.Snapshot(), pair.Value)) return false;
+            }
+            Redo();
+            return true;
+        }
+
         public void Rollback() { Complete(); Undo(); }
     }
 }

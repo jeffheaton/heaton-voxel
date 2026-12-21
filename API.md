@@ -95,6 +95,16 @@ is newer than the old layout. Open it in a current Minecraft to move it.
 | method | returns | notes |
 | --- | --- | --- |
 | `player_position()` | `(float, float, float)` | exact entity position; `y` is the feet |
+| `player_inventory()` | `PlayerInventory` | Detached inventory, armor, offhand, selected hotbar slot and personal ender chest. |
+| `set_player_inventory(before, after)` | `bool` | Stage all changes together. Returns false for a no-op. A stale snapshot, invalid edit or read-only world raises `NBTError`. |
+| `container_inventory(x, y, z, *, dimension=None)` | `ContainerInventory` | Read a placed container and any matching second chest half as one detached snapshot. |
+| `set_container_inventory(before, after)` | `bool` | Validate both snapshots and stage the changed slots together. Returns false for a no-op. |
+| `vehicle_inventory(entity, *, dimension=None)` | `VehicleInventory` | Pass the entity compound from `entities_in` to read a vehicle's cargo. |
+| `set_vehicle_inventory(before, after)` | `TagCompound \| None` | Stage an edit to the same vehicle. Returns the updated entity snapshot or `None` for a no-op. |
+| `mob_inventory(entity, *, dimension=None)` | `MobInventory` | Read equipped and carried items from an entity returned by `entities_in`. |
+| `set_mob_inventory(before, after)` | `TagCompound \| None` | Stage equipment, pack chest and cargo together. Returns the updated mob snapshot or `None` for a no-op. |
+| `player_equipment()` | `TagCompound` | A detached copy of the player's occupied `head`, `chest`, `legs`, `feet`, `offhand` and `mainhand` stacks. The main hand follows the selected hotbar slot. Item components and older item tags are preserved. |
+| `MinecraftSave.equipment_from_player(player)` | `TagCompound` | The same read for a player compound you already have. Inventory slot numbers are removed from the copied stacks. |
 | `player_block_position()` | `(int, int, int)` | **floored**, so correct west/north of origin |
 | `player_rotation()` | `(float, float)` | yaw, pitch in degrees; yaw 0 = south, 90 = west |
 | `player_dimension()` | `str` | e.g. `"minecraft:overworld"`; a number, as a player before 1.16 names it, read as the game's `LegacyDimensionIdFix` reads it |
@@ -130,6 +140,11 @@ is newer than the old layout. Open it in a current Minecraft to move it.
 | `delete_chunks(c1, c2, *, dimension=None)` | `ChunkDeleteResult` | remove chunks from all three trees so Minecraft **regenerates** them; y ignored, chunk-aligned; see below |
 | `spawn_entity(id, x, y, z, *, yaw=0, pitch=0, extra=None, dimension=None)` | `bool` | adds an entity with the structural NBT (exact `Pos`, `Rotation`, **fresh `UUID`**) handled; `extra` for kind-specific tags |
 | `entities_in(c1, c2, *, ids=None, dimension=None, limit=None, keep_loaded=False)` | `EntityQueryResult` | the read twin of `spawn_entity`; absent storage is **not** a failure. See below |
+| `copy_entity(before, *, dimension=None)` | `TagCompound` | verify a selection and take a detached snapshot, including passengers |
+| `paste_entity(snapshot, at, *, dimension=None)` | `TagCompound` | clone into a destination block with fresh UUIDs |
+| `move_entity(before, at, *, dimension=None)` | `TagCompound` | move the original with its passengers, keeping their UUIDs |
+| `update_entity(before, after, *, dimension=None)` | `TagCompound` | apply a complete edited tag, including an exact position change |
+| `delete_entity(before, *, dimension=None)` | `None` | remove the selected entity and its passengers |
 | `export_schem(c1, c2, path, *, origin=None, entities=False, biomes=False, version=3, ...)` | `SchemExportResult` | box → `.schem` file; see the schem section |
 | `import_schem(source, at, *, anchor="origin", entities=True, paste_air=True, relight=True, heightmaps=True, ...)` | `SchemImportResult` | `.schem` file or `Schematic` → world; see the schem section |
 | `save(*, force=False, touch_modified=False, force_all=False, before_write=None)` | `int` | files written |
@@ -137,6 +152,210 @@ is newer than the old layout. Open it in a current Minecraft to move it.
 
 Reporting: `region_count`, `loaded_region_count`, `chunk_count` (loaded only),
 `memory_estimate()`.
+
+### Single-player inventory and ender chest
+
+On a current-layout save, put eight apples in the third hotbar slot and
+select it for the main hand. This replaces any stack in that slot.
+
+```python
+from heaton_voxel import parse_snbt
+
+before = save.player_inventory()
+draft = before.copy()
+draft.selected_slot = 2
+draft.slots[2] = parse_snbt('{id:"minecraft:apple",count:8}')
+if save.set_player_inventory(before, draft):
+    save.save()
+```
+
+In `slots`, 0–8 are the hotbar, 9–35 are storage, 100–103 are feet, legs,
+chest and head, and 150 is the offhand. The player's `ender_chest` has
+its own slots 0–26. Its contents follow the player across dimensions.
+Empty slots have no key. Use `draft.ender_chest.pop(slot, None)` to
+clear a chest slot.
+
+Move a stack from the third hotbar slot to the last ender chest slot
+if that space is free. One setter call validates both containers and
+stages the entire transfer. Both must still match the original snapshot.
+
+```python
+before = save.player_inventory()
+draft = before.copy()
+if 2 in draft.slots and 26 not in draft.ender_chest:
+    draft.ender_chest[26] = draft.slots.pop(2)
+    if save.set_player_inventory(before, draft):
+        save.save()
+```
+
+The library supplies the `Slot` field and handles the separate equipment
+map where applicable.
+Move the whole stack to keep its components. When `draft.legacy_counts`
+is true, use a `Count` byte and legacy `tag` data. The setter rejects
+stale snapshots and invalid slot or stack formats. Callers choose items
+and enforce their game-specific stack limits and equipment rules.
+Old-layout worlds support inspection only.
+
+### Block inventories
+
+Use the block's global coordinates. For example, move the first stack
+to the last empty position in a chest or barrel, keeping its components.
+
+```python
+before = save.container_inventory(x, y, z, dimension="minecraft:overworld")
+if before.read_only_reason is None and 0 in before.slots:
+    draft = before.copy()
+    last = draft.capacity - 1
+    if last not in draft.slots:
+        draft.slots[last] = draft.slots.pop(0)
+        if save.set_container_inventory(before, draft):
+            save.save()
+```
+
+`slots` is a sparse dictionary of stacks with zero-based keys. A double
+chest has 54 slots from either half. Its `positions` are in menu order,
+with slots 0–26 at the first position. The setter checks both halves
+before writing either. It refuses a stale snapshot, a mismatched block
+entity, an invalid pair or an edit to a duplicated slot. Reading a block
+placed without a block entity returns empty slots. The first change
+creates the record. Unopened loot remains read-only until Minecraft
+generates the items.
+
+`ContainerInventory.capacity_for(block_name)` gives the number of slots
+per block, or zero for unsupported blocks. Chests (including trapped
+and copper), barrels and shulker boxes hold 27. Other supported blocks
+include dispensers, droppers, crafters, hoppers, furnaces, blast furnaces,
+smokers, brewing stands, chiseled bookshelves, shelves, campfires and
+decorated pots. Ender chests use the player's `ender_chest` above.
+
+`accepts(index, item_id)` and `slot_limit(index)` check structural rules
+such as disabled crafter slots, book slots and shulker nesting. Callers
+also enforce the item's stack limit. The editor does not simulate recipes,
+fuel consumption or redstone. Cooking times for new inputs assume vanilla
+recipes. The player and block snapshots share the `ItemInventory` stack
+format, including `legacy_counts`.
+
+### Block details, books and shields
+
+`BlockDetails.read(state, tag, data_version, beacon_levels=0)` makes a detached
+draft from a block state and its block entity, or from the item ID as a
+`BlockState` and a complete book or shield stack. Pass the owning chunk's
+or inventory's data version. For a beacon, supply the result of
+`BlockDetails.beacon_levels_at(dimension, x, y, z)`.
+
+```python
+from heaton_voxel import BlockDetails, BlockState
+
+draft = BlockDetails.read(BlockState("minecraft:oak_sign"), None, 5136)
+draft.fields["front0"] = "North Harbor"
+draft.fields["front_glow"] = "true"
+state, data = draft.build()
+```
+
+`kind_for(name)` returns an empty string for unsupported IDs. The supported
+forms cover signs, banners, shields, spawners, command blocks, beacons,
+lecterns, books, decorated pots, jukeboxes, bee nests, hives and structure
+blocks. Edit string values in `fields` and ordered `DetailRow` entries in
+`rows`. Move existing rows to preserve additional data on them. Edited
+sign lines replace their content with literal text and retain existing
+style fields. Edited book pages use plain text. Unchanged components
+retain their formatting.
+
+`build()` validates the changes and returns the resulting state and compound
+without writing to a save. Both can change, for example when switching a
+command block's mode. Check the original state and `draft.matches(current_tag)`
+before applying the pair together. Supply the block entity's
+`draft.block_entity_id` and coordinates when creating a new record. For
+an item, place the returned compound back in its enclosing inventory draft.
+
+### Mob inventories
+
+`MobInventory.can_open(entity_id, data_version)` reports whether the
+editor supports the mob. The first `equipment_count` positions in
+`slots` follow `equipment_slots`, a tuple of names such as `saddle`,
+`body` and `mainhand`. Cargo starts at `equipment_count`. Use
+`slot_name(index)`, `slot_limit(index)` and `accepts(index, item_id)`
+to label and validate each position. A horse's body slot holds horse
+armor, while a llama's holds a dyed carpet.
+
+For a donkey, mule, llama or trader llama, `cargo_capacity` includes the
+space available with a chest attached. Donkeys and mules carry 15 stacks.
+Llamas carry three per point of strength. An unattached chest's slots
+have a limit of zero. To attach a chest and add a stack in one edit to
+a current-format donkey selected with `entities_in`, use the following.
+
+```python
+from heaton_voxel import parse_snbt
+
+before = save.mob_inventory(donkey)
+draft = before.copy()
+draft.has_chest = True
+if draft.equipment_count not in draft.slots:
+    draft.slots[draft.equipment_count] = parse_snbt("{id:'minecraft:apple',count:8}")
+    updated = save.set_mob_inventory(before, draft)
+    save.save()
+```
+
+Clear every cargo position before removing the chest. The library
+refuses to discard contents. Equipping a mob leaves its taming state,
+owner, passengers and existing drop chances alone. As with vehicles,
+use the returned entity when reopening the inventory after an edit.
+
+For mobs with `ordered` set, the game stores an ordered list and omits
+empty positions. Villagers, wandering traders and piglins each carry
+eight stacks, pillagers five and allays one. An allay's held sample and
+collected items are distinct. Use `NestedInventory` below to edit the
+contents of an item in any of these slots.
+
+### Vehicle cargo and nested items
+
+A chest minecart, chest boat or bamboo chest raft holds 27 stacks. A
+hopper minecart holds five. `VehicleInventory.capacity_for(entity_id)`
+returns zero for vehicles without cargo. Like block containers, vehicles
+expose `slots`, `capacity`, `data_version` and `read_only_reason`.
+The writer checks that the selected entity still matches the snapshot
+and preserves its UUID, position, passengers and other fields.
+
+Use `NestedInventory.read(stack, data_version)` to open a shulker box,
+bundle or other container item from any inventory. Pass the owning
+inventory's data version. For example, move a stack within a shulker
+box in the first slot of a chest minecart in the selected area.
+
+```python
+from heaton_voxel import NestedInventory
+
+for *_, entity in save.entities_in(lo, hi, ids="chest_minecart").entities:
+    cart = save.vehicle_inventory(entity)
+    stack = cart.slots.get(0)
+    if cart.read_only_reason or not stack or not stack["id"].endswith("shulker_box"):
+        continue
+    box = NestedInventory.read(stack, cart.data_version)
+    if box.read_only_reason or 0 not in box.slots or 26 in box.slots:
+        continue
+    inside = box.copy()
+    inside.slots[26] = inside.slots.pop(0)
+    draft = cart.copy()
+    draft.slots[0] = box.with_contents(inside)
+    if save.set_vehicle_inventory(cart, draft) is not None:
+        save.save()
+    break
+```
+
+`NestedInventory.can_open(stack, data_version)` checks for a supported
+item or component. `with_contents` returns a detached replacement stack.
+For deeper nesting, replace each child in turn, starting with the
+innermost item. Only the outer inventory setter changes the save. An
+edit to a stack of identical containers affects every copy in that stack.
+Inventories with pending loot stay read-only.
+
+Bundle entries are ordered. Empty positions disappear when the bundle
+is rewritten. For a bundle, supply `max_stack_size=` to `with_contents`.
+The callback maps a namespaced item ID to its registry stack limit.
+`bundle_weight(max_stack_size)` returns the exact fraction used, including
+custom stack limits and the weight of nested bundles. The writer refuses
+unknown limits and weights above one.
+
+### Blocks and saving
 
 `block` arguments accept a `BlockState` or a string like
 `"minecraft:oak_stairs[facing=north]"`.
@@ -684,6 +903,43 @@ releases each chunk as it finishes; a tag edited after its chunk was released
 is edited on a tree the world no longer reads. Pass `keep_loaded=True` when
 you mean to modify what comes back.
 
+### Editing one entity
+
+Use the entity's full tag from `entities_in` as `before`. Keep it unchanged
+while preparing a draft. Each operation that takes `before` checks the
+original chunk again and refuses a stale or ambiguous selection. Returned
+tags are detached snapshots in world coordinates.
+
+```python
+from heaton_voxel.nbt import TagFloat
+
+found = save.entities_in((0, 60, 0), (15, 90, 15), ids="pig")
+if found.entities:
+    before = found.entities[0][-1]
+    draft = save.copy_entity(before)
+    draft["Health"] = TagFloat(8.0)
+    updated = save.update_entity(before, draft)
+    clone = save.paste_entity(updated, (4, 65, 5))
+    moved = save.move_entity(updated, (6, 65, 5))
+    save.save()
+```
+
+`at` names the integer block containing the entity's feet. Both moves and
+pastes retain the fractional offsets within that block. A paste gives the
+root and each passenger a fresh UUID and retargets references within that
+group. A leash to a holder outside it keeps its original UUID. Moving
+retains all identities. For a cut, keep the snapshot until the destination
+is confirmed, then call `move_entity` once inside a history record.
+
+`update_entity` preserves the type, UUID and passenger structure. An exact
+`Pos` edit also translates unchanged passenger positions and known anchors.
+Supply three finite doubles for `Pos`. As with schematics, unrelated
+positions such as villager memories are left alone.
+
+Copy works in read-only worlds. Writes require finished, writable terrain
+and a destination within the chunk's height range. A rejected move leaves
+the original in place. The operations touch entity storage only.
+
 ### `Dimension`
 
 ```python
@@ -747,6 +1003,13 @@ record.undo()        # restores memory, including after Save
 save.save()          # writes the restored state
 record.redo()        # reapplies the completed edit in memory
 ```
+
+For a preview, make the edit and call `record.rollback()` to leave the
+open save as it was. Later, `record.try_redo()` (`TryRedo()` in C#)
+applies the preview and returns true if all affected file handles and
+their contents still match the original state. A mismatch returns false
+without changing any file. This checks the open save in memory. Keep the
+world lock and invalidate previews when their other inputs change.
 
 Records capture loaded NBT files and files first opened during the operation:
 terrain, entities, POI, lighting, player data, and world settings. The original
@@ -828,7 +1091,10 @@ on paste — and a paste *removes* stale block entities from positions it
 overwrites. Entities are opt-in on export (`entities=False` default, like
 `//copy` without `-e`) and honored by default on import; every pasted
 entity gets a fresh `UUID`, remapped consistently across the paste so
-leashes, riders and owners inside it stay linked. `Pos`, `TileX/Y/Z`, leash
+leashes, riders and owners inside it stay linked. A UUID that refers to a
+holder outside the pasted group stays unchanged, including a holder skipped
+at the destination. Unreadable entity storage leaves the affected entities
+in `entities_skipped`. `Pos`, `TileX/Y/Z`, leash
 knots and `sleeping_pos` are translated; other entity-specific absolute
 positions (brain memories and such) are copied verbatim. Biomes are v3-only,
 opt-in both ways, stored per block and applied per 4×4×4 cell — cells the
@@ -1133,12 +1399,19 @@ region = NBT.load(path, *, eager=False)    # .mca/.mcr or a standalone .dat
 region.save(path=None, *, force=False, touch_modified=False, skip_unchanged=False)
 region.to_bytes()          # no filesystem side effects
 region.is_modified()       # hash compare against what was loaded
+reader = region.snapshot()  # independent copy including unsaved edits
 region.from_disk           # loaded from a file, vs built in memory
 region.chunk(x, z)         # region-local 0-31
 ```
 
 `kind` is `"region"` or `"nbt"`. Regions expose `chunks`; standalone files
 expose `root` and `root_name`.
+
+Call `snapshot()` while the file is idle, then pass the copy to a background
+reader. The original keeps its decoded trees and live block accessors. The
+copy holds chunks compressed until first access and can release them
+independently. Both regions and standalone files keep their original path
+and disk baseline, so `reader.save()` would target the same file.
 
 ### `Chunk`
 

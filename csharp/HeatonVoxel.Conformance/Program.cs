@@ -35,7 +35,13 @@ internal static class Program
         Run("nibbles", () => VerifyNibbles(corpus));
         Run("region", () => VerifyRegion(corpus));
         Run("world", () => VerifyWorld(corpus));
+        Run("player_equipment", () => VerifyPlayerEquipment(corpus));
+        Run("player_inventory", () => VerifyPlayerInventory(corpus));
+        Run("container_inventory", () => VerifyContainerInventory(corpus));
+        Run("cargo", () => VerifyCargo(corpus));
         Run("world_edits", () => VerifyWorldEdits(corpus));
+        Run("block_details", () => VerifyBlockDetails(corpus));
+        Run("entity_edits", () => VerifyEntityEdits(corpus));
         Run("block_defaults", () => VerifyBlockDefaults(corpus));
         Run("wall_cover", () => VerifyWallCover(corpus));
         Run("heightmaps", () => VerifyHeightmaps(corpus));
@@ -947,7 +953,383 @@ internal static class Program
         }
     }
 
+    private static void VerifyPlayerEquipment(string corpus)
+    {
+        using var doc = Load(corpus, "player_equipment.json");
+        var spec = doc.RootElement;
+        string temp = AssembleWorld(corpus);
+        try
+        {
+            string path = Path.Combine(temp, spec.GetProperty("player_target").GetString()!);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            foreach (var sample in spec.GetProperty("cases").EnumerateArray())
+            {
+                var text = sample.GetProperty("player").GetString()!;
+                var file = new NbtFile
+                {
+                    Root = (TagCompound)Snbt.ParseSnbt(text),
+                    CompressionScheme = Compression.SchemeGzip,
+                };
+                File.WriteAllBytes(path, file.ToBytes());
+                var save = MinecraftSave.Load(temp);
+                var expected = sample.GetProperty("equipment").GetString();
+                if (expected == null)
+                {
+                    bool refused = false;
+                    try { save.PlayerEquipment(); }
+                    catch (NbtException) { refused = true; }
+                    Check(refused, $"invalid player equipment accepted: {text}");
+                    continue;
+                }
+                var gear = save.PlayerEquipment();
+                Check(Codec.Encode(gear).SequenceEqual(FromHex(expected)), $"player equipment: {text}");
+                foreach (var pair in gear)
+                    ((TagString)((TagCompound)pair.Value)["id"]).Value = "changed";
+                Check(Codec.Encode(save.PlayerEquipment()).SequenceEqual(FromHex(expected)),
+                      $"player equipment snapshot shared a mutable item: {text}");
+            }
+        }
+        finally { Directory.Delete(temp, recursive: true); }
+    }
+
+    private static bool SlotsMatch(Dictionary<int, TagCompound> slots, JsonElement expected) =>
+        slots.Count == expected.EnumerateObject().Count()
+        && expected.EnumerateObject().All(pair =>
+            slots.TryGetValue(int.Parse(pair.Name), out var item)
+            && Snbt.ToSnbt(item) == pair.Value.GetString());
+
+    private static void EditSlots(Dictionary<int, TagCompound> slots, JsonElement edits)
+    {
+        foreach (var pair in edits.EnumerateObject())
+        {
+            int slot = int.Parse(pair.Name);
+            if (pair.Value.GetString() is string stack)
+                slots[slot] = (TagCompound)Snbt.ParseSnbt(stack);
+            else
+                slots.Remove(slot);
+        }
+    }
+
+    /// <summary>Exercise both stack formats and both equipment layouts.
+    /// Compare the entire saved player, including unrelated fields.</summary>
+    private static void VerifyPlayerInventory(string corpus)
+    {
+        using var doc = Load(corpus, "player_inventory.json");
+        var spec = doc.RootElement;
+        string temp = AssembleWorld(corpus);
+        try
+        {
+            string path = Path.Combine(temp, spec.GetProperty("player_target").GetString()!);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            foreach (var sample in spec.GetProperty("cases").EnumerateArray())
+            {
+                string text = sample.GetProperty("player").GetString()!;
+                var original = (TagCompound)Snbt.ParseSnbt(text);
+                var file = new NbtFile { Root = original, CompressionScheme = Compression.SchemeGzip };
+                File.WriteAllBytes(path, file.ToBytes());
+                var save = MinecraftSave.Load(temp);
+                var before = save.PlayerInventory();
+                Check(before.SelectedSlot == sample.GetProperty("selected_before").GetInt32()
+                    && SlotsMatch(before.Slots, sample.GetProperty("slots_before")), $"read player inventory: {text}");
+                Check(SlotsMatch(before.EnderChest, sample.GetProperty("chest_before")), $"read ender chest: {text}");
+                var after = before.Copy();
+                after.SelectedSlot = sample.GetProperty("select").GetInt32();
+                EditSlots(after.Slots, sample.GetProperty("edit"));
+                EditSlots(after.EnderChest, sample.GetProperty("chest_edit"));
+                var record = save.BeginEdit();
+                bool? changed;
+                try { changed = save.SetPlayerInventory(before, after); }
+                catch (NbtException) { changed = null; }
+                record.Complete();
+                var expected = sample.GetProperty("changed");
+                Check(expected.ValueKind == JsonValueKind.Null ? changed == null : changed == expected.GetBoolean(),
+                      $"player inventory edit result: {text}");
+                Check(record.Changed == (changed == true), $"player inventory history: {text}");
+                if (changed == true)
+                {
+                    bool refused = false;
+                    try { save.SetPlayerInventory(before, before); }
+                    catch (NbtException) { refused = true; }
+                    Check(refused, $"stale inventory accepted: {text}");
+                    record.Undo();
+                    Check(save.Save() == 0 && Codec.Encode(NbtFile.Load(path).Root!).SequenceEqual(Codec.Encode(original)),
+                          $"undo player inventory: {text}");
+                    record.Redo();
+                }
+                save.Save();
+                Check(Codec.Encode(NbtFile.Load(path).Root!).SequenceEqual(
+                    FromHex(sample.GetProperty("player_after").GetString()!)), $"saved player inventory: {text}");
+            }
+        }
+        finally { Directory.Delete(temp, recursive: true); }
+    }
+
+    /// <summary>Open a double chest from its second half. Compare the entire
+    /// chunk for each block, including after undo and refused edits.</summary>
+    private static void VerifyContainerInventory(string corpus)
+    {
+        using var doc = Load(corpus, "container_inventory.json");
+        var spec = doc.RootElement;
+        var (x, y, z) = Corner(spec, "at");
+        string temp = AssembleWorld(corpus);
+        try
+        {
+            foreach (var sample in spec.GetProperty("cases").EnumerateArray())
+            {
+                var save = MinecraftSave.Load(temp);
+                var dim = save.Dimension();
+                var blocks = sample.GetProperty("blocks");
+                int count = blocks.GetArrayLength();
+                string label = blocks[0][0].GetString()!;
+                TagCompound Data(int i) => dim.Chunk((x - i) >> 4, z >> 4)!.Data!;
+                string[] Digests() => Enumerable.Range(0, count)
+                    .Select(i => Sha256Hex(Codec.Encode(Data(i)))).ToArray();
+
+                for (int i = 0; i < count; i++)
+                {
+                    string state = blocks[i][0].GetString()!;
+                    Check(save.SetBlock(x - i, y, z, state), $"place container: {state}");
+                    var entries = new TagList(TagId.Compound);
+                    if (blocks[i][1].GetString() is string fields)
+                        entries.Add(Snbt.ParseSnbt(fields));
+                    Data(i)["block_entities"] = entries;
+                }
+
+                var before = save.ContainerInventory(x + 1 - count, y, z);
+                Check(before.Capacity == sample.GetProperty("capacity").GetInt32()
+                    && (before.ReadOnlyReason != null) == sample.GetProperty("locked").GetBoolean()
+                    && SlotsMatch(before.Slots, sample.GetProperty("before")), $"read container: {label}");
+                var after = before.Copy();
+                EditSlots(after.Slots, sample.GetProperty("edit"));
+                var original = Digests();
+                var record = save.BeginEdit();
+                bool? changed;
+                try { changed = save.SetContainerInventory(before, after); }
+                catch (NbtException) { changed = null; }
+                record.Complete();
+                var expected = sample.GetProperty("changed");
+                Check(expected.ValueKind == JsonValueKind.Null ? changed == null : changed == expected.GetBoolean(),
+                      $"container edit result: {label}");
+                Check(record.Changed == (changed == true), $"container inventory history: {label}");
+                if (changed == true)
+                {
+                    record.Undo();
+                    Check(Digests().SequenceEqual(original), $"undo container inventory: {label}");
+                    record.Redo();
+                }
+                var digests = sample.GetProperty("after").EnumerateArray().Select(item => item.GetString()!);
+                Check(Digests().SequenceEqual(digests), $"container chunk payloads: {label}");
+            }
+        }
+        finally { Directory.Delete(temp, recursive: true); }
+    }
+
+    private static void VerifyBlockDetails(string corpus)
+    {
+        using var doc = Load(corpus, "block_details.json");
+        foreach (var spec in doc.RootElement.EnumerateArray())
+        {
+            string Get(string key) => spec.GetProperty(key).GetString()!;
+            byte[] source = FromHex(Get("source"));
+            var (_, tag) = Codec.Decode(source);
+            var state = BlockState.Parse(Get("state"));
+            var draft = BlockDetails.Read(state, tag, spec.GetProperty("version").GetInt32(), 4);
+            string label = draft.Kind;
+            Check(draft.Matches(tag) && (spec.GetProperty("storage_id").ValueKind == JsonValueKind.Null
+                || draft.BlockEntityId == Get("storage_id")), label + " storage");
+            Check(draft.Kind == Get("kind") && Codec.Encode(draft.Build().Tag).SequenceEqual(source), label + " read");
+            var fields = spec.GetProperty("fields").EnumerateObject().ToArray();
+            Check(fields.Length == draft.Fields.Count && fields.All(p => draft.Fields[p.Name] == p.Value.GetString()),
+                label + " fields");
+            Check(draft.Rows.Select(r => (r.Id, r.Value)).SequenceEqual(spec.GetProperty("rows")
+                .EnumerateArray().Select(r => (r[0].GetString()!, r[1].GetString()!))), label + " rows");
+            foreach (var field in spec.GetProperty("changes").EnumerateObject())
+                draft.Fields[field.Name] = field.Value.GetString()!;
+            foreach (var row in spec.GetProperty("add").EnumerateArray())
+                draft.Rows.Add(new DetailRow(row[0].GetString()!, row[1].GetString()!));
+            var result = draft.Build();
+            Check(result.State.ToString() == Get("result"), label + " state");
+            Check(Codec.Encode(result.Tag).SequenceEqual(FromHex(Get("tag"))), label + " bytes");
+            Check(Codec.Encode(tag).SequenceEqual(source), label + " detached");
+        }
+    }
+
+    /// <summary>Compare complete vehicle entities and outer item stacks,
+    /// including refused edits, undo, and redo.</summary>
+    private static void VerifyCargo(string corpus)
+    {
+        using var doc = Load(corpus, "cargo.json");
+        var spec = doc.RootElement;
+        static void CheckStorage(StorageInventory before, JsonElement sample, string text)
+        {
+            Check(before.Capacity == sample.GetProperty("capacity").GetInt32()
+                && (before.ReadOnlyReason != null) == sample.GetProperty("locked").GetBoolean()
+                && SlotsMatch(before.Slots, sample.GetProperty("before")), $"read cargo: {text}");
+        }
+
+        string temp = AssembleWorld(corpus);
+        try
+        {
+            foreach (var sample in spec.GetProperty("vehicles").EnumerateArray()
+                .Concat(spec.GetProperty("mobs").EnumerateArray()))
+            {
+                string text = sample.GetProperty("input").GetString()!;
+                var entity = (TagCompound)Snbt.ParseSnbt(text);
+                var original = Codec.Encode(entity);
+                var save = MinecraftSave.Load(temp);
+                var dim = save.Dimension();
+                var chunk = dim.EntityChunk(-25, 1, create: true,
+                    dataVersion: sample.GetProperty("version").GetInt32())!;
+                ((TagList)chunk.Data!["Entities"]).Add(entity);
+                byte[] Stored() => Codec.Encode(
+                    (TagCompound)((TagList)dim.EntityChunk(-25, 1)!.Data!["Entities"]).Single());
+
+                EntityInventory before, draft;
+                if (sample.TryGetProperty("equipment_slots", out var slots))
+                {
+                    var mob = save.MobInventory(entity);
+                    Check(mob.EquipmentSlots.SequenceEqual(slots.EnumerateArray().Select(s => s.GetString()))
+                        && mob.HasChest == sample.GetProperty("chest_before").GetBoolean()
+                        && mob.Strength == sample.GetProperty("strength").GetInt32()
+                        && mob.Ordered == sample.GetProperty("ordered").GetBoolean(), $"mob slots: {text}");
+                    var edited = mob.Copy();
+                    edited.HasChest = sample.GetProperty("chest_after").GetBoolean();
+                    before = mob;
+                    draft = edited;
+                }
+                else
+                {
+                    var vehicle = save.VehicleInventory(entity);
+                    before = vehicle;
+                    draft = vehicle.Copy();
+                }
+                EditSlots(draft.Slots, sample.GetProperty("edit"));
+                CheckStorage(before, sample, text);
+                var record = save.BeginEdit();
+                bool? changed;
+                try
+                {
+                    changed = before is MobInventory mobBefore
+                        ? save.SetMobInventory(mobBefore, (MobInventory)draft) != null
+                        : save.SetVehicleInventory((VehicleInventory)before, (VehicleInventory)draft) != null;
+                }
+                catch (NbtException) { changed = null; }
+                record.Complete();
+                var expected = sample.GetProperty("changed");
+                Check(expected.ValueKind == JsonValueKind.Null ? changed == null : changed == expected.GetBoolean(),
+                      $"entity inventory edit result: {text}");
+                Check(record.Changed == (changed == true), $"entity inventory history: {text}");
+                var payload = FromHex(sample.GetProperty("after").GetString()!);
+                Check(Stored().SequenceEqual(payload), $"entity inventory payload: {text}");
+                if (changed == true)
+                {
+                    record.Undo();
+                    Check(Codec.Encode(save.CopyEntity(entity)).SequenceEqual(original), $"undo entity inventory: {text}");
+                    record.Redo();
+                    Check(Stored().SequenceEqual(payload), $"redo entity inventory: {text}");
+                }
+            }
+        }
+        finally { Directory.Delete(temp, recursive: true); }
+
+        var sizes = spec.GetProperty("sizes");
+        int MaxStackSize(string id) => sizes.TryGetProperty(id, out var size) ? size.GetInt32() : 0;
+        foreach (var sample in spec.GetProperty("nested").EnumerateArray())
+        {
+            string text = sample.GetProperty("input").GetString()!;
+            var stack = (TagCompound)Snbt.ParseSnbt(text);
+            var original = Codec.Encode(stack);
+            var before = NestedInventory.Read(stack, sample.GetProperty("version").GetInt32());
+            var draft = before.Copy();
+            EditSlots(draft.Slots, sample.GetProperty("edit"));
+            CheckStorage(before, sample, text);
+            Check(before.IsBundle == sample.GetProperty("bundle").GetBoolean(), $"bundle flag: {text}");
+            TagCompound? updated = null;
+            bool refused = false;
+            try { updated = before.WithContents(draft, MaxStackSize); }
+            catch (NbtException) { refused = true; }
+            string? payload = sample.GetProperty("after").GetString();
+            Check(payload == null ? refused : updated != null && Codec.Encode(updated).SequenceEqual(FromHex(payload)),
+                  $"nested edit result: {text}");
+            Check(Codec.Encode(stack).SequenceEqual(original), $"nested edit leaves source intact: {text}");
+        }
+    }
+
     // -- world edits -------------------------------------------------------
+
+    private static void VerifyEntityEdits(string corpus)
+    {
+        using var doc = Load(corpus, "entity_edits.json");
+        var spec = doc.RootElement;
+        var source = Corner(spec, "source");
+        var at = Corner(spec, "at");
+        var to = Corner(spec, "to");
+        string temp = AssembleWorld(corpus);
+        try
+        {
+            var save = MinecraftSave.Load(temp);
+            var original = spec.GetProperty("original").GetString()!;
+            var pig = (TagCompound)Snbt.ParseSnbt(original);
+            var dim = save.Dimension();
+            var storage = dim.EntityChunk(source.X >> 4, source.Z >> 4, create: true,
+                dataVersion: dim.Blocks(source.X >> 4, source.Z >> 4)!.DataVersion)!;
+            ((TagList)storage.Data!["Entities"]).Add(pig);
+            var copy = save.CopyEntity(pig);
+            var schematic = Schematic.FromSave(save, source, source, entities: true);
+            schematic.SetBlock(0, 0, 0, "minecraft:structure_void");
+            var first = save.PasteEntity(copy, at);
+            var result = schematic.Paste(save, at, anchor: "min");
+            Check(result.EntitiesAdded == 1 && result.BlocksPasted == 0, "entity-only schematic");
+            var clones = save.EntitiesIn(at, at).Entities;
+            Check(clones.Count == 2 && Codec.Encode(first).SequenceEqual(Codec.Encode(clones[0].Tag)),
+                  "paste returns the stored entity");
+            Check(Snbt.ToSnbt(copy) == original, "paste leaves clipboard unchanged");
+
+            // The root and its rider are definitions. The external leash
+            // is a reference and must keep its exact four words.
+            static TagCompound Rider(TagCompound tag) =>
+                (TagCompound)((TagList)tag["Passengers"])[0];
+            static string Uuid(TagCompound tag) => Snbt.ToSnbt(tag["UUID"]);
+            var used = new HashSet<string> { Uuid(pig), Uuid(Rider(pig)), Uuid((TagCompound)pig["leash"]) };
+            foreach (var entry in clones)
+            {
+                string root = Uuid(entry.Tag), rider = Uuid(Rider(entry.Tag));
+                Check(used.Add(root) && used.Add(rider), "fresh root and passenger UUIDs");
+                string normalized = Snbt.ToSnbt(entry.Tag).Replace(root, "$root").Replace(rider, "$rider");
+                Check(normalized == spec.GetProperty("clone").GetString(), "clone, positions and leash targets");
+            }
+
+            var draft = save.CopyEntity(copy);
+            draft["Health"] = new TagFloat(12.5f);
+            var updated = save.UpdateEntity(copy, draft);
+            Check(Snbt.ToSnbt(updated) == spec.GetProperty("updated").GetString(), "health edit");
+            bool stale = false, missing = false;
+            try { save.DeleteEntity(copy); } catch (NbtException) { stale = true; }
+            try { save.MoveEntity(updated, Corner(spec, "missing")); } catch (NbtException) { missing = true; }
+            Check(stale && missing, "entity edits refuse stale reads and ungenerated targets");
+            var record = save.BeginEdit();
+            var moved = save.MoveEntity(updated, to);
+            record.Complete();
+            Check(Snbt.ToSnbt(moved) == spec.GetProperty("moved").GetString(), "move retains identities");
+            Check(save.EntitiesIn(source, source).Count == 0 && save.EntitiesIn(to, to).Count == 1,
+                  "move transfers entity across chunks");
+            record.Undo();
+            Check(save.EntitiesIn(to, to).Count == 0
+                  && Codec.Encode(save.CopyEntity(updated)).SequenceEqual(Codec.Encode(draft)),
+                  "undo restores source and removes destination");
+            record.Redo();
+            var local = Schematic.FromSave(save, to, to, entities: true).Rotated(90).Entities[0];
+            var turned = save.UpdateEntity(moved, local, relativeTo: source);
+            Check(Snbt.ToSnbt(turned) == spec.GetProperty("turned").GetString(), "move transformed tree");
+            save.DeleteEntity(turned);
+            save.Save();
+            var fresh = MinecraftSave.Load(temp);
+            Check(new[] { source, at, to }.Select(cell => fresh.EntitiesIn(cell, cell).Count)
+                .SequenceEqual(spec.GetProperty("counts_reopened").EnumerateArray().Select(e => e.GetInt32())),
+                "entity edits after save and reload");
+        }
+        finally { Directory.Delete(temp, recursive: true); }
+    }
 
     /// <summary>Assemble the fixture world, run the corpus's edit script,
     /// and check the reported counts, the blocks read back, and the
@@ -978,6 +1360,20 @@ internal static class Program
             Capture("before");
             save.Fill((-400, 90, 20), (-398, 92, 22), "minecraft:gold_block");
             save.SetAllowCommands(!save.AllowCommands());
+            var snapshot = doc.RootElement.GetProperty("snapshot");
+            var live = dim.Chunk(-25, 1)!;
+            var tree = live.Data;
+            bool dirty = live.Dirty;
+            var level = save.Level!.Snapshot();
+            var region = dim.Region(-1, 0)!.Snapshot();
+            Check((live.Loaded && ReferenceEquals(tree, live.Data))
+                == snapshot.GetProperty("live_tree").GetBoolean(), "snapshot preserves live tags");
+            Check(live.Dirty == dirty, "snapshot leaves live mutation tracking intact");
+            Check(region.All(c => !c.Loaded) == snapshot.GetProperty("lazy").GetBoolean(),
+                "snapshot keeps compressed chunks lazy");
+            var untouched = dim.Region(-1, 0)!.Chunks.First(pair => !pair.Value.Loaded);
+            Check(!ReferenceEquals(untouched.Value.Payload(), region.Chunks[untouched.Key].Payload()),
+                "snapshot keeps shared compressed buffers private");
             edit.Complete();
             Check(edit.Changed && edit.ByteSize > 0, "history retains edited data");
             Capture("edited");
@@ -990,11 +1386,24 @@ internal static class Program
             save.Save();
             edit.Undo();
             Capture("undo_after_save");
+            var copied = region.Chunk(7, 1)!;
+            Check(Sha256Hex(Codec.Encode(copied.Data!, copied.DataName))
+                == snapshot.GetProperty("chunk").GetString(), "snapshot retained pending chunk edits");
+            Check(Sha256Hex(Codec.Encode(level.Root!, level.RootName))
+                == snapshot.GetProperty("level").GetString(), "snapshot retained pending level edits");
             save.Save();
             Check(Sha256Hex(File.ReadAllBytes(dim.Region(-1, 0)!.Path!))
                 == doc.RootElement.GetProperty("restored_region").GetString(),
                 "history restores original region bytes on disk");
-            edit.Redo();
+            var conflict = save.BeginEdit();
+            save.SetAllowCommands(!save.AllowCommands());
+            conflict.Complete();
+            Check(edit.TryRedo() == doc.RootElement.GetProperty("stale_redo").GetBoolean(),
+                "guarded redo refuses a stale preview");
+            Capture("refused_preview");
+            conflict.Undo();
+            Check(edit.TryRedo() == doc.RootElement.GetProperty("fresh_redo").GetBoolean(),
+                "guarded redo accepts an unchanged preview");
             Capture("redone");
             // Chunks built from nothing, in a region file the world lacks.
             var want = doc.RootElement.GetProperty("built");

@@ -1,0 +1,272 @@
+{
+ "cases": [
+  {
+   "changed": true,
+   "chest_before": {
+    "2": "{id:\"stone\"}"
+   },
+   "chest_edit": {},
+   "edit": {
+    "0": "{id:apple,count:7}",
+    "103": null,
+    "150": "{id:shield}",
+    "2": null,
+    "35": "{id:bread,count:5}",
+    "8": "{id:diamond_sword}"
+   },
+   "player": "{DataVersion:4903,SelectedItemSlot:2, Inventory:[{id:apple,count:3},{id:bread,Slot:35b,count:2}, {Slot:2b,id:torch},{Slot:61b,id:'mod:kept'}], equipment:{head:{id:iron_helmet},chest:{id:elytra},other:{kept:1b}}, EnderItems:[{Slot:2b,id:stone}]}",
+   "player_after": "0a000003000b4461746156657273696f6e0000132703001053656c65637465644974656d536c6f7400000008090009496e76656e746f72790a00000004080002696400056170706c65030005636f756e740000000700080002696400056272656164010004536c6f7423030005636f756e740000000500010004536c6f743d080002696400086d6f643a6b65707400010004536c6f74080800026964000d6469616d6f6e645f73776f7264000a000965717569706d656e740a0005636865737408000269640006656c79747261000a00056f746865720100046b65707401000a00076f666668616e6408000269640006736869656c64000009000a456e6465724974656d730a00000001010004536c6f74020800026964000573746f6e650000",
+   "select": 8,
+   "selected_before": 2,
+   "slots_before": {
+    "0": "{count:3,id:\"apple\"}",
+    "102": "{id:\"elytra\"}",
+    "103": "{id:\"iron_helmet\"}",
+    "2": "{id:\"torch\"}",
+    "35": "{count:2,id:\"bread\"}"
+   }
+  },
+  {
+   "changed": true,
+   "chest_before": {},
+   "chest_edit": {},
+   "edit": {
+    "100": "{id:iron_boots}",
+    "102": "{id:elytra,components:{'minecraft:damage':12}}",
+    "9": "{id:stone,count:64}"
+   },
+   "player": "{DataVersion:4312,Inventory:[]}",
+   "player_after": "0a000003000b4461746156657273696f6e000010d8090009496e76656e746f72790a00000001010004536c6f74090800026964000573746f6e65030005636f756e7400000040000a000965717569706d656e740a0004666565740800026964000a69726f6e5f626f6f7473000a0005636865737408000269640006656c797472610a000a636f6d706f6e656e74730300106d696e6563726166743a64616d6167650000000c00000000",
+   "select": 0,
+   "selected_before": 0,
+   "slots_before": {}
+  },
+  {
+   "changed": true,
+   "chest_before": {},
+   "chest_edit": {},
+   "edit": {
+    "101": "{id:diamond_leggings}",
+    "102": null,
+    "150": "{id:torch,count:12}"
+   },
+   "player": "{DataVersion:4311,Inventory:[{Slot:102b,id:elytra},{Slot:7b,id:bow}]}",
+   "player_after": "0a000003000b4461746156657273696f6e000010d7090009496e76656e746f72790a00000003010004536c6f740708000269640003626f7700010004536c6f7465080002696400106469616d6f6e645f6c656767696e677300010004536c6f749608000269640005746f726368030005636f756e740000000c0003001053656c65637465644974656d536c6f740000000700",
+   "select": 7,
+   "selected_before": 0,
+   "slots_before": {
+    "102": "{id:\"elytra\"}",
+    "7": "{id:\"bow\"}"
+   }
+  },
+  {
+   "changed": true,
+   "chest_before": {},
+   "chest_edit": {},
+   "edit": {
+    "1": "{id:bow,Count:1b,tag:{Damage:17}}",
+    "150": null
+   },
+   "player": "{DataVersion:3817,Inventory:[{Slot:-106b,id:torch,Count:5b}]}",
+   "player_after": "0a000003000b4461746156657273696f6e00000ee9090009496e76656e746f72790a00000001010004536c6f740108000269640003626f77010005436f756e74010a000374616703000644616d61676500000011000000",
+   "select": 0,
+   "selected_before": 0,
+   "slots_before": {
+    "150": "{Count:5b,id:\"torch\"}"
+   }
+  },
+  {
+   "changed": true,
+   "chest_before": {},
+   "chest_edit": {},
+   "edit": {},
+   "player": "{DataVersion:4903}",
+   "player_after": "0a000003000b4461746156657273696f6e0000132703001053656c65637465644974656d536c6f740000000400",
+   "select": 4,
+   "selected_before": 0,
+   "slots_before": {}
+  },
+  {
+   "changed": false,
+   "chest_before": {},
+   "chest_edit": {},
+   "edit": {},
+   "player": "{DataVersion:4903}",
+   "player_after": "0a000003000b4461746156657273696f6e0000132700",
+   "select": 0,
+   "selected_before": 0,
+   "slots_before": {}
+  },
+  {
+   "changed": null,
+   "chest_before": {},
+   "chest_edit": {},
+   "edit": {
+    "0": "{id:torch,Count:3b}"
+   },
+   "player": "{DataVersion:3818}",
+   "player_after": "0a000003000b4461746156657273696f6e00000eea00",
+   "select": 2,
+   "selected_before": 0,
+   "slots_before": {}
+  },
+  {
+   "changed": null,
+   "chest_before": {},
+   "chest_edit": {},
+   "edit": {
+    "150": "{id:shield,count:0}",
+    "9": "{id:stone}"
+   },
+   "player": "{DataVersion:4903}",
+   "player_after": "0a000003000b4461746156657273696f6e0000132700",
+   "select": 0,
+   "selected_before": 0,
+   "slots_before": {}
+  },
+  {
+   "changed": null,
+   "chest_before": {},
+   "chest_edit": {},
+   "edit": {
+    "5": null
+   },
+   "player": "{Inventory:[{Slot:5b,id:apple},{Slot:5b,id:stone}]}",
+   "player_after": "0a0000090009496e76656e746f72790a00000002010004536c6f7405080002696400056170706c6500010004536c6f74050800026964000573746f6e650000",
+   "select": 1,
+   "selected_before": 0,
+   "slots_before": {
+    "5": "{id:\"stone\"}"
+   }
+  },
+  {
+   "changed": true,
+   "chest_before": {
+    "0": "{count:4,id:\"emerald\"}",
+    "26": "{components:{damage:17},id:\"bow\"}",
+    "3": "{id:\"diamond\"}"
+   },
+   "chest_edit": {
+    "0": "{id:emerald,count:10}",
+    "1": "{id:torch}",
+    "26": "{id:bow,components:{damage:8}}",
+    "3": null,
+    "5": "{id:gold_ingot}"
+   },
+   "edit": {},
+   "player": "{DataVersion:5136,SelectedItemSlot:3,Inventory:[{Slot:3b,id:apple}], EnderItems:[{id:emerald,count:4},{id:bow,Slot:26b,components:{damage:17}}, {Slot:81b,id:'mod:kept'},{Slot:3b,id:diamond}]}",
+   "player_after": "0a000003000b4461746156657273696f6e0000141003001053656c65637465644974656d536c6f7400000003090009496e76656e746f72790a00000001010004536c6f7403080002696400056170706c650009000a456e6465724974656d730a0000000508000269640007656d6572616c64030005636f756e740000000a0008000269640003626f77010004536c6f741a0a000a636f6d706f6e656e747303000664616d616765000000080000010004536c6f7451080002696400086d6f643a6b65707400010004536c6f740108000269640005746f72636800010004536c6f74050800026964000a676f6c645f696e676f740000",
+   "select": 3,
+   "selected_before": 3,
+   "slots_before": {
+    "3": "{id:\"apple\"}"
+   }
+  },
+  {
+   "changed": true,
+   "chest_before": {
+    "0": "{components:{custom_data:{n:[I;1,2]}},id:\"bow\"}"
+   },
+   "chest_edit": {
+    "0": "{id:apple,count:2}"
+   },
+   "edit": {
+    "0": "{id:bow,components:{custom_data:{n:[I;1,2]}}}"
+   },
+   "player": "{DataVersion:4903,Inventory:[{Slot:0b,id:apple,count:2}], EnderItems:[{Slot:0b,id:bow,components:{custom_data:{n:[I;1,2]}}}]}",
+   "player_after": "0a000003000b4461746156657273696f6e00001327090009496e76656e746f72790a00000001010004536c6f740008000269640003626f770a000a636f6d706f6e656e74730a000b637573746f6d5f646174610b00016e00000002000000010000000200000009000a456e6465724974656d730a00000001010004536c6f7400080002696400056170706c65030005636f756e74000000020000",
+   "select": 0,
+   "selected_before": 0,
+   "slots_before": {
+    "0": "{count:2,id:\"apple\"}"
+   }
+  },
+  {
+   "changed": true,
+   "chest_before": {},
+   "chest_edit": {
+    "26": "{id:bow,Count:1b,tag:{Damage:4}}"
+   },
+   "edit": {},
+   "player": "{DataVersion:3817}",
+   "player_after": "0a000003000b4461746156657273696f6e00000ee909000a456e6465724974656d730a00000001010004536c6f741a08000269640003626f77010005436f756e74010a000374616703000644616d61676500000004000000",
+   "select": 0,
+   "selected_before": 0,
+   "slots_before": {}
+  },
+  {
+   "changed": true,
+   "chest_before": {
+    "17": "{id:\"diamond\"}"
+   },
+   "chest_edit": {
+    "17": null
+   },
+   "edit": {},
+   "player": "{DataVersion:4903,EnderItems:[{Slot:17b,id:diamond}]}",
+   "player_after": "0a000003000b4461746156657273696f6e0000132709000a456e6465724974656d730a0000000000",
+   "select": 0,
+   "selected_before": 0,
+   "slots_before": {}
+  },
+  {
+   "changed": false,
+   "chest_before": {},
+   "chest_edit": {},
+   "edit": {},
+   "player": "{DataVersion:4903,EnderItems:[]}",
+   "player_after": "0a000003000b4461746156657273696f6e0000132709000a456e6465724974656d73000000000000",
+   "select": 0,
+   "selected_before": 0,
+   "slots_before": {}
+  },
+  {
+   "changed": null,
+   "chest_before": {},
+   "chest_edit": {
+    "27": "{id:stone}"
+   },
+   "edit": {
+    "1": "{id:bread}"
+   },
+   "player": "{DataVersion:4903}",
+   "player_after": "0a000003000b4461746156657273696f6e0000132700",
+   "select": 1,
+   "selected_before": 0,
+   "slots_before": {}
+  },
+  {
+   "changed": null,
+   "chest_before": {},
+   "chest_edit": {
+    "0": "{id:stone,count:0}"
+   },
+   "edit": {
+    "2": "{id:bread}"
+   },
+   "player": "{DataVersion:4903}",
+   "player_after": "0a000003000b4461746156657273696f6e0000132700",
+   "select": 2,
+   "selected_before": 0,
+   "slots_before": {}
+  },
+  {
+   "changed": null,
+   "chest_before": {
+    "5": "{id:\"stone\"}"
+   },
+   "chest_edit": {
+    "5": null
+   },
+   "edit": {
+    "1": "{id:bow}"
+   },
+   "player": "{EnderItems:[{Slot:5b,id:apple},{Slot:5b,id:stone}]}",
+   "player_after": "0a000009000a456e6465724974656d730a00000002010004536c6f7405080002696400056170706c6500010004536c6f74050800026964000573746f6e650000",
+   "select": 1,
+   "selected_before": 0,
+   "slots_before": {}
+  }
+ ],
+ "player_target": "players/data/be0f5711-95ac-467f-bac2-a2e5b1c4157c.dat"
+}

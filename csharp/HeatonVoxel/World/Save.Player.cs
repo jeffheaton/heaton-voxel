@@ -1,5 +1,5 @@
 // Twin of heaton_voxel/world/player.py: the player's side of a save —
-// position, spawn, and the "~" notation.
+// position, equipment, spawn, and the "~" notation.
 
 using System;
 using System.Collections.Generic;
@@ -139,6 +139,30 @@ namespace HeatonVoxel.World
             throw new NbtException(
                 $"no player data in '{Path}': no Player in level.dat and no .dat "
                 + "under playerdata/");
+        }
+
+        /// <summary>Detached stacks worn and held by the player at
+        /// <see cref="PlayerPosition"/>. Keys are the occupied slots of an
+        /// entity's equipment compound. Changing the result never edits the save.</summary>
+        public TagCompound PlayerEquipment() => EquipmentFromPlayer(LoadPlayer());
+
+        /// <summary>Resolve armor, offhand and the selected hotbar item from
+        /// a player record. The main hand always comes from Inventory, even
+        /// with equipment.mainhand or SelectedItem present. Keep the full
+        /// stack, including legacy tags and components, except its slot index.</summary>
+        public static TagCompound EquipmentFromPlayer(TagCompound player) =>
+            World.PlayerInventory.Read(player, equippedOnly: true).Equipment();
+
+        /// <summary>Detached stacks from the player's inventory, equipment
+        /// and ender chest.</summary>
+        public PlayerInventory PlayerInventory() => World.PlayerInventory.Read(LoadPlayer());
+
+        /// <summary>Stage an inventory edit if before is still current.
+        /// Return whether it changed. Nothing reaches disk until Save().</summary>
+        public bool SetPlayerInventory(PlayerInventory before, PlayerInventory after)
+        {
+            RefuseReadOnly("edit the player inventory of");
+            return before.Apply(LoadPlayer(), after);
         }
 
         /// <summary>The player's exact position in global coordinates: the

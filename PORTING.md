@@ -69,16 +69,22 @@ C# partial classes.
 
 | Python | C# |
 | --- | --- |
-| `nbt.py` | `Nbt/` — `Tags.cs`, `ModifiedUtf8.cs`, `Codec.cs`, `RegionFile.cs` (`Chunk` + `NBT`), `FileSafety.cs` (one module ↔ one folder) |
+| `nbt.py` | `Nbt/` — `Tags.cs`, `ModifiedUtf8.cs`, `Codec.cs`, `RegionFile.cs` (`Chunk` + `NbtFile`), `FileSafety.cs` (one module ↔ one folder) |
 | `snbt.py` | `Nbt/Snbt.cs` — class `Snbt`, `parse_snbt` ↔ `ParseSnbt` and `to_snbt` ↔ `ToSnbt`. Floats are rounded and printed in exact arithmetic in both, `Fraction` there and `BigInteger` here, never through the runtime's own parse or format, so Unity's Mono gives the IEEE-754 answer too; the containers are read on an explicit stack in both, so 512 levels cost no frames; and the three departures (`\N{...}`, nesting past 512, a non-ASCII `uuid()` digit) are refusals in both |
 | `blocks.py` | `Blocks/` — `BlockState.cs` (with `PropertyMap`, the insertion-ordered dict the palette bytes depend on), `Packing.cs`, `PalettedContainer.cs`, `Section.cs`, `ChunkBlocks.cs` (class `Blocks` renamed: it cannot share the `Blocks` namespace's name), and `BlockDefaults.generated.cs`, the twin of `block_defaults.py` — both are **generated** by `tools/generate_block_defaults.py` from the game's own block report in one run, so regenerate them together and never edit either |
 | `world/results.py` | `World/Results.cs` (result classes; mutable counters, so plain classes rather than records) |
 | `world/dimension.py` | `World/Dimension.cs` |
 | `world/save.py` | `World/Save.cs` |
 | `world/player.py` | `World/Save.Player.cs` (partial) |
+| `world/inventory.py` | `World/PlayerInventory.cs` |
+| `world/containers.py` | `World/Save.Containers.cs` (partial + `StorageInventory` and `ContainerInventory`) |
+| `world/block_details.py` and `world/block_extras.py` | `World/BlockDetails.cs` and `World/BlockDetails.Extras.cs` |
+| `world/nested.py` | `World/NestedInventory.cs` |
 | `world/settings.py` | `World/Save.Settings.cs` (partial) |
 | `world/history.py` | `World/Save.History.cs` (partial + `SaveEdit`) |
 | `world/editing.py` | `World/Save.Editing.cs` (partial) |
+| `world/entities.py` | `World/Save.Entities.cs` and the save accessors in `World/VehicleInventory.cs` and `World/Save.MobInventory.cs` |
+| `world/entity_inventory.py` | `World/VehicleInventory.cs` and `World/Save.MobInventory.cs` (entity snapshots, equipment and cargo) |
 | `world/aftercare.py` | `World/Save.Aftercare.cs` (partial) |
 | `world/interchange.py` | `World/Save.Interchange.cs` (partial) |
 | `world/_state.py` | no twin: it declares, for Python's type checker alone, the state the mixins share, which C#'s partial classes share by being one class |
@@ -165,6 +171,60 @@ C# partial classes.
   overworld. Both layouts at once, or an old one under a `level.dat` of
   4772 or later, are refused. `old_layout.json` pins it over the worlds of
   `fixtures/old_layout.json`.
+- **Player equipment** follows the same player file as position. Use the
+  player's own DataVersion. Before `PlayerEquipmentFix` (4312), Inventory
+  slots 100 through 103 hold boots through helmet and unsigned 150
+  (`-106b`) holds the offhand. From 4312 those five slots live in
+  `equipment`. For a record without a version, use the map if present.
+  The main hand always comes from `Inventory` at `SelectedItemSlot`
+  (default 0, range 0 through 8). An omitted `Slot` means zero and the
+  last entry at a slot wins. `player_equipment.json` checks the detached
+  stacks in head, chest, legs, feet, offhand, mainhand order and uses
+  `null` for a refused read.
+- **Inventory writes** use that same decoder. `PlayerInventory` is a detached
+  snapshot keyed by unsigned slot numbers. Its separate `ender_chest`
+  (`EnderChest` in C#) holds `EnderItems` slots 0 through 26. An absent
+  list is empty and stays absent until a stack is added. Only the full
+  inventory reader inspects it. Compare both containers against a fresh
+  read and plan both sides of a transfer before writing either. Keep each
+  surviving entry in place, including its original `Slot` encoding, and
+  append additions in unsigned slot order. Reject a change to a duplicated slot. Preserve
+  unrelated tags, equipment and unknown slots. A player before DataVersion
+  3818 uses `Count` bytes and `tag`, later players use `count` ints and
+  `components`. `player_inventory.json` checks whole player records across
+  both format transitions, refusals and undo/redo.
+- **Block inventories** share the sparse list codec on `ItemInventory`.
+  `ContainerInventory` checks the block state, data version and encoded
+  block entity of every owner on apply. The right half of a double chest
+  owns the first 27 slots and the left half owns the next 27. The left
+  half's neighbor lies clockwise from its facing. Plan both local lists
+  before modifying either. Protect deferred loot, disabled crafter slots
+  and unrelated fields. Preserve a pot's single `item` format and update
+  occupied bookshelf and brewing stand states. Initialize cooking times
+  for new furnace and campfire inputs. `container_inventory.json` checks
+  whole chunk digests including cross-chunk double chests and refusals.
+- **Block details** build a detached state and compound from the original
+  pair and only the edited fields and rows. `block_details.json` compares
+  the full encodings, including retained metadata, both formats of pot
+  decorations, book components and an empty spawner. The caller owns stale
+  checks, coordinates, history and persisting the resulting pair.
+- **Mob inventories** put equipment before cargo. The entity chunk's
+  version controls the saddle and body fields, the switch to the
+  equipment map at 4301 and the shift of pack slots from 2 to 0 at
+  3809. Donkeys and mules have five columns and llamas have one to five
+  based on strength. Check the draft's chest state before validating
+  slots. Refuse to remove a loaded chest. Keep sparse pack slots and
+  compact the ordered `Inventory` list of other carriers. `cargo.json`
+  compares the whole entity, including unaffected fields and passengers.
+- **Vehicle and nested inventories** share slot validation through
+  `StorageInventory`. Vehicles use the entity chunk's data version and
+  the existing entity writer. A nested edit returns a replacement stack
+  for the parent draft. Modern containers use integer `slot` and `item`
+  entries, vehicle items use entity data, and older stacks carry a
+  nested tag. Bundle contents are dense and ordered. Compare their weight
+  exactly using Python fractions or a C# common denominator divisible by
+  every stack size from 1 to 99. `cargo.json` checks encoded entities
+  and replacement stacks, rejected edits, undo and redo.
 - **Laziness is layered.** Opening a save indexes files without reading
   them; a region holds compressed chunk bytes until `.data` is touched;
   release flushes edits back to bytes. This is what makes a 400-region world
@@ -494,7 +554,29 @@ conduit, any water for the small dripleaf, none for the light block and a
 double slab -- so every coral, every block that is water in all its states
 and each exception has a row of its own.
 
-`modern.json` is that artifact's 26.3 twin, over a fixture of its own
+`entity_edits.json` starts with the `original` SNBT tag in the 26.2
+fixture's entity storage at `source`. Paste it at `at` twice, once with
+`PasteEntity` and once through a one-cell schematic holding a structure
+void. Check that all four new UUIDs are distinct and fresh, then substitute
+`$root` and `$rider` for the new UUIDs in each copy's SNBT to compare it to
+`clone`. The rider's leash follows the root. The root's leash points outside
+the copy and keeps its four original words. Change the original's health
+to 12.5, refuse deletion using its stale tag and a move to `missing`, then
+move it to `to`. Check `updated` and `moved` with their identities intact.
+Undo and redo that move, delete the moved entity, save, and compare the
+reopened counts in the order `source`, `at`, `to`.
+
+`history.json` also checks `NBT.snapshot()` ↔ `NbtFile.Snapshot()`. Take
+copies of the region and level with a pending edit. The source chunk keeps
+its decoded tree, and the region copy starts with all chunks compressed.
+After saving and undoing the edit, compare the copies against the `snapshot`
+digests. Shared payload buffers must remain private to the library.
+
+For `try_redo()` and `TryRedo()`, change the command setting after undoing
+the edit. The stale preview must leave the terrain and level untouched.
+Undo the conflicting change and check that the same preview applies.
+
+`modern.json` is the 26.3 twin of `world_edits.json`, over a fixture of its own
 (`fixtures/modern/`, cut so every chunk carries DataVersion 5006 or later)
 because the two codecs never share a chunk and the vendored region holds
 only the older. Its script is chosen for the list transitions rather than

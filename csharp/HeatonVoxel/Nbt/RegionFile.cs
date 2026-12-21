@@ -126,11 +126,14 @@ namespace HeatonVoxel.Nbt
 
         public int Index => LocalX + LocalZ * 32;
 
-        internal Chunk HistoryCopy()
+        internal Chunk Snapshot(bool releaseSource)
         {
-            Release();
-            // Payload, digest and padding arrays are replaced, never edited.
-            return (Chunk)MemberwiseClone();
+            // History can release the original after dropping its accessors.
+            // Otherwise flush edits only on the copy, leaving live tags attached.
+            if (releaseSource) Release();
+            var copy = (Chunk)MemberwiseClone();
+            if (!releaseSource) copy.Release();
+            return copy;
         }
 
         /// <summary>Drop the decoded tree, keeping the compressed bytes.
@@ -139,17 +142,19 @@ namespace HeatonVoxel.Nbt
         public void Release()
         {
             if (_decoded && _data != null)
-                Payload();  // flush into Blob/_digest, recording any change
+                PayloadBytes();  // flush into Blob/_digest, recording any change
             _data = null;
             _decoded = false;
             _parseError = null;
         }
 
-        /// <summary>The compressed payload, reusing the original bytes when
-        /// the chunk's NBT is byte-for-byte what was loaded. Reads the
-        /// private tree rather than <see cref="Data"/>, so saving a region
-        /// nobody touched does no decoding at all.</summary>
-        public byte[] Payload()
+        /// <summary>A copy of the compressed payload, preserving the original
+        /// bytes when the chunk's NBT is byte-for-byte what was loaded.</summary>
+        public byte[] Payload() => (byte[])PayloadBytes().Clone();
+
+        // Snapshots share these buffers. Replace them, never edit them in place
+        // or expose them to callers. Untouched chunks need no decoding here.
+        internal byte[] PayloadBytes()
         {
             if (!_decoded || _data == null)
             {
@@ -219,7 +224,14 @@ namespace HeatonVoxel.Nbt
         /// is modified by definition).</summary>
         public bool FromDisk => _loadDigest != null;
 
-        internal NbtFile HistoryCopy()
+        /// <summary>Copy this file with its unsaved edits, path and disk baseline.
+        /// Call while the source is idle. A worker may then read and release
+        /// its own chunks independently of live trees and block accessors.</summary>
+        public NbtFile Snapshot() => Copy(releaseSource: false);
+
+        internal NbtFile HistoryCopy() => Copy(releaseSource: true);
+
+        private NbtFile Copy(bool releaseSource)
         {
             var copy = new NbtFile
             {
@@ -230,7 +242,8 @@ namespace HeatonVoxel.Nbt
                 Root = Root == null ? null : Codec.Decode(Codec.Encode(Root)).Root,
                 RegionX = RegionX,
                 RegionZ = RegionZ,
-                _raw = _raw,
+                // ToBytes can return the original standalone file's array.
+                _raw = _raw == null ? null : (byte[])_raw.Clone(),
                 _digest = _digest,
                 _loadDigest = _loadDigest,
                 _timestamps = (uint[])_timestamps.Clone(),
@@ -238,7 +251,7 @@ namespace HeatonVoxel.Nbt
                 _loadedEmpty = _loadedEmpty,
             };
             foreach (var pair in Chunks)
-                copy.Chunks[pair.Key] = pair.Value.HistoryCopy();
+                copy.Chunks[pair.Key] = pair.Value.Snapshot(releaseSource);
             foreach (var pair in _gapSectors)
                 copy._gapSectors[pair.Key] = pair.Value;
             copy._loadedSidecars.UnionWith(_loadedSidecars);
@@ -579,7 +592,7 @@ namespace HeatonVoxel.Nbt
             var records = new List<(Chunk Chunk, byte[] Record, byte[] Blob, int Needed)>();
             foreach (var chunk in Chunks.Values)
             {
-                byte[] blob = chunk.Payload();
+                byte[] blob = chunk.PayloadBytes();
                 if (touchModified && chunk.Dirty)
                     chunk.Timestamp = now;
 

@@ -4,6 +4,14 @@
    "bytes": 64278,
    "sha256": "688ad40bee7b5e784179ba4a01cb9f6f42d5f280dc49d86cc74a87c045891e82"
   },
+  "block_details.json": {
+   "bytes": 14897,
+   "sha256": "844a5b37b1c13b1d6813f4018ac428d6af7081de3fb4097afd36fab1b7e1f67d"
+  },
+  "cargo.json": {
+   "bytes": 28333,
+   "sha256": "098d3f83045f85af68e70e8e624211dbe8aeb69762355a9fdba387879f6c8066"
+  },
   "chunk_creation.json": {
    "bytes": 17106,
    "sha256": "689cc6dd8626274e33764870f7749b6c9ff8e3fa00423379f6f516c5be8e71b1"
@@ -24,6 +32,10 @@
    "bytes": 20480,
    "sha256": "25d3d21b7ee156454ab3cec392e813687a4aa6250d66ec3983226a4183b8aeb4"
   },
+  "container_inventory.json": {
+   "bytes": 5021,
+   "sha256": "f495f276b36428efc5a0586b780d540defd7958b8b531a3451b9601b6014ba1f"
+  },
   "derived_states.json": {
    "bytes": 19093,
    "sha256": "09e285248742ff423ad31848a21607399772b3dc58c93da29ff3a321e6426a7a"
@@ -32,13 +44,17 @@
    "bytes": 0,
    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
+  "entity_edits.json": {
+   "bytes": 1768,
+   "sha256": "e285ee88f06d376f83e8ea7554a437e064a3d05b7ff76b25284e8cea8bded010"
+  },
   "heightmaps.json": {
    "bytes": 108838,
    "sha256": "7d1d1ac1ae81a5e1c757bc8359fd03fedabd78fde3563f66aa7b652d35b699e9"
   },
   "history.json": {
-   "bytes": 1370,
-   "sha256": "0c7c658ec041711feb4b907d08d92d3839373568f12852c6bf0e1b51331f88c0"
+   "bytes": 1825,
+   "sha256": "0718d3278e490b7aba6e128923cb254b2d1421ac00dedc69101f2fe748a09202"
   },
   "legacy.json": {
    "bytes": 152288,
@@ -67,6 +83,14 @@
   "packing.json": {
    "bytes": 13407,
    "sha256": "f26118a9ce2b6039d6278d7d5ee07fbfc0ed1bff61ec11dfa8be1050a5ec13d3"
+  },
+  "player_equipment.json": {
+   "bytes": 2545,
+   "sha256": "b1bd79d76d23b96d3db38cf29bceb9cfde4ac37dc70465cead48c66a10bc274d"
+  },
+  "player_inventory.json": {
+   "bytes": 9109,
+   "sha256": "0daa7d223460c8ab6b61f32fb7b828adf4c493da9614c3e05e58b28f5c1d68b3"
   },
   "region.json": {
    "bytes": 4184,

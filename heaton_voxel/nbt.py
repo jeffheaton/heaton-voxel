@@ -57,6 +57,7 @@ Streaming a whole world without exhausting memory::
 
 from __future__ import annotations
 
+import copy
 import gzip
 import hashlib
 import os
@@ -1110,6 +1111,34 @@ class NBT:
         # Sidecar paths present at load, so ones that stop being needed can be
         # cleaned up rather than lingering as orphans.
         self._loaded_sidecars: set[str] = set()
+
+    def snapshot(self) -> "NBT":
+        """Copy this file, including unsaved edits, without releasing live trees.
+
+        Take the snapshot while the file is idle. A worker can then read or
+        release its own chunks independently. The copy retains the file's
+        path and disk baseline, and no files are read or written here.
+        """
+        return self._snapshot(release_source=False)
+
+    def _snapshot(self, *, release_source: bool) -> "NBT":
+        result = copy.copy(self)
+        if self.root is not None:
+            result.root = decode(encode(self.root))[1]
+        result.chunks = {}
+        for key, chunk in self.chunks.items():
+            # Release flushes edits by replacing immutable bytes. History
+            # releases the original too, after dropping its block accessors.
+            if release_source:
+                chunk.release()
+            clone = copy.copy(chunk)
+            if not release_source:
+                clone.release()
+            result.chunks[key] = clone
+        result._timestamps = self._timestamps.copy()
+        result._gap_sectors = self._gap_sectors.copy()
+        result._loaded_sidecars = self._loaded_sidecars.copy()
+        return result
 
     # -- loading -----------------------------------------------------------
 

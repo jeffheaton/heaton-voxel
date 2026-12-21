@@ -14,6 +14,35 @@ from tests.test_world import SaveBase
 
 
 class HistoryTests(SaveBase):
+    def test_preview_checks_all_files_before_restoring_any(self):
+        original = self.save.get_block(0, 64, 0)
+        player = self.save.player_position()
+        preview = self.save.begin_edit()
+        self.save.set_block(0, 64, 0, "minecraft:gold_block")
+        self.save.set_player_position(25, 90, -40)
+        with self.assertRaisesRegex(NBTError, "complete"):
+            preview.try_redo()
+        preview.rollback()
+        self.assertEqual(self.save.save(), 0)
+        other = self.save.begin_edit()
+        with self.assertRaisesRegex(NBTError, "active edit"):
+            preview.try_redo()
+        self.save.set_block(2, 64, 2, "minecraft:diamond_block")
+        other.complete()
+        live = self.save.dimension().chunk(0, 0).data
+        self.assertFalse(preview.try_redo())
+        self.assertIs(live, self.save.dimension().chunk(0, 0).data)
+        self.assertEqual(self.save.get_block(0, 64, 0), original)
+        self.assertEqual(self.save.player_position(), player)
+        self.assertEqual(str(self.save.get_block(2, 64, 2)), "minecraft:diamond_block")
+        other.undo()
+        self.assertTrue(preview.try_redo())
+        self.assertEqual(str(self.save.get_block(0, 64, 0)), "minecraft:gold_block")
+        self.assertEqual(self.save.player_position(), (25, 90, -40))
+        self.assertFalse(preview.try_redo())
+        preview.undo()
+        self.assertEqual(self.save.save(), 0)
+
     def test_lazy_edit_undo_redo_and_save(self):
         record = self.save.begin_edit()
         self.assertEqual(self.save.loaded_region_count, 0)

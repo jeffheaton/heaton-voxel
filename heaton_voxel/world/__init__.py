@@ -35,6 +35,11 @@ from .dimension import (
     Dimension,
     ReadOnlySave,
 )
+from .block_details import BlockDetails, DetailRow
+from .containers import ContainerInventory, StorageInventory
+from .entity_inventory import EntityInventory, MobInventory, VehicleInventory
+from .nested import NestedInventory
+from .inventory import ItemInventory, PlayerInventory
 from .results import (
     BiomeFillResult,
     ChunkCreateResult,
@@ -55,6 +60,16 @@ from .settings import DAY_TIMES, DIFFICULTIES, GAME_MODES, WEATHER_KINDS
 
 __all__ = [
     "MinecraftSave",
+    "BlockDetails",
+    "DetailRow",
+    "ContainerInventory",
+    "StorageInventory",
+    "EntityInventory",
+    "MobInventory",
+    "VehicleInventory",
+    "NestedInventory",
+    "ItemInventory",
+    "PlayerInventory",
     "Dimension",
     "ReadOnlySave",
     "DIMENSION_STORAGE_DATA_VERSION",

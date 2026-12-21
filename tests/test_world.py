@@ -27,6 +27,7 @@ from heaton_voxel.nbt import (
     TagList,
     TagString,
 )
+from heaton_voxel.snbt import parse_snbt
 from heaton_voxel.world import (
     END,
     NETHER,
@@ -304,6 +305,55 @@ class LoadingTests(SaveBase):
 
 
 class PlayerTests(SaveBase):
+    def test_player_equipment_is_a_detached_snapshot(self):
+        save = MinecraftSave.load(self.dir)
+        player = save._load_player()
+        player.update(parse_snbt("""{
+            DataVersion:4312,SelectedItemSlot:7,
+            Inventory:[{Slot:0b,id:stone},{Slot:7b,id:diamond_pickaxe,
+                components:{damage:12,custom_data:{ids:[I;1,2,3]}}},
+                {Slot:102b,id:iron_chestplate},{Slot:103b,id:diamond_helmet}],
+            equipment:{chest:{id:elytra},offhand:{id:shield},
+                mainhand:{id:apple},feet:{id:air},legs:{id:iron_leggings,count:0}}
+        }"""))
+        before = nbt.encode(player)
+        gear = save.player_equipment()
+        self.assertEqual(set(gear), {"chest", "mainhand", "offhand"})
+        self.assertEqual(gear["chest"]["id"], "elytra")
+        self.assertEqual(gear["offhand"]["id"], "shield")
+        self.assertEqual(gear["mainhand"]["id"], "diamond_pickaxe")
+        self.assertNotIn("Slot", gear["mainhand"])
+        gear["chest"].clear()
+        gear["mainhand"]["components"]["custom_data"]["ids"][0] = 99
+        self.assertEqual(nbt.encode(player), before)
+        self.assertEqual(save.player_equipment()["mainhand"]["components"]["damage"], 12)
+
+    def test_older_player_in_a_newer_world(self):
+        player = self.save._load_player()
+        player.update(parse_snbt("""{
+            DataVersion:4311,Inventory:[
+                {Slot:100b,id:boots},{Slot:101b,id:leggings},{Slot:102b,id:elytra},
+                {Slot:103b,id:helmet},{Slot:-106b,id:shield},{Slot:0b,id:apple},
+                {Slot:0b,id:bow,Count:1b,tag:{Damage:47}},{Slot:1b,id:arrow}],
+            equipment:{chest:{id:iron_chestplate}}
+        }"""))
+        gear = self.save.player_equipment()
+        self.assertEqual({k: v["id"] for k, v in gear.items()}, {
+            "mainhand": "bow", "offhand": "shield", "chest": "elytra",
+            "head": "helmet", "legs": "leggings", "feet": "boots"})
+        self.assertEqual(gear["mainhand"]["tag"]["Damage"], 47)
+        player["SelectedItemSlot"] = TagInt(8)
+        self.assertNotIn("mainhand", self.save.player_equipment())
+
+    def test_player_equipment_empty_and_invalid(self):
+        self.assertEqual(self.save.player_equipment(), {})
+        for fields in ("SelectedItemSlot:9", "Inventory:{}", "Inventory:[1]",
+                       "Inventory:[{Slot:256,id:stone}]", "equipment:1",
+                       "equipment:{head:1}", "equipment:{feet:{id:5}}",
+                       "equipment:{chest:{id:elytra,count:bad}}"):
+            with self.subTest(fields=fields), self.assertRaises(NBTError):
+                MinecraftSave.equipment_from_player(parse_snbt("{" + fields + "}"))
+
     def test_position_is_global_and_exact(self):
         self.assertEqual(self.save.player_position(), (8.5, 70.0, 8.5))
 

@@ -4486,6 +4486,520 @@ def table_dump():
 # --------------------------------------------------------------------------
 
 
+def player_equipment_cases():
+    """Read each player as the single player of the same 26.2 world.
+
+    Exercise both sides of PlayerEquipmentFix, including a player moved
+    to the new directory without upgrading the contents of the file.
+    """
+    from fixtures import FIXTURE_PLAYER_UUID
+    from heaton_voxel.world import MinecraftSave
+
+    inputs = [
+        "{}",
+        """{DataVersion:4311, SelectedItemSlot:8,
+            Inventory:[{Slot:100b,id:iron_boots},{Slot:101b,id:iron_leggings},
+            {Slot:102b,id:elytra},{Slot:103b,id:iron_helmet},{Slot:-106b,id:shield},
+            {Slot:0b,id:stone},{Slot:8b,id:diamond_sword,Count:1b,tag:{Damage:3}}],
+            equipment:{chest:{id:diamond_chestplate}}}""",
+        """{DataVersion:4312, SelectedItemSlot:2,
+            Inventory:[{Slot:2b,id:apple},{Slot:102b,id:elytra},{Slot:103b,id:iron_helmet},
+            {Slot:2b,id:bow,count:1,components:{'minecraft:damage':32}}],
+            equipment:{head:{id:air},feet:{id:leather_boots,count:0},
+            legs:{id:diamond_leggings},chest:{id:leather_chestplate,
+            components:{'minecraft:dyed_color':65280}},offhand:{id:shield},
+            mainhand:{id:stone}}}""",
+        """{DataVersion:4903,SelectedItemSlot:3,Inventory:[{Slot:4b,id:bow}],
+            EnderItems:[{Slot:3b,id:arrow}],SelectedItem:{id:shield},
+            equipment:{mainhand:{id:apple},chest:{id:elytra}}}""",
+        "{Inventory:[{id:apple},{Slot:102b,id:elytra}]}",
+        "{equipment:{head:{id:turtle_helmet}},Inventory:[{Slot:100b,id:iron_boots}]}",
+        "{SelectedItemSlot:9}", "{Inventory:[1]}", "{equipment:{head:1}}",
+    ]
+    cases = []
+    target = f"players/data/{FIXTURE_PLAYER_UUID}.dat"
+    with tempfile.TemporaryDirectory(prefix="conformance-player-") as world:
+        region = os.path.join(world, "dimensions", "minecraft", "overworld", "region")
+        os.makedirs(region)
+        shutil.copyfile(os.path.join(_HERE, "level.dat"), os.path.join(world, "level.dat"))
+        os.makedirs(os.path.join(world, "players", "data"))
+        for text in inputs:
+            # Keep the input's key order for byte comparisons. Printing
+            # it back as SNBT would sort the keys inside each stack.
+            text = " ".join(text.split())
+            player = parse_snbt(text)
+            with open(os.path.join(world, target), "wb") as handle:
+                handle.write(gzip.compress(encode(player)))
+            save = MinecraftSave.load(world)
+            try:
+                gear = encode(save.player_equipment()).hex()
+            except nbt.NBTError:
+                gear = None
+            cases.append({"player": text, "equipment": gear})
+    return {"player_target": target, "cases": cases}
+
+
+def player_inventory_cases():
+    """Apply slot edits to a real player file. A null stack clears a slot.
+
+    Cases straddle both the change from Count to count and the move to
+    separate equipment. Compare the entire player, including keys the
+    inventory editor never presents. Each case gives the player record,
+    selected slot, carried edits and ender chest edits. A null change
+    result means refusal.
+    """
+    from fixtures import FIXTURE_PLAYER_UUID
+    from heaton_voxel.world import MinecraftSave
+
+    # Keep the SNBT key order so a changed stack with Slot in the middle
+    # and a stack with the default slot omitted can exercise both encodings.
+    inputs = [
+        ("""{DataVersion:4903,SelectedItemSlot:2,
+            Inventory:[{id:apple,count:3},{id:bread,Slot:35b,count:2},
+            {Slot:2b,id:torch},{Slot:61b,id:'mod:kept'}],
+            equipment:{head:{id:iron_helmet},chest:{id:elytra},other:{kept:1b}},
+            EnderItems:[{Slot:2b,id:stone}]}""", 8,
+         {0: "{id:apple,count:7}", 2: None, 8: "{id:diamond_sword}",
+          35: "{id:bread,count:5}", 103: None, 150: "{id:shield}"}, {}),
+        ("{DataVersion:4312,Inventory:[]}", 0,
+         {102: "{id:elytra,components:{'minecraft:damage':12}}",
+          100: "{id:iron_boots}", 9: "{id:stone,count:64}"}, {}),
+        ("{DataVersion:4311,Inventory:[{Slot:102b,id:elytra},{Slot:7b,id:bow}]}",
+         7, {102: None, 101: "{id:diamond_leggings}", 150: "{id:torch,count:12}"}, {}),
+        ("{DataVersion:3817,Inventory:[{Slot:-106b,id:torch,Count:5b}]}",
+         0, {150: None, 1: "{id:bow,Count:1b,tag:{Damage:17}}"}, {}),
+        ("{DataVersion:4903}", 4, {}, {}),
+        ("{DataVersion:4903}", 0, {}, {}),
+        ("{DataVersion:3818}", 2, {0: "{id:torch,Count:3b}"}, {}),
+        ("{DataVersion:4903}", 0, {9: "{id:stone}", 150: "{id:shield,count:0}"}, {}),
+        ("{Inventory:[{Slot:5b,id:apple},{Slot:5b,id:stone}]}", 1, {5: None}, {}),
+        ("""{DataVersion:5136,SelectedItemSlot:3,Inventory:[{Slot:3b,id:apple}],
+            EnderItems:[{id:emerald,count:4},{id:bow,Slot:26b,components:{damage:17}},
+            {Slot:81b,id:'mod:kept'},{Slot:3b,id:diamond}]}""", 3, {},
+         {0: "{id:emerald,count:10}", 3: None, 26: "{id:bow,components:{damage:8}}",
+          5: "{id:gold_ingot}", 1: "{id:torch}"}),
+        ("""{DataVersion:4903,Inventory:[{Slot:0b,id:apple,count:2}],
+            EnderItems:[{Slot:0b,id:bow,components:{custom_data:{n:[I;1,2]}}}]}""",
+         0, {0: "{id:bow,components:{custom_data:{n:[I;1,2]}}}"}, {0: "{id:apple,count:2}"}),
+        ("{DataVersion:3817}", 0, {}, {26: "{id:bow,Count:1b,tag:{Damage:4}}"}),
+        ("{DataVersion:4903,EnderItems:[{Slot:17b,id:diamond}]}", 0, {}, {17: None}),
+        ("{DataVersion:4903,EnderItems:[]}", 0, {}, {}),
+        ("{DataVersion:4903}", 1, {1: "{id:bread}"}, {27: "{id:stone}"}),
+        ("{DataVersion:4903}", 2, {2: "{id:bread}"}, {0: "{id:stone,count:0}"}),
+        ("{EnderItems:[{Slot:5b,id:apple},{Slot:5b,id:stone}]}", 1, {1: "{id:bow}"}, {5: None}),
+    ]
+    cases = []
+    target = f"players/data/{FIXTURE_PLAYER_UUID}.dat"
+    with tempfile.TemporaryDirectory(prefix="conformance-inventory-") as world:
+        os.makedirs(os.path.join(world, "dimensions", "minecraft", "overworld", "region"))
+        shutil.copyfile(os.path.join(_HERE, "level.dat"), os.path.join(world, "level.dat"))
+        path = os.path.join(world, target)
+        os.makedirs(os.path.dirname(path))
+        for text, selected, edits, chest_edits in inputs:
+            text = " ".join(text.split())
+            original = encode(parse_snbt(text))
+            with open(path, "wb") as handle:
+                handle.write(gzip.compress(original))
+            save = MinecraftSave.load(world)
+            before = save.player_inventory()
+            after = before.copy()
+            after.selected_slot = selected
+            for slots, changes in ((after.slots, edits), (after.ender_chest, chest_edits)):
+                for slot, stack in changes.items():
+                    if stack is None:
+                        del slots[slot]
+                    else:
+                        slots[slot] = parse_snbt(stack)
+            record = save.begin_edit()
+            try:
+                changed = save.set_player_inventory(before, after)
+            except nbt.NBTError:
+                changed = None
+            record.complete()
+            if record.changed != bool(changed):
+                raise AssertionError("inventory result disagrees with history")
+            if changed:
+                try:
+                    save.set_player_inventory(before, before)
+                except nbt.NBTError:
+                    pass
+                else:
+                    raise AssertionError("accepted a stale player inventory")
+                record.undo()
+                if save.save() or encode(NBT.load(path).root) != original:
+                    raise AssertionError("inventory undo left a change")
+                record.redo()
+            save.save()
+            cases.append({
+                "player": text, "selected_before": before.selected_slot,
+                "slots_before": {str(i): to_snbt(item) for i, item in before.slots.items()},
+                "chest_before": {str(i): to_snbt(item) for i, item in before.ender_chest.items()},
+                "select": selected, "edit": {str(i): item for i, item in edits.items()},
+                "chest_edit": {str(i): item for i, item in chest_edits.items()},
+                "changed": changed, "player_after": encode(NBT.load(path).root).hex(),
+            })
+    return {"player_target": target, "cases": cases}
+
+
+def container_inventory_cases():
+    """Replay slot edits on real terrain, including one cross-chunk chest.
+    Compare entire chunks so block states and unrelated tags count too.
+    """
+    from heaton_voxel.world import MinecraftSave
+
+    at = (-384, 72, 18)
+    cases = []
+    with tempfile.TemporaryDirectory(prefix="conformance-containers-") as world:
+        region = os.path.join(world, "dimensions", "minecraft", "overworld", "region")
+        os.makedirs(region)
+        shutil.copyfile(os.path.join(_HERE, "r.-1.0.mca"), os.path.join(region, "r.-1.0.mca"))
+        shutil.copyfile(os.path.join(_HERE, "level.dat"), os.path.join(world, "level.dat"))
+        for blocks, edits in [
+            ([("barrel", "{Items:[{id:bread,count:2},{id:apple,Slot:5b},{Slot:50b,id:modded}],Lock:'L'}")],
+             {0: "{id:bread,count:6}", 5: None, 26: "{id:torch,count:9}"}),
+            ([("chest[type=right,facing=north]", "{Items:[{Slot:2b,id:bow,components:{damage:3}}]}"),
+              ("chest[type=left,facing=north]", "{Items:[{Slot:0b,id:diamond}]}")],
+             {2: None, 53: "{id:bow,components:{damage:3}}"}),
+            ([("waxed_copper_chest", None)], {25: "{id:apple}"}),
+            ([("trapped_chest", "{LootTable:'minecraft:chests/simple_dungeon',LootTableSeed:42L,Items:[{id:stale}]}")],
+             {1: "{id:bread}"}),
+            ([("lime_shulker_box", None)], {1: "{id:red_shulker_box}"}),
+            ([("hopper", None)], {5: "{id:coal}"}),
+            ([("crafter", "{disabled_slots:[I;2,3]}")], {3: "{id:stone}"}),
+            ([("brewing_stand", None)], {2: "{id:glass_bottle}"}),
+            ([("chiseled_bookshelf", None)], {4: "{id:book}"}),
+            ([("decorated_pot", "{item:{id:brick},sherds:['one','two']}")], {0: None}),
+            ([("soul_campfire", None)], {1: "{id:potato}"}),
+            ([("furnace", "{Items:[{Slot:1b,id:coal}],lit_time_remaining:22}")], {}),
+            ([("smoker", "{Items:[],cooking_total_time:0s,cooking_time_spent:0s}")],
+             {0: "{id:chicken,count:3}"}),
+        ]:
+            save = MinecraftSave.load(world)
+            dim = save.dimension()
+            setup = []
+            x, y, z = at
+            for i, (state, fields) in enumerate(blocks):
+                name = "minecraft:" + state
+                assert save.set_block(x - i, y, z, name)
+                data = dim.chunk((x - i) >> 4, z >> 4).data
+                entries = TagList(element_type=nbt.TAG_COMPOUND)
+                if fields:
+                    tag = parse_snbt(fields)
+                    tag["id"] = TagString(name.split("[")[0])
+                    tag.update(x=TagInt(x - i), y=TagInt(y), z=TagInt(z))
+                    entries.append(tag)
+                data["block_entities"] = entries
+                setup.append([name, to_snbt(entries[0]) if fields else None])
+                if fields:
+                    # Both ports start from the key order of the portable input.
+                    entries[0] = parse_snbt(setup[-1][1])
+
+            def digests():
+                return [hashlib.sha256(encode(dim.chunk((x - i) >> 4, z >> 4).data)).hexdigest()
+                        for i in range(len(blocks))]
+
+            before = save.container_inventory(x + 1 - len(blocks), y, z)
+            after = before.copy()
+            for index, item in edits.items():
+                if item is None:
+                    del after.slots[index]
+                else:
+                    after.slots[index] = parse_snbt(item)
+            original = digests()
+            record = save.begin_edit()
+            try:
+                changed = save.set_container_inventory(before, after)
+            except nbt.NBTError:
+                changed = None
+            record.complete()
+            assert record.changed == bool(changed)
+            if changed:
+                record.undo()
+                assert digests() == original
+                record.redo()
+            cases.append({
+                "blocks": setup, "capacity": before.capacity, "locked": bool(before.read_only_reason),
+                "before": {str(k): to_snbt(v) for k, v in before.slots.items()},
+                "edit": {str(k): v for k, v in edits.items()},
+                "changed": changed, "after": digests(),
+            })
+    return {"at": list(at), "cases": cases}
+
+
+def cargo_cases():
+    """Compare stored entities and nested item stacks byte for byte."""
+    from heaton_voxel.world import MinecraftSave, NestedInventory
+
+    def edit(draft, changes):
+        for index, text in changes.items():
+            if text is None:
+                del draft.slots[index]
+            else:
+                draft.slots[index] = parse_snbt(text)
+
+    def case(text, version, before, changes):
+        return {"input": text, "version": version, "capacity": before.capacity,
+                "locked": bool(before.read_only_reason),
+                "before": {str(k): to_snbt(v) for k, v in before.slots.items()},
+                "edit": {str(k): v for k, v in changes.items()}}
+
+    vehicles, mobs = [], []
+    with tempfile.TemporaryDirectory(prefix="conformance-cargo-") as world:
+        region = os.path.join(world, "dimensions", "minecraft", "overworld", "region")
+        os.makedirs(region)
+        shutil.copyfile(os.path.join(_HERE, "level.dat"), os.path.join(world, "level.dat"))
+        shutil.copyfile(os.path.join(_HERE, "r.-1.0.mca"), os.path.join(region, "r.-1.0.mca"))
+
+        def entity_case(version, name, fields, changes, *, mob=False, chest=None):
+            text = ('{id:"minecraft:' + name + '",UUID:[I;1,2,3,4],Pos:[-399.5d,72d,18d],' + fields + '}')
+            save = MinecraftSave.load(world)
+            file = save.dimension().entity_chunk(-25, 1, create=True, data_version=version)
+            entity = parse_snbt(text)
+            file.data["Entities"].append(entity)
+            before = save.mob_inventory(entity) if mob else save.vehicle_inventory(entity)
+            draft = before.copy()
+            if chest is not None:
+                draft.has_chest = chest
+            edit(draft, changes)
+            record = save.begin_edit()
+            try:
+                write = save.set_mob_inventory if mob else save.set_vehicle_inventory
+                changed = write(before, draft) is not None
+            except nbt.NBTError:
+                changed = None
+            record.complete()
+            assert record.changed == bool(changed)
+            if changed:
+                record.undo()
+                assert encode(save.copy_entity(entity)) == encode(entity)
+                record.redo()
+            stored = save.dimension().entity_chunk(-25, 1).data["Entities"][0]
+            sample = dict(case(text, version, before, changes), changed=changed, after=encode(stored).hex())
+            if mob:
+                # chest_after is the requested state, even on a refused removal.
+                sample.update(equipment_slots=list(before.equipment_slots), chest_before=before.has_chest,
+                              chest_after=draft.has_chest, strength=before.strength, ordered=before.ordered)
+            return sample
+
+        for version, name, fields, changes in [
+            (4903, "chest_minecart", "Items:[{id:apple,count:4},{Slot:26b,id:torch}]",
+             {0: None, 26: "{id:torch,count:8}", 3: "{id:bread}"}),
+            (4903, "hopper_minecart", "Enabled:0b", {4: "{id:iron_ingot,count:5}"}),
+            (5136, "bamboo_chest_raft", "Items:[{Slot:3b,id:iron_ingot}],Passengers:[{id:pig,Pos:[-399.5d,73d,18d]}]",
+             {26: "{id:diamond}"}),
+            (5136, "oak_chest_boat", "LootTable:deferred,LootTableSeed:1L", {0: "{id:bow}"}),
+            (3817, "chest_boat", "Type:oak", {0: "{id:bow,Count:1b,tag:{Damage:9}}"}),
+            (4903, "hopper_minecart", "Items:[]", {5: "{id:coal}"}),
+            (4903, "chest_minecart", "Items:[{id:apple}]", {}),
+        ]:
+            vehicles.append(entity_case(version, name, fields, changes))
+
+        # Equipment occupies the first slots of a mob draft. Pack animals
+        # carry sparse Items, while InventoryCarrier mobs store a dense list.
+        for version, name, fields, changes, chest in [
+            (5136, "horse", "Tame:1b,Variant:257,equipment:{body:{id:iron_horse_armor},"
+             "mainhand:{id:stick}},drop_chances:{body:0.5f},Passengers:[{id:pig,Pos:[-399.5d,73d,18d]}]",
+             {0: "{id:saddle}", 1: "{id:diamond_horse_armor,components:{custom_data:{keep:1b}}}"}, None),
+            (5136, "horse", "Tame:1b", {0: "{id:saddle}", 1: "{id:iron_chestplate}"}, None),
+            (5136, "zombie_horse", "equipment:{saddle:{id:saddle}}", {0: None, 1: "{id:golden_horse_armor}"}, None),
+            (4903, "donkey", "ChestedHorse:0b,Tame:1b",
+             {0: "{id:saddle}", 1: "{id:apple,count:2}", 15: "{id:blue_shulker_box,components:{"
+              "container:[{slot:23,item:{id:diamond}}]}}"}, True),
+            (4903, "donkey", "ChestedHorse:0b", {1: "{id:bread}"}, None),
+            (5136, "mule", "ChestedHorse:1b,Items:[{Slot:0b,id:apple}]", {}, False),
+            (5136, "mule", "ChestedHorse:1b,Items:[{Slot:14b,id:bread}]", {15: None}, False),
+            (5136, "llama", "ChestedHorse:1b,Strength:2,Items:[{Slot:5b,id:hay_block}]",
+             {0: "{id:light_blue_carpet}", 1: "{id:wheat,count:16}", 6: None}, None),
+            (5136, "llama", "ChestedHorse:1b,Strength:2", {7: "{id:wheat}"}, None),
+            (4903, "trader_llama", "Strength:3,ChestedHorse:1b,equipment:{body:{id:red_carpet}}",
+             {0: None, 9: "{id:emerald}"}, None),
+            (5136, "villager", "Inventory:[{id:bread,count:5},{id:carrot}],Xp:9",
+             {0: None, 7: "{id:potato,count:4}"}, None),
+            (5136, "wandering_trader", "DespawnDelay:100,Inventory:[]", {7: "{id:emerald}"}, None),
+            (5136, "allay", "equipment:{mainhand:{id:apple}},Inventory:[{id:apple,count:2}]",
+             {0: "{id:stick}", 1: "{id:stick,count:8}"}, None),
+            (5136, "pillager", "equipment:{mainhand:{id:crossbow}},Inventory:[]",
+             {1: "{id:shield}", 6: "{id:arrow,count:32}"}, None),
+            (4903, "piglin", "Inventory:[{id:gold_ingot}],equipment:{head:{id:golden_helmet}}",
+             {4: "{id:golden_sword}", 13: "{id:gold_nugget,count:3}"}, None),
+            (4903, "horse", "equipment:{saddle:{id:saddle}}", {}, None),
+            (4435, "happy_ghast", "equipment:{body:{id:lime_harness}}", {0: "{id:orange_harness}"}, None),
+            (4300, "horse", "saddle:{id:saddle},body_armor_item:{id:iron_horse_armor}",
+             {0: None, 1: "{id:golden_horse_armor}"}, None),
+            (3817, "horse", "SaddleItem:{id:saddle,Count:1b}",
+             {0: None, 1: "{id:iron_horse_armor,Count:1b}"}, None),
+            (3808, "mule", "ChestedHorse:1b,Items:[{Slot:2b,id:apple,Count:5b}]",
+             {1: None, 15: "{id:bow,Count:1b,tag:{Damage:9}}"}, None),
+            (3700, "llama", "ChestedHorse:1b,Strength:1,DecorItem:{id:red_carpet,Count:1b}",
+             {0: "{id:blue_carpet,Count:1b}", 3: "{id:wheat,Count:8b}"}, None),
+        ]:
+            mobs.append(entity_case(version, name, fields, changes, mob=True, chest=chest))
+
+    sizes = {"minecraft:apple": 64, "minecraft:ender_pearl": 16, "minecraft:stone": 64}
+    nested = []
+    for version, text, changes in [
+        (5136, "{id:blue_shulker_box,components:{'minecraft:container':[{slot:26,item:{id:torch,count:6},keep:1b},"
+         "{slot:0,item:apple}],'minecraft:custom_data':{saved:[I;1,2]}}}",
+         {26: "{id:apple,count:9}", 4: "{id:bow,components:{damage:7}}"}),
+        (5136, "{id:shulker_box}", {1: "{id:red_shulker_box}"}),
+        (4903, "{id:chest,count:8,components:{container:[{slot:1,item:{id:apple}}]}}", {1: None}),
+        (4903, "{id:chest,components:{'minecraft:container_loot':{loot_table:pending}}}", {0: "{id:stone}"}),
+        (4903, "{id:chest_minecart}", {3: "{id:torch}"}),
+        (4066, "{id:dark_oak_chest_boat}", {26: "{id:torch}"}),
+        (4067, "{id:bamboo_chest_raft}", {26: "{id:torch}"}),
+        (4903, "{id:stone,components:{container:[]}}", {255: "{id:apple}"}),
+        (3817, "{id:shulker_box,Count:1b,tag:{BlockEntityTag:{Items:[{Slot:2b,id:bow,Count:1b}]}}}",
+         {2: None, 26: "{id:stone,Count:6b}"}),
+        (3817, "{id:bundle,Count:1b,tag:{Items:[{id:stone,Count:2b}]}}", {0: None}),
+        (5136, "{id:'minecraft:bundle',components:{'minecraft:bundle_contents':[{id:apple,count:48}]}}",
+         {4: "{id:ender_pearl,count:4}"}),
+        (5136, "{id:blue_bundle}", {2: "{id:ender_pearl,count:17}"}),
+        (5136, "{id:bundle}", {0: "{id:bundle,components:{bundle_contents:[{id:apple,count:8}]}}",
+                              1: "{id:apple,count:53}"}),
+        (5136, "{id:bundle}", {0: "{id:apple,count:3,components:{max_stack_size:3}}"}),
+        (5136, "{id:bundle}", {0: "{id:apple,components:{'!max_stack_size':{}}}", 1: "{id:stone}"}),
+        (5136, "{id:bundle}", {0: "{id:bundle,components:{'!minecraft:bundle_contents':{}}}", 1: "{id:stone}"}),
+        (5136, "{id:bundle}", {0: "{id:bee_nest,components:{bees:[{}]}}", 1: "{id:stone}"}),
+    ]:
+        original = parse_snbt(text)
+        before = NestedInventory.read(original, version)
+        draft = before.copy()
+        edit(draft, changes)
+        try:
+            updated = before.with_contents(draft, max_stack_size=sizes.get)
+        except nbt.NBTError:
+            updated = None
+        assert encode(original) == encode(parse_snbt(text))
+        nested.append(dict(case(text, version, before, changes), bundle=before.is_bundle,
+                           after=None if updated is None else encode(updated).hex()))
+    return {"vehicles": vehicles, "mobs": mobs, "sizes": sizes, "nested": nested}
+
+
+def block_detail_cases():
+    from heaton_voxel.world import BlockDetails, DetailRow
+    from fixtures.extra_cases import extra_cases
+
+    cases = []
+
+    def check(state, source, changes, add=(), version=5136):
+        before = encode(source)
+        d = BlockDetails.read(state, source, version, beacon_levels=4)
+        fields = d.fields.copy()
+        rows = [(r.id, r.value) for r in d.rows]
+        assert encode(d.build()[1]) == before
+        d.fields.update(changes)
+        d.rows.extend(DetailRow(k, v) for k, v in add)
+        changed, tag = d.build()
+        assert before == encode(source)
+        assert d.matches(source)
+        cases.append({"state": str(state), "source": before.hex(), "version": version, "kind": d.kind,
+                      "storage_id": None if d.kind in ("book", "shield") else d.block_entity_id,
+                      "fields": fields, "rows": rows, "changes": changes, "add": add,
+                      "result": str(changed), "tag": encode(tag).hex()})
+
+    def edit(name, raw, changes, add=()):
+        check(BlockState.parse("minecraft:" + name), parse_snbt(raw), changes, add)
+
+    edit("oak_sign[rotation=4]", '{front_text:{messages:[{text:"Hi",bold:1b},{text:"here"},{text:""},{text:"!"}]},x:12}',
+         dict(front1="Welcome", front_glow="true", back0="Exit", back_color="red", waxed="true"))
+    edit("red_wall_banner[facing=south]", '{patterns:[{pattern:"minecraft:cross",color:"white",k:2}]}',
+         dict(base="black"), [("minecraft:border", "orange")])
+    edit("shield", '{id:"minecraft:shield",count:1}', dict(base="blue"), [("minecraft:globe", "yellow")])
+    edit("shield", '{id:"minecraft:shield",components:{base_color:"red",banner_patterns:[]}}',
+         dict(base="green"), [("minecraft:bricks", "cyan")])
+    edit("spawner", '{}', dict(count="2"))
+    edit("spawner", '{}', dict(entity="minecraft:pig"))
+    edit("spawner", '{SpawnData:{entity:{id:"minecraft:cow",Health:5f}},SpawnPotentials:'
+         '[{weight:2,data:{entity:{id:"minecraft:cow"},custom_spawn_rules:{}}}]}',
+         dict(entity="minecraft:pig", count="2", range="6", min_delay="60"), [("minecraft:pig", "3")])
+    edit("command_block[facing=up]", '{LastOutput:{text:"a",extra:["b","c"]}}',
+         dict(mode="repeating", auto="true", conditional="true", command="say Hello"))
+    edit("beacon", '{Levels:4,lock:{}}', dict(primary="minecraft:haste", secondary="minecraft:regeneration", name="Home"))
+    for extra in extra_cases():
+        check(*extra)
+    return cases
+
+
+def entity_edit_case():
+    """Two pastes of one pig with a rider. Only their own two UUIDs may
+    change. A leash goes out of the pair and a second one stays inside it.
+    Replace the two random IDs in the clipboard result by stable names
+    only after checking that they are fresh in each copy.
+    """
+    from heaton_voxel.world import MinecraftSave
+
+    with tempfile.TemporaryDirectory(prefix="conformance-entities-") as world:
+        region = os.path.join(world, "dimensions", "minecraft", "overworld", "region")
+        os.makedirs(region)
+        for name, directory in (("r.-1.0.mca", region), ("level.dat", world)):
+            shutil.copyfile(os.path.join(_HERE, name), os.path.join(directory, name))
+        save = MinecraftSave.load(world)
+        source = (-400, 72, 18)
+        at, to, missing = (-446, 66, 226), (-383, 80, 21), (-430, 70, 225)
+        pig = _world_entity(
+            "minecraft:pig", -399.75, 72.0, 18.5, 1, Health=TagFloat(6.0),
+            leash=TagCompound({"UUID": TagIntArray([7, 8, 9, 3])}),
+            Passengers=TagList([_world_entity(
+                "minecraft:chicken", -399.75, 72.875, 18.5, 2,
+                leash=TagCompound({"UUID": TagIntArray([7, 8, 9, 1])}),
+            )], element_type=nbt.TAG_COMPOUND),
+        )
+        chunk = save.dimension().entity_chunk(
+            source[0] >> 4, source[2] >> 4, create=True, data_version=_FIXTURE_DATA_VERSION)
+        chunk.data["Entities"].append(pig)
+        original = to_snbt(pig)
+        copy = save.copy_entity(pig)
+        schematic = Schematic.from_save(save, source, source, entities=True)
+        schematic[0, 0, 0] = "minecraft:structure_void"
+        first = save.paste_entity(copy, at)
+        schematic.paste(save, at, anchor="min")
+        used = {to_snbt(e["UUID"]) for e in (pig, pig["Passengers"][0], pig["leash"])}
+
+        def normalized(tag):
+            text = to_snbt(tag)
+            for member, name in ((tag, "$root"), (tag["Passengers"][0], "$rider")):
+                identity = to_snbt(member["UUID"])
+                if identity in used:
+                    raise AssertionError("entity paste reused an identity")
+                used.add(identity)
+                text = text.replace(identity, name)
+            return text
+
+        clones = [normalized(tag) for *_, tag in save.entities_in(at, at).entities]
+        if len(clones) != 2 or clones[0] != clones[1] or to_snbt(copy) != original:
+            raise AssertionError("schematic and single-entity paste disagree")
+        if encode(first) != encode(save.entities_in(at, at).entities[0][-1]):
+            raise AssertionError("paste did not return the stored entity")
+
+        draft = save.copy_entity(copy)
+        draft["Health"] = TagFloat(12.5)
+        updated = save.update_entity(copy, draft)
+        for write, args in ((save.delete_entity, (copy,)), (save.move_entity, (updated, missing))):
+            try:
+                write(*args)
+            except nbt.NBTError:
+                continue
+            raise AssertionError(f"{write.__name__} should have refused")
+        record = save.begin_edit()
+        moved = save.move_entity(updated, to)
+        record.complete()
+        record.undo()
+        if save.entities_in(to, to).entities or encode(save.copy_entity(updated)) != encode(draft):
+            raise AssertionError("undo did not restore the edited entity")
+        record.redo()
+        local = Schematic.from_save(save, to, to, entities=True).rotated(90).entities[0]
+        turned = save.update_entity(moved, local, relative_to=source)
+        save.delete_entity(turned)
+        save.save()
+        fresh = MinecraftSave.load(world)
+        return {
+            "source": source, "at": at, "to": to, "missing": missing,
+            "original": original, "clone": clones[0],
+            "updated": to_snbt(updated), "moved": to_snbt(moved), "turned": to_snbt(turned),
+            "counts_reopened": [len(fresh.entities_in(cell, cell)) for cell in (source, at, to)],
+        }
+
+
 def history_case():
     """Lazy capture, delete undo, and undo across Save use real region bytes."""
     from heaton_voxel.world import MinecraftSave, OVERWORLD
@@ -4514,6 +5028,17 @@ def history_case():
         capture("before")
         save.fill((-400, 90, 20), (-398, 92, 22), "minecraft:gold_block")
         save.set_allow_commands(not save.allow_commands())
+        # A reader takes the pending edit without invalidating the writer's
+        # trees, then reads the copies only after the writer has undone it.
+        dim = save.dimension(OVERWORLD)
+        live = dim.chunk(-25, 1)
+        tree = live.data
+        level = save.level.snapshot()
+        region = dim.region(-1, 0).snapshot()
+        result["snapshot"] = {
+            "live_tree": live.loaded and live.data is tree,
+            "lazy": all(not chunk.loaded for chunk in region),
+        }
         edit.complete()
         capture("edited")
         deletion = save.begin_edit()
@@ -4525,10 +5050,23 @@ def history_case():
         save.save()
         edit.undo()
         capture("undo_after_save")
+        copied = region.chunk(7, 1)
+        result["snapshot"].update({
+            "chunk": sha256(encode(copied.data, copied.data_name)),
+            "level": sha256(encode(level.root, level.root_name)),
+        })
         save.save()
         with open(region_path, "rb") as handle:
             result["restored_region"] = sha256(handle.read())
-        edit.redo()
+        # The region comes before level.dat. A change to the latter must
+        # prevent restoring either file of the preview.
+        conflict = save.begin_edit()
+        save.set_allow_commands(not save.allow_commands())
+        conflict.complete()
+        result["stale_redo"] = edit.try_redo()
+        capture("refused_preview")
+        conflict.undo()
+        result["fresh_redo"] = edit.try_redo()
         capture("redone")
         # Chunks built from nothing, in a region file the world lacks: the
         # record names that file, and taking them back leaves none behind.
@@ -4624,6 +5162,12 @@ def build_corpus():
             "region.json": dump_json(region_expectations()),
             "world.json": dump_json(world_samples()),
             "world_edits.json": dump_json(world_edit_script()),
+            "block_details.json": dump_json(block_detail_cases()),
+            "entity_edits.json": dump_json(entity_edit_case()),
+            "player_equipment.json": dump_json(player_equipment_cases()),
+            "player_inventory.json": dump_json(player_inventory_cases()),
+            "container_inventory.json": dump_json(container_inventory_cases()),
+            "cargo.json": dump_json(cargo_cases()),
             "modern.json": dump_json(modern_cases()),
             "v26_4.json": dump_json(v26_4_cases()),
             "legacy.json": dump_json(legacy_cases()),
