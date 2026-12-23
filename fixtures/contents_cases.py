@@ -30,11 +30,16 @@ the text the game is given is what the code writes:
   game gives one, each at its cell with a placeholder ``UUID``; the game is
   given :func:`entity_given`, ``{id}`` with the placement and the intent,
   and for ``villager.kept`` a profession and a turn the game moves in play
-  laid over them. Every entity kind has an empty case, from which its
-  template is read -- a painting's the case of any variant, since it never
-  holds none, its template read less the variant it was given, and a
-  villager's the plains villager's, read less the ``CanPickUpLoot`` every
-  one is written with (``contents._ALWAYS_INTENT``);
+  laid over them; and the animals of ``contents.LIVESTOCK``
+  (:data:`LIVESTOCK_CASES`): a chicken of each variant, a chick and one
+  laying at the most wait the game draws, a cow of each variant and a
+  calf, a sheep of each of the sixteen colors, a shorn one and a lamb.
+  Every entity kind has an empty case, from which its template is read --
+  a painting's the case of any variant, since it never holds none, its
+  template read less the variant it was given, a villager's the plains
+  villager's, read less the ``CanPickUpLoot`` every one is written with,
+  and an animal's its first case, each of which is empty, read less all
+  its kind always writes (``contents._ALWAYS_INTENT``);
 * :data:`WITNESSES` -- hand-written SNBT the code would refuse to build,
   each showing the game doing what a refusal guards against: dropping a
   key it does not read, an item it lacks and a slot past the container (a
@@ -43,7 +48,11 @@ the text the game is given is what the code writes:
   one of five items in a frame, and turning a frame's item nine eighths as
   one, a villager of a type it lacks read as plains without a word, and one
   given no ``CanPickUpLoot`` holding ``0b``, so that it picks nothing up,
-  and a lectern moving a page past its book to its last, and keeping
+  a chicken stored with no ``variant`` loaded as the temperate, so that
+  every chicken and cow is written with its own -- and none of a
+  chicken's ``EggLayTime``, which the game draws at random where none is
+  stored, so that its save is no exact value -- and a lectern moving a
+  page past its book to its last, and keeping
   a written book not resolved as it was given, since the probe loads a
   block entity with no ``ServerLevel``, where ``resolveBook`` does nothing
   (``LecternBlockEntity``, javap, 26.3), and a dispenser's rocket losing a
@@ -105,11 +114,14 @@ from types import MappingProxyType
 from typing import Callable, NamedTuple
 
 from heaton_voxel.craft.contents import (
+    ANIMAL_VARIANTS,
     ENTITY_KINDS,
     FIREWORK_COLORS,
     FIREWORK_FLIGHTS,
     FIREWORK_SHAPES,
     KINDS,
+    LIVESTOCK,
+    SHEEP_COLORS,
     Book,
     Contents,
     Fireworks,
@@ -309,6 +321,7 @@ _FRAME_UUID = (1, 2, 3, 4)
 _CART_UUID = (5, 6, 7, 8)
 _PAINTING_UUID = (9, 10, 11, 12)
 _VILLAGER_UUID = (13, 14, 15, 16)
+_LIVESTOCK_UUID = (17, 18, 19, 20)
 
 #: The types a villager case is written at, each the game gives a villager
 #: (``biomes.VILLAGER_KINDS``), by its word.
@@ -373,6 +386,49 @@ ENTITY_CASES = (
                _VILLAGER_UUID, laid=_KEPT),
 )
 
+#: The age an animal case is written a baby at: a chick or a calf as a
+#: hatched egg or a breeding makes one, -24000 (``AgeableMob``'s
+#: ``BABY_START_AGE``, javap 26.4.1).
+BABY_AGE = -24000
+
+#: The most a chicken waits to lay as the game draws it, ``nextInt(6000) +
+#: 6000``: what ``chicken.laying`` is written at, beside every other
+#: chicken's least, 6000, so that the game is shown keeping the wait given.
+MOST_WAIT = 11999
+
+#: Every animal case, at ``(3, 64, -5)`` with the placeholder ``UUID``
+#: ``(17, 18, 19, 20)``: a grown chicken of each variant
+#: (``chicken.<variant>``, ``contents.ANIMAL_VARIANTS`` by name), a chick
+#: (``chicken.baby``) and one laying at :data:`MOST_WAIT`
+#: (``chicken.laying``); a grown cow of each variant and a calf; a grown
+#: sheep of each of the sixteen colors (``sheep.<color>``), a shorn white
+#: one (``sheep.shorn``) and a white lamb (``sheep.lamb``). Each writes all
+#: its kind always writes and nothing else, so each is an empty case of its
+#: kind, its template read off the first and held to the rest.
+LIVESTOCK_CASES = (
+    *(EntityCase(f"chicken.{variant.partition(':')[2]}",
+                 lambda variant=variant: Occupant.chicken(variant=variant),
+                 _CELL, _LIVESTOCK_UUID)
+      for variant in ANIMAL_VARIANTS),
+    EntityCase("chicken.baby", lambda: Occupant.chicken(age=BABY_AGE), _CELL,
+               _LIVESTOCK_UUID),
+    EntityCase("chicken.laying", lambda: Occupant.chicken(lays_in=MOST_WAIT), _CELL,
+               _LIVESTOCK_UUID),
+    *(EntityCase(f"cow.{variant.partition(':')[2]}",
+                 lambda variant=variant: Occupant.cow(variant=variant),
+                 _CELL, _LIVESTOCK_UUID)
+      for variant in ANIMAL_VARIANTS),
+    EntityCase("cow.baby", lambda: Occupant.cow(age=BABY_AGE), _CELL, _LIVESTOCK_UUID),
+    *(EntityCase(f"sheep.{color}", lambda color=color: Occupant.sheep(color),
+                 _CELL, _LIVESTOCK_UUID)
+      for color in SHEEP_COLORS),
+    EntityCase("sheep.shorn", lambda: Occupant.sheep(sheared=True), _CELL,
+               _LIVESTOCK_UUID),
+    EntityCase("sheep.lamb", lambda: Occupant.sheep(age=BABY_AGE), _CELL,
+               _LIVESTOCK_UUID),
+)
+ENTITY_CASES += LIVESTOCK_CASES
+
 #: A frame hung on the block north of (3, 64, -5), as a case places one.
 _FRAME_PLACED = ('Facing:3b,Pos:[3.5d,64.5d,-4.96875d],Rotation:[0.0f,0.0f],'
                  'UUID:[I;1,2,3,4],block_pos:[I;3,64,-5]')
@@ -380,6 +436,8 @@ _FRAME_PLACED = ('Facing:3b,Pos:[3.5d,64.5d,-4.96875d],Rotation:[0.0f,0.0f],'
 _CART_PLACED = 'OnGround:1b,Pos:[3.5d,64.0d,-4.5d],UUID:[I;5,6,7,8]'
 #: A villager standing in (3, 64, -5), as a case places one.
 _VILLAGER_PLACED = 'Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;13,14,15,16]'
+#: An animal standing in (3, 64, -5), as a case places one.
+_ANIMAL_PLACED = 'Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;17,18,19,20]'
 
 #: Every witness.
 WITNESSES = (
@@ -424,6 +482,12 @@ WITNESSES = (
             '{' + _VILLAGER_PLACED + ',id:"minecraft:villager"}',
             ("set", "CanPickUpLoot", "0b"),
             "a villager is written with CanPickUpLoot:1b, as the game makes one"),
+    Witness("w.chicken_variant", "entity", None,
+            '{Age:0,CanPickUpLoot:0b,EggLayTime:6000,' + _ANIMAL_PLACED + ',id:"'
+            + LIVESTOCK[0] + '"}',
+            ("set", "variant", '"' + ANIMAL_VARIANTS[1] + '"'),
+            "a chicken and a cow are written with their variant, which the game "
+            "sets to the temperate as it loads one stored with none"),
 )
 
 #: A written book of 15 pages, its pages its own numbers, as a lectern

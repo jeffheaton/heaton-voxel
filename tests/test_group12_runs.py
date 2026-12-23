@@ -74,6 +74,7 @@ from heaton_voxel.craft.build.machines import captured, catalog, proven, stock
 from heaton_voxel.craft.build.machines import proof as machine_proof
 from heaton_voxel.craft.build.machines import scenario as sc
 from heaton_voxel.craft.build.machines.bubbles import BubbleLift
+from heaton_voxel.craft.build.machines.cooker import ChickenCooker
 from heaton_voxel.craft.build.machines.layout import state_text
 from heaton_voxel.craft.build.machines.scenario import FRAMES
 from heaton_voxel.craft.build.machines.streams import ItemStream
@@ -89,6 +90,7 @@ from heaton_voxel.world import OVERWORLD, MinecraftSave
 if __package__:
     from tests import test_bench_machine as bench_tests
     from tests import test_bubble_lift as lift_tests
+    from tests import test_chicken_cooker as cooker_tests
     from tests import test_group3_runs as group3
     from tests import test_item_stream as stream_tests
     from tests import test_probe_machines as probe_tests
@@ -96,6 +98,7 @@ if __package__:
 else:
     import test_bench_machine as bench_tests
     import test_bubble_lift as lift_tests
+    import test_chicken_cooker as cooker_tests
     import test_group3_runs as group3
     import test_item_stream as stream_tests
     import test_probe_machines as probe_tests
@@ -190,11 +193,16 @@ CAPTURED_PY = os.path.join(_ROOT, *pm.CAPTURED_PATH.split("/"))
 #: how many cells each one's first wake changed: every cell of water the
 #: stream's sources do not lay, ``8 n``, the twin's eight; every shaft
 #: source of a lift turned to a column and its head's flow, ``rise + 1``,
-#: the twin's four.
+#: the twin's four; and, since the fourteenth group, the chicken cooker's
+#: trough, its one flow.
 CAPTURE_CHANGES = {"item_stream_1_sources": 8, "item_stream_2_sources": 16,
                    "item_stream_3_sources": 24, "item_stream_1_twin_sources": 8,
                    "bubble_lift_3_capture": 4, "bubble_lift_4_capture": 5,
-                   "bubble_lift_5_capture": 6, "bubble_lift_3_twin_capture": 4}
+                   "bubble_lift_5_capture": 6, "bubble_lift_3_twin_capture": 4,
+                   "chicken_cooker_capture": 1}
+
+#: The rules the family ``captures`` runs, each asked its ``captures()``.
+CAPTURE_RULE_CLASSES = (ItemStream, BubbleLift, ChickenCooker)
 
 
 def _water(level: int) -> str:
@@ -210,8 +218,9 @@ DOWN = "minecraft:bubble_column[drag=true]"
 #: tiled by its step at 1, 2 and 3; the twin's, its source over the well
 #: and its flows running back up; the lift's, its three shaft cells rising
 #: columns and the head's flow at level 1, tiled at rises 3, 4 and 5; and
-#: the twin's, its columns dragging on magma. Keyed by the sources digest
-#: each rule names.
+#: the twin's, its columns dragging on magma; and the fourteenth group's
+#: cooker's trough, its one flow at level 1 beside the source, the rule's
+#: and its twin's alike. Keyed by the sources digest each rule names.
 UNITS = {
     ItemStream.unit(): ("ItemStream", (7, 1, 0), (1, 2, 3), {
         (0, 1, 0): _water(8),
@@ -223,6 +232,7 @@ UNITS = {
         **{(0, up, 0): UP for up in (1, 2, 3)}, (0, 4, 0): _water(1)}),
     BubbleLift.unit(twin=True): ("BubbleLift", None, (), {
         **{(0, up, 0): DOWN for up in (1, 2, 3)}, (0, 4, 0): _water(1)}),
+    ChickenCooker.unit(): ("ChickenCooker", None, (), {(2, 2, 1): _water(1)}),
 }
 
 
@@ -358,7 +368,10 @@ def capture_judgments() -> tuple:
 
 def capture_rule(case_id: str):
     """The circuit the game's capture of ``case_id`` is the water of: the
-    stream of ``n`` units or the lift of a rise, or the twin of either."""
+    stream of ``n`` units or the lift of a rise, or the twin of either, or
+    the chicken cooker, whose twin lays the same water."""
+    if case_id == "chicken_cooker_capture":
+        return ChickenCooker().circuit()
     if case_id == "item_stream_1_twin_sources":
         return ItemStream(1).twin()
     if case_id == "bubble_lift_3_twin_capture":
@@ -371,6 +384,8 @@ def capture_rule(case_id: str):
 
 def capture_sources(case_id: str):
     """The sources circuit the capture of ``case_id`` laid."""
+    if case_id == "chicken_cooker_capture":
+        return ChickenCooker.sources()
     if case_id == "item_stream_1_twin_sources":
         return ItemStream(1).twin_sources()
     if case_id == "bubble_lift_3_twin_capture":
@@ -734,17 +749,19 @@ class CaptureTests(unittest.TestCase):
         self.assertNotIn(pm.CAPTURES, probe_tests.shipped_families())
         self.assertNotIn("captures.json", os.listdir(MACHINES))
         self.assertEqual(pm.CAPTURE_RULES, (("streams", "ItemStream"),
-                                            ("bubbles", "BubbleLift")))
+                                            ("bubbles", "BubbleLift"),
+                                            ("cooker", "ChickenCooker")))
 
     def test_every_capture_is_one_case_of_a_rule_in_eight_frames(self):
         """The fixture holds every capture each rule's ``captures()`` gives
         -- the stream's sources at 1, 2 and 3 units and its twin's, the
-        lift's at rises 3, 4 and 5 and its twin's -- each asked ``capture``
-        in all eight frames, 64 records, each pinned to its sources circuit
+        lift's at rises 3, 4 and 5 and its twin's, and the chicken cooker's
+        trough -- each asked ``capture`` in all eight frames, 72 records,
+        each pinned to its sources circuit
         as the probe compiles it now, not positional, ten copies at
         :data:`CLASSES`."""
         wanted = {(case_id, circuit.layout_digest())
-                  for rule in (ItemStream, BubbleLift)
+                  for rule in CAPTURE_RULE_CLASSES
                   for case_id, circuit, _, _ in rule.captures()}
         self.assertEqual({case_id for case_id, _ in wanted}, set(CAPTURE_CHANGES))
         found = capture_judgments()
@@ -791,17 +808,18 @@ class CaptureTests(unittest.TestCase):
 
     def test_gate_10_finds_nothing_and_its_units_compose_the_shipped_table(self):
         """Gate 10 over the records judged again finds nothing and gives
-        four units -- the stream's and the lift's, each tiled at 1, 2 and 3,
-        and each twin's alone -- and ``compose_captured`` makes of them, at
-        26.4, the shipped ``captured.py`` byte for byte, which reads back as
-        they are; so the table every rule reads is the game's own answer,
-        the line a capture run ends with ``gate 10: 64 captures, 4 units``."""
+        five units -- the stream's and the lift's, each tiled at 1, 2 and 3,
+        each twin's alone, and the cooker's trough alone -- and
+        ``compose_captured`` makes of them, at 26.4.1, the shipped
+        ``captured.py`` byte for byte, which reads back as they are; so the
+        table every rule reads is the game's own answer, the line a capture
+        run ends with ``gate 10: 72 captures, 5 units``."""
         judgments = [judgment for _, _, _, judgment in capture_judgments()]
         faults, units = pm.capture_faults(judgments)
         self.assertEqual(faults, [])
         self.assertEqual(set(units), set(UNITS))
         self.assertEqual(pm.gate10_line(len(judgments), len(units)),
-                         "gate 10: 64 captures, 4 units")
+                         "gate 10: 72 captures, 5 units")
         for digest, unit in units.items():
             self.assertEqual(tuple(unit), UNITS[digest], digest[:12])
         with open(CAPTURED_PY, encoding="utf-8") as handle:
@@ -839,22 +857,26 @@ class CaptureTests(unittest.TestCase):
         """``captured.UNITS`` is :data:`UNITS`, written out here, and the
         table S5's and S6's tests made every circuit under
         (``tests/test_item_stream.py``'s ``TABLE``,
-        ``tests/test_bubble_lift.py``'s ``table()``), each unit keyed by the
-        sources digest its rule names; and each rule builds from it with no
-        table patched."""
+        ``tests/test_bubble_lift.py``'s ``table()``, and since the
+        fourteenth group ``tests/test_chicken_cooker.py``'s ``table()``),
+        each unit keyed by the sources digest its rule names; and each rule
+        builds from it with no table patched."""
         self.assertEqual(captured.UNITS, UNITS)
         built_on = dict(stream_tests.TABLE)
         built_on.update(lift_tests.table())
+        built_on.update(cooker_tests.table())
         self.assertEqual(captured.UNITS, built_on)
         self.assertEqual(
             {(ItemStream.unit(), ItemStream.twin_unit(), BubbleLift.unit(),
-              BubbleLift.unit(twin=True))},
+              BubbleLift.unit(twin=True), ChickenCooker.unit())},
             {(ItemStream(1).sources().layout_digest(),
               ItemStream(1).twin_sources().layout_digest(),
               BubbleLift(3).sources().layout_digest(),
-              BubbleLift(3).twin_sources().layout_digest())})
+              BubbleLift(3).twin_sources().layout_digest(),
+              ChickenCooker.sources().layout_digest())})
         for made in (ItemStream(4).circuit(), BubbleLift(6).circuit(),
-                     ItemStream(1).twin(), BubbleLift(3).twin()):
+                     ItemStream(1).twin(), BubbleLift(3).twin(),
+                     ChickenCooker().circuit(), ChickenCooker().twin()):
             self.assertTrue(laid_water(made))
 
     def test_each_captures_settled_cells_are_the_rules_own_laid_cells(self):
@@ -863,8 +885,8 @@ class CaptureTests(unittest.TestCase):
         rule's own cells, are exactly the cells the rule lays as captured
         water, each the state the rule lays there -- every stream cell of
         the stream of that count or the twin, every column and the head's
-        flow of the lift of that rise or the twin -- and the water left
-        nothing in the margin."""
+        flow of the lift of that rise or the twin, the cooker's one flow --
+        and the water left nothing in the margin."""
         for record, case, _, judgment in capture_judgments():
             with self.subTest(case=record["rule"], frame=frame_of(record)):
                 changed, faults = pm.capture_cells(case, next(iter(judgment.traces.values())))

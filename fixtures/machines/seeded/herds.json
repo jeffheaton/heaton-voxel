@@ -1,0 +1,3782 @@
+{
+ "dimension": "minecraft:overworld",
+ "events": [
+  {
+   "chunks": [
+    [
+     -32,
+     0
+    ]
+   ],
+   "op": "force_abs"
+  },
+  {
+   "chunks": [
+    [
+     -31,
+     0
+    ]
+   ],
+   "op": "force_abs"
+  },
+  {
+   "chunks": [
+    [
+     -30,
+     0
+    ]
+   ],
+   "op": "force_abs"
+  },
+  {
+   "at": [
+    -511,
+    79,
+    0
+   ],
+   "op": "player_abs"
+  },
+  {
+   "op": "await_ticking"
+  },
+  {
+   "op": "await_ticking"
+  },
+  {
+   "op": "await_ticking"
+  },
+  {
+   "entities": [
+    {
+     "id": "minecraft:hopper_minecart",
+     "nbt": "{Air:300s,Enabled:1b,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Items:[],Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-505.5d,74.0625d,6.5d],Rotation:[0.0f,0.0f],UUID:[I;-646184137,1828473404,-1590751226,-1965930608],fall_distance:0.0d,id:\"minecraft:hopper_minecart\"}",
+     "pos": [
+      -505.5,
+      74.0625,
+      6.5
+     ]
+    }
+   ],
+   "from": [
+    -508,
+    73,
+    3
+   ],
+   "op": "entities_abs",
+   "to": [
+    -505,
+    78,
+    7
+   ]
+  },
+  {
+   "entities": [],
+   "from": [
+    -491,
+    73,
+    9
+   ],
+   "op": "entities_abs",
+   "to": [
+    -489,
+    76,
+    11
+   ]
+  },
+  {
+   "entities": [
+    {
+     "id": "minecraft:hopper_minecart",
+     "nbt": "{Air:300s,Enabled:1b,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Items:[],Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-476.5d,74.0625d,12.5d],Rotation:[0.0f,0.0f],UUID:[I;-1389847335,172117452,-2069079247,-762668623],fall_distance:0.0d,id:\"minecraft:hopper_minecart\"}",
+     "pos": [
+      -476.5,
+      74.0625,
+      12.5
+     ]
+    }
+   ],
+   "from": [
+    -478,
+    73,
+    10
+   ],
+   "op": "entities_abs",
+   "to": [
+    -476,
+    77,
+    13
+   ]
+  },
+  {
+   "at": [
+    -506,
+    77,
+    5
+   ],
+   "before": {
+    "count": 0
+   },
+   "count": 3,
+   "done": true,
+   "found": "minecraft:hopper[enabled=true,facing=down]",
+   "item": "minecraft:iron_ingot",
+   "op": "put_abs",
+   "slot": 0
+  },
+  {
+   "entities": [
+    {
+     "id": "minecraft:hopper_minecart",
+     "nbt": "{Air:300s,Enabled:1b,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Items:[],Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-505.5d,74.0625d,6.5d],Rotation:[0.0f,0.0f],UUID:[I;-646184137,1828473404,-1590751226,-1965930608],fall_distance:0.0d,id:\"minecraft:hopper_minecart\"}",
+     "pos": [
+      -505.5,
+      74.0625,
+      6.5
+     ]
+    }
+   ],
+   "from": [
+    -508,
+    73,
+    3
+   ],
+   "op": "entities_abs",
+   "to": [
+    -505,
+    78,
+    7
+   ]
+  },
+  {
+   "entities": [],
+   "from": [
+    -491,
+    73,
+    9
+   ],
+   "op": "entities_abs",
+   "to": [
+    -489,
+    76,
+    11
+   ]
+  },
+  {
+   "entities": [
+    {
+     "id": "minecraft:hopper_minecart",
+     "nbt": "{Air:300s,Enabled:1b,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Items:[],Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-476.5d,74.0625d,12.5d],Rotation:[0.0f,0.0f],UUID:[I;-1389847335,172117452,-2069079247,-762668623],fall_distance:0.0d,id:\"minecraft:hopper_minecart\"}",
+     "pos": [
+      -476.5,
+      74.0625,
+      12.5
+     ]
+    }
+   ],
+   "from": [
+    -478,
+    73,
+    10
+   ],
+   "op": "entities_abs",
+   "to": [
+    -476,
+    77,
+    13
+   ]
+  },
+  {
+   "at": [
+    -506,
+    75,
+    5
+   ],
+   "finalize": false,
+   "free_will": false,
+   "op": "spawn_abs",
+   "type": "minecraft:chicken",
+   "uuids": [
+    "d4706992-3b7c-4bc1-93f7-16044dbe2069"
+   ]
+  },
+  {
+   "entities": [
+    {
+     "id": "minecraft:hopper_minecart",
+     "nbt": "{Air:300s,Enabled:1b,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Items:[],Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-505.5d,74.0625d,6.5d],Rotation:[0.0f,0.0f],UUID:[I;-646184137,1828473404,-1590751226,-1965930608],fall_distance:0.0d,id:\"minecraft:hopper_minecart\"}",
+     "pos": [
+      -505.5,
+      74.0625,
+      6.5
+     ]
+    },
+    {
+     "id": "minecraft:chicken",
+     "nbt": "{AbsorptionAmount:0.0f,Age:-200,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,DeathTime:0s,EggLayTime:6000,FallFlying:0b,Fire:0s,ForcedAge:0,Health:4.0f,HurtTime:0s,InLove:0,Invulnerable:0b,IsChickenJockey:0b,LeftHanded:0b,Motion:[0.0d,-0.0784000015258789d,0.0d],OnGround:1b,PersistenceRequired:0b,PortalCooldown:0,Pos:[-505.5d,75.5d,6.324515500960664d],Rotation:[0.0f,0.0f],UUID:[I;-730830446,998001601,-1812523516,1304305769],attributes:[{base:0.25d,id:\"minecraft:movement_speed\"},{base:0.0d,id:\"minecraft:oxygen_bonus\"}],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:chicken\",sound_variant:\"minecraft:classic\",variant:\"minecraft:temperate\"}",
+     "pos": [
+      -505.5,
+      75.5,
+      6.324515500960664
+     ]
+    }
+   ],
+   "from": [
+    -508,
+    73,
+    3
+   ],
+   "op": "entities_abs",
+   "to": [
+    -505,
+    78,
+    7
+   ]
+  },
+  {
+   "entities": [],
+   "from": [
+    -491,
+    73,
+    9
+   ],
+   "op": "entities_abs",
+   "to": [
+    -489,
+    76,
+    11
+   ]
+  },
+  {
+   "entities": [
+    {
+     "id": "minecraft:hopper_minecart",
+     "nbt": "{Air:300s,Enabled:1b,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Items:[],Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-476.5d,74.0625d,12.5d],Rotation:[0.0f,0.0f],UUID:[I;-1389847335,172117452,-2069079247,-762668623],fall_distance:0.0d,id:\"minecraft:hopper_minecart\"}",
+     "pos": [
+      -476.5,
+      74.0625,
+      12.5
+     ]
+    }
+   ],
+   "from": [
+    -478,
+    73,
+    10
+   ],
+   "op": "entities_abs",
+   "to": [
+    -476,
+    77,
+    13
+   ]
+  },
+  {
+   "entities": [
+    {
+     "id": "minecraft:hopper_minecart",
+     "nbt": "{Air:300s,Enabled:1b,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Items:[],Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-505.5d,74.0625d,6.5d],Rotation:[0.0f,0.0f],UUID:[I;-646184137,1828473404,-1590751226,-1965930608],fall_distance:0.0d,id:\"minecraft:hopper_minecart\"}",
+     "pos": [
+      -505.5,
+      74.0625,
+      6.5
+     ]
+    }
+   ],
+   "from": [
+    -508,
+    73,
+    3
+   ],
+   "op": "entities_abs",
+   "to": [
+    -505,
+    78,
+    7
+   ]
+  },
+  {
+   "entities": [],
+   "from": [
+    -491,
+    73,
+    9
+   ],
+   "op": "entities_abs",
+   "to": [
+    -489,
+    76,
+    11
+   ]
+  },
+  {
+   "entities": [
+    {
+     "id": "minecraft:hopper_minecart",
+     "nbt": "{Air:300s,Enabled:1b,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Items:[],Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-476.5d,74.0625d,12.5d],Rotation:[0.0f,0.0f],UUID:[I;-1389847335,172117452,-2069079247,-762668623],fall_distance:0.0d,id:\"minecraft:hopper_minecart\"}",
+     "pos": [
+      -476.5,
+      74.0625,
+      12.5
+     ]
+    }
+   ],
+   "from": [
+    -478,
+    73,
+    10
+   ],
+   "op": "entities_abs",
+   "to": [
+    -476,
+    77,
+    13
+   ]
+  },
+  {
+   "at": [
+    -490,
+    74,
+    10
+   ],
+   "finalize": false,
+   "free_will": false,
+   "op": "spawn_abs",
+   "type": "minecraft:cow",
+   "uuids": [
+    "9dde1dea-012e-4579-8e4a-9c5ec2c331e7"
+   ]
+  },
+  {
+   "at": [
+    -490,
+    74,
+    10
+   ],
+   "finalize": false,
+   "free_will": false,
+   "op": "spawn_abs",
+   "type": "minecraft:cow",
+   "uuids": [
+    "944d4983-8ffe-40db-8bab-687f58500dc2"
+   ]
+  },
+  {
+   "at": [
+    -490,
+    74,
+    10
+   ],
+   "finalize": false,
+   "free_will": false,
+   "op": "spawn_abs",
+   "type": "minecraft:cow",
+   "uuids": [
+    "102d5ed4-7925-4268-b1c0-379ecd018ad8"
+   ]
+  },
+  {
+   "at": [
+    -490,
+    74,
+    10
+   ],
+   "finalize": false,
+   "free_will": false,
+   "op": "spawn_abs",
+   "type": "minecraft:cow",
+   "uuids": [
+    "b54aada2-0f1a-4ca5-84c0-5383a1c36c55"
+   ]
+  },
+  {
+   "at": [
+    -490,
+    74,
+    10
+   ],
+   "finalize": false,
+   "free_will": false,
+   "op": "spawn_abs",
+   "type": "minecraft:cow",
+   "uuids": [
+    "9a12f703-4cea-4f9e-8efb-cc6b01ff1fae"
+   ]
+  },
+  {
+   "at": [
+    -490,
+    74,
+    10
+   ],
+   "finalize": false,
+   "free_will": false,
+   "op": "spawn_abs",
+   "type": "minecraft:cow",
+   "uuids": [
+    "41887f35-be3f-465f-8e80-4fb4c864c8cd"
+   ]
+  },
+  {
+   "at": [
+    -490,
+    74,
+    10
+   ],
+   "finalize": false,
+   "free_will": false,
+   "op": "spawn_abs",
+   "type": "minecraft:cow",
+   "uuids": [
+    "f0f6bee6-57e3-4865-8c06-a9dbcfa2f9e7"
+   ]
+  },
+  {
+   "at": [
+    -490,
+    74,
+    10
+   ],
+   "finalize": false,
+   "free_will": false,
+   "op": "spawn_abs",
+   "type": "minecraft:cow",
+   "uuids": [
+    "02dc5ac0-5b3f-4dfa-9d42-1f74d4ef8f41"
+   ]
+  },
+  {
+   "at": [
+    -490,
+    74,
+    10
+   ],
+   "finalize": false,
+   "free_will": false,
+   "op": "spawn_abs",
+   "type": "minecraft:cow",
+   "uuids": [
+    "b1496c6b-90d9-4c6f-a741-f4c4af35a2f8"
+   ]
+  },
+  {
+   "at": [
+    -490,
+    74,
+    10
+   ],
+   "finalize": false,
+   "free_will": false,
+   "op": "spawn_abs",
+   "type": "minecraft:cow",
+   "uuids": [
+    "62c6ed4b-e7c2-45ca-a85f-13087e0606ed"
+   ]
+  },
+  {
+   "at": [
+    -490,
+    74,
+    10
+   ],
+   "finalize": false,
+   "free_will": false,
+   "op": "spawn_abs",
+   "type": "minecraft:cow",
+   "uuids": [
+    "2f8a055e-4dbf-42df-aedf-fa8a76a4c17e"
+   ]
+  },
+  {
+   "at": [
+    -490,
+    74,
+    10
+   ],
+   "finalize": false,
+   "free_will": false,
+   "op": "spawn_abs",
+   "type": "minecraft:cow",
+   "uuids": [
+    "6a4139ec-14d2-421e-a916-5a2dd0c6d032"
+   ]
+  },
+  {
+   "at": [
+    -490,
+    74,
+    10
+   ],
+   "finalize": false,
+   "free_will": false,
+   "op": "spawn_abs",
+   "type": "minecraft:cow",
+   "uuids": [
+    "b70fbf90-20e5-496c-b6c3-2efb177522ac"
+   ]
+  },
+  {
+   "at": [
+    -490,
+    74,
+    10
+   ],
+   "finalize": false,
+   "free_will": false,
+   "op": "spawn_abs",
+   "type": "minecraft:cow",
+   "uuids": [
+    "39b5407b-8320-4209-adc5-a9460925e7dc"
+   ]
+  },
+  {
+   "at": [
+    -490,
+    74,
+    10
+   ],
+   "finalize": false,
+   "free_will": false,
+   "op": "spawn_abs",
+   "type": "minecraft:cow",
+   "uuids": [
+    "1e4935b6-d9f7-4c2d-9704-a42bf272de85"
+   ]
+  },
+  {
+   "at": [
+    -490,
+    74,
+    10
+   ],
+   "finalize": false,
+   "free_will": false,
+   "op": "spawn_abs",
+   "type": "minecraft:cow",
+   "uuids": [
+    "051be7a3-169e-4736-9cf9-70cfb4835b2d"
+   ]
+  },
+  {
+   "at": [
+    -490,
+    74,
+    10
+   ],
+   "finalize": false,
+   "free_will": false,
+   "op": "spawn_abs",
+   "type": "minecraft:cow",
+   "uuids": [
+    "9931009c-8f82-41d8-a287-fa9e3b1a8996"
+   ]
+  },
+  {
+   "at": [
+    -490,
+    74,
+    10
+   ],
+   "finalize": false,
+   "free_will": false,
+   "op": "spawn_abs",
+   "type": "minecraft:cow",
+   "uuids": [
+    "4e620d25-d3dc-47f1-9d7f-f74ac8035220"
+   ]
+  },
+  {
+   "at": [
+    -490,
+    74,
+    10
+   ],
+   "finalize": false,
+   "free_will": false,
+   "op": "spawn_abs",
+   "type": "minecraft:cow",
+   "uuids": [
+    "dc94baa1-8e07-4561-8758-b302e93d0b28"
+   ]
+  },
+  {
+   "at": [
+    -490,
+    74,
+    10
+   ],
+   "finalize": false,
+   "free_will": false,
+   "op": "spawn_abs",
+   "type": "minecraft:cow",
+   "uuids": [
+    "5c310381-a274-4884-aaa1-dc5cdecb7a13"
+   ]
+  },
+  {
+   "at": [
+    -490,
+    74,
+    10
+   ],
+   "finalize": false,
+   "free_will": false,
+   "op": "spawn_abs",
+   "type": "minecraft:cow",
+   "uuids": [
+    "40d12bb6-cfe3-4bac-898f-208d300b2b1c"
+   ]
+  },
+  {
+   "at": [
+    -490,
+    74,
+    10
+   ],
+   "finalize": false,
+   "free_will": false,
+   "op": "spawn_abs",
+   "type": "minecraft:cow",
+   "uuids": [
+    "1f597f83-329e-4c8e-8171-b0725305eb90"
+   ]
+  },
+  {
+   "at": [
+    -490,
+    74,
+    10
+   ],
+   "finalize": false,
+   "free_will": false,
+   "op": "spawn_abs",
+   "type": "minecraft:cow",
+   "uuids": [
+    "7d37d03b-e0ce-4de4-a6d8-0d60666bd46b"
+   ]
+  },
+  {
+   "at": [
+    -490,
+    74,
+    10
+   ],
+   "finalize": false,
+   "free_will": false,
+   "op": "spawn_abs",
+   "type": "minecraft:cow",
+   "uuids": [
+    "d875f4e3-1364-4bbb-b6a4-479d5be780ac"
+   ]
+  },
+  {
+   "at": [
+    -490,
+    74,
+    10
+   ],
+   "finalize": false,
+   "free_will": false,
+   "op": "spawn_abs",
+   "type": "minecraft:cow",
+   "uuids": [
+    "5490d8c4-5830-49c9-9c5e-fe65adb74dc3"
+   ]
+  },
+  {
+   "entities": [
+    {
+     "id": "minecraft:hopper_minecart",
+     "nbt": "{Air:300s,Enabled:1b,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Items:[],Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-505.5d,74.0625d,6.5d],Rotation:[0.0f,0.0f],UUID:[I;-646184137,1828473404,-1590751226,-1965930608],fall_distance:0.0d,id:\"minecraft:hopper_minecart\"}",
+     "pos": [
+      -505.5,
+      74.0625,
+      6.5
+     ]
+    }
+   ],
+   "from": [
+    -508,
+    73,
+    3
+   ],
+   "op": "entities_abs",
+   "to": [
+    -505,
+    78,
+    7
+   ]
+  },
+  {
+   "entities": [
+    {
+     "id": "minecraft:cow",
+     "nbt": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:4.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,-0.0784000015258789d,0.0d],OnGround:1b,PersistenceRequired:0b,PortalCooldown:0,Pos:[-489.5d,74.0d,10.5d],Rotation:[0.0f,0.0f],UUID:[I;-1646387734,19809657,-1907712930,-1027395097],attributes:[{base:0.20000000298023224d,id:\"minecraft:movement_speed\"}],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:cow\",sound_variant:\"minecraft:classic\",variant:\"minecraft:temperate\"}",
+     "pos": [
+      -489.5,
+      74.0,
+      10.5
+     ]
+    },
+    {
+     "id": "minecraft:cow",
+     "nbt": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:4.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,-0.0784000015258789d,0.0d],OnGround:1b,PersistenceRequired:0b,PortalCooldown:0,Pos:[-489.5d,74.0d,10.5d],Rotation:[0.0f,0.0f],UUID:[I;-1806874237,-1879162661,-1951700865,1481641410],attributes:[{base:0.20000000298023224d,id:\"minecraft:movement_speed\"}],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:cow\",sound_variant:\"minecraft:classic\",variant:\"minecraft:temperate\"}",
+     "pos": [
+      -489.5,
+      74.0,
+      10.5
+     ]
+    },
+    {
+     "id": "minecraft:cow",
+     "nbt": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:4.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,-0.0784000015258789d,0.0d],OnGround:1b,PersistenceRequired:0b,PortalCooldown:0,Pos:[-489.5d,74.0d,10.5d],Rotation:[0.0f,0.0f],UUID:[I;271408852,2032484968,-1312802914,-855536936],attributes:[{base:0.20000000298023224d,id:\"minecraft:movement_speed\"}],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:cow\",sound_variant:\"minecraft:classic\",variant:\"minecraft:temperate\"}",
+     "pos": [
+      -489.5,
+      74.0,
+      10.5
+     ]
+    },
+    {
+     "id": "minecraft:cow",
+     "nbt": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:4.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,-0.0784000015258789d,0.0d],OnGround:1b,PersistenceRequired:0b,PortalCooldown:0,Pos:[-489.5d,74.0d,10.5d],Rotation:[0.0f,0.0f],UUID:[I;-1253397086,253381797,-2067770493,-1581028267],attributes:[{base:0.20000000298023224d,id:\"minecraft:movement_speed\"}],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:cow\",sound_variant:\"minecraft:classic\",variant:\"minecraft:temperate\"}",
+     "pos": [
+      -489.5,
+      74.0,
+      10.5
+     ]
+    },
+    {
+     "id": "minecraft:cow",
+     "nbt": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:4.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,-0.0784000015258789d,0.0d],OnGround:1b,PersistenceRequired:0b,PortalCooldown:0,Pos:[-489.5d,74.0d,10.5d],Rotation:[0.0f,0.0f],UUID:[I;-1710033149,1290424222,-1896100757,33497006],attributes:[{base:0.20000000298023224d,id:\"minecraft:movement_speed\"}],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:cow\",sound_variant:\"minecraft:classic\",variant:\"minecraft:temperate\"}",
+     "pos": [
+      -489.5,
+      74.0,
+      10.5
+     ]
+    },
+    {
+     "id": "minecraft:cow",
+     "nbt": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:4.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,-0.0784000015258789d,0.0d],OnGround:1b,PersistenceRequired:0b,PortalCooldown:0,Pos:[-489.5d,74.0d,10.5d],Rotation:[0.0f,0.0f],UUID:[I;1099464501,-1103149473,-1904193612,-932919091],attributes:[{base:0.20000000298023224d,id:\"minecraft:movement_speed\"}],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:cow\",sound_variant:\"minecraft:classic\",variant:\"minecraft:temperate\"}",
+     "pos": [
+      -489.5,
+      74.0,
+      10.5
+     ]
+    },
+    {
+     "id": "minecraft:cow",
+     "nbt": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:4.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,-0.0784000015258789d,0.0d],OnGround:1b,PersistenceRequired:0b,PortalCooldown:0,Pos:[-489.5d,74.0d,10.5d],Rotation:[0.0f,0.0f],UUID:[I;-252264730,1474512997,-1945720357,-811402777],attributes:[{base:0.20000000298023224d,id:\"minecraft:movement_speed\"}],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:cow\",sound_variant:\"minecraft:classic\",variant:\"minecraft:temperate\"}",
+     "pos": [
+      -489.5,
+      74.0,
+      10.5
+     ]
+    },
+    {
+     "id": "minecraft:cow",
+     "nbt": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:4.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,-0.0784000015258789d,0.0d],OnGround:1b,PersistenceRequired:0b,PortalCooldown:0,Pos:[-489.5d,74.0d,10.5d],Rotation:[0.0f,0.0f],UUID:[I;47995584,1530875386,-1656610956,-722497727],attributes:[{base:0.20000000298023224d,id:\"minecraft:movement_speed\"}],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:cow\",sound_variant:\"minecraft:classic\",variant:\"minecraft:temperate\"}",
+     "pos": [
+      -489.5,
+      74.0,
+      10.5
+     ]
+    },
+    {
+     "id": "minecraft:cow",
+     "nbt": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:4.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,-0.0784000015258789d,0.0d],OnGround:1b,PersistenceRequired:0b,PortalCooldown:0,Pos:[-489.5d,74.0d,10.5d],Rotation:[0.0f,0.0f],UUID:[I;-1320588181,-1864807313,-1488849724,-1355439368],attributes:[{base:0.20000000298023224d,id:\"minecraft:movement_speed\"}],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:cow\",sound_variant:\"minecraft:classic\",variant:\"minecraft:temperate\"}",
+     "pos": [
+      -489.5,
+      74.0,
+      10.5
+     ]
+    },
+    {
+     "id": "minecraft:cow",
+     "nbt": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:4.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,-0.0784000015258789d,0.0d],OnGround:1b,PersistenceRequired:0b,PortalCooldown:0,Pos:[-489.5d,74.0d,10.5d],Rotation:[0.0f,0.0f],UUID:[I;1657204043,-406698550,-1470164216,2114324205],attributes:[{base:0.20000000298023224d,id:\"minecraft:movement_speed\"}],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:cow\",sound_variant:\"minecraft:classic\",variant:\"minecraft:temperate\"}",
+     "pos": [
+      -489.5,
+      74.0,
+      10.5
+     ]
+    },
+    {
+     "id": "minecraft:cow",
+     "nbt": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:4.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,-0.0784000015258789d,0.0d],OnGround:1b,PersistenceRequired:0b,PortalCooldown:0,Pos:[-489.5d,74.0d,10.5d],Rotation:[0.0f,0.0f],UUID:[I;797574494,1304380127,-1361053046,1990508926],attributes:[{base:0.20000000298023224d,id:\"minecraft:movement_speed\"}],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:cow\",sound_variant:\"minecraft:classic\",variant:\"minecraft:temperate\"}",
+     "pos": [
+      -489.5,
+      74.0,
+      10.5
+     ]
+    },
+    {
+     "id": "minecraft:cow",
+     "nbt": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:4.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,-0.0784000015258789d,0.0d],OnGround:1b,PersistenceRequired:0b,PortalCooldown:0,Pos:[-489.5d,74.0d,10.5d],Rotation:[0.0f,0.0f],UUID:[I;1782659564,349323806,-1458152915,-792276942],attributes:[{base:0.20000000298023224d,id:\"minecraft:movement_speed\"}],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:cow\",sound_variant:\"minecraft:classic\",variant:\"minecraft:temperate\"}",
+     "pos": [
+      -489.5,
+      74.0,
+      10.5
+     ]
+    },
+    {
+     "id": "minecraft:cow",
+     "nbt": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:4.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,-0.0784000015258789d,0.0d],OnGround:1b,PersistenceRequired:0b,PortalCooldown:0,Pos:[-489.5d,74.0d,10.5d],Rotation:[0.0f,0.0f],UUID:[I;-1223704688,551897452,-1228722437,393552556],attributes:[{base:0.20000000298023224d,id:\"minecraft:movement_speed\"}],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:cow\",sound_variant:\"minecraft:classic\",variant:\"minecraft:temperate\"}",
+     "pos": [
+      -489.5,
+      74.0,
+      10.5
+     ]
+    },
+    {
+     "id": "minecraft:cow",
+     "nbt": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:4.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,-0.0784000015258789d,0.0d],OnGround:1b,PersistenceRequired:0b,PortalCooldown:0,Pos:[-489.5d,74.0d,10.5d],Rotation:[0.0f,0.0f],UUID:[I;968179835,-2095037943,-1379555002,153479132],attributes:[{base:0.20000000298023224d,id:\"minecraft:movement_speed\"}],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:cow\",sound_variant:\"minecraft:classic\",variant:\"minecraft:temperate\"}",
+     "pos": [
+      -489.5,
+      74.0,
+      10.5
+     ]
+    },
+    {
+     "id": "minecraft:cow",
+     "nbt": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:4.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,-0.0784000015258789d,0.0d],OnGround:1b,PersistenceRequired:0b,PortalCooldown:0,Pos:[-489.5d,74.0d,10.5d],Rotation:[0.0f,0.0f],UUID:[I;508114358,-638104531,-1761303509,-227352955],attributes:[{base:0.20000000298023224d,id:\"minecraft:movement_speed\"}],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:cow\",sound_variant:\"minecraft:classic\",variant:\"minecraft:temperate\"}",
+     "pos": [
+      -489.5,
+      74.0,
+      10.5
+     ]
+    },
+    {
+     "id": "minecraft:cow",
+     "nbt": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:4.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,-0.0784000015258789d,0.0d],OnGround:1b,PersistenceRequired:0b,PortalCooldown:0,Pos:[-489.5d,74.0d,10.5d],Rotation:[0.0f,0.0f],UUID:[I;85714851,379471670,-1661374257,-1266459859],attributes:[{base:0.20000000298023224d,id:\"minecraft:movement_speed\"}],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:cow\",sound_variant:\"minecraft:classic\",variant:\"minecraft:temperate\"}",
+     "pos": [
+      -489.5,
+      74.0,
+      10.5
+     ]
+    },
+    {
+     "id": "minecraft:cow",
+     "nbt": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:4.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,-0.0784000015258789d,0.0d],OnGround:1b,PersistenceRequired:0b,PortalCooldown:0,Pos:[-489.5d,74.0d,10.5d],Rotation:[0.0f,0.0f],UUID:[I;-1724841828,-1887288872,-1568146786,991594902],attributes:[{base:0.20000000298023224d,id:\"minecraft:movement_speed\"}],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:cow\",sound_variant:\"minecraft:classic\",variant:\"minecraft:temperate\"}",
+     "pos": [
+      -489.5,
+      74.0,
+      10.5
+     ]
+    },
+    {
+     "id": "minecraft:cow",
+     "nbt": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:4.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,-0.0784000015258789d,0.0d],OnGround:1b,PersistenceRequired:0b,PortalCooldown:0,Pos:[-489.5d,74.0d,10.5d],Rotation:[0.0f,0.0f],UUID:[I;1315048741,-740538383,-1652558006,-939306464],attributes:[{base:0.20000000298023224d,id:\"minecraft:movement_speed\"}],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:cow\",sound_variant:\"minecraft:classic\",variant:\"minecraft:temperate\"}",
+     "pos": [
+      -489.5,
+      74.0,
+      10.5
+     ]
+    },
+    {
+     "id": "minecraft:cow",
+     "nbt": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:4.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,-0.0784000015258789d,0.0d],OnGround:1b,PersistenceRequired:0b,PortalCooldown:0,Pos:[-489.5d,74.0d,10.5d],Rotation:[0.0f,0.0f],UUID:[I;-594232671,-1912126111,-2024230142,-381875416],attributes:[{base:0.20000000298023224d,id:\"minecraft:movement_speed\"}],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:cow\",sound_variant:\"minecraft:classic\",variant:\"minecraft:temperate\"}",
+     "pos": [
+      -489.5,
+      74.0,
+      10.5
+     ]
+    },
+    {
+     "id": "minecraft:cow",
+     "nbt": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:4.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,-0.0784000015258789d,0.0d],OnGround:1b,PersistenceRequired:0b,PortalCooldown:0,Pos:[-489.5d,74.0d,10.5d],Rotation:[0.0f,0.0f],UUID:[I;1087450038,-807187540,-1987108723,806038300],attributes:[{base:0.20000000298023224d,id:\"minecraft:movement_speed\"}],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:cow\",sound_variant:\"minecraft:classic\",variant:\"minecraft:temperate\"}",
+     "pos": [
+      -489.5,
+      74.0,
+      10.5
+     ]
+    },
+    {
+     "id": "minecraft:cow",
+     "nbt": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:4.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,-0.0784000015258789d,0.0d],OnGround:1b,PersistenceRequired:0b,PortalCooldown:0,Pos:[-489.5d,74.0d,10.5d],Rotation:[0.0f,0.0f],UUID:[I;525959043,849235086,-2123255694,1392896912],attributes:[{base:0.20000000298023224d,id:\"minecraft:movement_speed\"}],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:cow\",sound_variant:\"minecraft:classic\",variant:\"minecraft:temperate\"}",
+     "pos": [
+      -489.5,
+      74.0,
+      10.5
+     ]
+    },
+    {
+     "id": "minecraft:cow",
+     "nbt": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:4.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,-0.0784000015258789d,0.0d],OnGround:1b,PersistenceRequired:0b,PortalCooldown:0,Pos:[-489.5d,74.0d,10.5d],Rotation:[0.0f,0.0f],UUID:[I;2100809787,-523350556,-1495790240,1718342763],attributes:[{base:0.20000000298023224d,id:\"minecraft:movement_speed\"}],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:cow\",sound_variant:\"minecraft:classic\",variant:\"minecraft:temperate\"}",
+     "pos": [
+      -489.5,
+      74.0,
+      10.5
+     ]
+    },
+    {
+     "id": "minecraft:cow",
+     "nbt": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:4.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,-0.0784000015258789d,0.0d],OnGround:1b,PersistenceRequired:0b,PortalCooldown:0,Pos:[-489.5d,74.0d,10.5d],Rotation:[0.0f,0.0f],UUID:[I;-663358237,325340091,-1230747747,1541898412],attributes:[{base:0.20000000298023224d,id:\"minecraft:movement_speed\"}],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:cow\",sound_variant:\"minecraft:classic\",variant:\"minecraft:temperate\"}",
+     "pos": [
+      -489.5,
+      74.0,
+      10.5
+     ]
+    },
+    {
+     "id": "minecraft:cow",
+     "nbt": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:4.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,-0.0784000015258789d,0.0d],OnGround:1b,PersistenceRequired:0b,PortalCooldown:0,Pos:[-489.5d,74.0d,10.5d],Rotation:[0.0f,0.0f],UUID:[I;1418778820,1479559625,-1671496091,-1380495933],attributes:[{base:0.20000000298023224d,id:\"minecraft:movement_speed\"}],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:cow\",sound_variant:\"minecraft:classic\",variant:\"minecraft:temperate\"}",
+     "pos": [
+      -489.5,
+      74.0,
+      10.5
+     ]
+    }
+   ],
+   "from": [
+    -491,
+    73,
+    9
+   ],
+   "op": "entities_abs",
+   "to": [
+    -489,
+    76,
+    11
+   ]
+  },
+  {
+   "entities": [
+    {
+     "id": "minecraft:hopper_minecart",
+     "nbt": "{Air:300s,Enabled:1b,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Items:[],Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-476.5d,74.0625d,12.5d],Rotation:[0.0f,0.0f],UUID:[I;-1389847335,172117452,-2069079247,-762668623],fall_distance:0.0d,id:\"minecraft:hopper_minecart\"}",
+     "pos": [
+      -476.5,
+      74.0625,
+      12.5
+     ]
+    }
+   ],
+   "from": [
+    -478,
+    73,
+    10
+   ],
+   "op": "entities_abs",
+   "to": [
+    -476,
+    77,
+    13
+   ]
+  },
+  {
+   "by_type": {
+    "minecraft:cow": 24
+   },
+   "count": 24,
+   "from": [
+    -491,
+    73,
+    9
+   ],
+   "op": "discard_abs",
+   "to": [
+    -489,
+    76,
+    11
+   ],
+   "uuids": [
+    "9dde1dea-012e-4579-8e4a-9c5ec2c331e7",
+    "944d4983-8ffe-40db-8bab-687f58500dc2",
+    "102d5ed4-7925-4268-b1c0-379ecd018ad8",
+    "b54aada2-0f1a-4ca5-84c0-5383a1c36c55",
+    "9a12f703-4cea-4f9e-8efb-cc6b01ff1fae",
+    "41887f35-be3f-465f-8e80-4fb4c864c8cd",
+    "f0f6bee6-57e3-4865-8c06-a9dbcfa2f9e7",
+    "02dc5ac0-5b3f-4dfa-9d42-1f74d4ef8f41",
+    "b1496c6b-90d9-4c6f-a741-f4c4af35a2f8",
+    "62c6ed4b-e7c2-45ca-a85f-13087e0606ed",
+    "2f8a055e-4dbf-42df-aedf-fa8a76a4c17e",
+    "6a4139ec-14d2-421e-a916-5a2dd0c6d032",
+    "b70fbf90-20e5-496c-b6c3-2efb177522ac",
+    "39b5407b-8320-4209-adc5-a9460925e7dc",
+    "1e4935b6-d9f7-4c2d-9704-a42bf272de85",
+    "051be7a3-169e-4736-9cf9-70cfb4835b2d",
+    "9931009c-8f82-41d8-a287-fa9e3b1a8996",
+    "4e620d25-d3dc-47f1-9d7f-f74ac8035220",
+    "dc94baa1-8e07-4561-8758-b302e93d0b28",
+    "40d12bb6-cfe3-4bac-898f-208d300b2b1c",
+    "1f597f83-329e-4c8e-8171-b0725305eb90",
+    "7d37d03b-e0ce-4de4-a6d8-0d60666bd46b",
+    "d875f4e3-1364-4bbb-b6a4-479d5be780ac",
+    "5490d8c4-5830-49c9-9c5e-fe65adb74dc3"
+   ]
+  },
+  {
+   "at": [
+    -477,
+    76,
+    12
+   ],
+   "finalize": false,
+   "free_will": false,
+   "op": "spawn_abs",
+   "type": "minecraft:sheep",
+   "uuids": [
+    "4330747c-885d-439a-903b-fa6b17b1a542"
+   ]
+  },
+  {
+   "at": [
+    -477,
+    75,
+    12
+   ],
+   "op": "place_abs",
+   "state": "minecraft:dirt"
+  },
+  {
+   "entities": [
+    {
+     "id": "minecraft:hopper_minecart",
+     "nbt": "{Air:300s,Enabled:1b,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Items:[],Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-505.5d,74.0625d,6.5d],Rotation:[0.0f,0.0f],UUID:[I;-646184137,1828473404,-1590751226,-1965930608],fall_distance:0.0d,id:\"minecraft:hopper_minecart\"}",
+     "pos": [
+      -505.5,
+      74.0625,
+      6.5
+     ]
+    }
+   ],
+   "from": [
+    -508,
+    73,
+    3
+   ],
+   "op": "entities_abs",
+   "to": [
+    -505,
+    78,
+    7
+   ]
+  },
+  {
+   "entities": [],
+   "from": [
+    -491,
+    73,
+    9
+   ],
+   "op": "entities_abs",
+   "to": [
+    -489,
+    76,
+    11
+   ]
+  },
+  {
+   "entities": [
+    {
+     "id": "minecraft:hopper_minecart",
+     "nbt": "{Air:300s,Enabled:1b,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Items:[],Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-476.5d,74.0625d,12.5d],Rotation:[0.0f,0.0f],UUID:[I;-1389847335,172117452,-2069079247,-762668623],fall_distance:0.0d,id:\"minecraft:hopper_minecart\"}",
+     "pos": [
+      -476.5,
+      74.0625,
+      12.5
+     ]
+    },
+    {
+     "id": "minecraft:sheep",
+     "nbt": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,Color:0b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:8.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,-0.0784000015258789d,0.0d],OnGround:1b,PersistenceRequired:0b,PortalCooldown:0,Pos:[-476.5d,76.0d,12.5d],Rotation:[0.0f,0.0f],Sheared:1b,UUID:[I;1127249020,-2007153766,-1875117461,397518146],attributes:[{base:0.23000000417232513d,id:\"minecraft:movement_speed\"}],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:sheep\"}",
+     "pos": [
+      -476.5,
+      76.0,
+      12.5
+     ]
+    }
+   ],
+   "from": [
+    -478,
+    73,
+    10
+   ],
+   "op": "entities_abs",
+   "to": [
+    -476,
+    77,
+    13
+   ]
+  },
+  {
+   "at": [
+    -477,
+    75,
+    12
+   ],
+   "op": "place_abs",
+   "state": "minecraft:grass_block[snowy=false]"
+  },
+  {
+   "entities": [
+    {
+     "id": "minecraft:hopper_minecart",
+     "nbt": "{Air:300s,Enabled:1b,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Items:[],Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-505.5d,74.0625d,6.5d],Rotation:[0.0f,0.0f],UUID:[I;-646184137,1828473404,-1590751226,-1965930608],fall_distance:0.0d,id:\"minecraft:hopper_minecart\"}",
+     "pos": [
+      -505.5,
+      74.0625,
+      6.5
+     ]
+    }
+   ],
+   "from": [
+    -508,
+    73,
+    3
+   ],
+   "op": "entities_abs",
+   "to": [
+    -505,
+    78,
+    7
+   ]
+  },
+  {
+   "entities": [],
+   "from": [
+    -491,
+    73,
+    9
+   ],
+   "op": "entities_abs",
+   "to": [
+    -489,
+    76,
+    11
+   ]
+  },
+  {
+   "entities": [
+    {
+     "id": "minecraft:hopper_minecart",
+     "nbt": "{Air:300s,Enabled:1b,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Items:[],Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-476.5d,74.0625d,12.5d],Rotation:[0.0f,0.0f],UUID:[I;-1389847335,172117452,-2069079247,-762668623],fall_distance:0.0d,id:\"minecraft:hopper_minecart\"}",
+     "pos": [
+      -476.5,
+      74.0625,
+      12.5
+     ]
+    },
+    {
+     "id": "minecraft:sheep",
+     "nbt": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,Color:0b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:8.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,-0.0784000015258789d,0.0d],OnGround:1b,PersistenceRequired:0b,PortalCooldown:0,Pos:[-476.5d,76.0d,12.5d],Rotation:[0.0f,0.0f],Sheared:1b,UUID:[I;1127249020,-2007153766,-1875117461,397518146],attributes:[{base:0.23000000417232513d,id:\"minecraft:movement_speed\"}],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:sheep\"}",
+     "pos": [
+      -476.5,
+      76.0,
+      12.5
+     ]
+    }
+   ],
+   "from": [
+    -478,
+    73,
+    10
+   ],
+   "op": "entities_abs",
+   "to": [
+    -476,
+    77,
+    13
+   ]
+  },
+  {
+   "by_type": {
+    "minecraft:sheep": 1
+   },
+   "count": 1,
+   "from": [
+    -478,
+    73,
+    10
+   ],
+   "op": "discard_abs",
+   "to": [
+    -476,
+    77,
+    13
+   ],
+   "uuids": [
+    "4330747c-885d-439a-903b-fa6b17b1a542"
+   ]
+  },
+  {
+   "entities": [
+    {
+     "id": "minecraft:hopper_minecart",
+     "nbt": "{Air:300s,Enabled:1b,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Items:[],Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-505.5d,74.0625d,6.5d],Rotation:[0.0f,0.0f],UUID:[I;-646184137,1828473404,-1590751226,-1965930608],fall_distance:0.0d,id:\"minecraft:hopper_minecart\"}",
+     "pos": [
+      -505.5,
+      74.0625,
+      6.5
+     ]
+    }
+   ],
+   "from": [
+    -508,
+    73,
+    3
+   ],
+   "op": "entities_abs",
+   "to": [
+    -505,
+    78,
+    7
+   ]
+  },
+  {
+   "entities": [],
+   "from": [
+    -491,
+    73,
+    9
+   ],
+   "op": "entities_abs",
+   "to": [
+    -489,
+    76,
+    11
+   ]
+  },
+  {
+   "entities": [
+    {
+     "id": "minecraft:hopper_minecart",
+     "nbt": "{Air:300s,Enabled:1b,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Items:[],Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-476.5d,74.0625d,12.5d],Rotation:[0.0f,0.0f],UUID:[I;-1389847335,172117452,-2069079247,-762668623],fall_distance:0.0d,id:\"minecraft:hopper_minecart\"}",
+     "pos": [
+      -476.5,
+      74.0625,
+      12.5
+     ]
+    }
+   ],
+   "from": [
+    -478,
+    73,
+    10
+   ],
+   "op": "entities_abs",
+   "to": [
+    -476,
+    77,
+    13
+   ]
+  }
+ ],
+ "id": "seeded",
+ "rotation": "NONE",
+ "run": 1,
+ "snapshots": {
+  "cooker_cooked_0": {
+   "block_entities": {
+    "-505,73,6": "{Items:[{Slot:0b,count:3,id:\"minecraft:iron_ingot\"},{Slot:1b,count:1,id:\"minecraft:cooked_chicken\"}],components:{}}",
+    "-506,73,6": "{Items:[],TransferCooldown:0,components:{}}",
+    "-506,76,5": "{Items:[],components:{}}",
+    "-506,77,5": "{Items:[],TransferCooldown:0,components:{}}",
+    "-507,76,5": "{OutputSignal:0,components:{}}"
+   },
+   "cells": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    2,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    3,
+    0,
+    0,
+    0,
+    3,
+    0,
+    0,
+    3,
+    4,
+    5,
+    0,
+    0,
+    3,
+    0,
+    3,
+    3,
+    5,
+    0,
+    3,
+    5,
+    6,
+    5,
+    0,
+    5,
+    7,
+    5,
+    0,
+    5,
+    8,
+    5,
+    0,
+    0,
+    5,
+    0,
+    9,
+    10,
+    11,
+    0,
+    12,
+    13,
+    3,
+    0,
+    3,
+    14,
+    15,
+    0,
+    0,
+    5,
+    16,
+    5,
+    0,
+    0,
+    5,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    17,
+    0,
+    0,
+    0,
+    18,
+    0,
+    0,
+    0,
+    5,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    5,
+    0,
+    0,
+    5,
+    0,
+    5,
+    0,
+    0,
+    5,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "from": [
+    -508,
+    73,
+    3
+   ],
+   "palette": [
+    "minecraft:air",
+    "minecraft:hopper[enabled=true,facing=east]",
+    "minecraft:chest[facing=south,type=single,waterlogged=false]",
+    "minecraft:stone",
+    "minecraft:rail[shape=north_south,waterlogged=false]",
+    "minecraft:glass",
+    "minecraft:water[level=0]",
+    "minecraft:water[level=1]",
+    "minecraft:smooth_stone_slab[type=bottom,waterlogged=false]",
+    "minecraft:redstone_wire[east=side,north=none,power=0,south=side,west=none]",
+    "minecraft:redstone_wire[east=side,north=none,power=0,south=side,west=side]",
+    "minecraft:redstone_wire[east=none,north=none,power=0,south=up,west=side]",
+    "minecraft:repeater[delay=1,facing=south,locked=false,powered=false]",
+    "minecraft:repeater[delay=1,facing=north,locked=false,powered=false]",
+    "minecraft:comparator[facing=east,mode=subtract,powered=false]",
+    "minecraft:dispenser[facing=down,triggered=false]",
+    "minecraft:lava[level=0]",
+    "minecraft:redstone_wire[east=none,north=side,power=0,south=side,west=none]",
+    "minecraft:hopper[enabled=true,facing=down]"
+   ],
+   "to": [
+    -505,
+    78,
+    7
+   ]
+  },
+  "cooker_cooked_1": {
+   "block_entities": {
+    "-489,73,10": "{Items:[],components:{}}",
+    "-490,73,10": "{Items:[],TransferCooldown:0,components:{}}"
+   },
+   "cells": [
+    0,
+    0,
+    0,
+    0,
+    1,
+    2,
+    0,
+    0,
+    0,
+    0,
+    3,
+    0,
+    3,
+    0,
+    3,
+    0,
+    3,
+    0,
+    0,
+    3,
+    0,
+    3,
+    0,
+    3,
+    0,
+    3,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "from": [
+    -491,
+    73,
+    9
+   ],
+   "palette": [
+    "minecraft:air",
+    "minecraft:hopper[enabled=true,facing=east]",
+    "minecraft:chest[facing=south,type=single,waterlogged=false]",
+    "minecraft:glass"
+   ],
+   "to": [
+    -489,
+    76,
+    11
+   ]
+  },
+  "cooker_cooked_2": {
+   "block_entities": {
+    "-476,73,12": "{Items:[],components:{}}",
+    "-477,73,12": "{Items:[],TransferCooldown:0,components:{}}",
+    "-477,76,11": "{Items:[{Slot:0b,count:1,id:\"minecraft:shears\"}],components:{}}"
+   },
+   "cells": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    2,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    3,
+    0,
+    3,
+    4,
+    5,
+    0,
+    3,
+    0,
+    0,
+    3,
+    0,
+    6,
+    7,
+    6,
+    6,
+    6,
+    6,
+    6,
+    6,
+    6,
+    0,
+    8,
+    0,
+    0,
+    9,
+    0,
+    5,
+    0,
+    5,
+    0,
+    5,
+    0,
+    0,
+    0,
+    0,
+    0,
+    10,
+    0,
+    5,
+    0,
+    5,
+    0,
+    5,
+    0
+   ],
+   "from": [
+    -478,
+    73,
+    10
+   ],
+   "palette": [
+    "minecraft:air",
+    "minecraft:hopper[enabled=true,facing=east]",
+    "minecraft:chest[facing=south,type=single,waterlogged=false]",
+    "minecraft:stone",
+    "minecraft:rail[shape=north_south,waterlogged=false]",
+    "minecraft:glass",
+    "minecraft:grass_block[snowy=false]",
+    "minecraft:observer[facing=south,powered=false]",
+    "minecraft:redstone_wire[east=side,north=side,power=0,south=side,west=side]",
+    "minecraft:dispenser[facing=south,triggered=false]",
+    "minecraft:glowstone"
+   ],
+   "to": [
+    -476,
+    77,
+    13
+   ]
+  },
+  "cooker_fed_0": {
+   "block_entities": {
+    "-505,73,6": "{Items:[{Slot:0b,count:3,id:\"minecraft:iron_ingot\"}],components:{}}",
+    "-506,73,6": "{Items:[],TransferCooldown:0,components:{}}",
+    "-506,76,5": "{Items:[],components:{}}",
+    "-506,77,5": "{Items:[],TransferCooldown:0,components:{}}",
+    "-507,76,5": "{OutputSignal:0,components:{}}"
+   },
+   "cells": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    2,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    3,
+    0,
+    0,
+    0,
+    3,
+    0,
+    0,
+    3,
+    4,
+    5,
+    0,
+    0,
+    3,
+    0,
+    3,
+    3,
+    5,
+    0,
+    3,
+    5,
+    6,
+    5,
+    0,
+    5,
+    7,
+    5,
+    0,
+    5,
+    8,
+    5,
+    0,
+    0,
+    5,
+    0,
+    9,
+    10,
+    11,
+    0,
+    12,
+    13,
+    3,
+    0,
+    3,
+    14,
+    15,
+    0,
+    0,
+    5,
+    16,
+    5,
+    0,
+    0,
+    5,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    17,
+    0,
+    0,
+    0,
+    18,
+    0,
+    0,
+    0,
+    5,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    5,
+    0,
+    0,
+    5,
+    0,
+    5,
+    0,
+    0,
+    5,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "from": [
+    -508,
+    73,
+    3
+   ],
+   "palette": [
+    "minecraft:air",
+    "minecraft:hopper[enabled=true,facing=east]",
+    "minecraft:chest[facing=south,type=single,waterlogged=false]",
+    "minecraft:stone",
+    "minecraft:rail[shape=north_south,waterlogged=false]",
+    "minecraft:glass",
+    "minecraft:water[level=0]",
+    "minecraft:water[level=1]",
+    "minecraft:smooth_stone_slab[type=bottom,waterlogged=false]",
+    "minecraft:redstone_wire[east=side,north=none,power=0,south=side,west=none]",
+    "minecraft:redstone_wire[east=side,north=none,power=0,south=side,west=side]",
+    "minecraft:redstone_wire[east=none,north=none,power=0,south=up,west=side]",
+    "minecraft:repeater[delay=1,facing=south,locked=false,powered=false]",
+    "minecraft:repeater[delay=1,facing=north,locked=false,powered=false]",
+    "minecraft:comparator[facing=east,mode=subtract,powered=false]",
+    "minecraft:dispenser[facing=down,triggered=false]",
+    "minecraft:lava[level=0]",
+    "minecraft:redstone_wire[east=none,north=side,power=0,south=side,west=none]",
+    "minecraft:hopper[enabled=true,facing=down]"
+   ],
+   "to": [
+    -505,
+    78,
+    7
+   ]
+  },
+  "cooker_fed_1": {
+   "block_entities": {
+    "-489,73,10": "{Items:[],components:{}}",
+    "-490,73,10": "{Items:[],TransferCooldown:0,components:{}}"
+   },
+   "cells": [
+    0,
+    0,
+    0,
+    0,
+    1,
+    2,
+    0,
+    0,
+    0,
+    0,
+    3,
+    0,
+    3,
+    0,
+    3,
+    0,
+    3,
+    0,
+    0,
+    3,
+    0,
+    3,
+    0,
+    3,
+    0,
+    3,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "from": [
+    -491,
+    73,
+    9
+   ],
+   "palette": [
+    "minecraft:air",
+    "minecraft:hopper[enabled=true,facing=east]",
+    "minecraft:chest[facing=south,type=single,waterlogged=false]",
+    "minecraft:glass"
+   ],
+   "to": [
+    -489,
+    76,
+    11
+   ]
+  },
+  "cooker_fed_2": {
+   "block_entities": {
+    "-476,73,12": "{Items:[],components:{}}",
+    "-477,73,12": "{Items:[],TransferCooldown:0,components:{}}",
+    "-477,76,11": "{Items:[{Slot:0b,count:1,id:\"minecraft:shears\"}],components:{}}"
+   },
+   "cells": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    2,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    3,
+    0,
+    3,
+    4,
+    5,
+    0,
+    3,
+    0,
+    0,
+    3,
+    0,
+    6,
+    7,
+    6,
+    6,
+    6,
+    6,
+    6,
+    6,
+    6,
+    0,
+    8,
+    0,
+    0,
+    9,
+    0,
+    5,
+    0,
+    5,
+    0,
+    5,
+    0,
+    0,
+    0,
+    0,
+    0,
+    10,
+    0,
+    5,
+    0,
+    5,
+    0,
+    5,
+    0
+   ],
+   "from": [
+    -478,
+    73,
+    10
+   ],
+   "palette": [
+    "minecraft:air",
+    "minecraft:hopper[enabled=true,facing=east]",
+    "minecraft:chest[facing=south,type=single,waterlogged=false]",
+    "minecraft:stone",
+    "minecraft:rail[shape=north_south,waterlogged=false]",
+    "minecraft:glass",
+    "minecraft:grass_block[snowy=false]",
+    "minecraft:observer[facing=south,powered=false]",
+    "minecraft:redstone_wire[east=side,north=side,power=0,south=side,west=side]",
+    "minecraft:dispenser[facing=south,triggered=false]",
+    "minecraft:glowstone"
+   ],
+   "to": [
+    -476,
+    77,
+    13
+   ]
+  },
+  "cooker_on_slab_0": {
+   "block_entities": {
+    "-505,73,6": "{Items:[{Slot:0b,count:3,id:\"minecraft:iron_ingot\"}],components:{}}",
+    "-506,73,6": "{Items:[],TransferCooldown:0,components:{}}",
+    "-506,76,5": "{Items:[],components:{}}",
+    "-506,77,5": "{Items:[],TransferCooldown:0,components:{}}",
+    "-507,76,5": "{OutputSignal:0,components:{}}"
+   },
+   "cells": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    2,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    3,
+    0,
+    0,
+    0,
+    3,
+    0,
+    0,
+    3,
+    4,
+    5,
+    0,
+    0,
+    3,
+    0,
+    3,
+    3,
+    5,
+    0,
+    3,
+    5,
+    6,
+    5,
+    0,
+    5,
+    7,
+    5,
+    0,
+    5,
+    8,
+    5,
+    0,
+    0,
+    5,
+    0,
+    9,
+    10,
+    11,
+    0,
+    12,
+    13,
+    3,
+    0,
+    3,
+    14,
+    15,
+    0,
+    0,
+    5,
+    16,
+    5,
+    0,
+    0,
+    5,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    17,
+    0,
+    0,
+    0,
+    18,
+    0,
+    0,
+    0,
+    5,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    5,
+    0,
+    0,
+    5,
+    0,
+    5,
+    0,
+    0,
+    5,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "from": [
+    -508,
+    73,
+    3
+   ],
+   "palette": [
+    "minecraft:air",
+    "minecraft:hopper[enabled=true,facing=east]",
+    "minecraft:chest[facing=south,type=single,waterlogged=false]",
+    "minecraft:stone",
+    "minecraft:rail[shape=north_south,waterlogged=false]",
+    "minecraft:glass",
+    "minecraft:water[level=0]",
+    "minecraft:water[level=1]",
+    "minecraft:smooth_stone_slab[type=bottom,waterlogged=false]",
+    "minecraft:redstone_wire[east=side,north=none,power=0,south=side,west=none]",
+    "minecraft:redstone_wire[east=side,north=none,power=0,south=side,west=side]",
+    "minecraft:redstone_wire[east=none,north=none,power=0,south=up,west=side]",
+    "minecraft:repeater[delay=1,facing=south,locked=false,powered=false]",
+    "minecraft:repeater[delay=1,facing=north,locked=false,powered=false]",
+    "minecraft:comparator[facing=east,mode=subtract,powered=false]",
+    "minecraft:dispenser[facing=down,triggered=false]",
+    "minecraft:lava[level=0]",
+    "minecraft:redstone_wire[east=none,north=side,power=0,south=side,west=none]",
+    "minecraft:hopper[enabled=true,facing=down]"
+   ],
+   "to": [
+    -505,
+    78,
+    7
+   ]
+  },
+  "cooker_on_slab_1": {
+   "block_entities": {
+    "-489,73,10": "{Items:[],components:{}}",
+    "-490,73,10": "{Items:[],TransferCooldown:0,components:{}}"
+   },
+   "cells": [
+    0,
+    0,
+    0,
+    0,
+    1,
+    2,
+    0,
+    0,
+    0,
+    0,
+    3,
+    0,
+    3,
+    0,
+    3,
+    0,
+    3,
+    0,
+    0,
+    3,
+    0,
+    3,
+    0,
+    3,
+    0,
+    3,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "from": [
+    -491,
+    73,
+    9
+   ],
+   "palette": [
+    "minecraft:air",
+    "minecraft:hopper[enabled=true,facing=east]",
+    "minecraft:chest[facing=south,type=single,waterlogged=false]",
+    "minecraft:glass"
+   ],
+   "to": [
+    -489,
+    76,
+    11
+   ]
+  },
+  "cooker_on_slab_2": {
+   "block_entities": {
+    "-476,73,12": "{Items:[],components:{}}",
+    "-477,73,12": "{Items:[],TransferCooldown:0,components:{}}",
+    "-477,76,11": "{Items:[{Slot:0b,count:1,id:\"minecraft:shears\"}],components:{}}"
+   },
+   "cells": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    2,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    3,
+    0,
+    3,
+    4,
+    5,
+    0,
+    3,
+    0,
+    0,
+    3,
+    0,
+    6,
+    7,
+    6,
+    6,
+    6,
+    6,
+    6,
+    6,
+    6,
+    0,
+    8,
+    0,
+    0,
+    9,
+    0,
+    5,
+    0,
+    5,
+    0,
+    5,
+    0,
+    0,
+    0,
+    0,
+    0,
+    10,
+    0,
+    5,
+    0,
+    5,
+    0,
+    5,
+    0
+   ],
+   "from": [
+    -478,
+    73,
+    10
+   ],
+   "palette": [
+    "minecraft:air",
+    "minecraft:hopper[enabled=true,facing=east]",
+    "minecraft:chest[facing=south,type=single,waterlogged=false]",
+    "minecraft:stone",
+    "minecraft:rail[shape=north_south,waterlogged=false]",
+    "minecraft:glass",
+    "minecraft:grass_block[snowy=false]",
+    "minecraft:observer[facing=south,powered=false]",
+    "minecraft:redstone_wire[east=side,north=side,power=0,south=side,west=side]",
+    "minecraft:dispenser[facing=south,triggered=false]",
+    "minecraft:glowstone"
+   ],
+   "to": [
+    -476,
+    77,
+    13
+   ]
+  },
+  "first_0": {
+   "block_entities": {
+    "-505,73,6": "{Items:[],components:{}}",
+    "-506,73,6": "{Items:[],TransferCooldown:0,components:{}}",
+    "-506,76,5": "{Items:[],components:{}}",
+    "-506,77,5": "{Items:[],TransferCooldown:0,components:{}}",
+    "-507,76,5": "{OutputSignal:0,components:{}}"
+   },
+   "cells": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    2,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    3,
+    0,
+    0,
+    0,
+    3,
+    0,
+    0,
+    3,
+    4,
+    5,
+    0,
+    0,
+    3,
+    0,
+    3,
+    3,
+    5,
+    0,
+    3,
+    5,
+    6,
+    5,
+    0,
+    5,
+    7,
+    5,
+    0,
+    5,
+    8,
+    5,
+    0,
+    0,
+    5,
+    0,
+    9,
+    10,
+    11,
+    0,
+    12,
+    13,
+    3,
+    0,
+    3,
+    14,
+    15,
+    0,
+    0,
+    5,
+    16,
+    5,
+    0,
+    0,
+    5,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    17,
+    0,
+    0,
+    0,
+    18,
+    0,
+    0,
+    0,
+    5,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    5,
+    0,
+    0,
+    5,
+    0,
+    5,
+    0,
+    0,
+    5,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "from": [
+    -508,
+    73,
+    3
+   ],
+   "palette": [
+    "minecraft:air",
+    "minecraft:hopper[enabled=true,facing=east]",
+    "minecraft:chest[facing=south,type=single,waterlogged=false]",
+    "minecraft:stone",
+    "minecraft:rail[shape=north_south,waterlogged=false]",
+    "minecraft:glass",
+    "minecraft:water[level=0]",
+    "minecraft:water[level=1]",
+    "minecraft:smooth_stone_slab[type=bottom,waterlogged=false]",
+    "minecraft:redstone_wire[east=side,north=none,power=0,south=side,west=none]",
+    "minecraft:redstone_wire[east=side,north=none,power=0,south=side,west=side]",
+    "minecraft:redstone_wire[east=none,north=none,power=0,south=up,west=side]",
+    "minecraft:repeater[delay=1,facing=south,locked=false,powered=false]",
+    "minecraft:repeater[delay=1,facing=north,locked=false,powered=false]",
+    "minecraft:comparator[facing=east,mode=subtract,powered=false]",
+    "minecraft:dispenser[facing=down,triggered=false]",
+    "minecraft:lava[level=0]",
+    "minecraft:redstone_wire[east=none,north=side,power=0,south=side,west=none]",
+    "minecraft:hopper[enabled=true,facing=down]"
+   ],
+   "to": [
+    -505,
+    78,
+    7
+   ]
+  },
+  "first_1": {
+   "block_entities": {
+    "-489,73,10": "{Items:[],components:{}}",
+    "-490,73,10": "{Items:[],TransferCooldown:0,components:{}}"
+   },
+   "cells": [
+    0,
+    0,
+    0,
+    0,
+    1,
+    2,
+    0,
+    0,
+    0,
+    0,
+    3,
+    0,
+    3,
+    0,
+    3,
+    0,
+    3,
+    0,
+    0,
+    3,
+    0,
+    3,
+    0,
+    3,
+    0,
+    3,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "from": [
+    -491,
+    73,
+    9
+   ],
+   "palette": [
+    "minecraft:air",
+    "minecraft:hopper[enabled=true,facing=east]",
+    "minecraft:chest[facing=south,type=single,waterlogged=false]",
+    "minecraft:glass"
+   ],
+   "to": [
+    -489,
+    76,
+    11
+   ]
+  },
+  "first_2": {
+   "block_entities": {
+    "-476,73,12": "{Items:[],components:{}}",
+    "-477,73,12": "{Items:[],TransferCooldown:0,components:{}}",
+    "-477,76,11": "{Items:[{Slot:0b,count:1,id:\"minecraft:shears\"}],components:{}}"
+   },
+   "cells": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    2,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    3,
+    0,
+    3,
+    4,
+    5,
+    0,
+    3,
+    0,
+    0,
+    3,
+    0,
+    6,
+    7,
+    6,
+    6,
+    6,
+    6,
+    6,
+    6,
+    6,
+    0,
+    8,
+    0,
+    0,
+    9,
+    0,
+    5,
+    0,
+    5,
+    0,
+    5,
+    0,
+    0,
+    0,
+    0,
+    0,
+    10,
+    0,
+    5,
+    0,
+    5,
+    0,
+    5,
+    0
+   ],
+   "from": [
+    -478,
+    73,
+    10
+   ],
+   "palette": [
+    "minecraft:air",
+    "minecraft:hopper[enabled=true,facing=east]",
+    "minecraft:chest[facing=south,type=single,waterlogged=false]",
+    "minecraft:stone",
+    "minecraft:rail[shape=north_south,waterlogged=false]",
+    "minecraft:glass",
+    "minecraft:grass_block[snowy=false]",
+    "minecraft:observer[facing=south,powered=false]",
+    "minecraft:redstone_wire[east=side,north=side,power=0,south=side,west=side]",
+    "minecraft:dispenser[facing=south,triggered=false]",
+    "minecraft:glowstone"
+   ],
+   "to": [
+    -476,
+    77,
+    13
+   ]
+  },
+  "last_0": {
+   "block_entities": {
+    "-505,73,6": "{Items:[{Slot:0b,count:3,id:\"minecraft:iron_ingot\"},{Slot:1b,count:1,id:\"minecraft:cooked_chicken\"}],components:{}}",
+    "-506,73,6": "{Items:[],TransferCooldown:0,components:{}}",
+    "-506,76,5": "{Items:[],components:{}}",
+    "-506,77,5": "{Items:[],TransferCooldown:0,components:{}}",
+    "-507,76,5": "{OutputSignal:0,components:{}}"
+   },
+   "cells": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    2,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    3,
+    0,
+    0,
+    0,
+    3,
+    0,
+    0,
+    3,
+    4,
+    5,
+    0,
+    0,
+    3,
+    0,
+    3,
+    3,
+    5,
+    0,
+    3,
+    5,
+    6,
+    5,
+    0,
+    5,
+    7,
+    5,
+    0,
+    5,
+    8,
+    5,
+    0,
+    0,
+    5,
+    0,
+    9,
+    10,
+    11,
+    0,
+    12,
+    13,
+    3,
+    0,
+    3,
+    14,
+    15,
+    0,
+    0,
+    5,
+    16,
+    5,
+    0,
+    0,
+    5,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    17,
+    0,
+    0,
+    0,
+    18,
+    0,
+    0,
+    0,
+    5,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    5,
+    0,
+    0,
+    5,
+    0,
+    5,
+    0,
+    0,
+    5,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "from": [
+    -508,
+    73,
+    3
+   ],
+   "palette": [
+    "minecraft:air",
+    "minecraft:hopper[enabled=true,facing=east]",
+    "minecraft:chest[facing=south,type=single,waterlogged=false]",
+    "minecraft:stone",
+    "minecraft:rail[shape=north_south,waterlogged=false]",
+    "minecraft:glass",
+    "minecraft:water[level=0]",
+    "minecraft:water[level=1]",
+    "minecraft:smooth_stone_slab[type=bottom,waterlogged=false]",
+    "minecraft:redstone_wire[east=side,north=none,power=0,south=side,west=none]",
+    "minecraft:redstone_wire[east=side,north=none,power=0,south=side,west=side]",
+    "minecraft:redstone_wire[east=none,north=none,power=0,south=up,west=side]",
+    "minecraft:repeater[delay=1,facing=south,locked=false,powered=false]",
+    "minecraft:repeater[delay=1,facing=north,locked=false,powered=false]",
+    "minecraft:comparator[facing=east,mode=subtract,powered=false]",
+    "minecraft:dispenser[facing=down,triggered=false]",
+    "minecraft:lava[level=0]",
+    "minecraft:redstone_wire[east=none,north=side,power=0,south=side,west=none]",
+    "minecraft:hopper[enabled=true,facing=down]"
+   ],
+   "to": [
+    -505,
+    78,
+    7
+   ]
+  },
+  "last_1": {
+   "block_entities": {
+    "-489,73,10": "{Items:[{Slot:0b,count:1,id:\"minecraft:leather\"},{Slot:1b,count:2,id:\"minecraft:beef\"}],components:{}}",
+    "-490,73,10": "{Items:[],TransferCooldown:0,components:{}}"
+   },
+   "cells": [
+    0,
+    0,
+    0,
+    0,
+    1,
+    2,
+    0,
+    0,
+    0,
+    0,
+    3,
+    0,
+    3,
+    0,
+    3,
+    0,
+    3,
+    0,
+    0,
+    3,
+    0,
+    3,
+    0,
+    3,
+    0,
+    3,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "from": [
+    -491,
+    73,
+    9
+   ],
+   "palette": [
+    "minecraft:air",
+    "minecraft:hopper[enabled=true,facing=east]",
+    "minecraft:chest[facing=south,type=single,waterlogged=false]",
+    "minecraft:glass"
+   ],
+   "to": [
+    -489,
+    76,
+    11
+   ]
+  },
+  "last_2": {
+   "block_entities": {
+    "-476,73,12": "{Items:[{Slot:0b,count:2,id:\"minecraft:white_wool\"}],components:{}}",
+    "-477,73,12": "{Items:[],TransferCooldown:0,components:{}}",
+    "-477,76,11": "{Items:[{Slot:0b,components:{\"minecraft:damage\":1},count:1,id:\"minecraft:shears\"}],components:{}}"
+   },
+   "cells": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    2,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    3,
+    0,
+    3,
+    4,
+    5,
+    0,
+    3,
+    0,
+    0,
+    3,
+    0,
+    6,
+    7,
+    6,
+    6,
+    6,
+    6,
+    6,
+    6,
+    6,
+    0,
+    8,
+    0,
+    0,
+    9,
+    0,
+    5,
+    0,
+    5,
+    0,
+    5,
+    0,
+    0,
+    0,
+    0,
+    0,
+    10,
+    0,
+    5,
+    0,
+    5,
+    0,
+    5,
+    0
+   ],
+   "from": [
+    -478,
+    73,
+    10
+   ],
+   "palette": [
+    "minecraft:air",
+    "minecraft:hopper[enabled=true,facing=east]",
+    "minecraft:chest[facing=south,type=single,waterlogged=false]",
+    "minecraft:stone",
+    "minecraft:rail[shape=north_south,waterlogged=false]",
+    "minecraft:glass",
+    "minecraft:grass_block[snowy=false]",
+    "minecraft:observer[facing=south,powered=false]",
+    "minecraft:redstone_wire[east=side,north=side,power=0,south=side,west=side]",
+    "minecraft:dispenser[facing=south,triggered=false]",
+    "minecraft:glowstone"
+   ],
+   "to": [
+    -476,
+    77,
+    13
+   ]
+  },
+  "pen_culled_0": {
+   "block_entities": {
+    "-505,73,6": "{Items:[{Slot:0b,count:3,id:\"minecraft:iron_ingot\"},{Slot:1b,count:1,id:\"minecraft:cooked_chicken\"}],components:{}}",
+    "-506,73,6": "{Items:[],TransferCooldown:0,components:{}}",
+    "-506,76,5": "{Items:[],components:{}}",
+    "-506,77,5": "{Items:[],TransferCooldown:0,components:{}}",
+    "-507,76,5": "{OutputSignal:0,components:{}}"
+   },
+   "cells": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    2,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    3,
+    0,
+    0,
+    0,
+    3,
+    0,
+    0,
+    3,
+    4,
+    5,
+    0,
+    0,
+    3,
+    0,
+    3,
+    3,
+    5,
+    0,
+    3,
+    5,
+    6,
+    5,
+    0,
+    5,
+    7,
+    5,
+    0,
+    5,
+    8,
+    5,
+    0,
+    0,
+    5,
+    0,
+    9,
+    10,
+    11,
+    0,
+    12,
+    13,
+    3,
+    0,
+    3,
+    14,
+    15,
+    0,
+    0,
+    5,
+    16,
+    5,
+    0,
+    0,
+    5,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    17,
+    0,
+    0,
+    0,
+    18,
+    0,
+    0,
+    0,
+    5,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    5,
+    0,
+    0,
+    5,
+    0,
+    5,
+    0,
+    0,
+    5,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "from": [
+    -508,
+    73,
+    3
+   ],
+   "palette": [
+    "minecraft:air",
+    "minecraft:hopper[enabled=true,facing=east]",
+    "minecraft:chest[facing=south,type=single,waterlogged=false]",
+    "minecraft:stone",
+    "minecraft:rail[shape=north_south,waterlogged=false]",
+    "minecraft:glass",
+    "minecraft:water[level=0]",
+    "minecraft:water[level=1]",
+    "minecraft:smooth_stone_slab[type=bottom,waterlogged=false]",
+    "minecraft:redstone_wire[east=side,north=none,power=0,south=side,west=none]",
+    "minecraft:redstone_wire[east=side,north=none,power=0,south=side,west=side]",
+    "minecraft:redstone_wire[east=none,north=none,power=0,south=up,west=side]",
+    "minecraft:repeater[delay=1,facing=south,locked=false,powered=false]",
+    "minecraft:repeater[delay=1,facing=north,locked=false,powered=false]",
+    "minecraft:comparator[facing=east,mode=subtract,powered=false]",
+    "minecraft:dispenser[facing=down,triggered=false]",
+    "minecraft:lava[level=0]",
+    "minecraft:redstone_wire[east=none,north=side,power=0,south=side,west=none]",
+    "minecraft:hopper[enabled=true,facing=down]"
+   ],
+   "to": [
+    -505,
+    78,
+    7
+   ]
+  },
+  "pen_culled_1": {
+   "block_entities": {
+    "-489,73,10": "{Items:[{Slot:0b,count:1,id:\"minecraft:leather\"},{Slot:1b,count:2,id:\"minecraft:beef\"}],components:{}}",
+    "-490,73,10": "{Items:[],TransferCooldown:0,components:{}}"
+   },
+   "cells": [
+    0,
+    0,
+    0,
+    0,
+    1,
+    2,
+    0,
+    0,
+    0,
+    0,
+    3,
+    0,
+    3,
+    0,
+    3,
+    0,
+    3,
+    0,
+    0,
+    3,
+    0,
+    3,
+    0,
+    3,
+    0,
+    3,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "from": [
+    -491,
+    73,
+    9
+   ],
+   "palette": [
+    "minecraft:air",
+    "minecraft:hopper[enabled=true,facing=east]",
+    "minecraft:chest[facing=south,type=single,waterlogged=false]",
+    "minecraft:glass"
+   ],
+   "to": [
+    -489,
+    76,
+    11
+   ]
+  },
+  "pen_culled_2": {
+   "block_entities": {
+    "-476,73,12": "{Items:[],components:{}}",
+    "-477,73,12": "{Items:[],TransferCooldown:0,components:{}}",
+    "-477,76,11": "{Items:[{Slot:0b,count:1,id:\"minecraft:shears\"}],components:{}}"
+   },
+   "cells": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    2,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    3,
+    0,
+    3,
+    4,
+    5,
+    0,
+    3,
+    0,
+    0,
+    3,
+    0,
+    6,
+    7,
+    6,
+    6,
+    6,
+    6,
+    6,
+    6,
+    6,
+    0,
+    8,
+    0,
+    0,
+    9,
+    0,
+    5,
+    0,
+    5,
+    0,
+    5,
+    0,
+    0,
+    0,
+    0,
+    0,
+    10,
+    0,
+    5,
+    0,
+    5,
+    0,
+    5,
+    0
+   ],
+   "from": [
+    -478,
+    73,
+    10
+   ],
+   "palette": [
+    "minecraft:air",
+    "minecraft:hopper[enabled=true,facing=east]",
+    "minecraft:chest[facing=south,type=single,waterlogged=false]",
+    "minecraft:stone",
+    "minecraft:rail[shape=north_south,waterlogged=false]",
+    "minecraft:glass",
+    "minecraft:grass_block[snowy=false]",
+    "minecraft:observer[facing=south,powered=false]",
+    "minecraft:redstone_wire[east=side,north=side,power=0,south=side,west=side]",
+    "minecraft:dispenser[facing=south,triggered=false]",
+    "minecraft:glowstone"
+   ],
+   "to": [
+    -476,
+    77,
+    13
+   ]
+  },
+  "station_shorn_0": {
+   "block_entities": {
+    "-505,73,6": "{Items:[{Slot:0b,count:3,id:\"minecraft:iron_ingot\"},{Slot:1b,count:1,id:\"minecraft:cooked_chicken\"}],components:{}}",
+    "-506,73,6": "{Items:[],TransferCooldown:0,components:{}}",
+    "-506,76,5": "{Items:[],components:{}}",
+    "-506,77,5": "{Items:[],TransferCooldown:0,components:{}}",
+    "-507,76,5": "{OutputSignal:0,components:{}}"
+   },
+   "cells": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    2,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    3,
+    0,
+    0,
+    0,
+    3,
+    0,
+    0,
+    3,
+    4,
+    5,
+    0,
+    0,
+    3,
+    0,
+    3,
+    3,
+    5,
+    0,
+    3,
+    5,
+    6,
+    5,
+    0,
+    5,
+    7,
+    5,
+    0,
+    5,
+    8,
+    5,
+    0,
+    0,
+    5,
+    0,
+    9,
+    10,
+    11,
+    0,
+    12,
+    13,
+    3,
+    0,
+    3,
+    14,
+    15,
+    0,
+    0,
+    5,
+    16,
+    5,
+    0,
+    0,
+    5,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    17,
+    0,
+    0,
+    0,
+    18,
+    0,
+    0,
+    0,
+    5,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    5,
+    0,
+    0,
+    5,
+    0,
+    5,
+    0,
+    0,
+    5,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "from": [
+    -508,
+    73,
+    3
+   ],
+   "palette": [
+    "minecraft:air",
+    "minecraft:hopper[enabled=true,facing=east]",
+    "minecraft:chest[facing=south,type=single,waterlogged=false]",
+    "minecraft:stone",
+    "minecraft:rail[shape=north_south,waterlogged=false]",
+    "minecraft:glass",
+    "minecraft:water[level=0]",
+    "minecraft:water[level=1]",
+    "minecraft:smooth_stone_slab[type=bottom,waterlogged=false]",
+    "minecraft:redstone_wire[east=side,north=none,power=0,south=side,west=none]",
+    "minecraft:redstone_wire[east=side,north=none,power=0,south=side,west=side]",
+    "minecraft:redstone_wire[east=none,north=none,power=0,south=up,west=side]",
+    "minecraft:repeater[delay=1,facing=south,locked=false,powered=false]",
+    "minecraft:repeater[delay=1,facing=north,locked=false,powered=false]",
+    "minecraft:comparator[facing=east,mode=subtract,powered=false]",
+    "minecraft:dispenser[facing=down,triggered=false]",
+    "minecraft:lava[level=0]",
+    "minecraft:redstone_wire[east=none,north=side,power=0,south=side,west=none]",
+    "minecraft:hopper[enabled=true,facing=down]"
+   ],
+   "to": [
+    -505,
+    78,
+    7
+   ]
+  },
+  "station_shorn_1": {
+   "block_entities": {
+    "-489,73,10": "{Items:[{Slot:0b,count:1,id:\"minecraft:leather\"},{Slot:1b,count:2,id:\"minecraft:beef\"}],components:{}}",
+    "-490,73,10": "{Items:[],TransferCooldown:0,components:{}}"
+   },
+   "cells": [
+    0,
+    0,
+    0,
+    0,
+    1,
+    2,
+    0,
+    0,
+    0,
+    0,
+    3,
+    0,
+    3,
+    0,
+    3,
+    0,
+    3,
+    0,
+    0,
+    3,
+    0,
+    3,
+    0,
+    3,
+    0,
+    3,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "from": [
+    -491,
+    73,
+    9
+   ],
+   "palette": [
+    "minecraft:air",
+    "minecraft:hopper[enabled=true,facing=east]",
+    "minecraft:chest[facing=south,type=single,waterlogged=false]",
+    "minecraft:glass"
+   ],
+   "to": [
+    -489,
+    76,
+    11
+   ]
+  },
+  "station_shorn_2": {
+   "block_entities": {
+    "-476,73,12": "{Items:[{Slot:0b,count:2,id:\"minecraft:white_wool\"}],components:{}}",
+    "-477,73,12": "{Items:[],TransferCooldown:3,components:{}}",
+    "-477,76,11": "{Items:[{Slot:0b,components:{\"minecraft:damage\":1},count:1,id:\"minecraft:shears\"}],components:{}}"
+   },
+   "cells": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    2,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    3,
+    0,
+    3,
+    4,
+    5,
+    0,
+    3,
+    0,
+    0,
+    3,
+    0,
+    6,
+    7,
+    6,
+    6,
+    8,
+    6,
+    6,
+    6,
+    6,
+    0,
+    9,
+    0,
+    0,
+    10,
+    0,
+    5,
+    0,
+    5,
+    0,
+    5,
+    0,
+    0,
+    0,
+    0,
+    0,
+    11,
+    0,
+    5,
+    0,
+    5,
+    0,
+    5,
+    0
+   ],
+   "from": [
+    -478,
+    73,
+    10
+   ],
+   "palette": [
+    "minecraft:air",
+    "minecraft:hopper[enabled=true,facing=east]",
+    "minecraft:chest[facing=south,type=single,waterlogged=false]",
+    "minecraft:stone",
+    "minecraft:rail[shape=north_south,waterlogged=false]",
+    "minecraft:glass",
+    "minecraft:grass_block[snowy=false]",
+    "minecraft:observer[facing=south,powered=false]",
+    "minecraft:dirt",
+    "minecraft:redstone_wire[east=side,north=side,power=0,south=side,west=side]",
+    "minecraft:dispenser[facing=south,triggered=false]",
+    "minecraft:glowstone"
+   ],
+   "to": [
+    -476,
+    77,
+    13
+   ]
+  },
+  "station_wool_0": {
+   "block_entities": {
+    "-505,73,6": "{Items:[{Slot:0b,count:3,id:\"minecraft:iron_ingot\"},{Slot:1b,count:1,id:\"minecraft:cooked_chicken\"}],components:{}}",
+    "-506,73,6": "{Items:[],TransferCooldown:0,components:{}}",
+    "-506,76,5": "{Items:[],components:{}}",
+    "-506,77,5": "{Items:[],TransferCooldown:0,components:{}}",
+    "-507,76,5": "{OutputSignal:0,components:{}}"
+   },
+   "cells": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    2,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    3,
+    0,
+    0,
+    0,
+    3,
+    0,
+    0,
+    3,
+    4,
+    5,
+    0,
+    0,
+    3,
+    0,
+    3,
+    3,
+    5,
+    0,
+    3,
+    5,
+    6,
+    5,
+    0,
+    5,
+    7,
+    5,
+    0,
+    5,
+    8,
+    5,
+    0,
+    0,
+    5,
+    0,
+    9,
+    10,
+    11,
+    0,
+    12,
+    13,
+    3,
+    0,
+    3,
+    14,
+    15,
+    0,
+    0,
+    5,
+    16,
+    5,
+    0,
+    0,
+    5,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    17,
+    0,
+    0,
+    0,
+    18,
+    0,
+    0,
+    0,
+    5,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    5,
+    0,
+    0,
+    5,
+    0,
+    5,
+    0,
+    0,
+    5,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "from": [
+    -508,
+    73,
+    3
+   ],
+   "palette": [
+    "minecraft:air",
+    "minecraft:hopper[enabled=true,facing=east]",
+    "minecraft:chest[facing=south,type=single,waterlogged=false]",
+    "minecraft:stone",
+    "minecraft:rail[shape=north_south,waterlogged=false]",
+    "minecraft:glass",
+    "minecraft:water[level=0]",
+    "minecraft:water[level=1]",
+    "minecraft:smooth_stone_slab[type=bottom,waterlogged=false]",
+    "minecraft:redstone_wire[east=side,north=none,power=0,south=side,west=none]",
+    "minecraft:redstone_wire[east=side,north=none,power=0,south=side,west=side]",
+    "minecraft:redstone_wire[east=none,north=none,power=0,south=up,west=side]",
+    "minecraft:repeater[delay=1,facing=south,locked=false,powered=false]",
+    "minecraft:repeater[delay=1,facing=north,locked=false,powered=false]",
+    "minecraft:comparator[facing=east,mode=subtract,powered=false]",
+    "minecraft:dispenser[facing=down,triggered=false]",
+    "minecraft:lava[level=0]",
+    "minecraft:redstone_wire[east=none,north=side,power=0,south=side,west=none]",
+    "minecraft:hopper[enabled=true,facing=down]"
+   ],
+   "to": [
+    -505,
+    78,
+    7
+   ]
+  },
+  "station_wool_1": {
+   "block_entities": {
+    "-489,73,10": "{Items:[{Slot:0b,count:1,id:\"minecraft:leather\"},{Slot:1b,count:2,id:\"minecraft:beef\"}],components:{}}",
+    "-490,73,10": "{Items:[],TransferCooldown:0,components:{}}"
+   },
+   "cells": [
+    0,
+    0,
+    0,
+    0,
+    1,
+    2,
+    0,
+    0,
+    0,
+    0,
+    3,
+    0,
+    3,
+    0,
+    3,
+    0,
+    3,
+    0,
+    0,
+    3,
+    0,
+    3,
+    0,
+    3,
+    0,
+    3,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "from": [
+    -491,
+    73,
+    9
+   ],
+   "palette": [
+    "minecraft:air",
+    "minecraft:hopper[enabled=true,facing=east]",
+    "minecraft:chest[facing=south,type=single,waterlogged=false]",
+    "minecraft:glass"
+   ],
+   "to": [
+    -489,
+    76,
+    11
+   ]
+  },
+  "station_wool_2": {
+   "block_entities": {
+    "-476,73,12": "{Items:[{Slot:0b,count:2,id:\"minecraft:white_wool\"}],components:{}}",
+    "-477,73,12": "{Items:[],TransferCooldown:0,components:{}}",
+    "-477,76,11": "{Items:[{Slot:0b,components:{\"minecraft:damage\":1},count:1,id:\"minecraft:shears\"}],components:{}}"
+   },
+   "cells": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    2,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    3,
+    0,
+    3,
+    4,
+    5,
+    0,
+    3,
+    0,
+    0,
+    3,
+    0,
+    6,
+    7,
+    6,
+    6,
+    6,
+    6,
+    6,
+    6,
+    6,
+    0,
+    8,
+    0,
+    0,
+    9,
+    0,
+    5,
+    0,
+    5,
+    0,
+    5,
+    0,
+    0,
+    0,
+    0,
+    0,
+    10,
+    0,
+    5,
+    0,
+    5,
+    0,
+    5,
+    0
+   ],
+   "from": [
+    -478,
+    73,
+    10
+   ],
+   "palette": [
+    "minecraft:air",
+    "minecraft:hopper[enabled=true,facing=east]",
+    "minecraft:chest[facing=south,type=single,waterlogged=false]",
+    "minecraft:stone",
+    "minecraft:rail[shape=north_south,waterlogged=false]",
+    "minecraft:glass",
+    "minecraft:grass_block[snowy=false]",
+    "minecraft:observer[facing=south,powered=false]",
+    "minecraft:redstone_wire[east=side,north=side,power=0,south=side,west=side]",
+    "minecraft:dispenser[facing=south,triggered=false]",
+    "minecraft:glowstone"
+   ],
+   "to": [
+    -476,
+    77,
+    13
+   ]
+  }
+ }
+}

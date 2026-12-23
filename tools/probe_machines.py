@@ -177,6 +177,30 @@ never showed its machine at rest, so it teaches the table nothing.
    frame's water is frame 0's, turned; and each count of one tiling
    changes the cells its least count does, tiled by the sources circuit's
    own ``Tiles``. A capture run ends ``gate 10: {n} captures, {u} units``.
+11. *staged*, on every pin and frame a case of which is a declared stage
+   (:func:`gate11_faults`): every stage case passed, and every signal case
+   -- each scenario of that layout and frame that is no stage -- passed
+   leaving one trace, since a stage's stimuli are held met by the signal
+   scenarios that ran at every class and a split trace there would leave
+   it standing for one of several. A run that judged one ends ``gate 11:
+   {n} staged frames, {s} stages``.
+
+**Staged proof.** A catalog rule whose mobs no copy stood sixteen a row
+at every class could carry declares stages, ``stages()``: ``{scenario
+name: (the steps its mobs stand for, ...)}``. :func:`catalog_cases` reads
+it off each sample instance, and :func:`compile_circuit_cases` marks the
+cases (``stages=``); nothing is derived from a scenario's steps, and no
+committed rule declares one. :func:`stage_faults` refuses before any
+launch, by name, a stage that plans no entities, a stage of a layout that
+is not positional, a scenario of a positional layout that is no stage and
+holds a ``Spawn``, a ``Stand``, a ``Raid`` or a ``Structure``, a stage
+whose declared stand-ins or own stimuli no signal scenario of its layout
+holds (``scenario.unmet_stand_ins``), and a positional layout whose
+passing cases are all stages. A stage is planned one copy an execution at
+ten interior classes (:func:`plan_staged`), never through
+:func:`plan_sweep`; its record says ``"stage": true``; and
+``proven.STAGED`` names each pin and frame that has one
+(:func:`staged_table`).
 
 **The capture family.** ``--family captures`` runs alone, and first after
 a game update or a driver change: it lays each rule of
@@ -324,6 +348,8 @@ from heaton_voxel.craft.build.machines.scenario import (  # noqa: E402
     _residues, _turn_cell, _turn_props)
 from heaton_voxel.craft.build.machines.scenario import EXPLOSIVES  # noqa: E402
 from heaton_voxel.craft.build.machines.scenario import ENTITY_OPS  # noqa: E402
+from heaton_voxel.craft.build.machines.scenario import (  # noqa: E402
+    STAGE_ONLY, STAND_INS, unmet_stand_ins)
 from heaton_voxel.craft.contents import ENTITY_KINDS, Contents, Occupant, Stack  # noqa: E402
 from heaton_voxel.craft.errors import Refused  # noqa: E402
 from heaton_voxel.craft.geometry import Frame  # noqa: E402
@@ -358,7 +384,8 @@ CAPTURES = "captures"
 #: imported by module when asked and never through the catalog, so the
 #: family runs before the rules' catalog entries can build. Each class's
 #: ``captures()`` gives ``(id, sources circuit, scenario, expect)``.
-CAPTURE_RULES = (("streams", "ItemStream"), ("bubbles", "BubbleLift"))
+CAPTURE_RULES = (("streams", "ItemStream"), ("bubbles", "BubbleLift"),
+                 ("cooker", "ChickenCooker"))
 #: The snapshot a capture's scenario takes once its first wake has
 #: settled the water: what gate 10 reads and the table is made of.
 CAPTURE_SNAPSHOT = "settled"
@@ -718,6 +745,12 @@ _FLIGHTS: dict = {}
 #: (:func:`case_record`).
 _TILING: dict = {}
 
+#: Each compiled case a rule declares a stage (``stages()``), by case id:
+#: the steps its rule says its mobs stand for, in the scenario's local
+#: cells, ``()`` where it stands for nothing (:func:`is_stage`). A case id
+#: not here is a signal case, as every committed case is.
+_STAGES: dict = {}
+
 #: Each capture case's rule and tiles, ``(class name, Tiles or None)``,
 #: by case id: its class of :data:`CAPTURE_RULES` and the unturned sources
 #: circuit's own tiles, what gate 10 tiles a first capture by
@@ -768,11 +801,12 @@ def _turned_flights(flights, cell_map) -> tuple:
 
 
 def _keep_compiled(case, origin, casing=None, strokes=(), tiling=None,
-                   flights=()) -> None:
+                   flights=(), stage=None) -> None:
     """What both compile paths keep of a case they made, by its id: where
     its local ``(0, 0, 0)`` stands, and its casing class digests, declared
-    strokes, tiling and declared flights (turned as the case runs), or none
-    of them. A case id names no casing, stroke, tiling or flight, so the
+    strokes, tiling and declared flights (turned as the case runs), and
+    the stand-ins of a declared stage, or none of them. A case id names no
+    casing, stroke, tiling, flight or stage, so the
     last compile of an id, by either path, is the one its entries are of: a
     layout compiled after a circuit of the same id carries none of the
     circuit's."""
@@ -782,6 +816,9 @@ def _keep_compiled(case, origin, casing=None, strokes=(), tiling=None,
     _STROKES.pop(case.id, None)
     _TILING.pop(case.id, None)
     _FLIGHTS.pop(case.id, None)
+    _STAGES.pop(case.id, None)
+    if stage is not None:
+        _STAGES[case.id] = tuple(stage)
     if casing is not None:
         _CASING[case.id] = casing
     if strokes:
@@ -817,8 +854,45 @@ _READ_FIRST = ("run tools/probe_contents.py with that game first, which reads wh
                "each block entity and entity holds from it, then this again")
 
 
+def _stages_given(rule, stages, scenarios) -> dict:
+    """``stages`` -- ``{scenario name: (stand-in steps, ...)}``, a rule's
+    ``stages()`` -- as ``{name: tuple}``, ``{}`` for None. Raises
+    :class:`NBTError` naming the rule for one that is no mapping, a name
+    that is none of ``scenarios``', and a stand-in that is no step of
+    ``scenario.STAND_INS``."""
+    if stages is None:
+        return {}
+    if not isinstance(stages, Mapping):
+        raise NBTError(f"rule {rule}: its stages are {{scenario name: (the steps "
+                       f"its mobs stand for, ...)}}, not {stages!r}")
+    names = [scenario.name for scenario in scenarios
+             if isinstance(scenario, Scenario)]
+    found = {}
+    for name, stand_ins in stages.items():
+        if name not in names:
+            raise NBTError(f"rule {rule}: it declares the stage {name!r}, which is "
+                           f"no scenario of it (its scenarios are "
+                           f"{', '.join(names) or 'none'})")
+        if isinstance(stand_ins, (str, bytes)) or not isinstance(stand_ins, (tuple, list)):
+            raise NBTError(f"rule {rule}: the stage {name!r} stands for a tuple of "
+                           f"steps, not {stand_ins!r}")
+        for step in stand_ins:
+            if not isinstance(step, STAND_INS):
+                raise NBTError(f"rule {rule}: the stage {name!r} stands for "
+                               f"{step!r}, and a stand-in is a "
+                               f"{', '.join(k.__name__ for k in STAND_INS)}")
+        found[name] = tuple(stand_ins)
+    return found
+
+
+def is_stage(case) -> bool:
+    """Whether ``case`` is of a scenario its rule declares a stage
+    (``compile_circuit_cases(..., stages=)``)."""
+    return case.id in _STAGES
+
+
 def compile_circuit_cases(rule, family, circuit, scenarios, *, expect,
-                          frames=FRAMES, data_version=None) -> tuple:
+                          frames=FRAMES, data_version=None, stages=None) -> tuple:
     """The cases of a circuit: one ``Case`` a frame of ``frames`` and a
     scenario of ``scenarios``, frames first.
 
@@ -847,12 +921,19 @@ def compile_circuit_cases(rule, family, circuit, scenarios, *, expect,
     at (``contents_facts.PROBED_VERSIONS``). At any other -- a new game's,
     before that probe has read it -- the ``Refused`` of ``to_schematic`` is
     raised again naming the rule, its frames and that probe to run first,
-    its ``faults`` kept; at a DataVersion it read, as it came."""
+    its ``faults`` kept; at a DataVersion it read, as it came.
+
+    ``stages`` -- ``{scenario name: (stand-in steps, ...)}``, a rule's
+    ``stages()``, each name one of ``scenarios`` and each stand-in a step
+    of ``scenario.STAND_INS`` in the scenario's local cells -- marks the
+    cases of those scenarios as stages (:func:`is_stage`), each keeping its
+    stand-ins for :func:`stage_faults`; None, the default, marks none."""
     if isinstance(scenarios, Scenario):
         scenarios = (scenarios,)
     scenarios = tuple(scenarios)
     if not scenarios:
         raise NBTError(f"rule {rule}: a case needs a scenario, and none is given")
+    declared = _stages_given(rule, stages, scenarios)
     frames = tuple(frames)
     if not frames:
         raise NBTError(f"rule {rule}: no frame is given, so no case would be made")
@@ -907,7 +988,7 @@ def compile_circuit_cases(rule, family, circuit, scenarios, *, expect,
                            strokes,
                            None if tiling is None else
                            (tiling[0], placed.placed_tiling_digest(), *tiling[1:]),
-                           turned)
+                           turned, declared.get(scenario.name))
             cases.append(case)
     return tuple(cases)
 
@@ -1380,7 +1461,14 @@ def catalog_cases(entries=None, data_version=None) -> tuple:
     entry's own family, built at ``data_version`` (the running game's).
     ``()``, said, where the catalog is not there yet.
     An entry whose module or class is not there raises the catalog's
-    :class:`NBTError` naming it: only the entries asked for are imported."""
+    :class:`NBTError` naming it: only the entries asked for are imported.
+
+    Where a sample instance declares stages (its ``stages()``), each case
+    of a scenario it names, among the cases that must pass, is marked a
+    stage (``compile_circuit_cases(..., stages=)``); a twin's scenario is
+    no stage whatever its name. A declared stage that names no scenario of
+    a passing case of the instance raises :class:`NBTError` naming the
+    entry."""
     catalog = _module("catalog")
     if catalog is None:
         print("no catalog yet: heaton_voxel.craft.build.machines.catalog is not there")
@@ -1388,10 +1476,42 @@ def catalog_cases(entries=None, data_version=None) -> tuple:
     cases = []
     for entry in (catalog.RULES if entries is None else entries):
         for instance in catalog.samples(entry):
+            declared = _declared_stages(entry, instance)
+            named = set()
             for rule, circuit, scenarios, expect in instance.cases():
+                if isinstance(scenarios, Scenario):
+                    scenarios = (scenarios,)
+                scenarios = tuple(scenarios)
+                own = {}
+                if expect == "pass":
+                    here = {getattr(s, "name", None) for s in scenarios}
+                    own = {name: stand_ins for name, stand_ins in declared.items()
+                           if name in here}
+                    named |= set(own)
                 cases += compile_circuit_cases(rule, entry.family, circuit, scenarios,
-                                               expect=expect, data_version=data_version)
+                                               expect=expect, data_version=data_version,
+                                               stages=own or None)
+            missing = sorted(set(declared) - named)
+            if missing:
+                raise NBTError(f"{entry.rule}: its stages() declares "
+                               f"{', '.join(missing)}, which is no scenario of a "
+                               f"case of it that must pass")
     return tuple(cases)
+
+
+def _declared_stages(entry, instance) -> dict:
+    """``instance.stages()`` where the rule has one, else ``{}``: the
+    stages a sample instance declares, ``{scenario name: (stand-in steps,
+    ...)}``. Read off the instance, never derived from its steps. Raises
+    :class:`NBTError` naming the entry for one that is no mapping."""
+    method = getattr(instance, "stages", None)
+    if method is None:
+        return {}
+    found = method()
+    if not isinstance(found, Mapping):
+        raise NBTError(f"{entry.rule}: its stages() gives {{scenario name: (the "
+                       f"steps its mobs stand for, ...)}}, not {found!r}")
+    return dict(found)
 
 
 def capture_cases(data_version=None) -> tuple:
@@ -1752,6 +1872,78 @@ def runnable_faults(case, data_version: int, *, repeats: int = REPEATS) -> list:
     return faults
 
 
+def _words(names) -> str:
+    """Names in words: ``a``, ``a and b``, ``a, b and c``."""
+    names = list(names)
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+
+
+def stage_faults(cases) -> list:
+    """What a run refuses before any launch of ``cases`` for its declared
+    stages (:func:`is_stage`), each by name: a stage whose scenario plans no
+    entities (``Scenario.entities``), since one with none is a signal
+    scenario, to be run at every class; a stage of a layout that is not
+    positional, which runs one copy an execution already; a scenario of a
+    positional layout that is no stage and holds a step of
+    ``scenario.STAGE_ONLY`` -- a ``Spawn``, a ``Stand``, a ``Raid`` or a
+    ``Structure``, none of which a row of copies at every class can carry,
+    and none of which a committed positional case holds; a stage's declared
+    stand-in, or a ``Put``, ``Place``, ``Use``, ``Press`` or ``Pulse`` of
+    its own, that no step of a signal scenario of the same layout and frame
+    matches (``scenario.unmet_stand_ins``: a ``Put`` by its cell and item,
+    a ``Place`` by its cell and state, the others by cell, count and slot
+    ignored); and a positional layout and frame whose cases that must pass
+    are all stages, which would leave its verdict no class it ran at. Each
+    stage is held to the signal scenarios among ``cases``: a run compiles a
+    rule's every scenario at each frame it runs. ``[]`` where no case is a
+    stage and no positional scenario holds one of those steps, as for
+    every committed case."""
+    cases = list(cases)
+    faults = []
+    groups: dict = {}
+    for case in cases:
+        groups.setdefault((case.pin, case.facing, case.mirrored), []).append(case)
+    for case in cases:
+        what = f"{_what(case)} {case.local.name}"
+        if is_stage(case):
+            if not case.positional:
+                faults.append(f"{what}: its rule declares it a stage, and its layout "
+                              f"holds no dust or piston: such a layout runs one copy "
+                              f"an execution already, so it declares no stage")
+            if not case.scenario.entities:
+                faults.append(f"{what}: its rule declares it a stage, and it plans no "
+                              f"entities: a stage stands in for what no copy at every "
+                              f"class can carry, and one with no entity is a signal "
+                              f"scenario, to be run at every class")
+        elif case.positional:
+            held = sorted({type(step).__name__ for step in case.scenario.steps
+                           if isinstance(step, STAGE_ONLY)})
+            if held:
+                faults.append(f"{what}: a scenario of a layout holding dust or a "
+                              f"piston holds a {_words(held)}, which no row of "
+                              f"copies at every class can carry, and its rule "
+                              f"declares it no stage: declare it in the rule's "
+                              f"stages(), with what its mobs stand for")
+    for (pin, facing, mirrored), members in groups.items():
+        signals = [c.local for c in members if not is_stage(c)]
+        for case in members:
+            if not is_stage(case):
+                continue
+            for words in unmet_stand_ins(case.local, _STAGES[case.id], signals):
+                faults.append(f"{_what(case)} {case.local.name}: the stage stands for "
+                              f"{words}, which no signal scenario of its layout at "
+                              f"this frame holds, so nothing run at every class "
+                              f"stands in for it")
+        passing = [c for c in members if c.expect == "pass" and c.positional]
+        if passing and all(is_stage(c) for c in passing):
+            faults.append(f"{_what(passing[0])}: every scenario of its layout at this "
+                          f"frame that must pass is a stage "
+                          f"({_words(sorted(c.local.name for c in passing))}), and a "
+                          f"verdict takes its classes and seams from the scenarios "
+                          f"that are no stage")
+    return faults
+
+
 # --------------------------------------------------------------------------
 # Where the copies stand
 # --------------------------------------------------------------------------
@@ -1917,15 +2109,70 @@ def plan_sweep(case, base, *, seams=SEAMS, residues=(), seamed_at=None) -> Sweep
         raise NBTError(f"{_what(case)}: a positional case's scenario {why}, and its "
                        f"copies stand sixteen a row at every hash class: run it as "
                        f"one copy an execution, or keep its steps in its box")
-    width, height, depth = case.size
-    sw, _, sd = _structure_size(case)
+    sd = _structure_size(case)[2]
     x0, y0, z0 = base
-    pitch = sw + 1
-    if pitch % 2 == 0:
-        pitch += 1
+    pitch = _pitch(case)
+    seamed = []
+    interior, z, sweepable = _interior_copies(case, x0, y0, z0, pitch)
+    if seamed_at is not None:
+        z = _seamed_rows(case, seamed, x0, y0, z, seamed_at, pitch)
+    elif sweepable:
+        borrow = min(seams // 4, 992 // pitch + 1)
+        carry = seams - borrow
+        z = _seam_rows(case, seamed, x0, y0, z, carry, pitch, side="carry")
+        z = _seam_rows(case, seamed, x0, y0, z, borrow, pitch, side="borrow")
+    else:
+        taken = set()
+        while len(taken) < 16:
+            _scan(z - z0, "row of seamed copies")
+            high = _hash_word(x0, y0, z)[1]
+            if high not in taken:
+                taken.add(high)
+                for j in range(4):
+                    seamed.append(_place(case, (x0 + j * pitch, y0, z),
+                                         f"s{len(seamed):02d}"))
+                z += sd + 1
+            else:
+                z += 1
+    named: list = []
+    _residue_rows(case, named, x0, y0, z, tuple(residues))
+    interior.sort(key=lambda copy: copy.hash_class.index)
+    return _swept(case, tuple(interior) + tuple(seamed) + tuple(named), pitch,
+                  sweepable)
+
+
+def _pitch(case) -> int:
+    """How far apart in x a row's copies stand: the structure's width and a
+    gap, made odd so the low nibble takes all sixteen values."""
+    pitch = _structure_size(case)[0] + 1
+    return pitch + 1 if pitch % 2 == 0 else pitch
+
+
+def _swept(case, copies, pitch, sweepable) -> Sweep:
+    """The :class:`Sweep` of ``copies``, each held to its label: a ``c``
+    copy at an interior site, any other at a seamed one."""
+    sw, _, sd = _structure_size(case)
+    for copy in copies:
+        interior_now = copy.hash_class.interior
+        if interior_now != copy.label.startswith("c"):
+            raise NBTError(f"{case.rule}: the plan put {copy.label} at "
+                           f"{copy.reference}, which is {copy.hash_class}")
+    xs = [copy.at[0] for copy in copies]
+    zs = [copy.at[2] for copy in copies]
+    return Sweep(tuple(case.size), pitch, copies, max(xs) + sw - min(xs),
+                 max(zs) + sd - min(zs), sweepable)
+
+
+def _interior_copies(case, x0, y0, z0, pitch) -> tuple:
+    """``(interior, z, sweepable)``: a copy at each of the 256 interior
+    classes the case's size has a site of, from row ``z0`` on, labeled
+    ``c<class>`` -- sixteen rows of sixteen ``pitch`` apart, or a row a
+    class for a layout too wide in hash for a row of sixteen -- the next
+    free row, and whether any interior placement exists at this size."""
+    width, height, depth = case.size
+    sd = _structure_size(case)[2]
     reach = width + 31 * height + 961 * depth
     interior = []
-    seamed = []
     sweepable = True
     z = z0
     if 65535 - reach - 15 * pitch >= 993:
@@ -1964,39 +2211,30 @@ def plan_sweep(case, base, *, seams=SEAMS, residues=(), seamed_at=None) -> Sweep
             z += sd + 1
     else:
         sweepable = False
-    if seamed_at is not None:
-        z = _seamed_rows(case, seamed, x0, y0, z, seamed_at, pitch)
-    elif sweepable:
-        borrow = min(seams // 4, 992 // pitch + 1)
-        carry = seams - borrow
-        z = _seam_rows(case, seamed, x0, y0, z, carry, pitch, side="carry")
-        z = _seam_rows(case, seamed, x0, y0, z, borrow, pitch, side="borrow")
-    else:
-        taken = set()
-        while len(taken) < 16:
-            _scan(z - z0, "row of seamed copies")
-            high = _hash_word(x0, y0, z)[1]
-            if high not in taken:
-                taken.add(high)
-                for j in range(4):
-                    seamed.append(_place(case, (x0 + j * pitch, y0, z),
-                                         f"s{len(seamed):02d}"))
-                z += sd + 1
-            else:
-                z += 1
-    named: list = []
-    _residue_rows(case, named, x0, y0, z, tuple(residues))
+    return interior, z, sweepable
+
+
+def plan_staged(case, base) -> Sweep:
+    """Where one execution may stand a declared stage's copy, before its
+    shift: a copy at each interior class, as :func:`plan_sweep` stands a
+    positional case's, and no seam, of which :func:`plan_launch` stands one
+    an execution (:func:`_one_copy`, ten classes over ten executions), as
+    a layout with no dust is stood. :func:`plan_sweep`, which refuses a
+    positional case's player or reach -- a row of sixteen standing at once
+    -- is never asked of it: one copy an execution stands alone. Raises
+    :class:`NBTError` for a case that is no stage, and for one whose size
+    has no interior site."""
+    if not is_stage(case):
+        raise NBTError(f"{_what(case)}: plan_staged plans a declared stage, and "
+                       f"{case.local.name} is none")
+    x0, y0, z0 = base
+    pitch = _pitch(case)
+    interior, _, sweepable = _interior_copies(case, x0, y0, z0, pitch)
+    if not interior:
+        raise NBTError(f"{_what(case)}: the stage {case.local.name} stands at "
+                       f"interior classes, and no site of this size is interior")
     interior.sort(key=lambda copy: copy.hash_class.index)
-    copies = tuple(interior) + tuple(seamed) + tuple(named)
-    for copy in copies:
-        interior_now = copy.hash_class.interior
-        if interior_now != copy.label.startswith("c"):
-            raise NBTError(f"{case.rule}: the plan put {copy.label} at "
-                           f"{copy.reference}, which is {copy.hash_class}")
-    xs = [copy.at[0] for copy in copies]
-    zs = [copy.at[2] for copy in copies]
-    return Sweep(tuple(case.size), pitch, copies, max(xs) + sw - min(xs),
-                 max(zs) + sd - min(zs), sweepable)
+    return _swept(case, tuple(interior), pitch, sweepable)
 
 
 def _seam_rows(case, out, x0, y0, z, count, pitch, *, side) -> int:
@@ -2289,7 +2527,12 @@ def plan_launch(cases, launch, *, repeats, reach, classes=None, seams=SEAMS,
     for every case or ``{case id: tuple}`` -- stands one more copy an
     execution at each, labeled ``r00``, ``r01``, ..., whatever the case's
     other copies; a vendoring run names none, so its plan is the one it
-    always was. Players stand per ``reach`` (:func:`_stands`;
+    always was. A declared stage (:func:`is_stage`) is planned by
+    :func:`plan_staged`, never :func:`plan_sweep`, and stands one copy an
+    execution as a layout with no dust does, at class ``(37 p + 11) mod
+    256``: ten interior classes over ten executions, no seam, and no
+    residue, which is refused for one; and its seams set no later
+    scenario's. Players stand per ``reach`` (:func:`_stands`;
     None stands one every chunk, R = 0). Cases go into numbered
     environments, a new one when the next case would take a batch past
     ``50 // repeats`` cases, :data:`CHUNKS_PER_BATCH` chunks or half the
@@ -2345,10 +2588,18 @@ def plan_launch(cases, launch, *, repeats, reach, classes=None, seams=SEAMS,
     x0 = 0
     for number, case in enumerate(cases):
         key = (case.pin, case.facing, case.mirrored)
-        sweep = plan_sweep(case, (x0, FLOOR + MARGIN + case.reference[1], 0), seams=seams,
-                           residues=_residues_for(residues, case),
-                           seamed_at=first_seams.get(key) if case.positional else None)
-        if case.positional and key not in first_seams:
+        base = (x0, FLOOR + MARGIN + case.reference[1], 0)
+        if is_stage(case):
+            if _residues_for(residues, case):
+                raise NBTError(f"{_what(case)}: the stage {case.local.name} stands "
+                               f"at interior classes alone, one copy an execution, "
+                               f"and a residue is named for it")
+            sweep = plan_staged(case, base)
+        else:
+            sweep = plan_sweep(case, base, seams=seams,
+                               residues=_residues_for(residues, case),
+                               seamed_at=first_seams.get(key) if case.positional else None)
+        if case.positional and not is_stage(case) and key not in first_seams:
             first_seams[key] = tuple(copy.hash_class.residue for copy in sweep.copies
                                      if not copy.hash_class.interior
                                      and not _at_named_residue(copy))
@@ -2389,7 +2640,7 @@ def plan_launch(cases, launch, *, repeats, reach, classes=None, seams=SEAMS,
         runs, chunks, copies = [], [], []
         for repeat in range(1, repeats + 1):
             p = repeats * (launch - 1) + (repeat - 1)
-            if case.positional:
+            if case.positional and not is_stage(case):
                 standing = inside + seamed
             else:
                 standing = _one_copy(sweep, p) + named
@@ -6357,6 +6608,58 @@ def gate9_line(account) -> str:
             f"{account.get('tripped', 0)} tripped as built")
 
 
+# -- gate 11: a stage stands only beside one trace -------------------------
+
+
+def gate11_faults(judgments) -> tuple:
+    """``(faults, frames, stages)``: gate 11 over ``judgments``, each a
+    :class:`Judgment`. For each pin and frame a judged case of which is a
+    declared stage (:func:`is_stage`): every stage case must have passed,
+    and every signal case -- each judged scenario of that layout and frame
+    that is no stage -- must have passed leaving one trace, since a stage's
+    stimuli are held met by those scenarios (:func:`stage_faults`), which
+    ran at every class, and where their copies split into traces the stage
+    would stand in for one of several, which PLAN P7's branch -- a stage
+    run in each trace group -- would answer and is not built. A fault for
+    each case otherwise, naming it; ``frames`` the pins and frames held and
+    ``stages`` the stage cases among them. ``([], 0, 0)`` where nothing is
+    a stage, as for every committed case."""
+    groups: dict = {}
+    for judgment in judgments:
+        case = judgment.case
+        groups.setdefault((case.pin, case.facing, case.mirrored), []).append(judgment)
+    faults = []
+    frames = stages = 0
+    for members in groups.values():
+        staged = [j for j in members if is_stage(j.case)]
+        if not staged:
+            continue
+        frames += 1
+        stages += len(staged)
+        for judgment in members:
+            what = f"{_what(judgment.case)} {judgment.case.local.name}"
+            if is_stage(judgment.case):
+                if judgment.verdict != "pass":
+                    faults.append(f"gate 11: {what}, a stage, came out "
+                                  f"{judgment.verdict!r}, and a staged frame is "
+                                  f"vendored only where every stage of it passed")
+            elif judgment.verdict != "pass":
+                faults.append(f"gate 11: {what}, a signal scenario of a staged "
+                              f"frame, came out {judgment.verdict!r}, and its stages "
+                              f"stand on its pass")
+            elif not judgment.deterministic:
+                faults.append(f"gate 11: {what}, a signal scenario of a staged "
+                              f"frame, passed leaving {len(judgment.groups)} "
+                              f"traces, and a stage stands beside one: running "
+                              f"each stage in each trace group is not built")
+    return faults, frames, stages
+
+
+def gate11_line(frames: int, stages: int) -> str:
+    """The line a run that judged a stage ends with."""
+    return f"gate 11: {frames} staged frames, {stages} stages"
+
+
 # -- calibration -----------------------------------------------------------
 
 #: The chunk the clusters without a player are counted from, and the one a
@@ -7166,7 +7469,9 @@ def case_record(judgment) -> dict:
     not their defaults and the three it derives
     (``Scenario.plan_record()``) -- where it names any, and
     ``containment`` -- every trip its copies met and their end sweeps
-    summed (:meth:`_Judge.containment`) -- where a copy swept or tripped."""
+    summed (:meth:`_Judge.containment`) -- where a copy swept or tripped;
+    and ``stage``, true, where the case is of a declared stage
+    (:func:`is_stage`), so no record of a signal case moves."""
     case = judgment.case
     groups = None
     kept, met = recorded_groups(judgment)
@@ -7199,6 +7504,8 @@ def case_record(judgment) -> dict:
         record["plan"] = plan
     if judgment.containment is not None:
         record["containment"] = judgment.containment
+    if is_stage(case):
+        record["stage"] = True
     return record
 
 
@@ -7604,6 +7911,27 @@ _TILING_CLASS = '''class Tiling(NamedTuple):
 '''
 
 
+def staged_table(families) -> dict:
+    """``{pin: ((facing, mirrored, (stage names, ...)), ...)}`` over every
+    fixture, ``{family: parsed}``: for each pin and frame a record of which
+    says ``"stage": true``, the scenario names of its stage records, sorted,
+    the frames in ``FRAMES`` order and the pins sorted -- what
+    ``proof.proof_of`` reads as ``staged=`` and says ``run, staged``. ``{}``
+    where no record is a stage, as none committed is."""
+    found: dict = {}
+    for data in families.values():
+        for record in data.get("cases", []):
+            if record.get("stage") is True:
+                found.setdefault(record["pin"], {}).setdefault(
+                    (record["facing"], record["mirrored"]), set()).add(
+                    record["scenario_name"])
+    order = {frame: index for index, frame in enumerate(FRAMES)}
+    return {pin: tuple((facing, mirrored, tuple(sorted(names)))
+                       for (facing, mirrored), names in sorted(
+                           frames.items(), key=lambda item: order[item[0]]))
+            for pin, frames in sorted(found.items())}
+
+
 def compose_proven(families, header) -> str:
     """``proven.py``'s text from every family fixture, ``{family: parsed}``,
     and the header they share (``game``, ``data_version``, ``features``,
@@ -7612,10 +7940,12 @@ def compose_proven(families, header) -> str:
     and frame in ``FRAMES`` order, fails included; ``PLAYED`` the union of
     every passing case's play; after it, where any record carries a class
     digest, ``CLASSES``, :func:`class_table`'s; and last, where any record
-    carries a tiling digest, ``TILINGS``, :func:`tiling_table`'s. Keys
+    carries a tiling digest, ``TILINGS``, :func:`tiling_table`'s; and after
+    that, where any record says ``"stage": true``, ``STAGED``,
+    :func:`staged_table`'s. Keys
     sorted and sets written sorted, so the text is a function of the
-    fixtures alone, and fixtures whose records carry no tiling compose the
-    text they did before any did. Raises :class:`NBTError` for one layout
+    fixtures alone, and fixtures whose records carry no tiling or stage
+    compose the text they did before any did. Raises :class:`NBTError` for one layout
     pinned at one frame by two families, and for each of
     :func:`class_table`'s and :func:`tiling_table`'s refusals, before
     anything is composed."""
@@ -7734,6 +8064,20 @@ def compose_proven(families, header) -> str:
                 lines.append("        ),")
             lines.append("    ),")
         lines.append("}")
+    staged = staged_table(families)
+    if staged:
+        lines += [
+            "",
+            "#: Every turn and hand at which a vendored verdict's rule declares",
+            "#: stages, by the layout digest it pins: the scenarios of it that",
+            "#: bring mobs, run one copy an execution at ten interior classes.",
+            "STAGED: dict = {",
+        ]
+        for pin, frames in staged.items():
+            lines.append(f"    {_literal(pin)}: (")
+            lines += [f"        {_literal(entry)}," for entry in frames]
+            lines.append("    ),")
+        lines.append("}")
     return "\n".join(lines) + "\n"
 
 
@@ -7752,7 +8096,9 @@ def readback_faults(text: str, families) -> list:
     any record carries a class digest -- the fixtures' classes
     (:func:`class_table`), field for field, its ``TILINGS`` -- there where
     any record carries a tiling digest -- the fixtures' tilings
-    (:func:`tiling_table`), field for field, and its text must say none of
+    (:func:`tiling_table`), field for field, its ``STAGED`` -- there where
+    any record says ``"stage": true`` -- the fixtures' stages
+    (:func:`staged_table`), and its text must say none of
     the words ``tests/test_machine_words.py`` bars -- its own scanner,
     imported -- nor any name it holds: a rule id, a family or a scenario
     name read with its dots and underscores as spaces, as the scan reads a
@@ -7815,6 +8161,13 @@ def readback_faults(text: str, families) -> list:
                     for digest, tiling in wanted.items()}):
             faults.append("the composed proven.py's TILINGS is not the fixtures' "
                           "tilings")
+    wanted = staged_table(families)
+    found = getattr(module, "STAGED", None)
+    if found is None and wanted:
+        faults.append("the composed proven.py defines no STAGED table, and the "
+                      "fixtures' records mark stages")
+    elif found is not None and found != wanted:
+        faults.append("the composed proven.py's STAGED is not the fixtures' stages")
     from tests.test_machine_words import barred_words, scan_source, unexcused
     for finding in unexcused(scan_source(text, path=PROVEN_PATH)):
         faults.append(f"the composed proven.py says a barred word: {finding}")
@@ -8492,6 +8845,7 @@ def main(argv=None) -> int:
     capture_run = tuple(families) == (CAPTURES,)
     refusals = [fault for case in cases for fault in runnable_faults(
         case, data_version, repeats=1 if args.quick else args.repeats)]
+    refusals += stage_faults(cases)
     if refusals:
         for fault in refusals:
             print(f"  refused: {fault}")
@@ -8577,7 +8931,8 @@ def main(argv=None) -> int:
                           f"{list(p.chunks)}, players "
                           f"{[len(run['players']) for run in p.test.runs]}"
                           + (f", stands {p.case.scenario.players} a copy"
-                             if p.case.scenario.players else ""))
+                             if p.case.scenario.players else "")
+                          + (", a stage" if is_stage(p.case) else ""))
         print("a dry run: nothing run, nothing written")
         return 0
 
@@ -8630,6 +8985,8 @@ def main(argv=None) -> int:
             faults += ticker_faults(judgment, judging.observed)
         faults += motion_faults(judgment, account)[0]
         faults += gate9_faults(judging, account)
+    staged_faults, staged_frames, stage_count = gate11_faults(judgments.values())
+    faults += staged_faults
     print("verdicts:")
     for judgment in judgments.values():
         _print_judgment(judgment)
@@ -8725,6 +9082,8 @@ def main(argv=None) -> int:
         print(account_line(account))
     if account.get("planned"):
         print(gate9_line(account))
+    if staged_frames:
+        print(gate11_line(staged_frames, stage_count))
     return code
 
 

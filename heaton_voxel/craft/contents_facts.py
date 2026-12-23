@@ -5,7 +5,7 @@ Written by tools/probe_contents.py from Minecraft 26.2 (DataVersion 4903),
 26.3 (DataVersion 5023), 26.4 (DataVersion 5136) and 26.4.1 (DataVersion
 5141): what each of the 18 block entity kinds holds empty, loaded and saved
 by each game, each container's slots, and whether 26.4.1's own chunk fixer
-turns each older game's cases into its own; and what each of the 7 entity
+turns each older game's cases into its own; and what each of the 10 entity
 kinds holds empty, saved inside 26.4.1's test server through
 tools/gametest/Bench.java, whose digest is BENCH. Regenerate rather than
 edit: rerun the probe after a game update, and after any change to
@@ -70,11 +70,14 @@ KINDS: tuple = (
 #: The entity types a contents value writes, as read.
 ENTITY_KINDS: tuple = (
     'minecraft:chest_minecart',
+    'minecraft:chicken',
+    'minecraft:cow',
     'minecraft:glow_item_frame',
     'minecraft:hopper_minecart',
     'minecraft:item_frame',
     'minecraft:minecart',
     'minecraft:painting',
+    'minecraft:sheep',
     'minecraft:villager',
 )
 #: The item components a stack carries.
@@ -259,21 +262,27 @@ _CARRIED: dict = {
 #: value of its kind writes (a painting's ``variant``).
 _ENTITY_EMPTY: dict = {
     ('minecraft:chest_minecart', 5141): '{Air:300s,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Items:[],Motion:[0.0d,0.0d,0.0d],PortalCooldown:0,Rotation:[0.0f,0.0f],fall_distance:0.0d,id:"minecraft:chest_minecart"}',
+    ('minecraft:chicken', 5141): '{AbsorptionAmount:0.0f,AgeLocked:0b,Air:300s,Brain:{memories:{}},DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:4.0f,HurtTime:0s,InLove:0,Invulnerable:0b,IsChickenJockey:0b,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:"minecraft:chicken",sound_variant:"minecraft:classic"}',
+    ('minecraft:cow', 5141): '{AbsorptionAmount:0.0f,AgeLocked:0b,Air:300s,Brain:{memories:{}},DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:10.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:"minecraft:cow",sound_variant:"minecraft:classic"}',
     ('minecraft:glow_item_frame', 5141): '{Air:300s,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,fall_distance:0.0d,id:"minecraft:glow_item_frame"}',
     ('minecraft:hopper_minecart', 5141): '{Air:300s,Enabled:1b,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Items:[],Motion:[0.0d,0.0d,0.0d],PortalCooldown:0,Rotation:[0.0f,0.0f],fall_distance:0.0d,id:"minecraft:hopper_minecart"}',
     ('minecraft:item_frame', 5141): '{Air:300s,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,fall_distance:0.0d,id:"minecraft:item_frame"}',
     ('minecraft:minecart', 5141): '{Air:300s,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],PortalCooldown:0,Rotation:[0.0f,0.0f],fall_distance:0.0d,id:"minecraft:minecart"}',
     ('minecraft:painting', 5141): '{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,fall_distance:0.0d,id:"minecraft:painting"}',
+    ('minecraft:sheep', 5141): '{AbsorptionAmount:0.0f,AgeLocked:0b,Air:300s,Brain:{memories:{}},DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:8.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:"minecraft:sheep"}',
     ('minecraft:villager', 5141): '{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},DeathTime:0s,FallFlying:0b,Fire:0s,FoodLevel:0b,ForcedAge:0,Gossips:[],Health:20.0f,HurtTime:0s,Inventory:[],Invulnerable:0b,LastGossipDecay:0L,LastRestock:0L,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,RestocksToday:0,VillagerDataFinalized:1b,Xp:0,attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:"minecraft:villager"}',
 }
 #: ``{kind: slots}``: an entity's container size, None for one that is none.
 _ENTITY_SLOTS: dict = {
     'minecraft:chest_minecart': 27,
+    'minecraft:chicken': None,
+    'minecraft:cow': None,
     'minecraft:glow_item_frame': None,
     'minecraft:hopper_minecart': 5,
     'minecraft:item_frame': None,
     'minecraft:minecart': None,
     'minecraft:painting': None,
+    'minecraft:sheep': None,
     'minecraft:villager': None,
 }
 

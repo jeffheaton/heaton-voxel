@@ -695,6 +695,67 @@ those three plants, and at ``proof="static"`` in another casing that
 carries a signal or in beetroots, the flood named not judged; nether wart
 it refuses, which stands on soul sand and is ``PistonHarvester``'s.
 
+The later track's group 14 adds ``ChickenCooker``, in the module
+``cooker`` and the family ``cookers``, which answers "chicken cooker":
+hens standing in a hopper's bowl, a dispenser under it that a comparator
+ring fires each 12 ticks while it holds anything, throwing their eggs
+down into a source and its one flow, which carries what hatches onto a
+slab under lava, where it grows up, burns and drops cooked chicken through
+a hopper cart into a chest. The row names it, so :data:`ANSWERS` gains
+nothing for it: its row names its class. It is one size with no tiling,
+so its entry's depth is the row's "F"; its one sample is cased in stone,
+the rule's default. Its cases are the rule's own ``cases()``: the cooker
+asked ``fires`` and ``loaded``, 16 eggs put in the hen hopper and in the
+dispenser, the signal scenarios, and ``lays``, ``cooks``, ``brood`` and
+``boxed``, the scenarios its mobs need, each declared a stage by the
+rule's ``stages()`` -- ``boxed`` standing a player in the hen cell before
+its wake -- and its twin, its first repeater turned round so the ring
+never closes, asked ``twin_scenarios()``, which fails at ``first_fire``.
+It holds dust, so every case of it is positional: its signal scenarios
+run at all 256 hash classes and 16 seamed residues, and its four stages
+one copy an execution at ten interior classes. Its flow is captured
+water, read from :mod:`.captured`, so it builds only once the family
+``captures`` has settled its trough (``chicken_cooker_capture``), which is
+no sample here. It is written at ``run, staged`` alone, ``proof="static"``
+writing none, and with no cross-run no other casing ``equivalent``; the
+lava is real, and the writer holds it to its box.
+
+The same group adds ``CrammingPen``, in the module ``pens``
+and the family ``pens``, which answers "cow and sheep farms" for its cows,
+breeding by hand: a cell one wide and two high of glass, open above, over a
+hopper into a chest, where the owner keeps cows and the game's
+``max_entity_cramming`` culls the 25th, its beef and leather falling into
+the hopper. The row names it, so :data:`ANSWERS` gains nothing for it: its
+row names its class. It takes no parameter, so its one sample is the rule
+with no keyword, and its entry's depth is the row's "F". Its cases are the
+rule's own ``cases()``: the pen asked ``crammed``, 24 cows spawned on its
+floor and one more, the herd counted 24 again and the chest holding the
+cull's beef, and its twin, its hopper turned west, away from the chest,
+asked ``twin_scenarios()``, which fails at ``beef``. It holds no dust and
+no piston, so no case of it is positional. It is written at ``run`` and at
+``proof="static"``, the cull named not judged.
+
+And it adds ``ShearStation``, in the module ``shears`` and the family
+``shears``, which answers "cow and sheep farms" for its sheep: a sheep on
+a block of turf ringed by grass a glowstone lights, an observer watching
+the turf and a dispenser of shears before the sheep, which shears it each
+time it eats the turf, a hopper cart under the turf taking the wool into a
+chest. The row names it, so :data:`ANSWERS` gains nothing for it: its row
+names its class. It is one size with no tiling, so its entry's depth is
+the row's "F"; its one sample is cased in stone with one pair of shears,
+the rule's defaults. Its cases are the rule's own ``cases()``: the station
+asked ``fires``, the turf placed dirt and grass again, the signal
+scenario, and ``shears`` and ``grazes``, a sheep spawned in its cell, each
+declared a stage by the rule's ``stages()``, and its twin, its observer
+turned away, watching north, asked ``twin_scenarios()``, which fails at
+``armed``. It holds dust, so every case of it is positional: ``fires``
+runs at all 256 hash classes and 16 seamed residues, and its two stages
+one copy an execution at ten interior classes. It is written at ``run,
+staged`` alone, ``proof="static"`` writing none, and with no cross-run no
+other casing ``equivalent``.
+
+So the row "cow and sheep farms" is answered by both of its rules.
+
 :data:`ANSWERS` is where a written rule answers a row that writes it under
 another name: :data:`CATALOG` is the plan's text and does not move, so a
 class a row does not name says there which of the row's expressions it is,
@@ -1126,6 +1187,14 @@ RULES = (
                (("plant", "minecraft:carrots"),),
                (("plant", "minecraft:potatoes"),)), "F",
               ("wheat, carrot, potato by water",)),
+    RuleEntry("ChickenCooker", "cooker", "cookers",
+              ((("casing", "minecraft:stone"),),), "F",
+              ("chicken cooker",)),
+    RuleEntry("CrammingPen", "pens", "pens", ((),), "F",
+              ("cow and sheep farms",)),
+    RuleEntry("ShearStation", "shears", "shears",
+              ((("casing", "minecraft:stone"), ("shears", 1)),), "F",
+              ("cow and sheep farms",)),
 )
 
 #: A written rule's class where a row of the plan writes it under another

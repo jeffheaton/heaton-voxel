@@ -180,6 +180,17 @@ and :attr:`Proof.shell` says so -- ``str(proof)`` ends ``, in an obsidian
 shell``, and :func:`refuse_proof` names the shell where it names the
 layout. Every other machine is its own subject.
 
+**A staged proof.** A rule whose mobs no copy stood sixteen a row at every
+hash class could carry declares stages (its ``stages()``): scenarios the
+probe runs one copy an execution at ten interior classes, each stimulus of
+which a signal scenario that ran at every class holds too, its record
+marked ``"stage": true`` and its frame named in the generated
+``proven.STAGED``. Its proof is still ``run`` where the eight steps give
+``run``, :attr:`Proof.staged` the stage names, said ``run, staged,
+<game>: ...``; ``PROOF_LEVELS`` is as it was, so the default ``proof=``
+takes a staged machine (``staged=``, read with ``getattr(proven,
+"STAGED", {})``).
+
 **Verdict files** (:func:`merged_verdicts`). A session may read verdicts
 beside the shipped table: a family file ``tools/probe_machines.py`` wrote,
 or a bench file ``tools/bench_machine.py --record`` wrote for a session's
@@ -302,6 +313,13 @@ class Proof(NamedTuple):
     #: Why a static proof is static, one of :data:`REASONS`; ``""`` for
     #: ``run`` and ``equivalent``.
     reason: str = ""
+    #: The names of the stages that stand in this verdict at this turn and
+    #: hand (``proven.STAGED``), sorted, where the proof is ``run`` and its
+    #: rule declares stages: scenarios whose mobs no copy stood at every
+    #: class could carry, run one copy an execution at ten interior classes,
+    #: their stimuli met by the signal scenarios that ran at every class.
+    #: ``()`` for every other proof. Before :attr:`shell`, which is last.
+    staged: tuple = ()
     #: Whether the layout looked up is a shelled one
     #: (``Circuit.shelled()``), the obsidian box the game runs a machine
     #: in whose flight spends a charge (:func:`proof_subject`): its
@@ -318,7 +336,8 @@ class Proof(NamedTuple):
 
     def __str__(self) -> str:
         shell = ", in an obsidian shell" if self.shell else ""
-        return f"{self.level}, {self.game}: {self.why}{shell}"
+        staged = ", staged" if self.staged else ""
+        return f"{self.level}{staged}, {self.game}: {self.why}{shell}"
 
 
 def _turn(facing: str, mirrored: bool) -> str:
@@ -466,6 +485,28 @@ def _at_frame(entries, facing: str, mirrored: bool):
                  if v.facing == facing and v.mirrored == mirrored), None)
 
 
+def _stages_at(entries, facing: str, mirrored: bool) -> tuple:
+    """The stage names a ``STAGED`` entry -- ``((facing, mirrored, (names,
+    ...)), ...)``, or None where the table names no such layout -- holds
+    at this turn and hand, sorted, or ``()``. ``NBTError`` for an entry
+    otherwise shaped."""
+    if entries is None:
+        return ()
+    shaped = isinstance(entries, tuple) and all(
+        isinstance(entry, tuple) and len(entry) == 3
+        and entry[0] in FACINGS and isinstance(entry[1], bool)
+        and isinstance(entry[2], tuple) and entry[2]
+        and all(isinstance(name, str) and name for name in entry[2])
+        for entry in entries)
+    if not shaped:
+        raise NBTError(f"a STAGED entry is a tuple of (facing, mirrored, "
+                       f"(stage names, ...)), not {entries!r}")
+    for entry_facing, entry_mirrored, names in entries:
+        if (entry_facing, entry_mirrored) == (facing, mirrored):
+            return tuple(sorted(names))
+    return ()
+
+
 def _bench_held(found: Proof, verdicts=None) -> bool:
     """Whether the verdict a table holds for the layout and frame ``found``
     was looked up at is a bench file's (family ``"local"``), which
@@ -599,7 +640,7 @@ def proof_of(digest, *, facing, mirrored, placed, reference, size,
              world_version, chunk_versions=None, verdicts=None,
              class_digest=None, placed_class=None, classes=None,
              tiling=None, placed_tiling=None, tiles=None,
-             tilings=None, shell=False) -> Proof:
+             tilings=None, staged=None, shell=False) -> Proof:
     """The proof of the layout ``digest`` -- the unturned layout's,
     ``Circuit.layout_digest()``, which every verdict is pinned to -- as it
     would stand placed by a frame of ``facing`` and ``mirrored``.
@@ -658,7 +699,18 @@ def proof_of(digest, *, facing, mirrored, placed, reference, size,
     :func:`~.scenario.nearest_interior` names -- but ``chunk_versions``,
     the chunks the machine itself stands in. The lookup is the same at
     every step; :attr:`Proof.shell` is set, and ``str(proof)`` ends ``,
-    in an obsidian shell``."""
+    in an obsidian shell``.
+
+    ``staged`` is a table of ``proven.STAGED``'s shape, ``{digest:
+    ((facing, mirrored, (stage names, ...)), ...)}``, and where None
+    ``getattr(proven, "STAGED", {})``, read when this is called, so a table
+    generated before any rule declared a stage stages nothing. Where the
+    eight steps give ``run`` and the table names this digest at this turn
+    and hand, the proof is still ``run``, its :attr:`Proof.staged` the
+    stage names, and ``str(proof)`` begins ``run, staged, <game>``: the
+    default ``proof=`` takes it as it takes any ``run``. No other answer
+    reads the table. ``NBTError`` for a table that is no mapping, and for
+    an entry asked that is no tuple of ``(facing, mirrored, names)``."""
     digest = _text(digest, "digest=")
     placed = _text(placed, "placed=")
     if not isinstance(facing, str) or facing not in FACINGS:
@@ -711,6 +763,12 @@ def proof_of(digest, *, facing, mirrored, placed, reference, size,
     if not hasattr(tiled_table, "get"):
         raise NBTError(f"tilings= is a table of tilings by tiling digest, as "
                        f"proven.TILINGS is, not {type(tiled_table).__name__}")
+    stages_table = (getattr(proven, "STAGED", {}) if staged is None
+                    else staged)
+    if not hasattr(stages_table, "get"):
+        raise NBTError(f"staged= is a table of staged frames by layout "
+                       f"digest, as proven.STAGED is, not "
+                       f"{type(stages_table).__name__}")
     game = proven.GAME_VERSION
     data_version = proven.DATA_VERSION
     turn = _turn(facing, mirrored)
@@ -722,7 +780,7 @@ def proof_of(digest, *, facing, mirrored, placed, reference, size,
                      if ran is None else ran,
                      (() if verdict is None else tuple(verdict.scenarios))
                      if scenarios is None else tuple(scenarios),
-                     failed, why, reason, shell)
+                     failed, why, reason, shell=shell)
 
     def exact() -> Proof:
         """Steps 1 to 8, each ``why`` as it has always been."""
@@ -971,6 +1029,9 @@ def proof_of(digest, *, facing, mirrored, placed, reference, size,
             f"{itself}{extra}"), "", ran=len(union), scenarios=names)
 
     found = exact()
+    if found.level == "run":
+        names = _stages_at(stages_table.get(digest), facing, mirrored)
+        return found._replace(staged=names) if names else found
     if (found.level != "static" or found.reason not in ("unknown", "frame",
                                                         "site")):
         return found

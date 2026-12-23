@@ -23,6 +23,10 @@ UNITS = {
             (0, 3, 0): "minecraft:bubble_column[drag=false]",
             (0, 4, 0): "minecraft:water[level=1]",
         }),
+    "3de37f6e9d37a7880924c8bf9328f793851368278545e800d0e6bfa46ab54e1e": (
+        "ChickenCooker", None, (), {
+            (2, 2, 1): "minecraft:water[level=1]",
+        }),
     "6f38aaaed6019fd53e4ab28006fc1709fc6e7a2fc57dfdd45f9e9a1416bfd35e": (
         "ItemStream", None, (), {
             (0, 1, 0): "minecraft:water[level=8]",

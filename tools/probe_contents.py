@@ -59,7 +59,10 @@ answers for its fixer (:func:`ask_games`). An answer is read back whole
 (:func:`read_answer`): every entry of the request answered once, in order,
 under its own name, each holding exactly its fields. Unless
 ``--skip-entities``, the newest game is also asked about item frames,
-minecarts and paintings inside its own test server, since an entity needs
+minecarts, paintings, villagers and the animals of ``contents.LIVESTOCK``
+-- a chicken, a cow and a sheep, each written as a fixed point, since its
+``EggLayTime`` and ``variant`` are what the game would otherwise draw or
+default -- inside its own test server, since an entity needs
 a level to exist: the sweep kind ``entities`` of ``tools/gametest/Bench.java``, through
 ``game_harness.run`` (:func:`ask_entities`), whose answers name the driver
 by its sha256.
@@ -1422,8 +1425,8 @@ def read_entities(result, cases: list, bench: str) -> dict:
 
 
 def ask_entities(game: Game, *, keep: bool = False) -> dict:
-    """The newest game's answers about item frames, minecarts and paintings
-    (:func:`read_entities`), asked in its own test server by the sweep kind
+    """The newest game's answers about item frames, minecarts, paintings,
+    villagers and animals (:func:`read_entities`), asked in its own test server by the sweep kind
     ``entities`` of ``tools/gametest/Bench.java`` through
     ``game_harness.run``: each case loaded as the game's entity storage
     loads one, saved, loaded and saved again, never added to the level. The
@@ -2048,8 +2051,11 @@ def fix_faults(games, answers: dict) -> tuple:
 def _empty_occupant(occupant) -> bool:
     """Whether ``occupant`` is an empty case of its kind, one its template
     is read from: its intent holds nothing but what every value of its
-    kind writes (``contents._ALWAYS_INTENT``: a painting's variant), so
-    the kind's template is its save less its placement and those keys."""
+    kind writes (``contents._ALWAYS_INTENT``: a painting's variant, a
+    villager's data, an animal's age, wait to lay, variant, color and
+    wool), so the kind's template is its save less its placement and those
+    keys. Every animal case is one, so its kind's template is held the same
+    over all of them, the baby's and the shorn sheep's among them."""
     return set(occupant.intent()) <= set(contents._ALWAYS_INTENT[occupant.kind])
 
 

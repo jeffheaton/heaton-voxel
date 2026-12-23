@@ -76,16 +76,31 @@ the name, so no other file spells the id.
 * :data:`RIDER`, the entity type BubbleElevator's scenario spawns and rides
   up and down its two columns: a pig, which rides with no free will and
   hangs where it has ``NoAI`` (the spike's X6).
+* :data:`HEN`, :data:`COW` and :data:`SHEEP`, the livestock the later
+  track's fourteenth group's rules hold, by entity type: the chicken, the
+  cow and the sheep, ``contents.LIVESTOCK``, which a scenario spawns from
+  an occupant's ``summon()`` and which the owner brings, since no part
+  lays one.
+* :data:`EGG`, what a hen lays and a dispenser throws (the
+  ``gameplay/chicken_lay`` loot table gives a temperate hen's, 26.4.1);
+  :data:`COOKED_CHICKEN` and :data:`FEATHER`, what a grown chicken drops
+  where it dies burning, the meat smelted (``entities/chicken.json``,
+  26.4.1); :data:`BEEF` and :data:`LEATHER`, what a cow drops, 1 to 3 and
+  0 to 2 (``entities/cow.json``); :data:`WOOL`, what a white sheep's
+  shearing gives, 1 to 3 (``shearing/sheep/white.json``); and
+  :data:`SHEARS`, what a dispenser shears a sheep with -- the items, never
+  the entities' own ids, which a chicken's shares with its raw meat.
 
 Imports nothing. Part of :mod:`heaton_voxel.craft.build.machines`.
 """
 
-__all__ = ["BAMBOO", "BOOK", "BUCKET", "CARGO", "CARROT", "COUNTER",
-           "DISPENSED", "FILTER", "FRAMED", "FUEL", "HELD", "PAINTING",
-           "POISONOUS_POTATO", "POTATO", "RIDER", "ROCKET", "SMELTABLE",
-           "SMELTED", "SMELTS", "SORTED_FIRST", "SORTED_SECOND",
+__all__ = ["BAMBOO", "BEEF", "BOOK", "BUCKET", "CARGO", "CARROT",
+           "COOKED_CHICKEN", "COUNTER", "COW", "DISPENSED", "EGG", "FEATHER",
+           "FILTER", "FRAMED", "FUEL", "HELD", "HEN", "LEATHER", "PAINTING",
+           "POISONOUS_POTATO", "POTATO", "RIDER", "ROCKET", "SHEARS", "SHEEP",
+           "SMELTABLE", "SMELTED", "SMELTS", "SORTED_FIRST", "SORTED_SECOND",
            "SORTED_THIRD", "STRAY", "STRAY_ELSE", "WART", "WATER_BUCKET",
-           "WHEAT", "WHEAT_SEEDS"]
+           "WHEAT", "WHEAT_SEEDS", "WOOL"]
 
 #: What HopperRun carries: stacks to 64, and no block shares its id.
 CARGO = "minecraft:iron_ingot"
@@ -184,3 +199,37 @@ POISONOUS_POTATO = "minecraft:poisonous_potato"
 #: The entity type BubbleElevator's scenario spawns and rides: a pig, the
 #: one entity id a machine scenario names.
 RIDER = "minecraft:pig"
+
+#: The chicken a rule's scenario spawns and the owner brings, by entity
+#: type: ``contents.LIVESTOCK``'s first.
+HEN = "minecraft:chicken"
+
+#: The cow a rule's scenario spawns and the owner brings, by entity type.
+COW = "minecraft:cow"
+
+#: The sheep a rule's scenario spawns and the owner brings, by entity type.
+SHEEP = "minecraft:sheep"
+
+#: What a hen lays and a dispenser throws: an egg, which hatches a chick
+#: one throw in eight.
+EGG = "minecraft:egg"
+
+#: What a grown chicken that dies burning drops: its meat, smelted.
+COOKED_CHICKEN = "minecraft:cooked_chicken"
+
+#: What a grown chicken drops 0 to 2 of, however it dies.
+FEATHER = "minecraft:feather"
+
+#: What a grown cow drops 1 to 3 of, raw where it does not die burning.
+BEEF = "minecraft:beef"
+
+#: What a grown cow drops 0 to 2 of.
+LEATHER = "minecraft:leather"
+
+#: What a white sheep's shearing gives 1 to 3 of: white wool, the item,
+#: which shares its id with the block.
+WOOL = "minecraft:white_wool"
+
+#: What a dispenser shears a sheep with: shears, damaged by 1 at each
+#: sheep it shears.
+SHEARS = "minecraft:shears"

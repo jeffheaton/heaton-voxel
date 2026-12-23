@@ -3343,6 +3343,77 @@ _OBSERVATIONS = (Expect, Unchanged, WaitUntil, Delay, Holds, Lying, Still, Prese
 #: What the steps share, which no scenario holds as a step.
 _ABSTRACT = (Step, _AtStep, _StateCheck, _CountStep, _BoxStep)
 
+#: The steps a scenario of a positional layout holds only where its rule
+#: declares it a stage (``stages()``; ``tools/probe_machines.py``'s
+#: ``stage_faults``): each brings a mob, a player or the world's own
+#: spawning, which no copy stood sixteen a row at every hash class can
+#: carry. No committed positional case holds one.
+STAGE_ONLY = (Spawn, Stand, Raid, Structure)
+
+#: The stimuli a stage's stand-ins are, and those of a stage's own that a
+#: signal scenario of its layout must hold too: a :class:`Put` matched by
+#: its cell and item, a :class:`Place` by its cell and state, and a
+#: :class:`Use`, a :class:`Press` and a :class:`Pulse` by their cell.
+STAND_INS = (Put, Place, Use, Press, Pulse)
+
+
+def stand_in_key(step) -> tuple:
+    """What a stand-in is matched by (:data:`STAND_INS`): ``("put", at,
+    item)``, ``("place", at, state)`` -- the state canonical, its block's
+    defaults filled in and its properties in name order, so
+    ``minecraft:grass_block`` and ``minecraft:grass_block[snowy=false]``
+    are one -- or ``(op, at)``. ``at`` is as the step names it, a local
+    cell or a port's name, and a port's name matches only the same name,
+    never the cell the port stands at: a stage and its signal scenarios
+    name a stimulus one way. A count, a slot and a pulse's length are left
+    out, and that is what a match does not hold: that nine full slots, say,
+    behave at every class as the one stack that ran there. Raises
+    :class:`NBTError` for a step that is none of the five."""
+    if isinstance(step, Put):
+        return ("put", step.at, step.item)
+    if isinstance(step, Place):
+        return ("place", step.at, str(BlockState.parse(step.state).canonical()))
+    if isinstance(step, (Use, Press, Pulse)):
+        return (step.op, step.at)
+    raise NBTError(f"a stand-in is a {', '.join(k.__name__ for k in STAND_INS)}, "
+                   f"not {step!r}")
+
+
+def _stand_in_words(step) -> str:
+    """A stand-in in words, by what it is matched on."""
+    key = stand_in_key(step)
+    at = key[1]
+    where = f"the port {at!r}" if isinstance(at, str) else str(tuple(at))
+    if key[0] == "put":
+        return f"a Put of {key[2]} at {where}"
+    if key[0] == "place":
+        return f"a Place of {key[2]} at {where}"
+    return f"a {type(step).__name__} at {where}"
+
+
+def unmet_stand_ins(stage, declared, signals) -> tuple:
+    """What of a stage no signal scenario of its layout runs: each of
+    ``declared`` -- the steps its rule says its mobs stand for -- and each
+    :data:`STAND_INS` step of ``stage`` itself, a :class:`Scenario`, that no
+    step of any of ``signals`` matches by :func:`stand_in_key`, each in
+    words, in that order and each once. All in one layout's local cells,
+    as each scenario is written. ``()`` where every one is met. Raises
+    :class:`NBTError` for a declared step that is no stand-in."""
+    if not isinstance(stage, Scenario):
+        raise NBTError(f"a stage is a Scenario, not {stage!r}")
+    met = {stand_in_key(step) for signal in signals for step in signal.steps
+           if isinstance(step, STAND_INS)}
+    asked = list(declared) + [step for step in stage.steps
+                              if isinstance(step, STAND_INS)]
+    unmet = []
+    for step in asked:
+        key = stand_in_key(step)
+        if key not in met:
+            words = _stand_in_words(step)
+            if words not in unmet:
+                unmet.append(words)
+    return tuple(unmet)
+
 
 def _read_at_once(step) -> bool:
     """Whether ``step`` is an observation the driver reads in the tick it
@@ -5737,6 +5808,12 @@ def _check_case(case, index: int, source) -> None:
          "class is looked up by both")
     _check_tiling(case, need)
     _check_plan_fields(case, need)
+    stage = case.get("stage")
+    need(stage is None or stage is True, f"stage is written true, or left "
+         f"out, not {stage!r}: a record says it is a stage only where it is one")
+    need(stage is None or case["positional"], "the case is a stage, and its "
+         "layout is not positional: a layout with no dust or piston runs one "
+         "copy an execution already, so no scenario of it is a stage")
     if case.get("travels") is not None:
         need(_travels_shaped(case["travels"]), f"travels is a list of [pose, "
              f"[[x, y, z, \"extend\" or \"retract\"], ...]], not "
@@ -6084,7 +6161,11 @@ def fixture_verdicts(data, *, source="a verdict fixture") -> dict:
     varied makes it ``fail``), its ``failed`` the first other case's
     :func:`failed_text`; its classes and seams those every case ran at, and
     for a layout that is not positional every class and no seam (it holds
-    at every site); deterministic where every case was; launches and
+    at every site) -- a record marked ``"stage": true``, a declared stage
+    run one copy an execution at ten interior classes, counted in its
+    outcome and its scenarios and never in its classes or seams, which are
+    the other cases' alone, so a positional frame whose cases are all
+    stages is refused; deterministic where every case was; launches and
     repeats the fewest any case ran. Raises :class:`NBTError` naming
     ``source`` and the field for anything format 1 does not hold; for a
     case whose counts say otherwise than its verdict -- ``runs.copies``
@@ -6110,7 +6191,15 @@ def fixture_verdicts(data, *, source="a verdict fixture") -> dict:
         if positional:
             classes = every
             seams = None
-            for case in ordered:
+            signals = [case for case in ordered if case.get("stage") is not True]
+            if not signals:
+                _refuse(source, f"case {members[0][0]} ({first['rule']!r}): ",
+                        f"every case of {first['rule']!r} at facing {facing}"
+                        f"{', mirrored' if mirrored else ''} is a stage, and a "
+                        f"stage runs at ten classes: a verdict takes its "
+                        f"classes and seams from the scenarios that are no "
+                        f"stage, and this frame has none")
+            for case in signals:
                 ran = every if case["classes"] == "all" else frozenset(case["classes"])
                 classes = classes & ran
                 ran_seams = frozenset(case["seams"])
@@ -6265,8 +6354,12 @@ def read_local_verdicts(path) -> dict:
     session writes its own layouts by -- and a failure taken beside the
     shipped table would stand as the game's verdict for a layout the table
     lacks (the loaders read a failure in any family: this refusal is the
-    bench file's own); and a case that does not show its machine put to
-    work: it must vendor a trace, every trace it names must be in the
+    bench file's own); a case marked ``"stage": true``, since a bench file
+    holds the steps a session ran, signal scenarios alone, and a stage is
+    a catalog rule's, declared by its ``stages()`` (a local verdict that
+    covers a seamed residue of a staged rule is merged as any is, and the
+    frame's ``STAGED`` entry is the shipped one); and a case that does
+    not show its machine put to work: it must vendor a trace, every trace it names must be in the
     file, and each must hold an observation (``record``, ``wait_until``,
     ``watch``, ``loose``, ``still``) after a stimulus (``use``, ``press``, ``pulse``,
     ``drop``, ``time``, ``put``), since a pass of rest alone -- the
@@ -6310,6 +6403,11 @@ def read_local_verdicts(path) -> dict:
             _refuse(source, where, f"a bench file's case expects 'pass', not "
                     f"{case['expect']!r}")
         name = case["scenario_name"]
+        if case.get("stage") is True:
+            _refuse(source, where, f"its scenario {name} is marked a stage, and "
+                    f"a bench file holds what a session's own run asked, "
+                    f"signal scenarios alone: a stage is a catalog rule's, declared by "
+                    f"its stages() and vendored by tools/probe_machines.py")
         if case["verdict"] != "pass":
             copies = case["runs"]["copies"]
             if case["verdict"] == "varies":

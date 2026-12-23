@@ -1428,6 +1428,20 @@ _CART_EMPTY = ('{Air:300s,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0
                'Motion:[0.0d,0.0d,0.0d],PortalCooldown:0,Rotation:[0.0f,0.0f],'
                'fall_distance:0.0d,id:"%s"%s}')
 #: Each entity kind's empty entity at 26.3, less its placement -- test input.
+#: An animal's empty entity as the game written here saves one, less what
+#: every one is written with (``contents._ALWAYS_INTENT``) -- its ``Age``
+#: and ``CanPickUpLoot``, a chicken's ``EggLayTime`` and ``variant``, a
+#: cow's ``variant``, a sheep's ``Color`` and ``Sheared`` -- as 26.4.1's
+#: test server saved the chicken, the cow and the sheep: its ``Health``, a
+#: chicken's ``IsChickenJockey`` and the ``sound_variant`` a chicken and a
+#: cow hold -- test input.
+_ANIMAL_EMPTY = ('{AbsorptionAmount:0.0f,AgeLocked:0b,Air:300s,Brain:{memories:{}},'
+                 'DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:%s,HurtTime:0s,'
+                 'InLove:0,Invulnerable:0b,%sLeftHanded:0b,Motion:[0.0d,0.0d,0.0d],'
+                 'OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,attributes:[],'
+                 'current_impulse_context_reset_grace_time:0,fall_distance:0.0d,'
+                 'id:"%s"%s}')
+_CLASSIC = ',sound_variant:"minecraft:classic"'
 _ENTITY_EMPTIES = {
     "minecraft:item_frame": _FRAME_EMPTY % "minecraft:item_frame",
     "minecraft:glow_item_frame": _FRAME_EMPTY % "minecraft:glow_item_frame",
@@ -1447,6 +1461,10 @@ _ENTITY_EMPTIES = {
                            'RestocksToday:0,VillagerDataFinalized:1b,Xp:0,attributes:[],'
                            'current_impulse_context_reset_grace_time:0,'
                            'fall_distance:0.0d,id:"minecraft:villager"}'),
+    "minecraft:chicken": _ANIMAL_EMPTY % ("4.0f", "IsChickenJockey:0b,", "minecraft:chicken",
+                                          _CLASSIC),
+    "minecraft:cow": _ANIMAL_EMPTY % ("10.0f", "", "minecraft:cow", _CLASSIC),
+    "minecraft:sheep": _ANIMAL_EMPTY % ("8.0f", "", "minecraft:sheep", ""),
 }
 _ORIGIN = (("x", TagInt(0)), ("y", TagInt(0)), ("z", TagInt(0)))
 _CASES = {case.name: case for case in contents_cases.BLOCK_ENTITY_CASES}

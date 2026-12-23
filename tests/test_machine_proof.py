@@ -172,9 +172,12 @@ class ReasonTests(unittest.TestCase):
                       "why")
         self.assertEqual(proof.reason, "")
         # Group 11 added a twelfth, last, field: whether the layout is a
-        # shelled one, False unless told (tests/test_group11_proof.py).
-        self.assertEqual(len(proof), 12)
+        # shelled one, False unless told (tests/test_group11_proof.py);
+        # group 14 a thirteenth before it, the stage names of a staged
+        # proof, () unless told (tests/test_staged_proof.py).
+        self.assertEqual(len(proof), 13)
         self.assertIs(proof.shell, False)
+        self.assertEqual(proof.staged, ())
         self.assertEqual(str(proof), f"run, {GAME}: why")
 
     def test_1_unknown(self):

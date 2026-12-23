@@ -5309,7 +5309,16 @@ sites at which the class's other casings are `equivalent`; it never opens a
 class, since `proven.CLASSES` is the shipped table's alone, and it never
 grants `tiled` or `model`. `PLAYED` takes nothing from a file: a
 property a recorded run changed that the shipped table lacks stays a
-complaint of `verify(at_rest=False)` until a vendored run adds it.
+complaint of `verify(at_rest=False)` until a vendored run adds it. Nor
+does a file stage a proof: `Proof.staged`, the stage names a staged
+rule's `run` carries, comes from the shipped `proven.STAGED` alone, since
+`proof_of` reads `getattr(proven, "STAGED", {})` unless it is handed
+`staged=`, the writer hands it none, and a merged file carries verdicts
+and no `STAGED`. So a family file handed to `Builder(verdicts=)` whose
+staged frame the shipped table does not name reads as a plain `run`. A
+bench file holds no stage record (`read_local_verdicts` refuses one); its
+verdict at a seamed residue of a staged rule is merged as any is, and the
+frame stays staged only where the shipped table names it.
 
 **A flight at a seamed site.** A flying machine
 (`machines.flying.FlyingMachine`) holds dust and pistons, so its verdicts
@@ -6426,7 +6435,9 @@ another, its step a direction laid with no origin) only where it declares
 one, a port's `Walked` (`0b`) only where nobody walks to it, and
 `Streams` (`{Pos, Unit, Cell}` a stream: its cell in the schematic's own
 terms, its captured unit's digest and the captured cell, in the `(y, z,
-x)` order of its cell) only where the circuit holds a `Part.stream`, so
+x)` order of its cell) only where the circuit holds a `Part.stream`, and
+`Turf` (its cells in the schematic's own terms, three-int arrays in `(y,
+z, x)` order) only where the circuit holds a `Part.turf`, so
 the schematic of a circuit with none of them is the NBT it always was --
 payload digests in `tests/test_circuit.py` hold it so, each a sha256 of
 the uncompressed NBT, since the gzip around it moves with the Python
@@ -6437,7 +6448,10 @@ and so its `run` verdict, and be written by any Builder with no flag. What
 a file cannot keep is said under `FlyingMachine`, below. **A stream keeps
 its capture through a file** the same way: its cells hold the water's level
 alone, which does not say which capture made it, so `Streams` is what reads
-it back as `Part.stream`. **What it holds**: each
+it back as `Part.stream`. **A turf keeps its kind through a file** too:
+its cell holds `minecraft:grass_block[snowy=false]`, a plain block to
+every digest and to the cells alone, so `Turf` is the one thing that reads
+it back as `Part.turf`, and only with `intent=True`. **What it holds**: each
 block that keeps a block entity carries its contents as the game stores
 them at `data_version` (`Contents.nbt`), and each entity is its occupant as
 the game stores it there (`Occupant.nbt`), positioned in the schematic's
@@ -6499,8 +6513,15 @@ every flow read with `intent=False`, is kept as found, since a level alone
 does not say which capture made it -- which the writer refuses. A stream
 `Streams` names at a cell holding no flowing water, one the captured table
 does not give, or one it gives at another state than the schematic holds,
-is refused as metadata its cells do not hold. A bubble column is
-`Part.bubbles`, by its class.
+is refused as metadata its cells do not hold. **A grass block is read as
+turf only where `Turf` names it**, held to the cells the same way: each
+cell it names is `Part.turf`, and must hold a plain
+`minecraft:grass_block[snowy=false]` of the schematic, or the schematic is
+refused as metadata its cells do not hold, naming the cell; every other
+grass block, and every grass block read with `intent=False` or off a world
+by `Circuit.read`, is the plain block it always was, and `Found.taken`
+names `"turf"` where it came. A bubble column is `Part.bubbles`, by its
+class.
 
 `Circuit.read(save, corner1, corner2, *, frame=None, name=None,
 dimension=None)` takes the machine standing in a world box (inclusive, any
@@ -6721,7 +6742,24 @@ counts 1, 2 and 3 on `minecraft:stone`, at depth `F (tiled)`; and
 4),), (("rise", 5),)), "F (tiled)", ("water streams, item elevators",))`,
 with no casing ("Streams and bubble lifts", below). The family `captures`
 is no entry's: the probe reaches its rules by module, so no sample is a
-capture layout. `RULES` holds forty-five entries. `rule_class(entry)` and
+capture layout. The later track's thirteenth group adds two, each in a
+family of its own: `RuleEntry("BubbleElevator", "shafts", "elevators",
+((("rise", 3),), (("rise", 4),), (("rise", 5),)), "F (tiled)", ("water
+elevator",))`, with no casing; and `RuleEntry("WaterHarvestField",
+"fields", "fields", ...)`, its samples wheat, carrots and potatoes, at
+depth `F`, `("wheat, carrot, potato by water",)` ("A water elevator and
+a field the water harvests", below). The later track's fourteenth group
+adds three, each in a family of its own, every one at depth `F`, one
+size with no tiling: `RuleEntry("ChickenCooker", "cooker", "cookers",
+((("casing", "minecraft:stone"),),), "F", ("chicken cooker",))`;
+`RuleEntry("CrammingPen", "pens", "pens", ((),), "F", ("cow and sheep
+farms",))`, which takes no parameter; and `RuleEntry("ShearStation",
+"shears", "shears", ((("casing", "minecraft:stone"), ("shears", 1)),),
+"F", ("cow and sheep farms",))`, the pen and the station answering that
+row together ("Chickens, cows and sheep", below). Every row of both
+groups names its class, so `ANSWERS` gains nothing. `RULES` holds
+forty-eight entries, and they answer thirty-eight of the catalog's fifty
+rows. `rule_class(entry)` and
 `samples(entry)` reach a rule's module only when asked. A value among a
 sample's keyword arguments may be an `Own(name)`, a value its rule holds
 as a class attribute -- `("tune", Own("SAMPLE"))` builds the sample with
@@ -13648,6 +13686,73 @@ faults, the world and its command with no game, and
 `tests/test_group13_runs.py`'s `SeededFloodsTests` judges the vendored
 file again, each box at every read `first`'s but for the field's 64 crop
 cells, which are air.
+
+#### In place: the herds' world
+
+`tools/bench_machine.py --make-herds DIR` (`herds_world`) makes a copy of
+`fixtures/v26_4_1/` padded with finished air chunks as the floods' world
+is (`HERDS_PADDING`), holding the later track's fourteenth group's three
+catalog samples and no animal, each written by `Builder.machine` at the
+default `proof=`, in air and apart (`HERDS_AT`): the chicken cooker and the
+shear station at `run, staged`, at interior hash classes asked before
+anything is written, and the cramming pen at `run`. The command it prints
+(`herds_command`, `herds_steps`, `herds_measures`) feeds the cooker
+`HERDS_FED`, 3, iron ingots at its hen hopper and counts them in its chest;
+spawns a chick of age `HERDS_CHICK_AGE`, -400, with no free will in its
+flow, reads it on the slab (`--entity-in`) and its cooked chicken in the
+chest; spawns `HERDS_COWS`, 25, cows in the pen and counts 24 of them
+(`--entities-in`) and 1 to 3 beef (`--holds-between`); and spawns a sheep
+in the shear station, places its turf dirt (`--then place`), as a sheep's
+bite leaves it, reads it shorn, places the turf grass again and counts 1
+to 3 wool. No egg is put or thrown, since a hatchling would stand in the
+last read by chance. It asks through two options new with it, each judged
+in Python off the events and the entity reads every seeded run takes, the
+driver asked nothing new:
+
+* **`--then place X Y Z STATE`**: the state written at the cell with a
+  full update, as a scenario's `Place` writes one, through protocol 1's
+  `place_abs`, the step a press stands its lever in by (`place_step`); a
+  fault where it left no event, unless the driver stopped on an error
+  first, and where the game holds another block there after it or a
+  property the state names at another value. A state that does not parse,
+  or that the game does not have, is a parser error, in `check_state`'s
+  words, and so are a TNT (`scenario.EXPLOSIVES`' blocks), which a signal
+  beside it primes as it is placed and protocol 1, with no fuse guard,
+  would let burst, and a block that keeps a block entity, which the
+  driver's write makes empty; a place at a cell in no `--box`, or at a
+  press's cell, is refused before anything is seeded;
+* **`--entities-in NAME TYPE LOW HIGH X0 Y0 Z0 X1 Y1 Z1`**: the read `NAME`
+  holds `LOW` to `HIGH` entities of `TYPE`, both counted, whose `Pos` lies
+  in the box, each counted once -- a herd, where `--entity-in` counts
+  exactly one; a box inside no one box its read takes is refused before
+  anything is seeded.
+
+Every wait the run makes of a vendored measure is held to the slowest copy
+of it: `herds_measures` reads each measure's span from the `spread` of the
+case of the machine's layout, frame and scenario in its family's fixture
+(`_vendored_spans`), since a record keeps in `measures` only what every
+copy gave alike, and waits on the latest, or refuses a record whose latest
+outruns the wait. The chick is read on the slab `HERDS_ON_SLAB_READ`, 200
+ticks after its spawn, `HERDS_SETTLE`, 40, or more past the latest
+`on_slab`, 9, and short of the earliest time it is gone, 401, and the chest
+at the latest `cooked` or gone and 40 after, 541; the sheep is read shorn
+`HERDS_SHORN_WAIT`, 40 ticks, after its turf is placed dirt, which the
+latest `shorn`, 6, must not pass. Every wait that leaves the cooker's box
+to come to rest lasts `HERDS_SETTLE` or more, the run's last among them,
+past the 30 ticks after a neighbor update the lava's fluid tick is
+scheduled at. The 24 is the test server's cramming count, not the
+copied world's: a seeded run seeds only the world's region, entity and POI
+files and runs under the bench's own game rules, which leave
+`minecraft:max_entity_cramming` at the game's default, 24, as the `pens`
+family's `crammed` ran, so the fixture world's own game rules play no
+part. The pen's cull falls on a chance tick, its `culled` spreading from 11
+to 13 over the passing records of `fixtures/machines/pens.json`, so no
+record's `culled` is a fixed measure: the seeded run waits a constant,
+`HERDS_CULL_WAIT`, 800 ticks after the last cow's spawn -- the pen
+scenario's 600 for the cull and its 200 after -- and `herds_measures`
+refuses a record whose latest cull, 13 in the slowest copy, would leave
+less than those 200. Its
+`--vendor` is `fixtures/machines/seeded/herds.json`.
 
 ## `heaton_voxel.craft.contents` — items, and what a block or an entity holds
 

@@ -167,6 +167,7 @@ from ...survey import _fragile, contained, unsupported
 from .._common import (_empty, _same_crown, _same_standing, _spill,
                        _state_matches)
 from . import proven
+from .parts import _BITTEN, _turf_rests
 
 __all__ = ["MotionCheck", "SignalCheck", "flight_poses", "motion_check",
            "played", "signal_check", "stroke_poses", "verify"]
@@ -1063,7 +1064,8 @@ def _items_reach(placed, planned: dict, round_: _Round, meets: dict) -> tuple:
       comparator's own way.
 
     A machine entity -- one of its occupants, of its kind, standing in its
-    cell -- is the machine's own, and so is a track's cart
+    cell -- is the machine's own, and so is an animal standing in a pen of
+    the kind it holds (``world_pens()``), and a track's cart
     (``world_tracks()``) standing on any rail of its track, where it is the
     one cart of its id there, as :func:`_occupants_said` reads it: a
     station's cart resting at its far stop over a hopper is play, never a
@@ -1076,6 +1078,8 @@ def _items_reach(placed, planned: dict, round_: _Round, meets: dict) -> tuple:
     once; entity storage that cannot be read raises its ``NBTError``."""
     occupants = placed.world_entities()
     owned = {(cell, occupant.kind) for cell, occupant in occupants.items()}
+    # The owner's stock in its pens is the machine's to stand there.
+    owned |= set(placed.world_pens().items())
     # Each move is (part, its word, the cell it takes from or puts into,
     # whether a full block there hides the items lying in it): a block
     # hopper's pull alone (_blocks_pickup).
@@ -1540,6 +1544,33 @@ def _crops(placed) -> dict:
     cuts, which stand at rest empty or holding their plant at any age."""
     return dict(sorted((placed.world_cell(part.at), part.intent["plant"])
                        for part in placed.parts if part.kind == "crop"))
+
+
+def _bitten_line(cell) -> str:
+    """The line ``verify(at_rest=True)`` and ``finish()``'s
+    ``machines_not_at_rest`` say of a turf found bitten: its cell dirt,
+    which is at rest, as a crop's cell found empty is."""
+    return f"bitten: {cell} is dirt, where its rule lays grass"
+
+
+def _turfs(placed) -> frozenset:
+    """The world cells of every turf of the placed circuit ``placed``
+    (``Part.turf``): grass a sheep bites, whose cell found as dirt, the
+    other block of its pair, is at rest (``parts._turf_rests``)."""
+    return frozenset(placed.world_cell(part.at) for part in placed.parts
+                     if part.kind == "turf")
+
+
+def _penned_beings(placed, beings: dict) -> frozenset:
+    """The ``id`` of each entity of ``beings`` (:func:`_beings`) standing in
+    a pen of the placed circuit ``placed`` (``world_pens()``) and of the
+    kind that pen holds: the owner's stock, which the writer leaves where it
+    stands and counts, and which neither ``verify`` nor ``finish()`` holds
+    to anything."""
+    pens = placed.world_pens()
+    return frozenset(id(being) for cell, kind in pens.items()
+                     for being in beings.get(cell, ())
+                     if being.ident == kind)
 
 
 def _cut_or_grown(found, plant) -> bool:
@@ -2629,7 +2660,14 @@ def _occupants_said(placed, beings: dict, save, dimension, *, held=None,
     is the complaint ``"stall: <cell> holds no villager"``, and holding more
     than one ``"stall: <cell> holds <n> villagers, where <rule> has one"``;
     one villager there is the stall's by its entity id alone, a baby
-    (``Age`` below 0) as much as a grown one, as the writer leaves it."""
+    (``Age`` below 0) as much as a grown one, as the writer leaves it.
+
+    A bin's cart (``world_bins()``) holds play, the harvest it gathers:
+    where ``held`` names its cell ``"typed"`` what it holds is not
+    compared, and only ``"exact"``, the read-back right after the write,
+    compares it. An animal standing in a pen (``world_pens()``) of the
+    kind the pen holds is the owner's stock (:func:`_penned_beings`):
+    never a stranger, and never held to anything."""
     complaints: list = []
     occupants = placed.world_entities()
     blocks = placed.world_cells()
@@ -2638,6 +2676,11 @@ def _occupants_said(placed, beings: dict, save, dimension, *, held=None,
                for found in _track_carts(placed, beings)}
     carted = {id(being) for found in tracked.values()
               for being in found.carts}
+    # A bin's cart holds play, the harvest it gathers: read back, never
+    # compared to what was written (but right after the write, "exact").
+    bins = set(placed.world_bins())
+    # The owner's stock in its pens: never a stranger, never held.
+    carted |= _penned_beings(placed, beings)
     for cell in sorted(occupants):
         occupant = occupants[cell]
         kind = occupant.kind
@@ -2651,6 +2694,8 @@ def _occupants_said(placed, beings: dict, save, dimension, *, held=None,
             if line is not None and away is not None:
                 away.append(line)
             how = held.get(cell)
+            if how == "typed" and cell in bins:
+                how = None
             # A cart carrying a passenger is mid-trip, which its line says;
             # its rider is play no reading of a cart's holds reads.
             if how is not None and found.pose != "ridden":
@@ -2784,6 +2829,11 @@ def verify(circuit, save, *, overlay=None, block_entities=None, entities=(),
       <cell> is empty, where its rule plants <plant>"``, and with
       ``at_rest=False`` nothing; its plant at another age is a growth, the
       line above;
+    * a turf's cell (``Part.turf``) found dirt, the other block of its pair
+      (``parts._turf_rests``), the turf a sheep has bitten, is no complaint
+      either: with ``at_rest=True`` it is one line, ``"bitten: <cell> is
+      dirt, where its rule lays grass"``, and with ``at_rest=False``
+      nothing;
     * each cell an entity of the rule stands or hangs in
       (``world_entities()``) holds no block, and exactly one entity of its
       id stands there, by the cell its ``Pos`` falls in -- an item frame
@@ -2802,7 +2852,10 @@ def verify(circuit, save, *, overlay=None, block_entities=None, entities=(),
       compared, and a baby (``Age`` below 0) is the stall's villager as
       much as a grown one; its cell holding none is ``"stall: <cell> holds
       no villager"``, and more than one ``"stall: <cell> holds <n>
-      villagers, where the rule has one"``;
+      villagers, where the rule has one"``. An animal standing in a pen
+      (``world_pens()``) of the kind the pen holds is the owner's stock,
+      never a complaint in either mode, and what a bin's cart
+      (``world_bins()``) holds is play, never compared;
     * a cart on a track (``world_tracks()``) is read off the whole track,
       by the cell its ``Pos`` falls in and never where in that cell: one
       cart of its id at rest -- ``Motion`` zero, no passenger -- in its
@@ -2847,6 +2900,7 @@ def verify(circuit, save, *, overlay=None, block_entities=None, entities=(),
     contents = circuit.world_block_entities()
     grows = circuit.world_grows()
     crops = _crops(circuit)
+    turfs = _turfs(circuit)
     sinks = _delivery_sinks(circuit)
     spent: frozenset = frozenset()
     view = PlanView.over(save, overlay=overlay, block_entities=block_entities,
@@ -2936,6 +2990,11 @@ def verify(circuit, save, *, overlay=None, block_entities=None, entities=(),
             if at_rest:
                 complaints.append(f"cut: {cell} is empty, where its rule "
                                   f"plants {crops[cell]}")
+        elif (cell in turfs and found.name == _BITTEN
+              and _turf_rests(found)):
+            # Turf a sheep has bitten: at rest, and laid again as grass.
+            if at_rest:
+                complaints.append(_bitten_line(cell))
         elif cell in spent and _empty(found):
             if at_rest:
                 complaints.append(f"spent: {cell} is empty, where its rule "

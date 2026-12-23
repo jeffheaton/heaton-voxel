@@ -90,6 +90,22 @@ circuit holding a charge inside a hollow box of obsidian, reaching
 :data:`SHELL_SHAFT` cells under its lowest fall cell, so what a charge
 does stays the case's. No Builder writes one.
 
+**A bin, and pens.** A track of one rail whose cart is a hopper cart is a
+**bin** (:attr:`Circuit.bins`): nothing travels on it, so it claims no cell
+over its rail -- a slab or turf may stand there, which the cart takes what
+lies on through -- and what its cart holds is play, the harvest it gathers.
+A chest cart on one rail, and a hopper cart on a track of two rails or more,
+is a track as any is, claiming the cell over every rail. A circuit's
+**pens** (``pens``, ``{cell: entity type}``) are intent, as its growth is:
+the cells where the owner's own animals of a kind stand -- a mob no layout
+holds, brought by the owner -- each a cell it puts a block in or keeps
+clear; no digest reads them, and a schematic carries them as ``Pens`` only
+where a circuit declares some. Its **turf** (:meth:`~.parts.Part.turf`) is
+a grass block to every digest, and a schematic names its cells as ``Turf``
+only where a circuit holds some, so one read back with its intent knows its
+turf again; read off a world, or a schematic without its intent, a grass
+block is a plain block.
+
 **A port nobody walks to.** A hand port names the floor block a player
 stands on to work it, or says nobody walks to it, ``walked=False``, with
 no stand: a lever left hanging in the air at a flying machine's top dock.
@@ -250,18 +266,19 @@ from ...block_registry import (BLOCK_IDS, FALLS, FLUIDS, properties_of,
                                WATER_FLUIDS)
 from ...blockinfo import check_state, is_natural_ground, is_vegetation
 from ...contents import (Contents, ENTITY_KINDS, entity_version_fault,
-                         kind_of, noun, Occupant, version_fault)
+                         kind_of, LIVESTOCK, noun, Occupant, version_fault)
 from ...errors import Refused
 from ...geometry import CLOCKWISE, Frame
-from ...iteminfo import check_item, stack_size
+from ...iteminfo import check_entity, check_item, stack_size
 from ...redstone import ROUTED_CONTAINERS
 from .._common import _derived, _empty
 from .casing import ROLES, unfit as _unfit_as
 from .layout import (CONTENTS_FORMAT, LAYOUT_FORMAT, layout_digest,
                      layout_format, layout_text, state_text)
 from .parts import (_bare, _CART_WORDS, _cell, _CONTENTS_CLASSES,
-                    _entity_part, _inferred, _keeper, _rebuilt_part,
-                    _stacks_said, _WATER, Part, PART_KINDS)
+                    _entity_part, _inferred, _keeper, _LAVA, _LAVA_SOURCE,
+                    _rebuilt_part, _stacks_said, _TURF_STATE, _WATER, Part,
+                    PART_KINDS)
 
 __all__ = ["Circuit", "Flight", "Found", "HAND", "Joined", "LAYOUT_FORMAT",
            "Net", "NET_KINDS", "Port", "PORT_KINDS", "Stroke", "Tiled",
@@ -274,6 +291,20 @@ _CART_KINDS = frozenset(_CART_WORDS)
 #: What a claim keeps clear: the cell over every rail of a track, and the
 #: cell over each villager in its stall.
 _CLAIMED = "access"
+
+#: A hopper cart's entity type, read off the contents value so that no
+#: entity id is spelled here: the cart of a bin (:func:`_is_bin`).
+_HOPPER_CART = Occupant.minecart("hopper").kind
+
+#: The entity types a part of a circuit puts in a cell, by id, in the
+#: order of their ids -- the minecarts, the two item frames, a painting and
+#: a villager: every kind an occupant is but the owner's animals
+#: (:data:`~heaton_voxel.craft.contents.LIVESTOCK`), which a scenario
+#: spawns and a pen holds (:attr:`Circuit.pens`), and which no part lays.
+#: No pen holds one, since each is the rule's own, never the owner's stock
+#: (:func:`_penned`), and a reader refuses any other entity
+#: (:func:`_entity_read`).
+_PART_ENTITIES = tuple(kind for kind in ENTITY_KINDS if kind not in LIVESTOCK)
 
 #: What goes through a port: power in or out, items in or out, entities in
 #: or out, or a player's hand.
@@ -375,6 +406,8 @@ _KIND_WORDS = {
     "tnt": ("TNT", "TNT"),
     "stream": ("stream cell", "stream cells"),
     "bubbles": ("bubble column", "bubble columns"),
+    "lava": ("lava source", "lava sources"),
+    "turf": ("turf block", "turf blocks"),
 }
 
 #: The memo entries that do not depend on where a circuit is placed, which
@@ -762,7 +795,10 @@ def _collect(given: list, name: str):
     compare. A cell is casing only where every part in it says so, and the
     part kept for it is then one that says what the cell is. Parts sharing
     a cell name one role or none, and a casing cell plays the role any of
-    them names; two roles for one cell are refused."""
+    them names; two roles for one cell are refused. A plain grass block
+    sharing a cell with :meth:`~.parts.Part.turf`, which writes the same
+    state, gives way to it: the cell is turf, and found dirt it is at
+    rest."""
     cells: dict = {}
     held: dict = {}
     owners: dict = {}
@@ -802,7 +838,10 @@ def _collect(given: list, name: str):
         found = kept.get(key)
         if found is None or _says_less(part) < _says_less(found):
             kept[key] = part
-    parts = tuple(sorted(kept.values(), key=_anchor_order))
+    turfed = {part.at for part in kept.values() if part.kind == "turf"}
+    parts = tuple(sorted((part for part in kept.values()
+                          if not (part.kind == "block" and part.at in turfed)),
+                         key=_anchor_order))
     marked = frozenset(cell for cell, flag in casing.items() if flag)
     roles = {cell: named[cell] for cell in sorted(marked) if cell in named}
     contents = {cell: value for cell, value in sorted(held.items())
@@ -956,6 +995,10 @@ def _noun(part: Part, state: BlockState) -> str:
         return "a note block"
     if part.kind == "crop":
         return f"a crop of {_bare(part.intent['plant'])}"
+    if part.kind == "lava":
+        return "a lava source"
+    if part.kind == "turf":
+        return "turf"
     if part.contents is not None:
         return noun(part.contents.kind)
     article = "an" if part.kind[0] in "aeiou" else "a"
@@ -1262,16 +1305,28 @@ def _carts_on_rails(parts) -> list:
                   and part.occupant.kind in _CART_KINDS)
 
 
+def _is_bin(run, occupant) -> bool:
+    """Whether a cart's ``run`` of rails and the ``occupant`` on it are a
+    bin: one rail, and a hopper cart on it. Nothing travels on a bin, so it
+    claims no cell over its rail, and what its cart holds is play."""
+    return len(run) == 1 and occupant.kind == _HOPPER_CART
+
+
 def _claimed(parts) -> list:
     """The cells the tracks and stalls of ``parts`` claim, in cell order:
-    the cell over every rail of each run a cart stands on, and the cell
-    over each villager. Asked of parts before they are a circuit, by the
-    readers, which keep each such cell they read empty as ``access``; a
-    run that is no track -- a ring, two carts -- the circuit refuses."""
+    the cell over every rail of each run a cart stands on, but a bin's
+    (:func:`_is_bin`), and the cell over each villager. Asked of parts
+    before they are a circuit, by the readers, which keep each such cell
+    they read empty as ``access``; a run that is no track -- a ring, two
+    carts -- the circuit refuses."""
     rails = _rails(parts)
+    standing = {part.at: part.occupant for part in parts
+                if part.occupant is not None}
     cells = set()
     for cart in _carts_on_rails(parts):
-        cells.update(_over(rail) for rail in _run(rails, cart)[0])
+        run = _run(rails, cart)[0]
+        if not _is_bin(run, standing[cart]):
+            cells.update(_over(rail) for rail in run)
     cells.update(_over(part.at) for part in parts
                  if part.occupant is not None
                  and part.occupant.villager_type is not None)
@@ -1305,7 +1360,13 @@ def _tracks(parts, blocks: dict, owners: dict, space, occupants,
     container entity in the cell over a hopper, javap 26.4), so it is not
     at rest. The refusal is made whenever a circuit is, so a world or a
     file read back holding such a cart is refused too, a hopper that is
-    full and keeps one at rest among them."""
+    full and keeps one at rest among them.
+
+    A bin (:func:`_is_bin`) -- a hopper cart on a track of one rail -- is a
+    track that claims nothing: nothing travels on it, so the cell over its
+    rail may hold a block, a slab or turf it gathers through, and what its
+    cart holds is play, the harvest a hopper under its rail empties, so a
+    loaded one over a hopper is no refusal."""
     rails = _rails(parts)
     carts = [cell for cell in sorted(occupants)
              if cell in rails and occupants[cell].kind in _CART_KINDS]
@@ -1327,6 +1388,9 @@ def _tracks(parts, blocks: dict, owners: dict, space, occupants,
                            f"mid-track: a cart rests at a stop of its track, "
                            f"a dead end of its rails -- here "
                            f"{_listed(str(end) for end in ends)}")
+        if _is_bin(run, occupants[cart]):
+            made.append(Track(cart, run, ends))
+            continue
         under = (cart[0], cart[1] - 1, cart[2])
         below = blocks.get(under)
         if (occupants[cart].items and below is not None
@@ -2068,8 +2132,10 @@ def _mirrored_part(part: Part) -> Part:
     ``HangingEntity.mirror`` turns a frame's direction alone (javap,
     26.3). A stream, whose state no turn moves and which no state alone
     names, is made again by its own constructor at its cell mirrored, its
-    unit and captured cell as they are."""
-    if part.kind == "stream":
+    unit and captured cell as they are; and so are lava and turf, which no
+    turn moves and which a state alone would read back as found and as a
+    plain block."""
+    if part.kind in ("stream", "lava", "turf"):
         return _rebuilt_part(part.kind, _flipped(part.at),
                              tuple(part.intent.items()))
     if part.occupant is not None:
@@ -2097,7 +2163,7 @@ def _moved_part(part: Part, shift) -> Part:
 def _shifted(circuit: "Circuit", shift, *, name: str,
              suffix: str = "", tiles: bool = False) -> "Circuit":
     """``circuit`` with every cell, stand, net cell, volume cell, stroke
-    cell, flight cell and growth cell moved by ``shift``, each port's,
+    cell, flight cell, growth cell and pen moved by ``shift``, each port's,
     net's, stroke's and flight's name given ``suffix`` (a flight's port and
     the flight it starts after too), and named ``name``: made again through
     the constructor, so settled afresh. Its tiles move with it where
@@ -2136,7 +2202,9 @@ def _shifted(circuit: "Circuit", shift, *, name: str,
                for cell, grown in circuit._grows.items()},
         tiles=(_moved_tiles(circuit._tiles,
                             lambda cell: _plus(cell, shift))
-               if tiles else None))
+               if tiles else None),
+        pens={_plus(cell, shift): kind
+              for cell, kind in circuit._pens.items()})
 
 
 def _mirrored_provenance(made):
@@ -2246,6 +2314,51 @@ def _growth(grows, blocks: dict, space, name: str, crops=None):
                            f"plant and nothing else, and the circuit names "
                            f"it there itself")
         found[cell] = (plant,)
+    return MappingProxyType(dict(sorted(found.items())))
+
+
+def _penned(pens, blocks: dict, space, name: str):
+    """``pens`` as a read-only ``{cell: entity type}`` in cell order: for
+    each cell the circuit puts a block in or keeps clear, the kind of the
+    owner's animal that may stand there, a whole id the game saves. None is
+    none. Refused (``NBTError``): pens that are no mapping; a cell that is
+    no three whole numbers, or neither a cell of its blocks nor of its
+    volume; a kind that is no text, no entity type the game saves (in the
+    item registry's words), or one a part of a circuit puts in a cell
+    (:data:`_PART_ENTITIES`), which is the rule's own, never the owner's
+    stock."""
+    if pens is None:
+        return MappingProxyType({})
+    try:
+        items = list(pens.items())
+    except AttributeError:
+        raise NBTError(f"the pens of circuit {name!r} are a mapping of its "
+                       f"cells to the kind of animal each holds, not "
+                       f"{type(pens).__name__}") from None
+    found: dict = {}
+    for cell, kind in items:
+        cell = _cell(cell, f"a pen cell of circuit {name!r}")
+        if cell not in blocks and cell not in space:
+            raise NBTError(f"circuit {name!r} pens {kind!r} at {cell}, which "
+                           f"is neither a cell it puts a block in nor one it "
+                           f"keeps clear: a pen is a cell of the circuit's "
+                           f"own")
+        if not isinstance(kind, str):
+            raise NBTError(f"circuit {name!r} pens {kind!r} at {cell}, and a "
+                           f"pen's kind is an entity type by its id")
+        try:
+            whole = check_entity(kind)
+        except Refused as error:
+            raise NBTError(f"circuit {name!r} pens {kind!r} at {cell}: "
+                           f"{error}") from None
+        if whole in _PART_ENTITIES:
+            raise NBTError(f"circuit {name!r} pens {whole} at {cell}, which "
+                           f"a part puts in a circuit: a pen holds the "
+                           f"owner's animals, and a part's entity is the "
+                           f"rule's own")
+        if cell in found:
+            raise NBTError(f"circuit {name!r} pens {cell} twice")
+        found[cell] = whole
     return MappingProxyType(dict(sorted(found.items())))
 
 
@@ -2694,7 +2807,25 @@ def _told(meta: TagCompound) -> dict:
                        for tag in _told_list(meta, "Casing", "the circuit")],
             "roles": {}, "volume": {}, "ports": [], "nets": [],
             "strokes": [], "flights": [], "shell": False,
-            "streams": _told_streams(meta)}
+            "streams": _told_streams(meta), "pens": {}, "turf": []}
+    # Turf is written only where a circuit holds some, so its absence is
+    # no fault: it holds none.
+    if meta.get("Turf") is not None:
+        for tag in _told_list(meta, "Turf", "the circuit"):
+            cell = _told_cell(tag, "a turf cell")
+            if cell in told["turf"]:
+                _refuse_intent(f"names turf at {cell} twice")
+            told["turf"].append(cell)
+    # Pens are written only where a circuit declares some, so their
+    # absence is no fault: it pens nothing.
+    if meta.get("Pens") is not None:
+        for tag in _told_list(meta, "Pens", "the circuit"):
+            entry = _told_compound(tag, "a pen entry")
+            cell = _told_cell(entry.get("Pos"), "a pen cell")
+            kind = _told_text(entry, "Kind", f"pen cell {cell}")
+            if cell in told["pens"]:
+                _refuse_intent(f"names a pen at {cell} twice")
+            told["pens"][cell] = kind
     # Shell is written only where a circuit is shelled, so its absence is
     # no fault: it is not.
     shell = meta.get("Shell")
@@ -2891,11 +3022,11 @@ def _either(words) -> str:
 
 #: The entities a part puts in a circuit, said as a choice, in the order
 #: of their ids.
-_OCCUPANTS_SAID = _either(noun(kind) for kind in ENTITY_KINDS)
+_OCCUPANTS_SAID = _either(noun(kind) for kind in _PART_ENTITIES)
 
 #: The game's own namespace, read off an id a part puts in a circuit, so
 #: that no entity id is spelled here.
-_GAME_SPACE = ENTITY_KINDS[0].partition(":")[0]
+_GAME_SPACE = _PART_ENTITIES[0].partition(":")[0]
 
 #: The entities a later phase brings a part for, by the path of each one's
 #: id in the game's own namespace: the part, and the phase that brings it.
@@ -2928,10 +3059,12 @@ def _entity_read(tag, version, stored: str, spot):
 
     * it names no type;
     * it is no entity a part puts in a circuit, an item frame, a
-      painting or a minecart
-      (:data:`~heaton_voxel.craft.contents.ENTITY_KINDS`), the
-      part and the phase that bring one named where a later phase does
-      (:data:`_ENTITIES_PLANNED`);
+      painting, a minecart or a villager (:data:`_PART_ENTITIES`: an
+      occupant's kinds, :data:`~heaton_voxel.craft.contents.ENTITY_KINDS`,
+      less the owner's animals,
+      :data:`~heaton_voxel.craft.contents.LIVESTOCK`, which no part
+      lays), the part and the phase that bring one named where a later
+      phase does (:data:`_ENTITIES_PLANNED`);
     * ``version`` is None, an entity chunk recording none, or one no
       entity was read from the game's test server at
       (:func:`~heaton_voxel.craft.contents.entity_version_fault`);
@@ -2943,7 +3076,7 @@ def _entity_read(tag, version, stored: str, spot):
     if kind is None:
         return None, (f"{spot} holds an entity stored {stored}, which names "
                       f"no type in its id")
-    if kind not in ENTITY_KINDS:
+    if kind not in _PART_ENTITIES:
         return None, (f"{spot} holds {noun(kind)}, which no part puts in a "
                       f"circuit: a part puts {_OCCUPANTS_SAID} there"
                       f"{_planned_entity(kind)}")
@@ -3034,6 +3167,30 @@ def _flow_fault(state: BlockState, at) -> str:
             f"world's blocks do not")
 
 
+def _lava_flowing(state: BlockState) -> bool:
+    """Whether ``state`` is flowing lava: ``minecraft:lava`` at a level
+    other than 0, which no part holds."""
+    return (state.name == _LAVA
+            and state.properties.get("level", "0") != "0")
+
+
+def _lava_fault(state: BlockState, at) -> str:
+    """Why flowing lava read at ``at`` is refused: it runs, and a circuit
+    holds lava only as one still source, :meth:`Part.lava`."""
+    return (f"{at} holds {state}, flowing lava, which runs: a circuit holds "
+            f"lava only as one still source, Part.lava")
+
+
+def _read_part(cell, state: BlockState) -> Part:
+    """The part a reader takes ``state`` (canonical) at ``cell`` for: a
+    lava source :meth:`Part.lava` -- the one way a circuit holds lava, which
+    :func:`~.parts._inferred` alone keeps as found -- and anything else the
+    part :func:`~.parts._inferred` makes."""
+    if state == _LAVA_SOURCE:
+        return Part.lava(cell)
+    return _inferred(cell, state)
+
+
 def _streamed(cell, state: BlockState, streams: dict) -> Part:
     """The part ``state`` is at ``cell``: :meth:`Part.stream` where
     ``streams`` -- a schematic's intent, ``{cell: (unit, captured cell)}``
@@ -3043,7 +3200,7 @@ def _streamed(cell, state: BlockState, streams: dict) -> Part:
     refused as intent its cells do not hold."""
     told = streams.get(cell)
     if told is None:
-        return _inferred(cell, state)
+        return _read_part(cell, state)
     unit, spot = told
     try:
         made = Part.stream(cell, unit=unit, cell=spot)
@@ -3080,7 +3237,8 @@ def _read_cells(schematic, where, local, turn, stored_in, loss: str, *,
     -- the cells, in the circuit's terms, that may hold flowing water, as
     a schematic's intent names its streams -- every other cell of flowing
     water (:func:`_flow_fault`). With ``flows`` None, flowing water is not
-    asked of here."""
+    asked of here. Flowing lava is refused always (:func:`_lava_fault`): a
+    circuit holds lava only as one still source."""
     found: dict = {}
     plain: dict = {}
     clear: dict = {}
@@ -3122,6 +3280,8 @@ def _read_cells(schematic, where, local, turn, stored_in, loss: str, *,
                     elif (flows is not None and _flowing(turned)
                           and cell not in flows):
                         faults.append(_flow_fault(state, at))
+                    elif _lava_flowing(turned):
+                        faults.append(_lava_fault(state, at))
                     else:
                         plain[cell] = turned
                     continue
@@ -3271,9 +3431,12 @@ class Circuit:
     nowhere; ``grows`` a mapping of local cells -- each one it puts a
     block in or keeps clear -- to the block ids that may stand there
     besides what the rule lays, or None for none (:func:`_growth` has its
-    refusals); and ``tiles`` a :class:`Tiles`, or None for a circuit that
+    refusals); ``tiles`` a :class:`Tiles`, or None for a circuit that
     declares none, every copy held to copy 0 as it is made
-    (:func:`_tiling`).
+    (:func:`_tiling`); and ``pens`` a mapping of local cells -- each one it
+    puts a block in or keeps clear -- to the entity type of the owner's
+    animal that may stand there, or None for none (:func:`_penned` has its
+    refusals).
 
     Two parts in one cell merge when they write the same state holding the
     same contents, the cell casing only if every one of them says casing,
@@ -3309,10 +3472,11 @@ class Circuit:
     __slots__ = ("_name", "_parts", "_blocks", "_casing", "_roles", "_ports",
                  "_nets", "_volume", "_strokes", "_contents", "_occupants",
                  "_frame", "_provenance", "_wire", "_memo", "_grows",
-                 "_tiles", "_flights", "_tracks", "_stalls", "_shell")
+                 "_tiles", "_flights", "_tracks", "_stalls", "_shell",
+                 "_pens")
 
     def __init__(self, parts, *, name: str, ports=(), nets=(), volume=None,
-                 strokes=(), grows=None, tiles=None, flights=()):
+                 strokes=(), grows=None, tiles=None, flights=(), pens=None):
         name = _named(name)
         given = _given_parts(parts, name)
         cells, casing, roles, kept, contents, hung = _collect(given, name)
@@ -3335,6 +3499,7 @@ class Circuit:
         flown = _flights(flights, blocks, space, found, name, charges)
         grown = _growth(grows, blocks, space, name, crops)
         tiled = _tiling(tiles, owners, hung, space, grown, name)
+        penned = _penned(pens, blocks, space, name)
         set_ = object.__setattr__
         set_(self, "_name", name)
         set_(self, "_parts", kept)
@@ -3358,6 +3523,7 @@ class Circuit:
         set_(self, "_tracks", tracks)
         set_(self, "_stalls", stalls)
         set_(self, "_shell", False)
+        set_(self, "_pens", penned)
 
     def __setattr__(self, name, value):
         raise AttributeError("a Circuit is immutable")
@@ -3380,7 +3546,8 @@ class Circuit:
                                   dict(self._volume), self._frame,
                                   self._provenance, self._strokes,
                                   dict(self._grows), self._tiles,
-                                  self._flights, self._shell)
+                                  self._flights, self._shell,
+                                  dict(self._pens))
 
     def _copy(self, *, frame=_KEEP, provenance=_KEEP,
               shell=_KEEP) -> "Circuit":
@@ -3488,6 +3655,40 @@ class Circuit:
         over each kept clear as ``access``. ``()`` where it holds no
         villager."""
         return self._stalls
+
+    @property
+    def bins(self) -> tuple:
+        """The cell of each bin's cart, local, in cell order: each track
+        of one rail whose cart is a hopper cart, which claims no cell over
+        its rail -- nothing travels on it -- and whose cart holds play.
+        Derived from its parts, as its tracks are, and among them. ``()``
+        where it has none."""
+        return tuple(track.cart for track in self._tracks
+                     if _is_bin(track.rails, self._occupants[track.cart]))
+
+    def world_bins(self) -> tuple:
+        """:attr:`bins` of the placed circuit, each the world cell the
+        frame puts it at, in world cell order. ``NBTError`` for a circuit
+        not placed."""
+        self._placed()
+        return tuple(sorted(self._lay(cell) for cell in self.bins))
+
+    @property
+    def pens(self):
+        """``{local cell: entity type}`` in cell order: where the owner's
+        animals of each kind may stand, a mob no layout holds. Intent, as
+        its growth is: no digest reads it, and a schematic carries it as
+        ``Pens`` only where it declares some. Read-only, and empty for a
+        circuit that pens nothing."""
+        return self._pens
+
+    def world_pens(self) -> dict:
+        """:attr:`pens` of the placed circuit, each cell the world cell the
+        frame puts it at, in world cell order. ``NBTError`` for a circuit
+        not placed."""
+        self._placed()
+        return dict(sorted((self._lay(cell), kind)
+                           for cell, kind in self._pens.items()))
 
     @property
     def layout_format(self) -> int:
@@ -3696,10 +3897,13 @@ class Circuit:
         (``CropBlock.canSurvive``, javap 26.4): a kind of its own, never the
         detector's ``sky``, since nothing about it is the sky's or the
         clock's to give, and the writer judges it by open sky over the crop.
-        Nether wart, on soul sand, asks no light and needs nothing. And
-        nothing else yet: no part needs the dark, a dimension or dry
-        ground. Empty for a circuit holding no detector and no farmland
-        crop and spending no charge."""
+        Nether wart, on soul sand, asks no light and needs nothing.
+        ``("box", cell)`` for each lava source (:meth:`~.parts.Part.lava`):
+        its box closed round it and nothing within its reach for fire to
+        take, a kind of its own, which the writer judges. And nothing else
+        yet: no part needs the dark, a dimension or dry ground. Empty for a
+        circuit holding no detector, no farmland crop and no lava and
+        spending no charge."""
         from .parts import CROPS
         lit = sorted(part.at for part in self._parts
                      if part.kind == "crop"
@@ -3708,7 +3912,9 @@ class Circuit:
         return tuple(sorted(
             [("sky", cell) for cell in self._detector_cells()]
             + [("fall", cell) for cell in self._fall_cells()]
-            + [("light", cell) for cell in lit],
+            + [("light", cell) for cell in lit]
+            + [("box", part.at) for part in self._parts
+               if part.kind == "lava"],
             key=lambda need: (need[1], need[0])))
 
     def world_needs(self) -> tuple:
@@ -3761,7 +3967,9 @@ class Circuit:
                 tuple(self._ports.items()), self._nets, self._strokes,
                 tuple(self._contents.items()), tuple(self._occupants.items()),
                 self._frame, tuple(self._grows.items()), self._tiles,
-                self._flights, self._shell)
+                self._flights, self._shell, tuple(self._pens.items()),
+                tuple(sorted(part.at for part in self._parts
+                             if part.kind == "turf")))
 
     def __eq__(self, other) -> bool:
         if not isinstance(other, Circuit):
@@ -4052,8 +4260,8 @@ class Circuit:
         ``c.mirrored().turned(F)`` places what ``c`` placed by ``F`` with
         its hand toggled does. How it was made is mirrored with it: a join
         of the members mirrored, a tiling of the unit mirrored stepping the
-        other way across; and its growth cells and its tiles are mirrored,
-        the tiles stepping the other way across."""
+        other way across; and its growth cells, its pens and its tiles are
+        mirrored, the tiles stepping the other way across."""
         self._composable()
         made = Circuit(
             [_mirrored_part(part) for part in self._parts], name=self._name,
@@ -4081,13 +4289,15 @@ class Circuit:
                    for cell, grown in self._grows.items()},
             tiles=_moved_tiles(self._tiles, _flipped,
                                None if self._tiles is None
-                               else _flipped(self._tiles.step)))
+                               else _flipped(self._tiles.step)),
+            pens={_flipped(cell): kind
+                  for cell, kind in self._pens.items()})
         return made._copy(provenance=_mirrored_provenance(self._provenance),
                           shell=self._shell)
 
     def moved(self, across: int = 0, up: int = 0, out: int = 0) -> "Circuit":
         """This circuit with every cell, stand, net cell, volume cell,
-        stroke cell, flight cell, growth cell and tile cell moved by
+        stroke cell, flight cell, growth cell, pen and tile cell moved by
         ``(across, up, out)``, three whole numbers; how it was made kept.
         Its digests do not move: a layout's lines count from its own
         corner, and so do a tiling's."""
@@ -4111,7 +4321,8 @@ class Circuit:
         source but the in port's cell to both nets' sinks, at the larger
         level either sets. Their strokes together, each as its member
         declared it, and their growth, a cell two name growing what either
-        names. Their tiles are left out: a join is no tiling of any one of
+        names, and their pens, a cell two pen holding one kind. Their tiles
+        are left out: a join is no tiling of any one of
         them. A circuit that declares a flight is joined with nothing: what
         it carries flies past whatever stands beside it. Named ``" + "``
         and the members' names unless ``name`` is given; made by
@@ -4127,8 +4338,8 @@ class Circuit:
         member has, pairing kinds that do not meet, ports not face to face in
         adjacent cells, or one in port met twice; nets that cannot be told
         apart at a meeting; and a net starting at an in port whose out port is
-        on no net, which nothing declared would feed; and a member that
-        declares a flight. A member that is no Circuit is a
+        on no net, which nothing declared would feed; two members penning
+        two kinds in one cell; and a member that declares a flight. A member that is no Circuit is a
         ``TypeError``."""
         self._composable()
         members = (self,) + others
@@ -4236,6 +4447,16 @@ class Circuit:
             for cell, blocks in member._grows.items():
                 grown[cell] = tuple(sorted(set(grown.get(cell, ()))
                                            | set(blocks)))
+        penned: dict = {}
+        for member in members:
+            for cell, kind in member._pens.items():
+                found = penned.get(cell)
+                if found is not None and found[0] != kind:
+                    raise NBTError(f"circuit {name!r} pens two kinds at "
+                                   f"{cell}: {found[0]} of "
+                                   f"{found[1]._name!r} and {kind} of "
+                                   f"{member._name!r}")
+                penned[cell] = (kind, member)
         pairs = _meetings(connect, ports, name)
         merged = _merged_nets({label: net for label, (net, _) in nets.items()},
                               pairs, ports, name)
@@ -4245,7 +4466,8 @@ class Circuit:
             ports=[port for label, (port, _) in ports.items()
                    if label not in met],
             nets=list(merged.values()), volume=volume,
-            strokes=[stroke for stroke, _ in strokes.values()], grows=grown)
+            strokes=[stroke for stroke, _ in strokes.values()], grows=grown,
+            pens={cell: kind for cell, (kind, _) in penned.items()})
         return made._copy(provenance=Joined(members, pairs))
 
     def tiled(self, count: int, step, *, chain=None,
@@ -4328,7 +4550,8 @@ class Circuit:
             flights=[flight._replace(
                          port=port_names.get(flight.port, flight.port))
                      for flight in self._flights],
-            grows=dict(self._grows), tiles=self._tiles)
+            grows=dict(self._grows), tiles=self._tiles,
+            pens=dict(self._pens))
         return made._copy(provenance=self._provenance, shell=self._shell)
 
     def shelled(self, falls=None) -> "Circuit":
@@ -4356,7 +4579,7 @@ class Circuit:
         spends nothing is given its rule's, so rule and twin stand in one
         box.
         Named ``"<name>, shelled"``. Its flights, ports, nets, strokes,
-        growth and volume are kept, and its tiles too, each slice of the
+        growth, pens and volume are kept, and its tiles too, each slice of the
         box's ring -- the walls and the cells kept clear there -- taken
         into the unit, a copy or the tail by the slice it stands at along
         the step, which steps along one axis -- every slice past the last
@@ -4454,7 +4677,8 @@ class Circuit:
             name=f"{self._name}, shelled",
             ports=self._ports.values(), nets=self._nets,
             volume={**self._volume, **clear}, strokes=self._strokes,
-            grows=dict(self._grows), tiles=tiles, flights=self._flights)
+            grows=dict(self._grows), tiles=tiles, flights=self._flights,
+            pens=dict(self._pens))
         return made._copy(provenance=self._provenance, shell=True)
 
     # -- schematics ----------------------------------------------------------
@@ -4500,8 +4724,10 @@ class Circuit:
         one, its strokes, under ``Strokes``, where it declares one, its
         flights, under ``Flights``, where it declares one, each flight's
         ``Spends`` where it spends a charge, ``Shell`` where it is
-        shelled, and each stream's unit and captured cell, under
-        ``Streams``, where it holds one -- in the
+        shelled, each stream's unit and captured cell, under
+        ``Streams``, where it holds one, its pens, under ``Pens``,
+        where it declares some, and its turf cells, under ``Turf``, where
+        it holds some -- in the
         schematic's own terms -- a
         schematic cell ``(x, y, z)`` is local ``(offset_x + x, offset_y + y
         - 1, offset_z + z)`` -- which :meth:`from_schematic` reads back
@@ -4756,6 +4982,22 @@ class Circuit:
                              "Unit": TagString(said["unit"]),
                              "Cell": TagIntArray(list(said["cell"]))})
                 for cell, said in streams)
+        # Its turf cells, said only where it holds some, so every other
+        # schematic keeps its bytes: a turf is a grass block to its cells,
+        # and only this says the circuit knows it as turf.
+        turf = sorted((put(part.at) for part in self._parts
+                       if part.kind == "turf"), key=_yzx)
+        if turf:
+            tag["Turf"] = _cell_list(turf)
+        # Its pens, said only where it declares some, so every other
+        # schematic keeps its bytes.
+        if self._pens:
+            tag["Pens"] = _compounds(
+                TagCompound({"Pos": TagIntArray(list(cell)),
+                             "Kind": TagString(kind)})
+                for cell, kind in sorted(((put(cell), kind) for cell, kind
+                                          in self._pens.items()),
+                                         key=lambda item: _yzx(item[0])))
         return tag
 
     @classmethod
@@ -4781,7 +5023,9 @@ class Circuit:
 
         With ``intent`` (the default), a schematic :meth:`to_schematic` wrote
         gives its intent back -- name, casing and each casing cell's role,
-        volume kinds, ports, nets, strokes, flights and each stream's
+        volume kinds, ports, nets, strokes, flights, pens, its turf -- a
+        grass block read as :meth:`Part.turf` only where ``Turf`` names its
+        cell, and as a plain block elsewhere -- and each stream's
         capture, its flowing water read as :meth:`Part.stream` only where
         that names it and kept as found elsewhere, since a level alone does
         not say which capture made it -- once its cells,
@@ -4815,7 +5059,9 @@ class Circuit:
         test server, each named; a dust that stands other than the wire
         rule derives over the schematic's cells; a stream its intent names
         at a cell holding no flowing water, or one the captured table does
-        not give or gives at another level; and with ``intent``,
+        not give or gives at another level; a turf its intent names at a cell
+        holding no plain grass block; flowing lava, which runs (a
+        lava source is read as :meth:`Part.lava`); and with ``intent``,
         metadata whose layout, format, size or offset is not the
         schematic's, or that is malformed or says something its cells do
         not hold -- a name, a volume kind, a port, a net or a stroke no
@@ -4869,7 +5115,7 @@ class Circuit:
         # is blocks alone, so a flow found and a stream read the same.
         states = dict(plain)
         parts = _unstuck(
-            [_inferred(cell, state) for cell, state in plain.items()]
+            [_read_part(cell, state) for cell, state in plain.items()]
             + kept
             + [_entity_part(local(cell), standing[cell])
                for cell in sorted(standing, key=_yzx)])
@@ -4929,6 +5175,17 @@ class Circuit:
                                    f"flowing water of the schematic")
                 streamed[cell] = _streamed(cell, states[cell], streams)
             parts = [streamed.get(part.at, part) for part in parts]
+            # The turf its intent names, the one way a grass block is read
+            # as turf; any other is a plain block, as it always was.
+            turfed = set(told["turf"])
+            for cell in sorted(turfed, key=_yzx):
+                if not any(part.kind == "block" and part.at == cell
+                           and part.cells[cell] == _TURF_STATE
+                           for part in parts):
+                    _refuse_intent(f"names turf at {cell}, which holds no "
+                                   f"plain {_TURF_STATE} of the schematic")
+            parts = [Part.turf(part.at) if part.at in turfed else part
+                     for part in parts]
             plain = {part.at: part for part in parts if part.kind == "block"}
             casing = set()
             for cell in told["casing"]:
@@ -4958,7 +5215,8 @@ class Circuit:
                                ports=told["ports"], nets=told["nets"],
                                volume=told["volume"],
                                strokes=told["strokes"],
-                               flights=told["flights"])
+                               flights=told["flights"],
+                               pens=told["pens"] or None)
             except Refused:
                 raise
             except NBTError as error:
@@ -4988,7 +5246,8 @@ class Circuit:
                 ("ports", told["ports"]), ("nets", told["nets"]),
                 ("strokes", told["strokes"]),
                 ("flights", told["flights"]),
-                ("shell", told["shell"])) if came)
+                ("shell", told["shell"]), ("pens", told["pens"]),
+                ("turf", told["turf"])) if came)
         _replay(made, found,
                 lambda cell: (cell[0] - ox, cell[1] - oy + 1, cell[2] - oz),
                 lambda state: state, source)
@@ -5056,7 +5315,8 @@ class Circuit:
         each named; a structure void standing in the world; flowing water,
         since a level alone does not say which capture the game settled it
         in, so a circuit holding a stream is read off no world (a bubble
-        column is read as :meth:`Part.bubbles`); and a dust the replay
+        column is read as :meth:`Part.bubbles`); flowing lava, which runs
+        (a lava source is read as :meth:`Part.lava`); and a dust the replay
         finds. A box reaching a chunk not generated or not readable
         is the lower tier's ``NBTError``; one reaching entity storage that
         exists and cannot be read -- bytes that do not decode, or
@@ -5173,7 +5433,7 @@ class Circuit:
                 occupant = occupant.with_on(_unheaded(frame, occupant.on))
             hung.append(_entity_part(frame.local(x, y - 1, z), occupant))
         parts = _unstuck(
-            [_inferred(cell, state) for cell, state in plain.items()] + kept
+            [_read_part(cell, state) for cell, state in plain.items()] + kept
             + hung)
         # A read keeps nothing clear but what its tracks and stalls claim,
         # each such cell read empty in the box.
@@ -5576,12 +5836,19 @@ class Circuit:
     def _track_lines(self) -> list:
         """Its tracks and stalls in words, one a line: ``track: a cart
         rests at (1, 0, 0); its other stop is (7, 0, 0), 7 rails along``,
-        ``track: a cart rests at (1, 0, 0), its track one rail``, and
+        ``track: a cart rests at (1, 0, 0), its track one rail``, ``bin: a
+        hopper cart rests at (1, 0, 0) on one rail, which claims no cell
+        over it; what it holds is play``, and
         ``stall: a villager stands at (1, 0, 2), the cell over it kept
         clear``."""
         lines = []
+        bins = set(self.bins)
         for track in self._tracks:
-            if len(track.stops) == 1:
+            if track.cart in bins:
+                lines.append(f"bin: a hopper cart rests at {track.cart} on "
+                             f"one rail, which claims no cell over it; what "
+                             f"it holds is play")
+            elif len(track.stops) == 1:
                 lines.append(f"track: a cart rests at {track.cart}, its "
                              f"track one rail")
             else:
@@ -5599,7 +5866,8 @@ class Circuit:
         plain block or dust -- each part holding contents and each entity
         part after the rest, with what it holds -- how many block entities
         and entities it holds, where it holds any, its ports, nets and
-        volume, what grows in it where anything does, its strokes and each
+        volume, what grows in it where anything does, its pens where it
+        declares some, its strokes and each
         piston declaring none, its flights, its tracks and stalls, each
         casing block a later
         earthwork takes without being told, how it was made, its tiles
@@ -5662,6 +5930,14 @@ class Circuit:
                 by_blocks.setdefault(grown, []).append(cell)
             for grown, cells in by_blocks.items():
                 lines.append(f"  {' or '.join(map(_bare, grown))} at "
+                             f"{_listed(str(cell) for cell in cells)}")
+        if self._pens:
+            lines.append("pens:")
+            by_kind: dict = {}
+            for cell, kind in self._pens.items():
+                by_kind.setdefault(kind, []).append(cell)
+            for kind, cells in by_kind.items():
+                lines.append(f"  {_bare(kind)} at "
                              f"{_listed(str(cell) for cell in cells)}")
         lines.extend(self._stroke_lines())
         lines.extend(self._flight_lines())
@@ -5873,14 +6149,14 @@ class Circuit:
 
 def _rebuilt_circuit(parts, name, ports, nets, volume, frame, provenance,
                      strokes=(), grows=None, tiles=None,
-                     flights=(), shell=False) -> Circuit:
+                     flights=(), shell=False, pens=None) -> Circuit:
     """A circuit rebuilt through its constructor, then placed by its frame
     and given its provenance and whether it is shelled, which is how one
     unpickles; a pickle made before circuits had strokes holds seven
     arguments, and rebuilds with none, one made before growth and tiles
     rebuilds with neither, one made before flights with none, and one made
-    before shells unshelled."""
+    before shells unshelled, and one made before pens with none."""
     made = Circuit(parts, name=name, ports=ports, nets=nets, volume=volume,
                    strokes=strokes, grows=grows, tiles=tiles,
-                   flights=flights)
+                   flights=flights, pens=pens)
     return made._copy(frame=frame, provenance=provenance, shell=shell)

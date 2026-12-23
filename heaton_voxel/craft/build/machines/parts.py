@@ -105,8 +105,8 @@ direction by intent, and a raw property keyword (``facing=``, ``face=``,
   farmland moist. A source written in a cell flows from it once the game
   ticks it wherever a side is open, so the writer holds a circuit's water
   in by its one water check (``_contain_plan``), which refuses a source
-  that runs and every flow and lava; no part writes lava or a waterlogged
-  block, and a flow only as the game settled it, ``Part.stream``;
+  that runs and every flow; no part writes a waterlogged block, lava but
+  as ``Part.lava``, or a flow but as the game settled it, ``Part.stream``;
 * ``Part.lectern(at, contents=c, reader=d)``: ``minecraft:lectern`` holding
   ``c`` -- :meth:`~heaton_voxel.craft.contents.Contents.lectern`, a book
   open at a page, or ``Contents.empty("minecraft:lectern")``, no book --
@@ -146,7 +146,24 @@ direction by intent, and a raw property keyword (``facing=``, ``face=``,
   ``minecraft:bubble_column[drag=...]``, a column pushing up, or dragging
   down with ``drag``, written itself, since a column's state is its
   floor's alone: soul sand under a column that pushes up, a magma block
-  under one that drags down.
+  under one that drags down;
+* ``Part.lava(at)``: one still source, ``minecraft:lava[level=0]``, in a
+  cell of its own -- the blade of a cooker -- and the only way a circuit
+  holds lava: ``Part.block`` refuses lava and points here, a circuit read
+  off a world or a file reads a source as this part, and flowing lava is
+  refused. A circuit holding one needs ``("box", cell)`` where it stands
+  (:attr:`~.circuit.Circuit.needs`), a need of its own kind, which the
+  writer judges: the lava walled in on every side and under it, and
+  nothing within its reach for fire to take;
+* ``Part.turf(at)``: ``minecraft:grass_block[snowy=false]``, the grass a
+  sheep bites. Its cell found as the other block of its pair,
+  ``minecraft:dirt``, is the turf bitten, which is at rest, and the writer
+  lays it again as grass. A sheep bites a grass block laid with
+  ``Part.block`` all the same -- the game asks the block alone
+  (``EatBlockGoal``, javap 26.4.1) -- but the circuit does not know it as
+  turf, so its cell found dirt is not taken as at rest. A schematic keeps
+  its turf as ``Turf`` in its intent; a circuit read off a world, which
+  has none, reads every grass block as a plain block.
 
 A piston is written retracted, at rest, always: no argument names its
 ``extended``, and no part writes a piston's arm or a moving piston. Its arm
@@ -296,7 +313,9 @@ and the villager in ``TradingHall``; and for TNT, which no rig holds and
 which meets the game in group 11's ``Bomber``; and for the stream and the
 bubble column, which no rig holds and which meet the game in group 12's
 rules, the stream in ``ItemStream`` and ``BubbleLift`` and the column in
-``BubbleLift``.
+``BubbleLift``; and for lava and turf, which no rig holds and which meet
+the game in group 14's rules, the lava in ``ChickenCooker`` and the turf in
+``ShearStation``.
 
 A part read off a world or a schematic is the part its state is, with its
 contents where its block keeps a block entity (:func:`_inferred`), and an
@@ -356,7 +375,8 @@ PART_KINDS = ("block", "dust", "repeater", "torch", "lever", "button",
               "crop",
               "rail", "villager",
               "tnt",
-              "stream", "bubbles")
+              "stream", "bubbles",
+              "lava", "turf")
 
 #: What a torch stands or hangs on: the block below it, or one beside it.
 _TORCH_ON = ("down", "north", "south", "east", "west")
@@ -571,6 +591,16 @@ _TAKES = {
         "drag=, whether it drags down",
         "a bubble column has no side to aim, and its drag is its floor's",
         "drag="),
+    "lava": (
+        "its cell alone",
+        "a part writes still lava, a source at level 0, which has no side "
+        "to aim",
+        None),
+    "turf": (
+        "its cell alone",
+        "a part writes turf as a grass block with no snow on it, which has "
+        "no side to aim",
+        None),
 }
 
 #: Each intent argument at the default a part's repr leaves out: the rest
@@ -719,8 +749,23 @@ _STABLE_TNT = BlockState(_TNT, {"unstable": "false"}).canonical()
 _WATER = "minecraft:water"
 _SOURCE = BlockState(_WATER, {"level": "0"}).canonical()
 
-#: Lava, which no part writes, ever.
+#: Lava, and the one state of it a part writes: still lava, a source,
+#: ``level`` 0, which :meth:`Part.lava` alone writes.
 _LAVA = "minecraft:lava"
+_LAVA_SOURCE = BlockState(_LAVA, {"level": "0"}).canonical()
+
+#: What :meth:`Part.block` adds to :func:`_plain`'s words for lava, which
+#: name still water alone: the one way a circuit holds lava.
+_LAVA_SAID = ("-- but for one still source of lava, in a box, which "
+              "Part.lava writes and no other part")
+
+#: Turf, the block :meth:`Part.turf` writes, and the one state of it it
+#: writes, no snow on it; and the other block of its pair, what a sheep's
+#: bite leaves (``EatBlockGoal``, javap 26.4.1), which stands at rest in a
+#: turf's cell.
+_TURF = "minecraft:grass_block"
+_TURF_STATE = BlockState(_TURF, {"snowy": "false"}).canonical()
+_BITTEN = "minecraft:dirt"
 
 #: The block :meth:`Part.bubbles` writes, and its class, by which a column
 #: read back is that part.
@@ -1076,7 +1121,8 @@ def _wet(state: BlockState) -> str:
     rule 4 of :func:`_plain`, in whose words :func:`_unwritten` refuses a
     waterlogged chest too -- naming a part that writes water every time:
     still water, a source, is sent to :meth:`Part.water` and a bubble
-    column to :meth:`Part.bubbles`; lava is refused outright; flowing water
+    column to :meth:`Part.bubbles`; lava is refused, which
+    :meth:`Part.block` points to :meth:`Part.lava`; flowing water
     runs, which is play, but where the game settled it in a capture,
     :meth:`Part.stream`; and any other wet state -- a waterlogged block,
     seagrass -- holds water no part writes in it."""
@@ -1248,8 +1294,8 @@ class Part:
     :meth:`slime`, :meth:`honey`, :meth:`observer`, :meth:`detector`,
     :meth:`trapdoor`, :meth:`water`, :meth:`lectern`, :meth:`bulb`,
     :meth:`painting`, :meth:`note`, :meth:`crop`, :meth:`rail`,
-    :meth:`villager`, :meth:`tnt`, :meth:`stream` and :meth:`bubbles` --
-    each writing
+    :meth:`villager`, :meth:`tnt`, :meth:`stream`, :meth:`bubbles`,
+    :meth:`lava` and :meth:`turf` -- each writing
     exactly one cell, ``at``, a local ``(across, up, out)`` of the circuit,
     with one complete canonical state, or, for :meth:`frame`,
     :meth:`painting`, :meth:`cart` and :meth:`villager`, putting one entity
@@ -1298,8 +1344,8 @@ class Part:
                         "Part.honey, Part.observer, Part.detector, "
                         "Part.trapdoor, Part.water, Part.lectern, "
                         "Part.bulb, Part.painting, Part.note, Part.crop, "
-                        "Part.rail, Part.villager, Part.tnt, Part.stream "
-                        "or Part.bubbles")
+                        "Part.rail, Part.villager, Part.tnt, Part.stream, "
+                        "Part.bubbles, Part.lava or Part.turf")
 
     def __setattr__(self, name, value):
         raise AttributeError("a Part is immutable")
@@ -1530,6 +1576,10 @@ class Part:
         if kind == "bubbles":
             way = "dragging down" if intent["drag"] else "pushing up"
             return f"bubble column at {at}, {way}"
+        if kind == "lava":
+            return f"lava source at {at}"
+        if kind == "turf":
+            return f"turf at {at}"
         return f"{_bare(intent['state'])} at {at}, as found"
 
     def __repr__(self) -> str:
@@ -1580,7 +1630,11 @@ class Part:
         other string is the ``NBTError`` naming the roles.
 
         A block that is not plain is an ``NBTError`` saying why and which
-        part to use instead (the module docstring lists them)."""
+        part to use instead (the module docstring lists them): lava among
+        them, pointed to :meth:`lava`, the one way a circuit holds it. A
+        grass block is plain, and laid this way it is no :meth:`turf`: a
+        sheep bites it all the same, but its cell found dirt is not taken
+        as at rest."""
         _refuse_raw("block", raw)
         if block is _NEEDED:
             raise TypeError("Part.block needs the block it writes: "
@@ -1593,6 +1647,8 @@ class Part:
         casing = _flag(casing, "casing")
         state = _given(block, "Part.block's block")
         why = _plain(state)
+        if why is not None and state.name == _LAVA:
+            why = f"{why} {_LAVA_SAID}"
         if why is not None:
             raise NBTError(f"Part.block takes a plain block -- casing, a "
                            f"carrier, a floor, glass -- and {state} is not "
@@ -2558,6 +2614,53 @@ class Part:
                            {"drag": "true" if drag else "false"}).canonical()
         return _made("bubbles", at, state, {"drag": drag})
 
+    @classmethod
+    def lava(cls, at, **raw) -> "Part":
+        """Still lava at ``at``: one source, ``minecraft:lava[level=0]``,
+        in a cell of its own -- a cooker's blade, which burns what stands
+        in it. It has no side to aim and takes its cell alone, with no
+        intent.
+
+        The only way a circuit holds lava: :meth:`block` refuses lava,
+        naming this part, :meth:`~.circuit.Circuit.read` and
+        :meth:`~.circuit.Circuit.from_schematic` read a source as this
+        part, and both refuse flowing lava, which runs. A circuit holding
+        one needs ``("box", cell)`` where it stands
+        (:attr:`~.circuit.Circuit.needs`): lava sets fire to what it
+        reaches at its random tick (``LavaFluid.randomTick``) and runs
+        where a side lets it, so the writer holds its box -- every side of
+        it and the cell under it walled, no water beside it, nothing for
+        fire to take within its reach -- before anything is written.
+
+        Refused: ``level=`` and any other keyword, ``facing=`` among them
+        (``TypeError``), as every part refuses one."""
+        _refuse_raw("lava", raw)
+        cell = _cell(at, "a part's cell")
+        return _made("lava", cell, _LAVA_SOURCE, {})
+
+    @classmethod
+    def turf(cls, at, **raw) -> "Part":
+        """Turf at ``at``: ``minecraft:grass_block[snowy=false]``, the
+        grass a sheep bites. It has no side to aim and takes its cell
+        alone, with no intent.
+
+        A sheep that eats it turns it to the other block of its pair,
+        ``minecraft:dirt`` (``EatBlockGoal``, javap 26.4.1), and the grass
+        round it grows it back (``SpreadingSnowyBlock.randomTick``), so its
+        cell found as dirt is the turf bitten, at rest -- as a crop's cell
+        found empty is the plant cut -- and the writer lays it again as
+        grass. A part knows one cell: the light that regrows it and what
+        stands round it are the rule's to lay. A sheep bites a grass
+        block laid with :meth:`block` all the same, since the game asks
+        the block alone, but the circuit does not know it as turf, so its
+        cell found dirt is not taken as at rest.
+
+        Refused: ``snowy=`` and any other keyword, ``facing=`` among them
+        (``TypeError``), as every part refuses one."""
+        _refuse_raw("turf", raw)
+        cell = _cell(at, "a part's cell")
+        return _made("turf", cell, _TURF_STATE, {})
+
 
 def _rail_joins(joins) -> tuple:
     """``joins``, two different sides of the compass, as a tuple, or the
@@ -2581,6 +2684,18 @@ def _rail_joins(joins) -> tuple:
         raise NBTError(f"Part.rail's joins are two different sides, and "
                        f"{joins!r} names {sides[0]} twice")
     return sides
+
+
+def _turf_rests(found) -> bool:
+    """Whether ``found`` -- a turf's cell as the game loads it, or None
+    where it could not be read -- stands there at rest: grass, as
+    :meth:`Part.turf` lays it, with or without snow on it, or dirt, the
+    other block of its pair, which a sheep's bite leaves and the grass
+    round it grows back, as a crop's cell found empty is the plant cut.
+    Anything else, and a cell not read, is not at rest."""
+    if found is None:
+        return False
+    return as_state(found).name in (_TURF, _BITTEN)
 
 
 def _listed_crops() -> str:
@@ -2995,7 +3110,9 @@ def _inferred(at, state, contents=None) -> Part:
        it for the same reason, so it is kept as found too, never inferred a
        trapdoor or a bulb.
     10a. still water, a source: :meth:`Part.water`. Flowing water, lava and
-        a wet state of any other block are no part's, and kept as found.
+        a wet state of any other block are no part's here, and kept as
+        found. A source of lava is made :meth:`Part.lava` by the readers
+        (``circuit._read_part``), not here, and flowing lava they refuse.
     10b. a crop of :data:`CROPS`, by its block id and never its class:
         :meth:`Part.crop` at the age it stands at. A torchflower crop and a
         pitcher crop are no crop of the table, and stay what they were.

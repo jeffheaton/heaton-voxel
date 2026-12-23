@@ -2000,6 +2000,168 @@
      8
     ]
    },
+   "chicken.baby": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{AbsorptionAmount:0.0f,Age:-24000,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,DeathTime:0s,EggLayTime:6000,FallFlying:0b,Fire:0s,ForcedAge:0,Health:4.0f,HurtTime:0s,InLove:0,Invulnerable:0b,IsChickenJockey:0b,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;17,18,19,20],attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:chicken\",sound_variant:\"minecraft:classic\",variant:\"minecraft:temperate\"}",
+    "given": "{Age:-24000,CanPickUpLoot:0b,EggLayTime:6000,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;17,18,19,20],id:\"minecraft:chicken\",variant:\"minecraft:temperate\"}",
+    "kind": "minecraft:chicken",
+    "on": null,
+    "signal": null,
+    "uuid": [
+     17,
+     18,
+     19,
+     20
+    ]
+   },
+   "chicken.cold": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,DeathTime:0s,EggLayTime:6000,FallFlying:0b,Fire:0s,ForcedAge:0,Health:4.0f,HurtTime:0s,InLove:0,Invulnerable:0b,IsChickenJockey:0b,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;17,18,19,20],attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:chicken\",sound_variant:\"minecraft:classic\",variant:\"minecraft:cold\"}",
+    "given": "{Age:0,CanPickUpLoot:0b,EggLayTime:6000,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;17,18,19,20],id:\"minecraft:chicken\",variant:\"minecraft:cold\"}",
+    "kind": "minecraft:chicken",
+    "on": null,
+    "signal": null,
+    "uuid": [
+     17,
+     18,
+     19,
+     20
+    ]
+   },
+   "chicken.laying": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,DeathTime:0s,EggLayTime:11999,FallFlying:0b,Fire:0s,ForcedAge:0,Health:4.0f,HurtTime:0s,InLove:0,Invulnerable:0b,IsChickenJockey:0b,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;17,18,19,20],attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:chicken\",sound_variant:\"minecraft:classic\",variant:\"minecraft:temperate\"}",
+    "given": "{Age:0,CanPickUpLoot:0b,EggLayTime:11999,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;17,18,19,20],id:\"minecraft:chicken\",variant:\"minecraft:temperate\"}",
+    "kind": "minecraft:chicken",
+    "on": null,
+    "signal": null,
+    "uuid": [
+     17,
+     18,
+     19,
+     20
+    ]
+   },
+   "chicken.temperate": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,DeathTime:0s,EggLayTime:6000,FallFlying:0b,Fire:0s,ForcedAge:0,Health:4.0f,HurtTime:0s,InLove:0,Invulnerable:0b,IsChickenJockey:0b,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;17,18,19,20],attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:chicken\",sound_variant:\"minecraft:classic\",variant:\"minecraft:temperate\"}",
+    "given": "{Age:0,CanPickUpLoot:0b,EggLayTime:6000,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;17,18,19,20],id:\"minecraft:chicken\",variant:\"minecraft:temperate\"}",
+    "kind": "minecraft:chicken",
+    "on": null,
+    "signal": null,
+    "uuid": [
+     17,
+     18,
+     19,
+     20
+    ]
+   },
+   "chicken.warm": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,DeathTime:0s,EggLayTime:6000,FallFlying:0b,Fire:0s,ForcedAge:0,Health:4.0f,HurtTime:0s,InLove:0,Invulnerable:0b,IsChickenJockey:0b,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;17,18,19,20],attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:chicken\",sound_variant:\"minecraft:classic\",variant:\"minecraft:warm\"}",
+    "given": "{Age:0,CanPickUpLoot:0b,EggLayTime:6000,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;17,18,19,20],id:\"minecraft:chicken\",variant:\"minecraft:warm\"}",
+    "kind": "minecraft:chicken",
+    "on": null,
+    "signal": null,
+    "uuid": [
+     17,
+     18,
+     19,
+     20
+    ]
+   },
+   "cow.baby": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{AbsorptionAmount:0.0f,Age:-24000,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:10.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;17,18,19,20],attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:cow\",sound_variant:\"minecraft:classic\",variant:\"minecraft:temperate\"}",
+    "given": "{Age:-24000,CanPickUpLoot:0b,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;17,18,19,20],id:\"minecraft:cow\",variant:\"minecraft:temperate\"}",
+    "kind": "minecraft:cow",
+    "on": null,
+    "signal": null,
+    "uuid": [
+     17,
+     18,
+     19,
+     20
+    ]
+   },
+   "cow.cold": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:10.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;17,18,19,20],attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:cow\",sound_variant:\"minecraft:classic\",variant:\"minecraft:cold\"}",
+    "given": "{Age:0,CanPickUpLoot:0b,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;17,18,19,20],id:\"minecraft:cow\",variant:\"minecraft:cold\"}",
+    "kind": "minecraft:cow",
+    "on": null,
+    "signal": null,
+    "uuid": [
+     17,
+     18,
+     19,
+     20
+    ]
+   },
+   "cow.temperate": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:10.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;17,18,19,20],attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:cow\",sound_variant:\"minecraft:classic\",variant:\"minecraft:temperate\"}",
+    "given": "{Age:0,CanPickUpLoot:0b,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;17,18,19,20],id:\"minecraft:cow\",variant:\"minecraft:temperate\"}",
+    "kind": "minecraft:cow",
+    "on": null,
+    "signal": null,
+    "uuid": [
+     17,
+     18,
+     19,
+     20
+    ]
+   },
+   "cow.warm": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:10.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;17,18,19,20],attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:cow\",sound_variant:\"minecraft:classic\",variant:\"minecraft:warm\"}",
+    "given": "{Age:0,CanPickUpLoot:0b,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;17,18,19,20],id:\"minecraft:cow\",variant:\"minecraft:warm\"}",
+    "kind": "minecraft:cow",
+    "on": null,
+    "signal": null,
+    "uuid": [
+     17,
+     18,
+     19,
+     20
+    ]
+   },
    "frame.empty.down": {
     "cell": [
      3,
@@ -2774,6 +2936,330 @@
      12
     ]
    },
+   "sheep.black": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,Color:15b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:8.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],Sheared:0b,UUID:[I;17,18,19,20],attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:sheep\"}",
+    "given": "{Age:0,CanPickUpLoot:0b,Color:15b,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],Sheared:0b,UUID:[I;17,18,19,20],id:\"minecraft:sheep\"}",
+    "kind": "minecraft:sheep",
+    "on": null,
+    "signal": null,
+    "uuid": [
+     17,
+     18,
+     19,
+     20
+    ]
+   },
+   "sheep.blue": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,Color:11b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:8.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],Sheared:0b,UUID:[I;17,18,19,20],attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:sheep\"}",
+    "given": "{Age:0,CanPickUpLoot:0b,Color:11b,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],Sheared:0b,UUID:[I;17,18,19,20],id:\"minecraft:sheep\"}",
+    "kind": "minecraft:sheep",
+    "on": null,
+    "signal": null,
+    "uuid": [
+     17,
+     18,
+     19,
+     20
+    ]
+   },
+   "sheep.brown": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,Color:12b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:8.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],Sheared:0b,UUID:[I;17,18,19,20],attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:sheep\"}",
+    "given": "{Age:0,CanPickUpLoot:0b,Color:12b,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],Sheared:0b,UUID:[I;17,18,19,20],id:\"minecraft:sheep\"}",
+    "kind": "minecraft:sheep",
+    "on": null,
+    "signal": null,
+    "uuid": [
+     17,
+     18,
+     19,
+     20
+    ]
+   },
+   "sheep.cyan": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,Color:9b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:8.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],Sheared:0b,UUID:[I;17,18,19,20],attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:sheep\"}",
+    "given": "{Age:0,CanPickUpLoot:0b,Color:9b,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],Sheared:0b,UUID:[I;17,18,19,20],id:\"minecraft:sheep\"}",
+    "kind": "minecraft:sheep",
+    "on": null,
+    "signal": null,
+    "uuid": [
+     17,
+     18,
+     19,
+     20
+    ]
+   },
+   "sheep.gray": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,Color:7b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:8.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],Sheared:0b,UUID:[I;17,18,19,20],attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:sheep\"}",
+    "given": "{Age:0,CanPickUpLoot:0b,Color:7b,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],Sheared:0b,UUID:[I;17,18,19,20],id:\"minecraft:sheep\"}",
+    "kind": "minecraft:sheep",
+    "on": null,
+    "signal": null,
+    "uuid": [
+     17,
+     18,
+     19,
+     20
+    ]
+   },
+   "sheep.green": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,Color:13b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:8.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],Sheared:0b,UUID:[I;17,18,19,20],attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:sheep\"}",
+    "given": "{Age:0,CanPickUpLoot:0b,Color:13b,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],Sheared:0b,UUID:[I;17,18,19,20],id:\"minecraft:sheep\"}",
+    "kind": "minecraft:sheep",
+    "on": null,
+    "signal": null,
+    "uuid": [
+     17,
+     18,
+     19,
+     20
+    ]
+   },
+   "sheep.lamb": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{AbsorptionAmount:0.0f,Age:-24000,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,Color:0b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:8.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],Sheared:0b,UUID:[I;17,18,19,20],attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:sheep\"}",
+    "given": "{Age:-24000,CanPickUpLoot:0b,Color:0b,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],Sheared:0b,UUID:[I;17,18,19,20],id:\"minecraft:sheep\"}",
+    "kind": "minecraft:sheep",
+    "on": null,
+    "signal": null,
+    "uuid": [
+     17,
+     18,
+     19,
+     20
+    ]
+   },
+   "sheep.light_blue": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,Color:3b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:8.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],Sheared:0b,UUID:[I;17,18,19,20],attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:sheep\"}",
+    "given": "{Age:0,CanPickUpLoot:0b,Color:3b,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],Sheared:0b,UUID:[I;17,18,19,20],id:\"minecraft:sheep\"}",
+    "kind": "minecraft:sheep",
+    "on": null,
+    "signal": null,
+    "uuid": [
+     17,
+     18,
+     19,
+     20
+    ]
+   },
+   "sheep.light_gray": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,Color:8b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:8.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],Sheared:0b,UUID:[I;17,18,19,20],attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:sheep\"}",
+    "given": "{Age:0,CanPickUpLoot:0b,Color:8b,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],Sheared:0b,UUID:[I;17,18,19,20],id:\"minecraft:sheep\"}",
+    "kind": "minecraft:sheep",
+    "on": null,
+    "signal": null,
+    "uuid": [
+     17,
+     18,
+     19,
+     20
+    ]
+   },
+   "sheep.lime": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,Color:5b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:8.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],Sheared:0b,UUID:[I;17,18,19,20],attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:sheep\"}",
+    "given": "{Age:0,CanPickUpLoot:0b,Color:5b,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],Sheared:0b,UUID:[I;17,18,19,20],id:\"minecraft:sheep\"}",
+    "kind": "minecraft:sheep",
+    "on": null,
+    "signal": null,
+    "uuid": [
+     17,
+     18,
+     19,
+     20
+    ]
+   },
+   "sheep.magenta": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,Color:2b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:8.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],Sheared:0b,UUID:[I;17,18,19,20],attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:sheep\"}",
+    "given": "{Age:0,CanPickUpLoot:0b,Color:2b,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],Sheared:0b,UUID:[I;17,18,19,20],id:\"minecraft:sheep\"}",
+    "kind": "minecraft:sheep",
+    "on": null,
+    "signal": null,
+    "uuid": [
+     17,
+     18,
+     19,
+     20
+    ]
+   },
+   "sheep.orange": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,Color:1b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:8.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],Sheared:0b,UUID:[I;17,18,19,20],attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:sheep\"}",
+    "given": "{Age:0,CanPickUpLoot:0b,Color:1b,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],Sheared:0b,UUID:[I;17,18,19,20],id:\"minecraft:sheep\"}",
+    "kind": "minecraft:sheep",
+    "on": null,
+    "signal": null,
+    "uuid": [
+     17,
+     18,
+     19,
+     20
+    ]
+   },
+   "sheep.pink": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,Color:6b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:8.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],Sheared:0b,UUID:[I;17,18,19,20],attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:sheep\"}",
+    "given": "{Age:0,CanPickUpLoot:0b,Color:6b,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],Sheared:0b,UUID:[I;17,18,19,20],id:\"minecraft:sheep\"}",
+    "kind": "minecraft:sheep",
+    "on": null,
+    "signal": null,
+    "uuid": [
+     17,
+     18,
+     19,
+     20
+    ]
+   },
+   "sheep.purple": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,Color:10b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:8.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],Sheared:0b,UUID:[I;17,18,19,20],attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:sheep\"}",
+    "given": "{Age:0,CanPickUpLoot:0b,Color:10b,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],Sheared:0b,UUID:[I;17,18,19,20],id:\"minecraft:sheep\"}",
+    "kind": "minecraft:sheep",
+    "on": null,
+    "signal": null,
+    "uuid": [
+     17,
+     18,
+     19,
+     20
+    ]
+   },
+   "sheep.red": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,Color:14b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:8.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],Sheared:0b,UUID:[I;17,18,19,20],attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:sheep\"}",
+    "given": "{Age:0,CanPickUpLoot:0b,Color:14b,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],Sheared:0b,UUID:[I;17,18,19,20],id:\"minecraft:sheep\"}",
+    "kind": "minecraft:sheep",
+    "on": null,
+    "signal": null,
+    "uuid": [
+     17,
+     18,
+     19,
+     20
+    ]
+   },
+   "sheep.shorn": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,Color:0b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:8.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],Sheared:1b,UUID:[I;17,18,19,20],attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:sheep\"}",
+    "given": "{Age:0,CanPickUpLoot:0b,Color:0b,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],Sheared:1b,UUID:[I;17,18,19,20],id:\"minecraft:sheep\"}",
+    "kind": "minecraft:sheep",
+    "on": null,
+    "signal": null,
+    "uuid": [
+     17,
+     18,
+     19,
+     20
+    ]
+   },
+   "sheep.white": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,Color:0b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:8.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],Sheared:0b,UUID:[I;17,18,19,20],attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:sheep\"}",
+    "given": "{Age:0,CanPickUpLoot:0b,Color:0b,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],Sheared:0b,UUID:[I;17,18,19,20],id:\"minecraft:sheep\"}",
+    "kind": "minecraft:sheep",
+    "on": null,
+    "signal": null,
+    "uuid": [
+     17,
+     18,
+     19,
+     20
+    ]
+   },
+   "sheep.yellow": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,Color:4b,DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:8.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],Sheared:0b,UUID:[I;17,18,19,20],attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:sheep\"}",
+    "given": "{Age:0,CanPickUpLoot:0b,Color:4b,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],Sheared:0b,UUID:[I;17,18,19,20],id:\"minecraft:sheep\"}",
+    "kind": "minecraft:sheep",
+    "on": null,
+    "signal": null,
+    "uuid": [
+     17,
+     18,
+     19,
+     20
+    ]
+   },
    "villager.desert": {
     "cell": [
      3,
@@ -2926,6 +3412,14 @@
     "empty": "{Air:300s,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Items:[],Motion:[0.0d,0.0d,0.0d],PortalCooldown:0,Rotation:[0.0f,0.0f],fall_distance:0.0d,id:\"minecraft:chest_minecart\"}",
     "slots": 27
    },
+   "minecraft:chicken": {
+    "empty": "{AbsorptionAmount:0.0f,AgeLocked:0b,Air:300s,Brain:{memories:{}},DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:4.0f,HurtTime:0s,InLove:0,Invulnerable:0b,IsChickenJockey:0b,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:chicken\",sound_variant:\"minecraft:classic\"}",
+    "slots": null
+   },
+   "minecraft:cow": {
+    "empty": "{AbsorptionAmount:0.0f,AgeLocked:0b,Air:300s,Brain:{memories:{}},DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:10.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:cow\",sound_variant:\"minecraft:classic\"}",
+    "slots": null
+   },
    "minecraft:glow_item_frame": {
     "empty": "{Air:300s,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,fall_distance:0.0d,id:\"minecraft:glow_item_frame\"}",
     "slots": null
@@ -2944,6 +3438,10 @@
    },
    "minecraft:painting": {
     "empty": "{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,fall_distance:0.0d,id:\"minecraft:painting\"}",
+    "slots": null
+   },
+   "minecraft:sheep": {
+    "empty": "{AbsorptionAmount:0.0f,AgeLocked:0b,Air:300s,Brain:{memories:{}},DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:8.0f,HurtTime:0s,InLove:0,Invulnerable:0b,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:sheep\"}",
     "slots": null
    },
    "minecraft:villager": {
@@ -4292,6 +4790,19 @@
     "5141": "{Air:300s,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Items:[],Motion:[0.0d,0.0d,0.0d],OnGround:1b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;5,6,7,8],fall_distance:0.0d,id:\"minecraft:chest_minecart\"}"
    },
    "given": "{OnGround:1b,Pos:[3.5d,64.0d,-4.5d],UUID:[I;5,6,7,8],Items:[{Slot:27b,count:1,id:\"minecraft:iron_ingot\"}],id:\"minecraft:chest_minecart\"}",
+   "section": "entity"
+  },
+  "w.chicken_variant": {
+   "block": null,
+   "effect": [
+    "set",
+    "variant",
+    "\"minecraft:temperate\""
+   ],
+   "game": {
+    "5141": "{AbsorptionAmount:0.0f,Age:0,AgeLocked:0b,Air:300s,Brain:{memories:{}},CanPickUpLoot:0b,DeathTime:0s,EggLayTime:6000,FallFlying:0b,Fire:0s,ForcedAge:0,Health:4.0f,HurtTime:0s,InLove:0,Invulnerable:0b,IsChickenJockey:0b,LeftHanded:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;17,18,19,20],attributes:[],current_impulse_context_reset_grace_time:0,fall_distance:0.0d,id:\"minecraft:chicken\",sound_variant:\"minecraft:classic\",variant:\"minecraft:temperate\"}"
+   },
+   "given": "{Age:0,CanPickUpLoot:0b,EggLayTime:6000,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;17,18,19,20],id:\"minecraft:chicken\"}",
    "section": "entity"
   },
   "w.flight_past_byte": {

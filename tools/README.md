@@ -1725,7 +1725,8 @@ python tools/bench_machine.py <world> --seeded --box ... [--box ...]
      | --then grow X0 Y0 Z0 X1 Y1 Z1 TICKS [X Y Z BLOCK]
      | --then press X Y Z | --then drop X Y Z ITEM COUNT
      | --then spawn X Y Z TYPE [NBT] [no-free-will]
-     | --then discard TYPE X0 Y0 Z0 X1 Y1 Z1 ...]
+     | --then discard TYPE X0 Y0 Z0 X1 Y1 Z1
+     | --then place X Y Z STATE ...]
     [--wait TICKS]
     [--holds X Y Z ITEM COUNT ...] [--holds-at NAME X Y Z ITEM COUNT ...]
     [--holds-between NAME X Y Z ITEM LOW HIGH ...]
@@ -1735,6 +1736,7 @@ python tools/bench_machine.py <world> --seeded --box ... [--box ...]
     [--entity-at NAME X Y Z TYPE [resting] [PATH=VALUE ...] ...]
     [--mover TYPE X Y Z X Y Z ...] [--emptied TYPE X Y Z ...]
     [--entity-in NAME TYPE X0 Y0 Z0 X1 Y1 Z1 ...]
+    [--entities-in NAME TYPE LOW HIGH X0 Y0 Z0 X1 Y1 Z1 ...]
     [--box-ends X0 Y0 Z0 X1 Y1 Z1 ...] [--vendor PATH]
 python tools/bench_machine.py --make-seeded DIR [--away]
 python tools/bench_machine.py --make-slices DIR
@@ -1752,6 +1754,7 @@ python tools/bench_machine.py --make-stalls DIR
 python tools/bench_machine.py --make-cargo DIR
 python tools/bench_machine.py --make-streams DIR
 python tools/bench_machine.py --make-floods DIR
+python tools/bench_machine.py --make-herds DIR
 ```
 
 The shipped verdict table holds the layouts `probe_machines.py` vendored. A
@@ -2864,12 +2867,75 @@ entity asked where it stands -- the chest 64 wheat and 172 seeds, the
 eight hoppers empty, each dispenser one water bucket -- 84,092 bytes, 40
 events and 21 snapshots, `first`, `field_harvested`, `lift3_risen`,
 `lift3_sunk`, `lift8_risen`, `lift8_sunk` and `last` over the 3 boxes.
+`--make-herds DIR` (`herds_world(directory)`) makes a copy of
+`fixtures/v26_4_1/` padded with finished air chunks as the floods' world
+is (`HERDS_PADDING`), and writes, by `Builder.machine` at the default
+`proof=`, in air and apart (`HERDS_AT`), the later track's fourteenth
+group's three catalog samples and no animal: the chicken cooker and the
+shear station at `run, staged`, at interior hash classes asked before
+anything is written, and the cramming pen at `run`. The command it prints
+(`herds_command`, `herds_steps`, `herds_measures`) feeds the cooker
+`HERDS_FED`, 3, iron ingots at its hen hopper and counts them in its
+chest, spawns a chick of age `HERDS_CHICK_AGE`, -400, with no free will
+in its flow, reads it on the slab (`--entity-in`) and its cooked chicken
+in the chest, spawns `HERDS_COWS`, 25, cows in the pen and counts 24 of
+them (`--entities-in`) and 1 to 3 beef (`--holds-between`), and spawns a
+sheep in the shear station, places its turf dirt (`--then place`), as a
+sheep's bite leaves it, reads it shorn, places the turf grass again and
+counts 1 to 3 wool; no egg is put or thrown, since a hatchling would stand
+in the last read by chance. It asks through two options new with it,
+judged in Python off the events and the entity reads every seeded run
+takes, the driver asked nothing new, `place_abs` being protocol 1's since
+phase 0 and the step a press stands its lever in by:
+**`--then place X Y Z STATE`**, the state written at the cell with a full
+update, as a scenario's `Place` writes one (`place_step`) -- a fault where
+it left no event, unless the driver stopped on an error first, and where
+the game holds another block there after it or a property the state names
+at another value. A state that does not parse, or that the game does not
+have, is a parser error, in `check_state`'s words, and so are a TNT
+(`scenario.EXPLOSIVES`' blocks), which a signal beside it primes as it is
+placed and protocol 1, with no fuse guard, would let burst, and a block
+that keeps a block entity, which the driver's write makes empty; a place
+at a cell in no `--box`, or at a press's cell, is refused before anything
+is seeded; and
+**`--entities-in NAME TYPE LOW HIGH X0 Y0 Z0 X1 Y1 Z1`**, the read `NAME`
+holding `LOW` to `HIGH` entities of `TYPE`, both counted, whose `Pos`
+lies in the box, each counted once -- a herd where `--entity-in` counts
+exactly one -- refused before anything is seeded over a box inside no one
+box its read takes. Every wait it makes of a vendored measure is held to
+the slowest copy of it: `herds_measures` reads each measure's span from
+the `spread` of the case of the machine's layout, frame and scenario in
+its family's fixture (`_vendored_spans`), since a record keeps in
+`measures` only what every copy gave alike, and waits on the latest, or
+refuses a record whose latest outruns the wait; and every wait that leaves
+the cooker's box to come to rest lasts `HERDS_SETTLE`, 40 ticks, or more,
+the run's last among them, past the 30 ticks after a neighbor update that
+the lava's fluid tick is scheduled at. That 24 is the test server's cramming count and
+not the copied world's: a seeded run seeds only the world's region, entity
+and POI files and runs under the bench's own game rules, which leave
+`minecraft:max_entity_cramming` at the game's default, 24, as the `pens`
+family's `crammed` ran under it, so the fixture world's own game rules
+play no part. And the pen's cull falls on a chance tick: over the passing
+records of `fixtures/machines/pens.json` its `culled` spreads from 11 to
+13, and only one frame's copies gave it alike, so no record's `culled` is a
+fixed measure to wait on. The seeded run counts the herd at a constant
+instead, `HERDS_CULL_WAIT`, 800 ticks after the last cow's spawn -- the
+pen scenario's window of 600 for the cull and its 200 after -- and
+`herds_measures` refuses a record whose latest cull, 13 in the slowest
+copy, would leave less than those 200. The cooker's chick is read on the
+slab at `HERDS_ON_SLAB_READ`, 200 ticks after its spawn, which must stand
+`HERDS_SETTLE` past the latest `on_slab`, 9, and short of the earliest
+time it is gone, 401, and its chest at the latest `cooked` or gone and
+`HERDS_SETTLE` after, 541; the sheep is read shorn `HERDS_SHORN_WAIT`, 40
+ticks, after the turf is placed dirt, which the latest `shorn`, 6, must
+not pass (every copy of `fixtures/machines/cookers.json`'s `cooks` and
+`fixtures/machines/shears.json`'s `shears` gave its measures alike). Its `--vendor` is `fixtures/machines/seeded/herds.json`.
 `--make-seeded` and `--make-slices` go with no other mode, and never with a
 world argument that exists and is not empty; `--make-machines`,
 `--make-clocks`, `--make-doors`, `--make-farms`, `--make-flyers`,
 `--make-passages`, `--make-memories`, `--make-lifts`, `--make-shows`,
-`--make-harvests`, `--make-stalls`, `--make-cargo`, `--make-streams` and
-`--make-floods` go
+`--make-harvests`, `--make-stalls`, `--make-cargo`, `--make-streams`,
+`--make-floods` and `--make-herds` go
 with nothing else at all, a world argument included.
 
 **Exit** 0: every case passed, the model agrees with the game wherever it
@@ -2877,8 +2943,8 @@ judges, and every case `--record` was asked for is written; a dry run that
 read and planned; seeded, nothing found; `--make-seeded`, `--make-slices`,
 `--make-machines`, `--make-clocks`, `--make-doors`, `--make-farms`,
 `--make-flyers`, `--make-passages`, `--make-memories`, `--make-lifts`, `--make-shows`,
-`--make-harvests`, `--make-stalls`, `--make-cargo`, `--make-streams` or
-`--make-floods`, the
+`--make-harvests`, `--make-stalls`, `--make-cargo`, `--make-streams`,
+`--make-floods` or `--make-herds`, the
 world made. 1: a case whose verdict is not a
 pass, a disagreement (its reproduction written), a fault gate 8 found, or a
 case `--record` did not write; seeded, what `seeded_faults` found, nothing
@@ -2888,7 +2954,7 @@ after the run, as above; `--make-seeded`, `--make-slices`,
 `--make-machines`, `--make-clocks`, `--make-doors`, `--make-farms`,
 `--make-flyers`, `--make-passages`, `--make-memories`, `--make-lifts`,
 `--make-shows`, `--make-harvests`, `--make-stalls`, `--make-cargo`,
-`--make-streams` or `--make-floods`, a directory that is there and holds
+`--make-streams`, `--make-floods` or `--make-herds`, a directory that is there and holds
 something, or a
 refusal while the world
 was made, the partial world named, and for `--make-machines`,

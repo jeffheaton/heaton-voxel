@@ -69,13 +69,16 @@ from heaton_voxel.craft.biomes import VILLAGER_KINDS
 from heaton_voxel.craft.block_facts import FACES, block_entity_of
 from heaton_voxel.craft.build.machines import Part, proven
 from heaton_voxel.craft.contents import (
+    ANIMAL_VARIANTS,
     COMPONENTS,
     CONTAINERS,
     ENTITY_KINDS,
     FACINGS,
     PAINTING_VARIANTS,
     KINDS,
+    LIVESTOCK,
     MINECART_KINDS,
+    SHEEP_COLORS,
     Book,
     Contents,
     Fireworks,
@@ -153,10 +156,14 @@ def _empties() -> dict:
 def _entity_empties() -> dict:
     """``{(kind, DataVersion): SNBT}``: an empty entity of every kind at
     5023, less its placement keys -- and a painting less its ``variant``,
-    which every painting holds, and a villager less its ``CanPickUpLoot``
-    and ``VillagerData``, which every villager is written with
-    (``contents._ALWAYS_INTENT``) -- shaped as the game saves one -- test
-    input."""
+    which every painting holds, a villager less its ``CanPickUpLoot``
+    and ``VillagerData``, which every villager is written with, and an
+    animal less its ``Age`` and ``CanPickUpLoot``, a chicken's
+    ``EggLayTime`` and ``variant``, a cow's ``variant`` and a sheep's
+    ``Color`` and ``Sheared``, which every one is written with
+    (``contents._ALWAYS_INTENT``) -- shaped as the game saves one, an
+    animal as 26.4.1's test server saved it (the templates of
+    ``tests/test_contents_livestock.py``) -- test input."""
     frame = ("{Air:300s,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,"
              "ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],"
              "OnGround:0b,PortalCooldown:0,fall_distance:0.0d,id:\"%s\"}")
@@ -173,6 +180,13 @@ def _entity_empties() -> dict:
                 "PortalCooldown:0,RestocksToday:0,VillagerDataFinalized:1b,Xp:0,"
                 "attributes:[],current_impulse_context_reset_grace_time:0,"
                 "fall_distance:0.0d,id:\"minecraft:villager\"}")
+    animal = ("{AbsorptionAmount:0.0f,AgeLocked:0b,Air:300s,Brain:{memories:{}},"
+              "DeathTime:0s,FallFlying:0b,Fire:0s,ForcedAge:0,Health:%s,HurtTime:0s,"
+              "InLove:0,Invulnerable:0b,%sLeftHanded:0b,Motion:[0.0d,0.0d,0.0d],"
+              "OnGround:0b,PersistenceRequired:0b,PortalCooldown:0,attributes:[],"
+              "current_impulse_context_reset_grace_time:0,fall_distance:0.0d,"
+              "id:\"%s\"%s}")
+    classic = ",sound_variant:\"minecraft:classic\""
     return {
         ("minecraft:item_frame", 5023): frame % "minecraft:item_frame",
         ("minecraft:glow_item_frame", 5023): frame % "minecraft:glow_item_frame",
@@ -183,6 +197,10 @@ def _entity_empties() -> dict:
                                                      ",Enabled:1b,Items:[]"),
         ("minecraft:painting", 5023): painting % "minecraft:painting",
         ("minecraft:villager", 5023): villager,
+        ("minecraft:chicken", 5023): animal % ("4.0f", "IsChickenJockey:0b,",
+                                               "minecraft:chicken", classic),
+        ("minecraft:cow", 5023): animal % ("10.0f", "", "minecraft:cow", classic),
+        ("minecraft:sheep", 5023): animal % ("8.0f", "", "minecraft:sheep", ""),
     }
 
 
@@ -409,6 +427,18 @@ def spelled(given: str):
         value = (Occupant.villager() if data is None
                  else Occupant.villager(str(data["type"])))
         cell = tuple(math.floor(axis) for axis in tag["Pos"])
+    elif kind in LIVESTOCK:
+        age = int(tag.get("Age", TagInt(0)))
+        if kind == "minecraft:sheep":
+            value = Occupant.sheep(SHEEP_COLORS[int(tag.get("Color", TagByte(0)))],
+                                   sheared=bool(int(tag.get("Sheared", TagByte(0)))),
+                                   age=age)
+        else:
+            variant = str(tag.get("variant", TagString("minecraft:temperate")))
+            value = (Occupant.cow(age=age, variant=variant) if kind == "minecraft:cow"
+                     else Occupant.chicken(age=age, variant=variant,
+                                           lays_in=int(tag["EggLayTime"])))
+        cell = tuple(math.floor(axis) for axis in tag["Pos"])
     elif kind in ("minecraft:item_frame", "minecraft:glow_item_frame"):
         item = tag.get("Item")
         value = Occupant.item_frame(
@@ -515,9 +545,13 @@ class TableTests(unittest.TestCase):
                              - item_registry.TRANSIENT_COMPONENTS)
         self.assertEqual(sorted(set(contents._CART.values())
                                 | {"minecraft:item_frame", "minecraft:glow_item_frame",
-                                   "minecraft:painting", "minecraft:villager"}),
+                                   "minecraft:painting", "minecraft:villager",
+                                   "minecraft:chicken", "minecraft:cow",
+                                   "minecraft:sheep"}),
                          list(ENTITY_KINDS))
         self.assertEqual(MINECART_KINDS, ("plain", "chest", "hopper"))
+        self.assertEqual(LIVESTOCK, ("minecraft:chicken", "minecraft:cow",
+                                     "minecraft:sheep"))
 
     def test_the_contents_table_spells_the_same_tuples(self):
         """The stand-in, and every composition after it, writes the three
@@ -564,7 +598,10 @@ class TableTests(unittest.TestCase):
                                              fixed=True, invisible=True),
                          Occupant.minecart("hopper", [Stack("stick")], enabled=False),
                          Occupant.painting("kebab", on="east"),
-                         Occupant.villager("snow")):
+                         Occupant.villager("snow"),
+                         Occupant.chicken(age=-24000, lays_in=7000, variant="cold"),
+                         Occupant.cow(variant="warm"),
+                         Occupant.sheep("black", sheared=True)):
             written.update(occupant.intent())
         self.assertEqual(sorted(written), sorted(contents._ENTITY_INTENT))
         for key, tag in written.items():
@@ -579,14 +616,27 @@ class TableTests(unittest.TestCase):
             with self.subTest(villager_type=villager_type):
                 self.assertEqual(list(Occupant.villager(villager_type).intent()),
                                  list(contents._ALWAYS_INTENT["minecraft:villager"]))
+        for occupant in (Occupant.chicken(), Occupant.chicken(age=-24000),
+                         Occupant.cow(), Occupant.cow(age=-100),
+                         Occupant.sheep(), Occupant.sheep("black", sheared=True)):
+            with self.subTest(occupant=occupant):
+                self.assertEqual(sorted(occupant.intent()),
+                                 sorted(contents._ALWAYS_INTENT[occupant.kind]))
         self.assertEqual({kind: keys for kind, keys in contents._ALWAYS_INTENT.items()
-                          if keys}, {"minecraft:painting": ("variant",),
+                          if keys}, {"minecraft:chicken": ("Age", "CanPickUpLoot",
+                                                           "EggLayTime", "variant"),
+                                     "minecraft:cow": ("Age", "CanPickUpLoot",
+                                                       "variant"),
+                                     "minecraft:painting": ("variant",),
+                                     "minecraft:sheep": ("Age", "CanPickUpLoot",
+                                                         "Color", "Sheared"),
                                      "minecraft:villager": ("CanPickUpLoot",
                                                             "VillagerData")})
         occupants = (Occupant.item_frame(on="up"), Occupant.item_frame(on="up", glow=True),
                      Occupant.minecart(), Occupant.minecart("chest"),
                      Occupant.minecart("hopper"), Occupant.painting("kebab", on="east"),
-                     Occupant.villager())
+                     Occupant.villager(), Occupant.chicken(), Occupant.cow(),
+                     Occupant.sheep())
         self.assertEqual(sorted(occupant.kind for occupant in occupants),
                          list(ENTITY_KINDS))
         for occupant in occupants:
@@ -1690,8 +1740,11 @@ class OccupantTests(unittest.TestCase):
         self.assertEqual(repr(values[2]), "Occupant.minecart()")
         with self.assertRaises(AttributeError):
             values[0].kind = "minecraft:minecart"
-        with self.assertRaises(TypeError):
+        with self.assertRaises(TypeError) as raised_by:
             Occupant()
+        for maker in ("item_frame", "minecart", "painting", "villager", "chicken",
+                      "cow", "sheep", "read"):
+            self.assertIn(f"Occupant.{maker}", str(raised_by.exception))
 
     def test_missing_names_the_entity_type_and_what_it_holds(self):
         lacking = sorted(item_registry.lacks(4903, "item"))[0]
@@ -2847,7 +2900,9 @@ class ReadTests(unittest.TestCase):
         a flight of 0, are no value here, and read raw: kept as stored,
         never refused. The villager whose type it read as plains is the
         plains villager, and the one it loaded unable to pick anything up,
-        which no value writes, reads raw."""
+        which no value writes, reads raw; the chicken stored with no
+        ``variant``, which it loaded as the temperate, is the temperate
+        chicken."""
         fixture = vendored()
         expected = {
             "w.unknown_key": Contents.hopper(),
@@ -2866,6 +2921,7 @@ class ReadTests(unittest.TestCase):
                     1, (Star("small_ball", ("red",)),) * 256))]),
             "w.villager_type": Occupant.villager(),
             "w.villager_loot": None,
+            "w.chicken_variant": Occupant.chicken(),
         }
         self.assertEqual(sorted(expected), sorted(witness.name for witness
                                                   in contents_cases.WITNESSES))
@@ -3363,6 +3419,13 @@ class WitnessTests(unittest.TestCase):
     #: lets be, so each backs what its constructor says it writes, by the
     #: constructor -- never a refusal, since there is nothing to refuse.
     UNGIVEN = {"w.villager_loot": Occupant.villager}
+    #: The witnesses of what a value leaves out that the game fills in, as
+    #: it loads one, with what the value writes by default: a chicken stored
+    #: with no ``variant``, loaded as the temperate, which ``Occupant.chicken``
+    #: and ``Occupant.cow`` write unless told another, and write always, so
+    #: that no chicken or cow of this library is left to the game's default
+    #: (``contents._ALWAYS_INTENT``).
+    DEFAULTED = {"w.chicken_variant": (Occupant.chicken, Occupant.cow)}
 
     @classmethod
     def setUpClass(cls):
@@ -3390,7 +3453,7 @@ class WitnessTests(unittest.TestCase):
                 with self.subTest(witness=witness.name, version=version):
                     saved = parse_snbt(text)
                     after = at(saved, path)
-                    if witness.name in self.UNGIVEN:
+                    if witness.name in self.UNGIVEN or witness.name in self.DEFAULTED:
                         self.assertIs(before, ABSENT, "the witness leaves out what it names")
                         self.assertEqual((verb, to_snbt(after)), ("set", value))
                         self.assertEqual(uncontained(given, saved), [])
@@ -3413,7 +3476,8 @@ class WitnessTests(unittest.TestCase):
         refused, in words that hold the witness's."""
         backed = 0
         for witness in contents_cases.WITNESSES:
-            if witness.name in self.GATED or witness.name in self.UNGIVEN:
+            if (witness.name in self.GATED or witness.name in self.UNGIVEN
+                    or witness.name in self.DEFAULTED):
                 continue
             backed += 1
             with self.subTest(witness=witness.name):
@@ -3421,7 +3485,30 @@ class WitnessTests(unittest.TestCase):
                 self.assertIsInstance(error, NBTError, str(error))
                 self.assertIn(witness.backs, str(error))
         self.assertEqual(backed, len(contents_cases.WITNESSES) - len(self.GATED)
-                         - len(self.UNGIVEN))
+                         - len(self.UNGIVEN) - len(self.DEFAULTED))
+
+    def test_a_witness_of_what_the_game_defaults_backs_what_every_value_writes(self):
+        """What such a witness leaves out, the game set as it loaded it to
+        the very value the constructors write by default -- the temperate
+        -- and the value built from it writes it, as does every value of
+        each constructor it backs, whatever it is given, the path among the
+        keys its kind always writes: so no value of this library is ever
+        left to the default the game would give it."""
+        for name, constructors in self.DEFAULTED.items():
+            witness = next(w for w in contents_cases.WITNESSES if w.name == name)
+            verb, path, value = witness.effect
+            with self.subTest(witness=name):
+                self.assertEqual(verb, "set")
+                made = spelled(witness.given)
+                self.assertEqual(to_snbt(at(made.intent(), path)), value)
+                for constructor in constructors:
+                    kind = constructor().kind
+                    self.assertIn(path, contents._ALWAYS_INTENT[kind])
+                    self.assertEqual(to_snbt(at(constructor().intent(), path)), value)
+                    for variant in ANIMAL_VARIANTS:
+                        self.assertEqual(
+                            to_snbt(at(constructor(variant=variant).intent(), path)),
+                            '"' + variant + '"', (kind, variant))
 
     def test_a_witness_of_what_is_left_out_backs_what_its_constructor_writes(self):
         """What such a witness leaves out, the value built from it writes,

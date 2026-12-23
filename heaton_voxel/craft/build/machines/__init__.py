@@ -38,7 +38,9 @@ bomber of its eleventh, :class:`UnloadStation`, :class:`StorageHall` and
 :class:`Bomber`, and the water stream and the bubble lift of its twelfth,
 :class:`ItemStream` and :class:`BubbleLift`, and the water elevator and
 the field the water harvests of its thirteenth, :class:`BubbleElevator`
-and :class:`WaterHarvestField`)
+and :class:`WaterHarvestField`, and the chicken cooker, the cramming pen
+and the shear station of its fourteenth, :class:`ChickenCooker`,
+:class:`CrammingPen` and :class:`ShearStation`)
 and the proof levels -- are
 exported from here; the rest is imported from its module:
 
@@ -128,6 +130,16 @@ exported from here; the rest is imported from its module:
   body up one and down the other: ``BubbleElevator``.
 * ``fields`` -- a bed of ripe crops the water eight dispensers lay at one
   lever's pull harvests into a chest: ``WaterHarvestField``.
+* ``ecology`` -- what a machine's lava asks of where it stands, the
+  writer's box rule for a lava source: ``lava_faults``.
+* ``cooker`` -- hens over a hopper, a dispenser throwing their eggs into a
+  run of water, and lava over a slab that cooks what hatches once it has
+  grown: ``ChickenCooker``.
+* ``pens`` -- a cell of glass over a hopper into a chest, where the owner
+  keeps cows and the game culls the 25th: ``CrammingPen``.
+* ``shears`` -- a sheep on a block of turf, an observer watching it, and a
+  dispenser of shears that shears the sheep each time it eats:
+  ``ShearStation``.
 
 Where each design came from
 ---------------------------
@@ -682,6 +694,40 @@ Where each design came from
 |                        | in over the south wall; fixture                    |
 |                        | ``fixtures/machines/fields.json``                  |
 +------------------------+----------------------------------------------------+
+| ``CrammingPen``        | the entity-cramming cow crusher is a standard      |
+|                        | mechanism (Minecraft Wiki, "Tutorials/Cow          |
+|                        | farming", the name alone; the game's               |
+|                        | ``LivingEntity.pushEntities``, ``Entity.push``,    |
+|                        | ``HopperBlockEntity.suckInItems``), no grid of it  |
+|                        | consulted; ours: the cell one wide and two high of |
+|                        | glass over the hopper and the chest, the cell over |
+|                        | it kept clear, and the twin's hopper turned west;  |
+|                        | fixture ``fixtures/machines/pens.json``            |
++------------------------+----------------------------------------------------+
+| ``ChickenCooker``      | the egg-dispenser chicken cooker is a standard     |
+|                        | mechanism players have built since 1.8 (Minecraft  |
+|                        | Wiki, "Tutorials/Chicken farming", the name alone; |
+|                        | the game's ``DispenserBlock``, ``ThrownEgg``,      |
+|                        | ``Chicken``, ``LavaFluid``,                        |
+|                        | ``HopperBlockEntity``), no grid of it consulted;   |
+|                        | ours: the comparator ring that beats while the     |
+|                        | dispenser holds an egg and locks the hen hopper,   |
+|                        | the source and its one flow onto a slab under the  |
+|                        | lava, diagonal to the water, and the hopper cart   |
+|                        | under the slab; family ``captures`` for its flow;  |
+|                        | fixture ``fixtures/machines/cookers.json``         |
++------------------------+----------------------------------------------------+
+| ``ShearStation``       | the observer-and-dispenser shearer is a standard   |
+|                        | mechanism (Minecraft Wiki, "Tutorials/Wool         |
+|                        | farming", the name alone; the game's ``Sheep``,    |
+|                        | ``EatBlockGoal``, ``ObserverBlock``,               |
+|                        | ``ShearDispenseBehavior``,                         |
+|                        | ``SpreadingSnowyBlock``), no grid of it consulted; |
+|                        | ours: the turf ringed by seven grass blocks that a |
+|                        | glowstone lights by night, the observer under the  |
+|                        | dispenser, and the hopper cart under the turf;     |
+|                        | fixture ``fixtures/machines/shears.json``          |
++------------------------+----------------------------------------------------+
 """
 
 from . import catalog  # noqa: F401
@@ -697,6 +743,7 @@ from .circuit import (HAND, LAYOUT_FORMAT, NET_KINDS, PORT_KINDS,  # noqa: F401
                       VOLUMES, Circuit, Flight, Found, Joined, Net, Port,
                       Stroke, Tiled, Tiles, Track, casing_class,
                       casing_members)
+from .cooker import ChickenCooker  # noqa: F401
 from .displays import SevenSegment  # noqa: F401
 from .door3 import PistonDoor3  # noqa: F401
 from .door4 import PistonDoor4  # noqa: F401
@@ -718,11 +765,13 @@ from .locks import CombinationLock  # noqa: F401
 from .memory import MemoryArray  # noqa: F401
 from .music import NoteSequencer  # noqa: F401
 from .parts import PART_KINDS, Part  # noqa: F401
+from .pens import CrammingPen  # noqa: F401
 from .pistons import PistonDoor, RetractableBridge  # noqa: F401
 from .proof import PROOF_LEVELS, Proof, proof_of  # noqa: F401
 from .ram import Ram  # noqa: F401
 from .sensors import ObserverTap  # noqa: F401
 from .shafts import BubbleElevator  # noqa: F401
+from .shears import ShearStation  # noqa: F401
 from .smelters import SmelterArray  # noqa: F401
 from .staged import VaultDoor  # noqa: F401
 from .stations import CartStation  # noqa: F401
@@ -735,8 +784,8 @@ from .unload import UnloadStation  # noqa: F401
 __all__ = ["BambooFarm", "Bomber", "BookKey", "BubbleElevator",
            "BubbleLift", "Calculator",
            "CaneFarm",
-           "CartStation", "Circuit",
-           "CombinationLock",
+           "CartStation", "ChickenCooker", "Circuit",
+           "CombinationLock", "CrammingPen",
            "DaylightClock", "DropperElevator", "FireworkShow", "Flight",
            "FlyingMachine",
            "Found", "GourdFarm",
@@ -750,7 +799,8 @@ __all__ = ["BambooFarm", "Bomber", "BookKey", "BubbleElevator",
            "PistonDoor", "PistonDoor3", "PistonDoor4", "PistonElevator",
            "PistonHarvester",
            "Port", "Proof", "Ram", "RepeaterClock",
-           "RetractableBridge", "SevenSegment", "SmelterArray",
+           "RetractableBridge", "SevenSegment", "ShearStation",
+           "SmelterArray",
            "StorageHall", "Stroke",
            "SwitchedLights", "TFlipFlop", "Tiled", "Tiles", "Track",
            "TradingHall", "UnloadStation",

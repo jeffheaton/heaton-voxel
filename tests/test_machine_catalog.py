@@ -2681,8 +2681,9 @@ class RuleEntryTests(unittest.TestCase):
         ninth group's in that order: 56 and 64 cases, 120 in all, over 5
         and 7 layouts, 12 in all -- the counts the group's design gives
         its runs. The station's ``ridden`` stands its rider before its
-        wake, the one catalog scenario to begin with a ``Stand``, which
-        the rule of a start from rest takes as it takes a ``SetTime``."""
+        wake, the one catalog scenario before the fourteenth group's to
+        begin with a ``Stand``, which the rule of a start from rest takes
+        as it takes a ``SetTime``."""
         families = ("stations", "halls")
         compiled = [case for case in _compiled() if case.family in families]
         self.assertEqual(Counter(case.family for case in compiled),
@@ -2697,8 +2698,11 @@ class RuleEntryTests(unittest.TestCase):
         start = names.index("PistonHarvester") + 1
         self.assertEqual(names[start:start + 2],
                          ["CartStation", "TradingHall"])
+        before = RULES[:names.index("WaterHarvestField") + 1]
         standing = {(rule, scenario.name)
-                    for rule, scenario in _catalog_scenarios()
+                    for entry in before for instance in samples(entry)
+                    for rule, _, scenarios, _ in instance.cases()
+                    for scenario in scenarios
                     if isinstance(scenario.steps[0], Stand)}
         self.assertEqual(standing, {("cart_station_1", "ridden"),
                                     ("cart_station_2", "ridden")})
@@ -3445,7 +3449,8 @@ class RuleEntryTests(unittest.TestCase):
         from heaton_voxel.craft.build.machines.shafts import BubbleElevator
 
         names = [entry.rule for entry in RULES]
-        self.assertEqual(names[names.index("BubbleLift") + 1:],
+        self.assertEqual(names[names.index("BubbleLift") + 1:
+                               names.index("WaterHarvestField") + 1],
                          ["BubbleElevator", "WaterHarvestField"])
         for expected, rule, family in (
                 (self.ELEVATORS, BubbleElevator, "elevators"),
@@ -3618,8 +3623,9 @@ class RuleEntryTests(unittest.TestCase):
             {case.pin for case in ours}
             & {case.pin for case in compiled if case.family not in families},
             set())
-        self.assertEqual([entry.family for entry in RULES][-2:],
-                         list(families))
+        found = [entry.family for entry in RULES]
+        start = found.index("bubbles") + 1
+        self.assertEqual(found[start:start + 2], list(families))
 
     def test_the_package_lists_the_thirteenth_groups_modules(self):
         """The machines package imports the elevator and the field and
@@ -3684,12 +3690,451 @@ class RuleEntryTests(unittest.TestCase):
             with self.subTest(words=words):
                 self.assertIn(words, doc)
         group = doc[doc.index("The later track's group 13"):
-                    doc.index(":data:`ANSWERS` is where a written rule")]
+                    doc.index("The later track's group 14")]
         self.assertEqual(
             group.count(":data:`ANSWERS` gains nothing for it: its row names "
                         "its class"), 2)
         self.assertLess(doc.index("no sample here is a capture layout"),
                         doc.index("The later track's group 13"))
+
+    #: The later track's group 14 cramming pen (its design, sections 4.2
+    #: and 5): in the module ``pens`` and the family ``pens``, one sample
+    #: with no keyword, since the rule takes no parameter.
+    PENS = RuleEntry("CrammingPen", "pens", "pens", ((),), "F",
+                     ("cow and sheep farms",))
+
+    #: The sha256 of ``repr`` of the forty-five entries that stood before
+    #: the fourteenth group, read off ``git archive cc021d3``'s catalog:
+    #: what holds that adding the group's entries moved no other entry's
+    #: samples.
+    BEFORE_GROUP_14 = ("8354ffcbb3067490ddc95621a37b721c"
+                       "cd0eb40156e1f3ba042249dcb6a17d3e")
+
+    def test_the_pen_entry(self):
+        """The cramming pen follows the field, in a family no other entry
+        writes to, answering "cow and sheep farms", whose row names it, so
+        :data:`ANSWERS` gains nothing; the row is as the plan wrote it,
+        naming the shear station beside it. Its one sample is the rule
+        with no keyword."""
+        from heaton_voxel.craft.build.machines.pens import CrammingPen
+
+        names = [entry.rule for entry in RULES]
+        self.assertGreater(names.index("CrammingPen"),
+                           names.index("WaterHarvestField"))
+        entry, = [found for found in RULES if found.rule == "CrammingPen"]
+        self.assertEqual(entry, self.PENS)
+        self.assertEqual([found.rule for found in RULES
+                          if found.family == "pens"], ["CrammingPen"])
+        self.assertNotIn("CrammingPen", ANSWERS)
+        self.assertIs(rule_class(entry), CrammingPen)
+        self.assertEqual(
+            row("CrammingPen"),
+            CatalogRow(CATEGORIES[2], "cow and sheep farms",
+                       ("CrammingPen", "ShearStation"), ("M5",), "F",
+                       "breeding by hand"))
+        self.assertEqual(samples(self.PENS), (CrammingPen(),))
+
+    def test_no_entry_before_the_fourteenth_group_moved(self):
+        """The forty-five entries before the fourteenth group's are as they
+        stood at cc021d3, samples and all."""
+        import hashlib
+
+        names = [entry.rule for entry in RULES]
+        before = RULES[:names.index("WaterHarvestField") + 1]
+        self.assertEqual(len(before), 45)
+        self.assertEqual(hashlib.sha256(repr(before).encode()).hexdigest(),
+                         self.BEFORE_GROUP_14)
+
+    def test_the_pen_cases_take_the_rules_own(self):
+        """What the probe runs of the pen is its own ``cases()``: the pen
+        to pass and its twin, its hopper turned west, to fail, each asked
+        ``crammed``. So the family is 16 cases in eight frames over two
+        layouts, none positional, none tiled and none alone in its batch,
+        and no layout of it is pinned by a case of another family."""
+        made = [(sample, case) for sample in samples(self.PENS)
+                for case in sample.cases()]
+        self.assertEqual(
+            [(case, expect, tuple(found.name for found in scenarios))
+             for _, (case, _, scenarios, expect) in made],
+            [("cramming_pen", "pass", ("crammed",)),
+             ("cramming_pen_twin", "fail", ("crammed",))])
+        for sample, (case, circuit, scenarios, expect) in made:
+            with self.subTest(case=case):
+                self.assertIsNone(circuit.tiles)
+                if expect == "fail":
+                    self.assertEqual(scenarios, sample.twin_scenarios())
+                    self.assertEqual(circuit.layout_digest(),
+                                     sample.twin().layout_digest())
+                else:
+                    self.assertEqual(scenarios, sample.scenarios())
+                    self.assertEqual(circuit.layout_digest(),
+                                     sample.circuit().layout_digest())
+        compiled = _compiled()
+        ours = [case for case in compiled if case.family == "pens"]
+        self.assertEqual(len(ours), 16)
+        self.assertEqual(len({case.pin for case in ours}), 2)
+        self.assertEqual(
+            Counter((case.local.name, case.expect) for case in ours),
+            {("crammed", "pass"): 8, ("crammed", "fail"): 8})
+        self.assertEqual(len({(case.facing, case.mirrored)
+                              for case in ours}), 8)
+        self.assertFalse(any(case.positional for case in ours))
+        self.assertFalse(any(case.plan.explosive for case in ours))
+        probe = _probe()
+        self.assertFalse(any(probe._alone(case) for case in ours))
+        self.assertEqual(
+            {case.pin for case in ours}
+            & {case.pin for case in compiled if case.family != "pens"},
+            set())
+
+    def test_the_package_exports_the_pen(self):
+        """The machines package imports the pen and exports it, and its
+        docstring lists its module with its rule."""
+        self.assertIn("CrammingPen", machines.__all__)
+        self.assertIs(machines.CrammingPen, importlib.import_module(
+            "heaton_voxel.craft.build.machines.pens").CrammingPen)
+        doc = " ".join(machines.__doc__.split())
+        self.assertRegex(doc, r"\* ``pens`` -- [^*]*``CrammingPen``")
+        self.assertIn("the chicken cooker, the cramming pen and the shear "
+                      "station of its fourteenth, :class:`ChickenCooker`, "
+                      ":class:`CrammingPen` and :class:`ShearStation`", doc)
+
+    def test_the_module_docstring_says_what_the_pen_answers(self):
+        """What the pen answers, its one sample, that its cases are the
+        rule's own, what its twin is and where it fails, that none is
+        positional, at what proof it is written, and that ANSWERS gains
+        nothing for it."""
+        doc = " ".join(catalog.__doc__.split())
+        for words in (
+                "The same group adds ``CrammingPen``, in the module "
+                "``pens`` and the family ``pens``, which answers "
+                '"cow and sheep farms" for its cows, breeding by hand',
+                "It takes no parameter, so its one sample is the rule with "
+                "no keyword",
+                "its hopper turned west, away from the chest",
+                "which fails at ``beef``",
+                "It holds no dust and no piston, so no case of it is "
+                "positional",
+                "It is written at ``run`` and at ``proof=\"static\"``, the "
+                "cull named not judged"):
+            with self.subTest(words=words):
+                self.assertIn(words, doc)
+        pen = doc[doc.index("The same group adds ``CrammingPen``"):
+                  doc.index("And it adds ``ShearStation``")]
+        self.assertEqual(
+            pen.count(":data:`ANSWERS` gains nothing for it: its row names "
+                      "its class"), 1)
+
+    #: The later track's group 14 chicken cooker (its design, sections 4.1
+    #: and 5): in the module ``cooker`` and the family ``cookers``, one
+    #: sample cased in stone.
+    COOKERS = RuleEntry("ChickenCooker", "cooker", "cookers",
+                        ((("casing", "minecraft:stone"),),), "F",
+                        ("chicken cooker",))
+
+    #: The later track's group 14 shear station (its design, sections 4.3
+    #: and 5): in the module ``shears`` and the family ``shears``, one
+    #: sample cased in stone with one pair of shears.
+    SHEARS = RuleEntry("ShearStation", "shears", "shears",
+                       ((("casing", "minecraft:stone"), ("shears", 1)),),
+                       "F", ("cow and sheep farms",))
+
+    def test_the_fourteenth_groups_entries_follow_the_field_in_order(self):
+        """The group's three entries follow the field, the cooker, the pen
+        and the station, in the catalog's order of their rows; with them
+        the catalog holds 48 entries."""
+        names = [entry.rule for entry in RULES]
+        self.assertEqual(names[names.index("WaterHarvestField") + 1:],
+                         ["ChickenCooker", "CrammingPen", "ShearStation"])
+        self.assertEqual(len(RULES), 48)
+
+    def test_the_cooker_and_station_entries(self):
+        """The cooker and the station, each in a family no other entry
+        writes to, the cooker answering "chicken cooker" and the station
+        "cow and sheep farms" beside the pen, whose rows name each, so
+        :data:`ANSWERS` gains nothing; each row is as the plan wrote it,
+        "chicken cooker" answered by its one rule and "cow and sheep
+        farms" by the pen and the station. Each is one size at the row's
+        "F", its one sample the rule's defaults: stone, and for the
+        station one pair of shears."""
+        from heaton_voxel.craft.build.machines.cooker import ChickenCooker
+        from heaton_voxel.craft.build.machines.shears import ShearStation
+
+        for expected, rule, family in (
+                (self.COOKERS, ChickenCooker, "cookers"),
+                (self.SHEARS, ShearStation, "shears")):
+            with self.subTest(rule=expected.rule):
+                entry, = [found for found in RULES
+                          if found.rule == expected.rule]
+                self.assertEqual(entry, expected)
+                self.assertEqual([found.rule for found in RULES
+                                  if found.family == family],
+                                 [expected.rule])
+                self.assertNotIn(expected.rule, ANSWERS)
+                self.assertIs(rule_class(entry), rule)
+        self.assertEqual(
+            row("ChickenCooker"),
+            CatalogRow(CATEGORIES[2], "chicken cooker", ("ChickenCooker",),
+                       ("M5",), "F", "included"))
+        self.assertEqual(row("ShearStation"), row("CrammingPen"))
+        self.assertEqual(
+            [entry.rule for entry in RULES
+             if "chicken cooker" in entry.requested], ["ChickenCooker"])
+        self.assertEqual(
+            [entry.rule for entry in RULES
+             if "cow and sheep farms" in entry.requested],
+            ["CrammingPen", "ShearStation"])
+        self.assertEqual(samples(self.COOKERS),
+                         (ChickenCooker("minecraft:stone"),))
+        self.assertEqual(samples(self.COOKERS), (ChickenCooker(),))
+        self.assertEqual(samples(self.SHEARS),
+                         (ShearStation("minecraft:stone", shears=1),))
+        self.assertEqual(samples(self.SHEARS), (ShearStation(),))
+
+    def test_the_cooker_cases_take_the_rules_own(self):
+        """What the probe runs of the cooker is its own ``cases()``: the
+        cooker to pass, asked ``fires`` and ``loaded`` and the four stages
+        its ``stages()`` declares, and its twin, its first repeater turned
+        round, asked ``fires`` alone, to fail. So the family is 56 cases in
+        eight frames over two layouts, every one positional, none tiled,
+        none explosive and none alone in its batch; the four stages, and
+        no case of the twin, are marked stages, and ``boxed`` alone stands
+        a player."""
+        probe = _probe()
+        sample, = samples(self.COOKERS)
+        made = sample.cases()
+        self.assertEqual(
+            [(case, expect, tuple(found.name for found in scenarios))
+             for case, _, scenarios, expect in made],
+            [("chicken_cooker", "pass",
+              ("fires", "loaded", "lays", "cooks", "brood", "boxed")),
+             ("chicken_cooker_twin", "fail", ("fires",))])
+        for case, circuit, scenarios, expect in made:
+            with self.subTest(case=case):
+                self.assertIsNone(circuit.tiles)
+                if expect == "fail":
+                    self.assertEqual(scenarios, sample.twin_scenarios())
+                    self.assertEqual(circuit.layout_digest(),
+                                     sample.twin().layout_digest())
+                else:
+                    self.assertEqual(scenarios, sample.scenarios())
+                    self.assertEqual(circuit.layout_digest(),
+                                     sample.circuit().layout_digest())
+        self.assertEqual(set(sample.stages()),
+                         {"lays", "cooks", "brood", "boxed"})
+        ours = [case for case in _compiled() if case.family == "cookers"]
+        self.assertEqual(len(ours), 56)
+        self.assertEqual(len({case.pin for case in ours}), 2)
+        self.assertEqual(
+            Counter((case.local.name, case.expect, probe.is_stage(case))
+                    for case in ours),
+            {("fires", "pass", False): 8, ("loaded", "pass", False): 8,
+             ("lays", "pass", True): 8, ("cooks", "pass", True): 8,
+             ("brood", "pass", True): 8, ("boxed", "pass", True): 8,
+             ("fires", "fail", False): 8})
+        self.assertEqual({case.rule for case in ours
+                          if case.expect == "fail"},
+                         {"chicken_cooker_twin"})
+        self.assertEqual(len({(case.facing, case.mirrored)
+                              for case in ours}), 8)
+        self.assertTrue(all(case.positional for case in ours))
+        self.assertFalse(any(case.plan.explosive for case in ours))
+        self.assertFalse(any(probe._alone(case) for case in ours))
+        self.assertEqual({case.local.name for case in ours
+                          if case.scenario.players}, {"boxed"})
+
+    def test_the_station_cases_take_the_rules_own(self):
+        """What the probe runs of the station is its own ``cases()``: the
+        station to pass, asked ``fires`` and the two stages its
+        ``stages()`` declares, ``shears`` and ``grazes``, and its twin, its
+        observer turned away, asked ``fires`` alone, to fail. So the family
+        is 32 cases in eight frames over two layouts, every one
+        positional, none tiled, none explosive and none alone in its
+        batch; the two stages, and no case of the twin, are marked
+        stages."""
+        probe = _probe()
+        sample, = samples(self.SHEARS)
+        made = sample.cases()
+        self.assertEqual(
+            [(case, expect, tuple(found.name for found in scenarios))
+             for case, _, scenarios, expect in made],
+            [("shear_station", "pass", ("fires", "shears", "grazes")),
+             ("shear_station_twin", "fail", ("fires",))])
+        for case, circuit, scenarios, expect in made:
+            with self.subTest(case=case):
+                self.assertIsNone(circuit.tiles)
+                if expect == "fail":
+                    self.assertEqual(scenarios, sample.twin_scenarios())
+                    self.assertEqual(circuit.layout_digest(),
+                                     sample.twin().layout_digest())
+                else:
+                    self.assertEqual(scenarios, sample.scenarios())
+                    self.assertEqual(circuit.layout_digest(),
+                                     sample.circuit().layout_digest())
+        self.assertEqual(set(sample.stages()), {"shears", "grazes"})
+        ours = [case for case in _compiled() if case.family == "shears"]
+        self.assertEqual(len(ours), 32)
+        self.assertEqual(len({case.pin for case in ours}), 2)
+        self.assertEqual(
+            Counter((case.local.name, case.expect, probe.is_stage(case))
+                    for case in ours),
+            {("fires", "pass", False): 8, ("shears", "pass", True): 8,
+             ("grazes", "pass", True): 8, ("fires", "fail", False): 8})
+        self.assertEqual({case.rule for case in ours
+                          if case.expect == "fail"},
+                         {"shear_station_twin"})
+        self.assertEqual(len({(case.facing, case.mirrored)
+                              for case in ours}), 8)
+        self.assertTrue(all(case.positional for case in ours))
+        self.assertFalse(any(case.plan.explosive for case in ours))
+        self.assertFalse(any(probe._alone(case) for case in ours))
+        self.assertFalse(any(case.scenario.players for case in ours))
+
+    def test_the_groups_stages_plan_at_one_copy_an_execution(self):
+        """The fourteenth group's stages are planned one copy an execution,
+        and its signal cases at every class and residue, 272 copies an
+        execution, as ``--family cookers --dry-run`` and ``--family shears
+        --dry-run`` plan them; the pen, holding no dust, one copy an
+        execution. Planned with no player reach, as a development run
+        plans; nothing is launched."""
+        probe = _probe()
+        compiled = _compiled()
+        for family, stages, signals in (("cookers", 32, 24),
+                                        ("shears", 16, 16),
+                                        ("pens", 0, 16)):
+            with self.subTest(family=family):
+                ours = [case for case in compiled if case.family == family]
+                self.assertEqual(probe.stage_faults(ours), [])
+                _, plan = probe.plan_launch(ours, 1, repeats=1, reach=None,
+                                            classes=None, seams=16)
+                copies = Counter(
+                    (probe.is_stage(planned.case), len(planned.runs[0]))
+                    for planned in plan["cases"].values())
+                expected = Counter()
+                if stages:
+                    expected[(True, 1)] = stages
+                expected[(False, 1 if family == "pens" else 272)] = signals
+                self.assertEqual(copies, expected)
+
+    def test_the_fourteenth_groups_stand_is_the_cookers_boxed(self):
+        """The one scenario of the fourteenth group to begin with a
+        ``Stand`` is the cooker's ``boxed``, a player stood in the hen cell
+        before its wake, which the rule of a start from rest takes as it
+        takes the station's ``ridden``."""
+        names = [entry.rule for entry in RULES]
+        ours = RULES[names.index("ChickenCooker"):]
+        standing = [(rule, scenario) for entry in ours
+                    for instance in samples(entry)
+                    for rule, _, scenarios, _ in instance.cases()
+                    for scenario in scenarios
+                    if isinstance(scenario.steps[0], Stand)]
+        self.assertEqual([(rule, scenario.name)
+                          for rule, scenario in standing],
+                         [("chicken_cooker", "boxed")])
+        _, scenario = standing[0]
+        self.assertTrue(_starts_at_rest(scenario))
+
+    def test_the_groups_three_families_are_104_cases_over_6_layouts(self):
+        """The group's catalog adds three families, ``cookers``, ``pens``
+        and ``shears``, written to by no other entry and appended after the
+        thirteenth group's in that order: 56, 16 and 32 cases, 104 in all,
+        over 2 layouts each, 6 in all -- the counts the group's design
+        gives its runs. No plan of them is an explosive, and no layout of
+        any is pinned by a case of another family, a capture's among
+        them."""
+        families = ("cookers", "pens", "shears")
+        compiled = _compiled()
+        ours = [case for case in compiled if case.family in families]
+        self.assertEqual(Counter(case.family for case in ours),
+                         {"cookers": 56, "pens": 16, "shears": 32})
+        self.assertEqual(len(ours), 104)
+        self.assertEqual(len({case.pin for case in ours}), 6)
+        self.assertEqual(
+            {family: [entry.rule for entry in RULES
+                      if entry.family == family] for family in families},
+            {"cookers": ["ChickenCooker"], "pens": ["CrammingPen"],
+             "shears": ["ShearStation"]})
+        self.assertFalse(any(case.plan.explosive for case in ours))
+        self.assertEqual(
+            {case.pin for case in ours}
+            & {case.pin for case in compiled if case.family not in families},
+            set())
+        from heaton_voxel.craft.build.machines.cooker import ChickenCooker
+
+        self.assertNotIn(ChickenCooker.sources().layout_digest(),
+                         {case.pin for case in ours})
+        found = [entry.family for entry in RULES]
+        start = found.index("fields") + 1
+        self.assertEqual(found[start:], list(families))
+
+    def test_the_package_exports_the_cooker_and_the_station(self):
+        """The machines package imports the cooker and the station and
+        exports each, and its docstring lists each module with its rule,
+        and the lava's module beside them."""
+        doc = " ".join(machines.__doc__.split())
+        for module, rule in (("cooker", "ChickenCooker"),
+                             ("shears", "ShearStation")):
+            with self.subTest(module=module):
+                self.assertIn(rule, machines.__all__)
+                self.assertIs(getattr(machines, rule), getattr(
+                    importlib.import_module(
+                        f"heaton_voxel.craft.build.machines.{module}"), rule))
+                self.assertRegex(doc, rf"\* ``{module}`` -- [^*]*``{rule}``")
+        self.assertRegex(doc, r"\* ``ecology`` -- [^*]*``lava_faults``")
+
+    def test_the_module_docstring_says_what_the_cooker_and_station_answer(
+            self):
+        """What the cooker and the station answer, their samples, that
+        their cases are the rules' own and which are stages, what each
+        twin is and where it fails, which are positional, at what proof
+        each is written, that ANSWERS gains nothing for either, and that
+        the row "cow and sheep farms" is answered by both its rules."""
+        doc = " ".join(catalog.__doc__.split())
+        for words in (
+                "The later track's group 14 adds ``ChickenCooker``, in the "
+                "module ``cooker`` and the family ``cookers``, which answers "
+                '"chicken cooker"',
+                "its one sample is cased in stone, the rule's default",
+                "the cooker asked ``fires`` and ``loaded``",
+                "``lays``, ``cooks``, ``brood`` and ``boxed``, the scenarios "
+                "its mobs need, each declared a stage by the rule's "
+                "``stages()``",
+                "its first repeater turned round so the ring never closes",
+                "which fails at ``first_fire``",
+                "its signal scenarios run at all 256 hash classes and 16 "
+                "seamed residues, and its four stages one copy an execution "
+                "at ten interior classes",
+                "it builds only once the family ``captures`` has settled its "
+                "trough (``chicken_cooker_capture``), which is no sample "
+                "here",
+                "It is written at ``run, staged`` alone, "
+                "``proof=\"static\"`` writing none",
+                "And it adds ``ShearStation``, in the module ``shears`` and "
+                "the family ``shears``, which answers \"cow and sheep farms\" "
+                "for its sheep",
+                "its one sample is cased in stone with one pair of shears, "
+                "the rule's defaults",
+                "``shears`` and ``grazes``, a sheep spawned in its cell, each "
+                "declared a stage by the rule's ``stages()``",
+                "its observer turned away, watching north",
+                "which fails at ``armed``",
+                "``fires`` runs at all 256 hash classes and 16 seamed "
+                "residues, and its two stages one copy an execution at ten "
+                "interior classes",
+                'So the row "cow and sheep farms" is answered by both of its '
+                "rules."):
+            with self.subTest(words=words):
+                self.assertIn(words, doc)
+        group = doc[doc.index("The later track's group 14"):
+                    doc.index(":data:`ANSWERS` is where a written rule")]
+        self.assertEqual(
+            group.count(":data:`ANSWERS` gains nothing for it: its row names "
+                        "its class"), 3)
+        self.assertLess(doc.index("The later track's group 14 adds "
+                                  "``ChickenCooker``"),
+                        doc.index("The same group adds ``CrammingPen``"))
+        self.assertLess(doc.index("The same group adds ``CrammingPen``"),
+                        doc.index("And it adds ``ShearStation``"))
 
     def test_a_request_an_entry_answers_names_its_rule(self):
         """Each request an entry says it answers is a row of the catalog

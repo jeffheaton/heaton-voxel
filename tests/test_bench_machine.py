@@ -3580,7 +3580,10 @@ SEEDED_RESULT = os.path.join(SEEDED_DIR, "hopper_run.json")
 #: ``floods.json`` (``bm.FLOODS_VENDOR``), the run of the world
 #: ``bm.floods_world`` makes, by ``tests/test_group13_runs.py``'s
 #: ``SeededFloodsTests``, which compares it whole only through its
-#: ``masked`` helper.
+#: ``masked`` helper, and ``herds.json`` (``bm.HERDS_VENDOR``), the run of
+#: the world ``bm.herds_world`` makes, by ``tests/test_group14_runs.py``'s
+#: ``SeededHerdsTests``, which compares it whole only through its ``masked``
+#: helper.
 SEEDED_FILES = (os.path.basename(SEEDED_RESULT), os.path.basename(bm.AWAY_VENDOR),
                 os.path.basename(bm.SLICES_VENDOR), os.path.basename(bm.MACHINES_VENDOR),
                 os.path.basename(bm.CLOCKS_VENDOR), os.path.basename(bm.DOORS_VENDOR),
@@ -3593,7 +3596,8 @@ SEEDED_FILES = (os.path.basename(SEEDED_RESULT), os.path.basename(bm.AWAY_VENDOR
                 os.path.basename(bm.STALLS_VENDOR),
                 os.path.basename(bm.CARGO_VENDOR),
                 os.path.basename(bm.STREAMS_VENDOR),
-                os.path.basename(bm.FLOODS_VENDOR))
+                os.path.basename(bm.FLOODS_VENDOR),
+                os.path.basename(bm.HERDS_VENDOR))
 #: What a chunk stores of a block entity beside what the block entity saves
 #: of itself, which is all the driver's snapshot holds of one
 #: (``saveWithoutMetadata``): its id and cell, which

@@ -2,7 +2,7 @@
 of items (:class:`Stack`), what a firework rocket carries
 (:class:`Fireworks`, its stars :class:`Star`), a book a lectern holds
 (:class:`Book`), what one block entity holds (:class:`Contents`), and an
-item frame, a minecart, a painting or a villager in a cell
+item frame, a minecart, a painting, a villager or an animal in a cell
 (:class:`Occupant`, with :class:`Placed` for one read back).
 
 Each value is immutable, hashable and picklable, and built by constructors
@@ -20,6 +20,8 @@ named by what it holds::
     Occupant.minecart("hopper", [Stack("iron_ingot", 64)])
     Occupant.painting("kebab", on="south")
     Occupant.villager("snow")
+    Occupant.chicken(age=-24000)
+    Occupant.sheep("red", sheared=True)
 
 **Written as the game stores it.** ``nbt(data_version)`` is the game's own
 empty block entity or entity of the value's kind at that DataVersion, read
@@ -99,6 +101,27 @@ id joined by :func:`profession_id`, so no hand-written file spells one.
 ground (``Occupant.nbt(..., on_rail=True)``), where the game leaves one: a
 cart written on its floor over a rail is moved there at its first tick.
 
+**An animal is written as a fixed point** (:meth:`Occupant.chicken`,
+:meth:`Occupant.cow`, :meth:`Occupant.sheep`, the kinds of
+:data:`LIVESTOCK`): its ``Age`` always, and what the game would otherwise
+draw as it makes one -- a chicken's ``EggLayTime`` and a chicken's and a
+cow's ``variant`` -- so the one written is the one loaded, and its
+``CanPickUpLoot`` as the game makes each, false. ``Chicken.<init>`` draws
+``EggLayTime`` as ``nextInt(6000) + 6000`` and ``readAdditionalSaveData``
+takes a stored one only where it is present (javap, 26.4.1), so a chicken
+stored with none saves another value each time it is loaded: which is why
+every chicken here is written with one, and why no witness shows the draw
+(a witness shows an exact value). A chicken or a cow stored with no
+``variant`` loads as the temperate (``VariantUtils.getDefaultOrAny``), the
+witness ``w.chicken_variant``. The ``sound_variant`` the game saves of a
+chicken and a cow, ``classic`` where it loads one with none, is the
+game's own empty entity's, never written. What it does once it stands in
+a world -- where in its cell it stands and looks, how it moves, its age
+and when it lays, its health, fire and love, whether a sheep is shorn --
+is play when it is read back; its kind, its variant and its color are
+compared. Nothing here lays one in a machine: a scenario spawns one from
+:meth:`Occupant.summon`, its id and intent with no place.
+
 Nothing here writes a world or imports ``craft.build``, so the parts, the
 writer and the scenarios all build on it.
 """
@@ -145,11 +168,13 @@ from .item_registry import (
 )
 from .redstone import OPPOSITE, STEP, _f32, container_strength, least_count
 
-__all__ = ["BOOK_PAGES", "Book", "CONTAINERS", "COMPONENTS", "Contents",
-           "ENTITY_KINDS", "FACINGS", "FIREWORK_COLORS", "FIREWORK_FLIGHTS",
+__all__ = ["ANIMAL_VARIANTS", "BOOK_PAGES", "Book", "CONTAINERS",
+           "COMPONENTS", "Contents", "ENTITY_KINDS", "FACINGS",
+           "FIREWORK_COLORS", "FIREWORK_FLIGHTS",
            "FIREWORK_SHAPES", "Fireworks", "JOB_SITES",
-           "KINDS", "MINECART_KINDS", "Occupant", "PAINTING_VARIANTS",
-           "PROFESSIONS", "Placed", "ROCKET_STARS", "Stack", "Star",
+           "KINDS", "LIVESTOCK", "MINECART_KINDS", "Occupant",
+           "PAINTING_VARIANTS", "PROFESSIONS", "Placed", "ROCKET_STARS",
+           "SHEEP_COLORS", "Stack", "Star",
            "container_signal", "entity_version_fault", "kind_of", "noun",
            "profession_id", "version_fault"]
 
@@ -182,10 +207,19 @@ CONTAINERS = ("minecraft:barrel", "minecraft:blast_furnace", "minecraft:brewing_
               "minecraft:trapped_chest")
 
 #: The entity types an :class:`Occupant` is: the two item frames, the
-#: plain, chest and hopper minecarts, the painting and the villager.
-ENTITY_KINDS = ("minecraft:chest_minecart", "minecraft:glow_item_frame",
-                "minecraft:hopper_minecart", "minecraft:item_frame", "minecraft:minecart",
-                "minecraft:painting", "minecraft:villager")
+#: plain, chest and hopper minecarts, the painting, the villager, and the
+#: chicken, the cow and the sheep (:data:`LIVESTOCK`), in the order of
+#: their ids.
+ENTITY_KINDS = ("minecraft:chest_minecart", "minecraft:chicken", "minecraft:cow",
+                "minecraft:glow_item_frame", "minecraft:hopper_minecart",
+                "minecraft:item_frame", "minecraft:minecart", "minecraft:painting",
+                "minecraft:sheep", "minecraft:villager")
+
+#: The animals an :class:`Occupant` is, by id: the chicken, the cow and the
+#: sheep, which a rule's scenario spawns and the owner brings
+#: (:meth:`Occupant.chicken`, :meth:`Occupant.cow`, :meth:`Occupant.sheep`).
+#: No part lays one.
+LIVESTOCK = ("minecraft:chicken", "minecraft:cow", "minecraft:sheep")
 
 #: The item components a value here writes: a stack's name, a rocket's
 #: flight and stars (:class:`Fireworks`), and a book's content, written or
@@ -304,6 +338,38 @@ _VILLAGER_KINDS = tuple(f"{_NAMESPACE}:{word}" for word in (
     "desert", "jungle", "plains", "savanna", "snow", "swamp", "taiga"))
 
 _VILLAGER = "minecraft:villager"
+
+_CHICKEN, _COW, _SHEEP = LIVESTOCK
+
+#: The variants a chicken and a cow are, by id: each kind's own three, the
+#: same three names (``data/minecraft/chicken_variant/`` and
+#: ``cow_variant/`` of the 26.4.1 jar, read 2026-12-23), in the order of
+#: their names. One made, and one loaded with none stored, is the temperate
+#: (``defineSynchedData``'s ``VariantUtils.getDefaultOrAny`` of
+#: ``TEMPERATE``, ``Chicken`` and ``Cow``, javap 26.4.1); a natural spawn
+#: draws one by its biome (``finalizeSpawn``), which is why a value writes
+#: its variant always.
+ANIMAL_VARIANTS = tuple(f"{_NAMESPACE}:{word}" for word in ("cold", "temperate",
+                                                           "warm"))
+
+#: The colors a sheep's wool is, by the dye's name, in ``DyeColor`` order,
+#: whose index is the ``Color`` byte the game saves
+#: (``Sheep.addAdditionalSaveData``, through ``DyeColor.LEGACY_ID_CODEC``,
+#: javap 26.4.1): the sixteen of :data:`FIREWORK_COLORS`, in its order. One
+#: made, and one loaded with none stored, is white (``Sheep.DEFAULT_COLOR``).
+SHEEP_COLORS = tuple(FIREWORK_COLORS)
+
+#: How long a chicken waits to lay, as the game draws it, the least and the
+#: most: ``nextInt(6000) + 6000``, in ``Chicken.<init>`` and again after
+#: each egg (``Chicken.aiStep``, javap 26.4.1). A value is written at any
+#: wait of 1 or more, a tick being 1, which lays at the chicken's next tick.
+_LAY_DRAW = (6000, 11999)
+
+#: An animal's ``Age`` grown, which every constructor takes by default.
+_GROWN = 0
+
+#: The variant a chicken and a cow are made and loaded with by default.
+_TEMPERATE = f"{_NAMESPACE}:temperate"
 
 #: How far over its cell's floor a cart on a rail stands, where the game
 #: leaves one at its first tick (``OldMinecartBehavior``; a cart written on
@@ -459,7 +525,9 @@ _ENTITY_INTENT = MappingProxyType({"Item": TagCompound, "ItemRotation": TagByte,
                                    "Fixed": TagByte, "Invisible": TagByte,
                                    "Items": TagList, "Enabled": TagByte,
                                    "variant": TagString, "CanPickUpLoot": TagByte,
-                                   "VillagerData": TagCompound})
+                                   "VillagerData": TagCompound, "Age": TagInt,
+                                   "EggLayTime": TagInt, "Color": TagByte,
+                                   "Sheared": TagByte})
 _ENTITY_DEFAULTS = MappingProxyType({"ItemRotation": 0, "Fixed": 0,
                                      "Invisible": 0, "Items": [], "Enabled": 1})
 
@@ -476,25 +544,33 @@ _ENTITY_DEFAULTS = MappingProxyType({"ItemRotation": 0, "Fixed": 0,
 #: ``1b`` once loaded and saved again, so only one given its data is a
 #: fixed point (the contents probe's development run of 2026-12-14). The
 #: probe reads a kind's template off a case whose intent holds these alone,
-#: less these and its placement.
+#: less these and its placement. An animal writes all it holds: its
+#: ``Age``, ``CanPickUpLoot`` (``0b``, as the game makes a chicken, a cow
+#: and a sheep: none sets it, ``Mob``'s field false), a chicken's
+#: ``EggLayTime`` and a chicken's and a cow's ``variant``, which the game
+#: draws as it makes one, and a sheep's ``Color`` and ``Sheared``.
 _ALWAYS_INTENT = MappingProxyType({
     kind: (("variant",) if kind == _PAINTING
-           else ("CanPickUpLoot", "VillagerData") if kind == _VILLAGER else ())
+           else ("CanPickUpLoot", "VillagerData") if kind == _VILLAGER
+           else ("Age", "CanPickUpLoot", "EggLayTime", "variant") if kind == _CHICKEN
+           else ("Age", "CanPickUpLoot", "variant") if kind == _COW
+           else ("Age", "CanPickUpLoot", "Color", "Sheared") if kind == _SHEEP
+           else ())
     for kind in ENTITY_KINDS})
 
 #: The keys each entity kind's placement writes, which its template lacks:
 #: a frame's ``Facing`` and a painting's ``facing`` (a byte of the
 #: game's 3D and 2D orders), and for both the ``Pos``, ``Rotation`` and
 #: ``block_pos`` the game computes from that facing and their cell; a
-#: cart's ``OnGround`` and ``Pos``; a villager's ``Pos`` and ``Rotation``,
-#: which it is written looking south at (the game's own empty villager
-#: looks so); and every kind's ``UUID``.
+#: cart's ``OnGround`` and ``Pos``; a villager's and an animal's ``Pos``
+#: and ``Rotation``, which it is written looking south at (the game's own
+#: empty villager looks so); and every kind's ``UUID``.
 _PLACEMENT = MappingProxyType({
     kind: (("Facing", "Pos", "Rotation", "UUID", "block_pos")
            if kind in _FRAMES
            else ("Pos", "Rotation", "UUID", "block_pos", "facing")
            if kind == _PAINTING
-           else ("Pos", "Rotation", "UUID") if kind == _VILLAGER
+           else ("Pos", "Rotation", "UUID") if kind == _VILLAGER or kind in LIVESTOCK
            else ("OnGround", "Pos", "UUID"))
     for kind in ENTITY_KINDS})
 
@@ -530,6 +606,38 @@ _VILLAGER_PLAY = ("AbsorptionAmount", "Age", "AgeLocked", "Air", "Brain",
 _VILLAGER_BOUNDS = (("Age", TagInt, lambda v: int(v) < 0),
                     ("DeathTime", TagShort, lambda v: int(v) > 0),
                     ("Health", TagFloat, lambda v: not float(v) > 0.0))
+
+#: What an animal holds that the game moves once it stands in a world, by
+#: the keys ``Entity``, ``LivingEntity``, ``Mob``, ``AgeableMob``,
+#: ``Animal``, ``Chicken``, ``Cow`` and ``Sheep`` save
+#: (``addAdditionalSaveData``, javap 26.4.1): where it stands in its cell
+#: and looks, how it moves, its air, fire, frost and portal time; its
+#: health, hurts, effects, attributes and what hurt it last, what its hands
+#: hold; its age, which grows a baby and counts down a parent's wait to
+#: breed again (``AgeableMob.aiStep``), and the love a parent is in
+#: (``InLove``, ``LoveCause``); a chicken's wait to lay, which counts down
+#: and is drawn again at each egg; whether a sheep is shorn, which its bite
+#: undoes; and what a natural spawn draws besides its variant -- a
+#: chicken's and a cow's sound and a mob's handedness (``finalizeSpawn``).
+#: Each is play when it is read back: an animal reads as the one its kind,
+#: variant and color describe, with the age, the wait and the wool it now
+#: has, whatever else of these it holds, present or not, but that a dying
+#: one is another (:data:`_LIVESTOCK_BOUNDS`).
+_LIVESTOCK_PLAY = ("AbsorptionAmount", "Age", "AgeLocked", "Air", "Brain",
+                   "DeathTime", "EggLayTime", "FallFlying", "Fire", "ForcedAge",
+                   "Health", "HurtTime", "InLove", "LeftHanded", "LoveCause",
+                   "Motion", "OnGround", "PortalCooldown", "Pos", "Rotation",
+                   "Sheared", "TicksFrozen", "active_effects", "attributes",
+                   "current_explosion_impact_pos",
+                   "current_impulse_context_reset_grace_time", "drop_chances",
+                   "equipment", "fall_distance", "invulnerable_time",
+                   "last_hurt_by_mob", "last_hurt_by_player",
+                   "last_hurt_by_player_memory_time", "sleeping_pos",
+                   "sound_variant", "ticks_since_last_hurt_by_mob")
+
+#: The play keys of :data:`_LIVESTOCK_PLAY` past which an animal is another,
+#: one dying, as :data:`_VILLAGER_BOUNDS` holds a villager's.
+_LIVESTOCK_BOUNDS = _VILLAGER_BOUNDS[1:]
 
 #: A container cart's slots, by its word.
 _CART_SLOTS = MappingProxyType({"chest": 27, "hopper": 5})
@@ -2548,6 +2656,55 @@ def _villager_kind(villager_type) -> str:
     return whole
 
 
+def _age_of(age, what: str) -> int:
+    """``age`` as an animal's ``Age``: a whole number, each a 32-bit int --
+    below 0 a baby that many ticks from grown, 0 grown, and above 0 a
+    parent that many ticks from breeding again (``AgeableMob``, javap
+    26.4.1) -- else the refusal of it."""
+    if isinstance(age, bool) or not isinstance(age, int):
+        raise TypeError(f"{what}'s age is a whole number of ticks, not {age!r}")
+    if not _INT32[0] <= age <= _INT32[1]:
+        raise NBTError(f"{what}'s age is a 32-bit int, as the game saves Age, "
+                       f"not {age}")
+    return int(age)
+
+
+def _lays_in_of(lays_in) -> int:
+    """``lays_in`` as a chicken's ``EggLayTime``: the ticks until it lays, a
+    whole number from 1 to the most a 32-bit int holds, else the refusal of
+    it. The game draws it from 6000 to 11999 (:data:`_LAY_DRAW`)."""
+    if isinstance(lays_in, bool) or not isinstance(lays_in, int):
+        raise TypeError(f"a chicken lays in a whole number of ticks, not {lays_in!r}")
+    if not 1 <= lays_in <= _INT32[1]:
+        raise NBTError(f"a chicken lays in 1 tick or more, a 32-bit int, as the "
+                       f"game saves EggLayTime, not {lays_in} -- the game draws it "
+                       f"from {_LAY_DRAW[0]} to {_LAY_DRAW[1]}")
+    return int(lays_in)
+
+
+def _animal_variant(variant, what: str) -> str:
+    """``variant`` as one of :data:`ANIMAL_VARIANTS`, a bare name taken as
+    minecraft's, else the refusal of it."""
+    if not isinstance(variant, str):
+        raise TypeError(f"{what}'s variant is named by its id, not {variant!r}")
+    whole = variant if ":" in variant else f"{_NAMESPACE}:{variant}"
+    if whole not in ANIMAL_VARIANTS:
+        raise NBTError(f"{what}'s variant is one of {', '.join(ANIMAL_VARIANTS)}, "
+                       f"not {variant!r}")
+    return whole
+
+
+def _sheep_color(color) -> str:
+    """``color`` as one of :data:`SHEEP_COLORS`, by the dye's name, else the
+    refusal of it."""
+    if not isinstance(color, str):
+        raise TypeError(f"a sheep's color is named by its dye, not {color!r}")
+    if color not in SHEEP_COLORS:
+        raise NBTError(f"a sheep's color is one of {', '.join(SHEEP_COLORS)}, by "
+                       f"the dye's name, not {color!r}")
+    return str(color)
+
+
 def _rail_flag(on_rail, occupant) -> bool:
     """``on_rail`` if it is a bool that ``occupant`` takes: true only for a
     minecart; a raw occupant takes either, keeping its own placement."""
@@ -2572,15 +2729,16 @@ def _hung_side(on: str) -> str:
 
 def _made_occupant(kind: str, *, on=None, item=None, rotation=0, fixed=False,
                    invisible=False, items=(), enabled=None,
-                   variant=None, villager_type=None) -> "Occupant":
-    """A typed occupant of ``kind``."""
+                   variant=None, villager_type=None, mob=None) -> "Occupant":
+    """A typed occupant of ``kind``: an animal's ``mob`` its ``(age,
+    lays_in, variant, color, sheared)``, None where its kind holds none."""
     value = object.__new__(Occupant)
     set_ = object.__setattr__
     for slot, given in (("kind", kind), ("_on", on), ("_item", item),
                         ("_rotation", rotation), ("_fixed", fixed),
                         ("_invisible", invisible), ("_items", items),
                         ("_enabled", enabled), ("_variant", variant),
-                        ("_type", villager_type), ("_raw", None),
+                        ("_type", villager_type), ("_mob", mob), ("_raw", None),
                         ("_raw_version", None), ("_raw_cell", None)):
         set_(value, slot, given)
     set_(value, "_key", ("typed", kind, on, to_snbt(value.intent())))
@@ -2611,7 +2769,7 @@ def _raw_occupant(kind: str, tag: TagCompound, data_version,
                         ("_rotation", 0), ("_fixed", False),
                         ("_invisible", False), ("_items", ()),
                         ("_enabled", None), ("_variant", None),
-                        ("_type", None), ("_raw", stored),
+                        ("_type", None), ("_mob", None), ("_raw", stored),
                         ("_raw_version", data_version), ("_raw_cell", cell)):
         set_(value, slot, given)
     set_(value, "_key", ("raw", kind, to_snbt(stored), data_version))
@@ -2798,19 +2956,68 @@ def _villager_read(tag: TagCompound, kind: str):
     return Occupant.villager(str(found)), _VILLAGER_PLAY
 
 
+def _livestock_read(tag: TagCompound, kind: str):
+    """The animal a stored entity holds, and the keys that are its play
+    (:data:`_LIVESTOCK_PLAY`), or ``(None, ())`` where it is none a value
+    here writes: a chicken or a cow whose ``variant`` is one of
+    :data:`ANIMAL_VARIANTS` as text, a sheep whose ``Color`` is a byte of
+    one of :data:`SHEEP_COLORS`. Its kind, its variant and its color are
+    compared, and so is all else its kind's own empty entity holds -- its
+    ``CanPickUpLoot``, a chicken's ``IsChickenJockey`` -- as the animal made
+    of it writes them; it is made with the age, the wait to lay and the
+    wool it stored, each of the type the game saves it in (an ``Age`` and
+    an ``EggLayTime`` ints, ``Sheared`` a byte 0 or 1) and the wait 1 or
+    more, a grown animal's, the least wait and unshorn where it stored
+    none, so it reads as the animal it now is. One dying (``Health`` at 0
+    or under, or ``DeathTime`` past 0), or holding any of these otherwise,
+    is no animal a value writes, and reads raw. So does one the bench
+    spawns with no free will, since the driver stores it ``Invulnerable:1b``
+    where its kind's empty entity holds ``0b`` (``seeded/floods.json``'s
+    rider): a seeded or standing check finds such an animal by its id
+    (``--entity-in``, ``--entity-at``), never as a typed occupant."""
+    for key, kind_of, gone in _LIVESTOCK_BOUNDS:
+        value = tag.get(key)
+        if value is None:
+            continue
+        if type(value) is not kind_of or gone(value):
+            return None, ()
+    age = tag.get("Age", TagInt(_GROWN))
+    if type(age) is not TagInt:
+        return None, ()
+    if kind == _SHEEP:
+        color, sheared = tag.get("Color"), tag.get("Sheared", TagByte(0))
+        if not (type(color) is TagByte and 0 <= int(color) < len(SHEEP_COLORS)
+                and type(sheared) is TagByte and int(sheared) in (0, 1)):
+            return None, ()
+        return (Occupant.sheep(SHEEP_COLORS[int(color)], sheared=bool(int(sheared)),
+                               age=int(age)), _LIVESTOCK_PLAY)
+    variant = tag.get("variant")
+    if not isinstance(variant, TagString) or str(variant) not in ANIMAL_VARIANTS:
+        return None, ()
+    if kind == _COW:
+        return Occupant.cow(age=int(age), variant=str(variant)), _LIVESTOCK_PLAY
+    lays_in = tag.get("EggLayTime", TagInt(_LAY_DRAW[0]))
+    if type(lays_in) is not TagInt or int(lays_in) < 1:
+        return None, ()
+    return (Occupant.chicken(age=int(age), lays_in=int(lays_in), variant=str(variant)),
+            _LIVESTOCK_PLAY)
+
+
 def _typed_occupant(tag: TagCompound, kind: str, data_version: int, facts,
                     cell, uuid) -> "Occupant | None":
     """The typed occupant a stored entity holds, or None where what that
     occupant writes at ``cell`` is not the tag, but for the keys its reader
     leaves uncompared (:func:`_frame_read`, :func:`_painting_read`,
-    :func:`_cart_read`, :func:`_villager_read`): each such key is taken as
-    the occupant writes it, and one it does not write -- what a villager
-    gains in play, its offers or its memories -- as absent."""
+    :func:`_cart_read`, :func:`_villager_read`, :func:`_livestock_read`):
+    each such key is taken as the occupant writes it, and one it does not
+    write -- what a villager gains in play, its offers or its memories -- as
+    absent."""
     if kind not in ENTITY_KINDS or data_version not in facts.ENTITY_VERSIONS:
         return None
     reader = (_frame_read if kind in _FRAMES
               else _painting_read if kind == _PAINTING
-              else _villager_read if kind == _VILLAGER else _cart_read)
+              else _villager_read if kind == _VILLAGER
+              else _livestock_read if kind in LIVESTOCK else _cart_read)
     try:
         made, rewritten = reader(tag, kind)
         if made is None:
@@ -2828,11 +3035,13 @@ def _typed_occupant(tag: TagCompound, kind: str, data_version: int, facts,
 
 
 class Occupant:
-    """An item frame, a minecart, a painting or a villager in a cell, by
-    what it is: ``Occupant.item_frame(Stack("iron_ingot"), on="north",
-    rotation=3)``, ``Occupant.minecart("hopper", [Stack("iron_ingot",
-    64)])``, ``Occupant.painting("kebab", on="south")``,
-    ``Occupant.villager("snow")``.
+    """An item frame, a minecart, a painting, a villager or an animal in a
+    cell, by what it is: ``Occupant.item_frame(Stack("iron_ingot"),
+    on="north", rotation=3)``, ``Occupant.minecart("hopper",
+    [Stack("iron_ingot", 64)])``, ``Occupant.painting("kebab",
+    on="south")``, ``Occupant.villager("snow")``,
+    ``Occupant.chicken(age=-24000)``, ``Occupant.cow(variant="warm")``,
+    ``Occupant.sheep("red", sheared=True)``.
 
     A frame hangs on the block on its ``on`` side, one of :data:`FACINGS`,
     so it faces ``facing``, the side opposite; it holds one ``item`` or
@@ -2844,7 +3053,12 @@ class Occupant:
     chest or hopper cart holds ``items`` as a container does, and a hopper
     cart may be disabled; it is placed on its cell's floor, or on a rail
     in its cell (``on_rail=``). A villager stands in its cell too, of one
-    ``villager_type``, written unemployed and holding nothing. A value read
+    ``villager_type``, written unemployed and holding nothing. A chicken, a
+    cow and a sheep (:data:`LIVESTOCK`) stand in their cell too, each of an
+    age, a chicken laying in so many ticks and of a variant, a cow of a
+    variant (:data:`ANIMAL_VARIANTS`), and a sheep of a color
+    (:data:`SHEEP_COLORS`), shorn or not; nothing lays one in a machine,
+    and :meth:`summon` is what a scenario spawns one from. A value read
     back that no case here reads is :attr:`raw`, kept as stored.
 
     Immutable and hashable: two typed occupants are equal when their kind,
@@ -2863,19 +3077,26 @@ class Occupant:
     (``TypeError``); a cart of another kind; items in a plain cart, and a
     cart other than a hopper cart disabled; items as a container refuses
     them; a villager's type that is no id (``TypeError``) or none the game
-    gives a villager; a cell that is no three 32-bit ints, and a ``uuid``
-    that is no four; ``on_rail`` for anything but a minecart.
+    gives a villager; an animal's age that is no whole number
+    (``TypeError``) or no 32-bit int, a chicken's wait to lay that is no
+    whole number (``TypeError``) or under 1, a chicken's or a cow's variant
+    that is no id (``TypeError``) or none of :data:`ANIMAL_VARIANTS`, a
+    sheep's color that is no text (``TypeError``) or none of
+    :data:`SHEEP_COLORS`, and ``sheared`` that is no bool (``TypeError``);
+    a cell that is no three 32-bit ints, and a ``uuid`` that is no four;
+    ``on_rail`` for anything but a minecart.
     """
 
     __slots__ = ("kind", "_on", "_item", "_rotation", "_fixed", "_invisible",
-                 "_items", "_enabled", "_variant", "_type", "_raw",
+                 "_items", "_enabled", "_variant", "_type", "_mob", "_raw",
                  "_raw_version", "_raw_cell", "_key")
 
     def __init__(self, *args, **kwargs):
         raise TypeError("an occupant is made by what it is: "
                         "Occupant.item_frame, Occupant.minecart, "
-                        "Occupant.painting or Occupant.villager, and read "
-                        "back by Occupant.read")
+                        "Occupant.painting, Occupant.villager, "
+                        "Occupant.chicken, Occupant.cow or Occupant.sheep, "
+                        "and read back by Occupant.read")
 
     def __setattr__(self, name, value):
         raise AttributeError("an Occupant is immutable")
@@ -2896,7 +3117,7 @@ class Occupant:
         return _rebuilt_occupant, (self.kind, self._on, self._item,
                                    self._rotation, self._fixed,
                                    self._invisible, self._items, self._enabled,
-                                   self._variant, self._type)
+                                   self._variant, self._type, self._mob)
 
     def __eq__(self, other) -> bool:
         if not isinstance(other, Occupant):
@@ -2926,6 +3147,18 @@ class Occupant:
             return f"Occupant.painting({self._variant!r}, on={self._on!r})"
         if self.kind == _VILLAGER:
             return f"Occupant.villager({self._type!r})"
+        if self.kind in LIVESTOCK:
+            age, lays_in, variant, color, sheared = self._mob
+            shown = [repr(color)] if self.kind == _SHEEP else []
+            if sheared:
+                shown.append("sheared=True")
+            if age != _GROWN:
+                shown.append(f"age={age}")
+            if lays_in is not None and lays_in != _LAY_DRAW[0]:
+                shown.append(f"lays_in={lays_in}")
+            if variant is not None and variant != _TEMPERATE:
+                shown.append(f"variant={variant!r}")
+            return f"Occupant.{self.kind.partition(':')[2]}({', '.join(shown)})"
         word = _CART_WORD[self.kind]
         shown = [repr(word)] if word != "plain" else []
         if self._items:
@@ -3007,6 +3240,46 @@ class Occupant:
         the game would read it as plains without a word."""
         return _made_occupant(_VILLAGER, villager_type=_villager_kind(type))
 
+    @classmethod
+    def chicken(cls, age=_GROWN, lays_in=_LAY_DRAW[0],
+                variant="temperate") -> "Occupant":
+        """A chicken standing in its cell, ``age`` ticks old as the game
+        counts it -- 0 grown, -24000 a chick a hatched egg makes, below 0 a
+        baby that many ticks from grown -- laying in ``lays_in`` ticks, 1 or
+        more (the game draws 6000 to 11999; a baby never lays and its wait
+        stands), of ``variant``, one of :data:`ANIMAL_VARIANTS` by id or by
+        bare name. Written always with its ``Age``, ``EggLayTime`` and
+        ``variant``, which the game would otherwise draw or default as it
+        loads one, and ``CanPickUpLoot:0b``, as the game makes one; at its
+        cell's center on its floor, looking south."""
+        return _made_occupant(_CHICKEN, mob=(_age_of(age, "a chicken"),
+                                             _lays_in_of(lays_in),
+                                             _animal_variant(variant, "a chicken"),
+                                             None, None))
+
+    @classmethod
+    def cow(cls, age=_GROWN, variant="temperate") -> "Occupant":
+        """A cow standing in its cell, ``age`` ticks old as the game counts
+        it (as :meth:`chicken`'s), of ``variant``, one of
+        :data:`ANIMAL_VARIANTS` by id or by bare name, written always with
+        its ``Age`` and ``variant`` and ``CanPickUpLoot:0b``."""
+        return _made_occupant(_COW, mob=(_age_of(age, "a cow"), None,
+                                         _animal_variant(variant, "a cow"),
+                                         None, None))
+
+    @classmethod
+    def sheep(cls, color="white", sheared=False, age=_GROWN) -> "Occupant":
+        """A sheep standing in its cell, of ``color``'s wool, one of
+        :data:`SHEEP_COLORS` by the dye's name, ``sheared`` or not, ``age``
+        ticks old as the game counts it (as :meth:`chicken`'s), written
+        always with its ``Age``, ``Color`` and ``Sheared`` and
+        ``CanPickUpLoot:0b``. A shorn sheep grows its wool back as it eats
+        grass, which is play."""
+        if not isinstance(sheared, bool):
+            raise TypeError(f"sheared is True or False, not {sheared!r}")
+        return _made_occupant(_SHEEP, mob=(_age_of(age, "a sheep"), None, None,
+                                           _sheep_color(color), sheared))
+
     # -- what it is ----------------------------------------------------------
 
     @property
@@ -3038,6 +3311,42 @@ class Occupant:
         """A villager's type, as its id; None for any other occupant and
         for a raw one."""
         return self._type
+
+    def _animal(self, index: int):
+        """One of an animal's ``(age, lays_in, variant, color, sheared)``;
+        None for any other occupant and for a raw one."""
+        return None if self._mob is None else self._mob[index]
+
+    @property
+    def age(self) -> int | None:
+        """An animal's age in ticks, as the game counts ``Age``: below 0 a
+        baby; None for any other occupant and for a raw one."""
+        return self._animal(0)
+
+    @property
+    def lays_in(self) -> int | None:
+        """How many ticks a chicken waits to lay; None for any other
+        occupant and for a raw one."""
+        return self._animal(1)
+
+    @property
+    def animal_variant(self) -> str | None:
+        """A chicken's or a cow's variant, as its id; None for any other
+        occupant, a painting among them (whose is :attr:`variant`), and for
+        a raw one."""
+        return self._animal(2)
+
+    @property
+    def color(self) -> str | None:
+        """A sheep's color, by the dye's name; None for any other occupant
+        and for a raw one."""
+        return self._animal(3)
+
+    @property
+    def sheared(self) -> bool | None:
+        """Whether a sheep is shorn; None for any other occupant and for a
+        raw one."""
+        return self._animal(4)
 
     @property
     def item(self):
@@ -3085,7 +3394,7 @@ class Occupant:
 
     def with_on(self, on) -> "Occupant":
         """The same frame or painting hung on its cell's ``on`` side; a
-        cart or a villager takes only None, and is itself."""
+        cart, a villager or an animal takes only None, and is itself."""
         if self._raw is not None:
             raise NBTError(f"a {self.kind} entity as stored at DataVersion "
                            f"{self._raw_version} hangs as it was read: nothing "
@@ -3095,7 +3404,9 @@ class Occupant:
                                   variant=self._variant)
         if self.kind not in _FRAMES:
             if on is not None:
-                what = "a villager" if self.kind == _VILLAGER else "a minecart"
+                what = ("a villager" if self.kind == _VILLAGER
+                        else noun(self.kind) if self.kind in LIVESTOCK
+                        else "a minecart")
                 raise NBTError(f"{what} stands in its cell and takes no on=")
             return self
         return _made_occupant(self.kind, on=_hung_on(on), item=self._item,
@@ -3127,7 +3438,10 @@ class Occupant:
         ``Invisible``, and a cart's ``Items`` and ``Enabled``, each only
         where it differs from the game's own, and a painting's ``variant``
         and a villager's ``CanPickUpLoot`` and ``VillagerData`` (its type,
-        level 1 and no profession), always. A raw occupant's is what it stored, less its ``id``."""
+        level 1 and no profession), always, as an animal's ``Age`` and
+        ``CanPickUpLoot`` are, a chicken's ``EggLayTime`` and ``variant``,
+        a cow's ``variant`` and a sheep's ``Color`` and ``Sheared``. A raw
+        occupant's is what it stored, less its ``id``."""
         if self._raw is not None:
             return _compound((key, _copied(value)) for key, value
                              in self._raw.items() if key != "id")
@@ -3146,6 +3460,16 @@ class Occupant:
         elif self.kind == _VILLAGER:
             pairs += [("CanPickUpLoot", TagByte(1)),
                       ("VillagerData", _villager_data(self._type))]
+        elif self.kind in LIVESTOCK:
+            age, lays_in, variant, color, sheared = self._mob
+            pairs += [("Age", TagInt(age)), ("CanPickUpLoot", TagByte(0))]
+            if lays_in is not None:
+                pairs.append(("EggLayTime", TagInt(lays_in)))
+            if variant is not None:
+                pairs.append(("variant", TagString(variant)))
+            if color is not None:
+                pairs += [("Color", TagByte(SHEEP_COLORS.index(color))),
+                          ("Sheared", TagByte(1 if sheared else 0))]
         else:
             if self._items:
                 pairs.append(("Items", _items_tag(self._items)))
@@ -3157,10 +3481,30 @@ class Occupant:
         """The intent as SNBT: ``{}`` for an empty frame or a plain cart,
         a painting's variant (its ``on`` is a layout line's own word, as a
         frame's is), and a villager's ``CanPickUpLoot`` and
-        ``VillagerData``, which name its type. A raw occupant's is
-        ``raw `` and what it stored."""
+        ``VillagerData``, which name its type, and an animal's whole intent.
+        A raw occupant's is ``raw `` and what it stored."""
         text = self._key[3] if self._raw is None else self._key[2]
         return f"raw {text}" if self._raw is not None else text
+
+    def summon(self) -> str:
+        """The SNBT a scenario's ``Spawn`` or a seeded run's ``--then
+        spawn`` makes the entity from: its kind as ``id`` and its
+        :meth:`intent`, with no place, since the spawn sets that, keys in
+        the order ``to_snbt`` writes them -- ``Occupant.chicken().summon()``
+        is ``{Age:0,CanPickUpLoot:0b,EggLayTime:6000,id:...,variant:...}``,
+        the chicken's id and the temperate variant's whole -- so no rule
+        file spells a save key. Refused (``NBTError``): a
+        frame or a painting, which hang by their placement; a raw
+        occupant, which keeps what it was read with."""
+        if self._raw is not None:
+            raise NBTError(f"a {self.kind} entity as stored at DataVersion "
+                           f"{self._raw_version} is summoned by nothing here: a "
+                           f"summon is a value's own intent")
+        if self.hangs:
+            raise NBTError(f"{noun(self.kind)} hangs by its placement, which a "
+                           f"summon leaves out: it is placed, never summoned")
+        return to_snbt(_compound([("id", TagString(self.kind)),
+                                  *self.intent().items()]))
 
     def describe(self) -> str:
         """In words: ``"item frame hung on the block to its north, holding
@@ -3191,6 +3535,18 @@ class Occupant:
                     f"{_hung_side(self._on)}")
         if self.kind == _VILLAGER:
             return f"villager of type {self._type}, unemployed"
+        if self.kind in LIVESTOCK:
+            age, lays_in, variant, color, sheared = self._mob
+            text = (f"sheep of color {color}" if self.kind == _SHEEP
+                    else f"{self.kind.partition(':')[2]} of variant {variant}")
+            text += (", grown" if age == _GROWN
+                     else f", a baby {-age} ticks from grown" if age < 0
+                     else f", grown, {age} ticks from breeding again")
+            if lays_in is not None:
+                text += f", laying in {lays_in} ticks"
+            if sheared:
+                text += ", shorn"
+            return text
         word = _CART_WORD[self.kind]
         text = "minecart" if word == "plain" else f"{word} minecart"
         if self._items:
@@ -3241,10 +3597,10 @@ class Occupant:
           (``OldMinecartBehavior``, javap 26.4, and the group's development
           runs: a cart written on its floor over a rail is moved there at
           its first tick, one written there is left as it is);
-        * a villager: ``Pos`` at the middle of its cell's floor, as it
-          stands over a block whose top reaches the top of its cell, and
-          ``Rotation`` ``[0, 0]``, looking south as the game's own empty
-          villager does;
+        * a villager or an animal: ``Pos`` at the middle of its cell's
+          floor, as it stands over a block whose top reaches the top of its
+          cell, and ``Rotation`` ``[0, 0]``, looking south as the game's own
+          empty villager does;
         * ``UUID``, four ints, only where ``uuid`` is given: a placeholder
           the paste replaces with a fresh identity.
 
@@ -3286,7 +3642,7 @@ class Occupant:
                 ("block_pos", TagIntArray([x, y, z])),
                 ("facing", TagByte(_FACING_2D.index(facing))),
             ]
-        elif self.kind == _VILLAGER:
+        elif self.kind == _VILLAGER or self.kind in LIVESTOCK:
             pairs += [
                 ("Pos", TagList([TagDouble(x + 0.5), TagDouble(float(y)),
                                  TagDouble(z + 0.5)], TAG_DOUBLE)),
@@ -3361,10 +3717,10 @@ class Occupant:
         on, 0 empty and otherwise its rotation and one
         (``ItemFrame.getAnalogOutput``, javap, 26.3); a chest or hopper
         cart its fill, by the game's arithmetic (:func:`container_signal`);
-        None for a plain cart, a painting and a villager, which no
-        comparator reads (``ComparatorBlock.getItemFrame`` asks for item
+        None for a plain cart, a painting, a villager and an animal, which
+        no comparator reads (``ComparatorBlock.getItemFrame`` asks for item
         frames alone), and a raw occupant."""
-        if self._raw is not None or self.kind in (_PAINTING, _VILLAGER):
+        if self._raw is not None or self.kind in (_PAINTING, _VILLAGER, *LIVESTOCK):
             return None
         if self.kind in _FRAMES:
             return 0 if self._item is None else self._rotation % 8 + 1
@@ -3403,7 +3759,12 @@ class Occupant:
         compared. A villager of a type the game does not give one, one
         that picks nothing up, a baby (``Age`` below 0) or one dying
         (``Health`` at 0 or ``DeathTime`` past 0) is no villager a value
-        writes, and a zombie villager is another kind. Otherwise raw, kept
+        writes, and a zombie villager is another kind. An animal reads as
+        the one its kind, variant and color describe, with the age, the
+        wait to lay and the wool it stored (:func:`_livestock_read`), every
+        other key of its play (:data:`_LIVESTOCK_PLAY`) not compared; a
+        dying one, one that picks things up, or a chicken jockey is no
+        animal a value writes. Otherwise raw, kept
         as stored with its DataVersion and cell, so a cart that rolled to
         another cell reads where it now stands.
 
@@ -3452,9 +3813,17 @@ class Occupant:
 
 
 def _rebuilt_occupant(kind, on, item, rotation, fixed, invisible, items,
-                      enabled, variant=None, villager_type=None) -> Occupant:
+                      enabled, variant=None, villager_type=None,
+                      mob=None) -> Occupant:
     """A typed occupant rebuilt through its constructor, which is how one
     unpickles."""
+    if kind in LIVESTOCK:
+        age, lays_in, animal, color, sheared = mob
+        if kind == _CHICKEN:
+            return Occupant.chicken(age=age, lays_in=lays_in, variant=animal)
+        if kind == _COW:
+            return Occupant.cow(age=age, variant=animal)
+        return Occupant.sheep(color, sheared=sheared, age=age)
     if kind == _PAINTING:
         return Occupant.painting(variant, on=on)
     if kind == _VILLAGER:

@@ -119,20 +119,25 @@ def shipped(name: str):
 #: twelfth group, streams and bubble lifts, added; and ``elevators.json``,
 #: BubbleElevator and its twin, and ``fields.json``, WaterHarvestField and
 #: its twin, which the later track's thirteenth group, a water elevator and
-#: a field the water harvests, added. The capture fixture the twelfth
-#: group's water was read off, ``captured/captures.json``, is none of these:
-#: it stands in a directory of its own, and no capture is a verdict.
+#: a field the water harvests, added; and ``cookers.json``, ChickenCooker
+#: and its twin, ``pens.json``, CrammingPen and its twin, and
+#: ``shears.json``, ShearStation and its twin, which the later track's
+#: fourteenth group, chickens, cows and sheep, added. The capture fixture
+#: the twelfth group's water was read off, ``captured/captures.json``, is
+#: none of these: it stands in a directory of its own, and no capture is a
+#: verdict.
 #: A phase that vendors a family adds it here.
 FAMILY_FILES = ("adders.json", "amenities.json", "bamboos.json", "bench.json",
                 "bolts.json", "bombers.json", "bookkeys.json", "bubbles.json",
-                "canes.json", "clocks.json", "displays.json", "doors.json",
-                "doors3.json", "doors4.json", "droppers.json", "elevators.json",
-                "entrances.json", "fields.json",
+                "canes.json", "clocks.json", "cookers.json", "displays.json",
+                "doors.json", "doors3.json", "doors4.json", "droppers.json",
+                "elevators.json", "entrances.json", "fields.json",
                 "flipflops.json", "flyers.json", "gourds.json", "halls.json",
                 "harvesters.json", "itemways.json", "jebs.json", "lifts.json",
                 "lights.json", "locks.json", "memories.json", "motion.json",
-                "notes.json", "paintings.json", "parts.json", "pistons.json",
-                "rams.json", "sensors.json", "shows.json", "smelters.json",
+                "notes.json", "paintings.json", "parts.json", "pens.json",
+                "pistons.json", "rams.json", "sensors.json", "shears.json",
+                "shows.json", "smelters.json",
                 "sorters.json", "stations.json", "stores.json", "streams.json",
                 "unloads.json", "vaults.json")
 
@@ -3797,9 +3802,8 @@ class VerdictTests(unittest.TestCase):
         PistonDoor4, PistonBolt, NoteSequencer, FireworkShow, BambooFarm,
         DropperElevator, PistonHarvester, CartStation, TradingHall,
         UnloadStation, StorageHall, Bomber, ItemStream, BubbleLift,
-        BubbleElevator and WaterHarvestField -- so a fixture lost, or the
-        whole
-        directory, fails here rather than reading as nothing to hold:
+        BubbleElevator, WaterHarvestField, ChickenCooker, CrammingPen and
+        ShearStation -- so a fixture lost, or the whole directory, fails here rather than reading as nothing to hold:
         silence is never approval. A phase that vendors a family adds it
         to the list. The capture fixture under ``captured/`` is none of
         them, and no capture layout is a verdict here."""

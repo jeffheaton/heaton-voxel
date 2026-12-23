@@ -81,7 +81,7 @@ import os
 from typing import NamedTuple
 
 from ....blocks import BlockState
-from ....nbt import NBT, NBTError, TagByte, TagCompound
+from ....nbt import NBT, NBTError, TagByte, TagCompound, TagInt
 from ....schem import Schematic
 from ....schem.structure import STRUCTURE_VOID
 from ....snbt import to_snbt
@@ -105,7 +105,9 @@ from .._common import (AIR, HEAD_ROOM, _derived, _empty, _fluid_unlaid,
 from . import captured, proven
 from .circuit import (_PLACEHOLDER, HAND, Circuit, _holds_frame, _meets_frame,
                       _flight_start, _shapes, _spent_at)
+from .ecology import lava_faults, unwalled
 from .parts import _CAPTURES_RUN as _PARTS_CAPTURES_RUN, _cell, _flag
+from .parts import _BITTEN, _LAVA_SOURCE, _turf_rests
 from .proof import (PROOF_LEVELS, proof_of, proof_subject, refuse_proof,
                     unit_fillings)
 from .stock import WATER_BUCKET
@@ -113,8 +115,10 @@ from .standing import _NEAR as _WITHIN_TWO
 from .standing import (_FRAMES, _TRAVELS, _TRIP_WORDS, _as_ruled, _at,
                        _beings, _called, _conserved, _crops, _delivery_sinks,
                        _entity_word, _flight_kind, _held_as, _hung_in,
-                       _laid_at_rest, _occupants_said, _rests, _spent_rest,
-                       _stops_words, _track_carts, _track_words,
+                       _bitten_line, _laid_at_rest, _occupants_said,
+                       _penned_beings,
+                       _rests, _spent_rest, _stops_words, _track_carts,
+                       _track_words, _turfs,
                        flight_poses, motion_check, played, signal_check,
                        stroke_poses)
 
@@ -406,6 +410,25 @@ _FLOOD_ASPECT = ("the flood: where the water its dispensers lay runs, what "
                  "it breaks and carries, and that they take it back -- "
                  "nothing here fires a dispenser")
 
+#: The name check 11's lava box (:func:`~.ecology.lava_faults`) is listed
+#: under in ``MachineResult.describe``'s ``checks made``.
+_BOX_CHECK = "the lava's box"
+
+#: What a machine result names, once, for a circuit holding lava
+#: (``Part.lava``), whatever its proof and never a fault: the box rule
+#: judges the plan as laid, and what a later hand does to it is not
+#: followed until ``finish()`` asks again.
+_LAVA_ASPECT = ("what its lava does once a wall of its box is broken, or "
+                "fire spreads into its reach from farther off: the box rule "
+                "judges the plan as laid, and finish() asks it again over the "
+                "world as it then stands")
+
+#: What a machine result names, once, for a circuit with pens, whatever
+#: its proof and never a fault: the animals in them are the owner's.
+_PENS_ASPECT = ("what the animals in its pens do -- where they stand, what "
+                "they eat, breed or drop: the owner's stock, left as it "
+                "stands and never held to anything")
+
 #: The part kinds whose water :meth:`MachineMixin.machine`'s check 11 asks
 #: ``survey.settled`` of: a stream the game settled and a bubble column.
 _SETTLED_KINDS = ("stream", "bubbles")
@@ -681,6 +704,16 @@ def _fall_need(need) -> bool:
             and need[0] == "fall")
 
 
+def _box_need(need) -> bool:
+    """Whether ``need`` is the box a lava source asks, ``("box", cell)``
+    (:meth:`~.parts.Part.lava`): every side of it and the cell under it
+    closed to lava, no water round it, and nothing lava lights within its
+    reach, which :meth:`MachineMixin.machine`'s check 11 judges
+    (:func:`~.ecology.lava_faults`)."""
+    return (isinstance(need, tuple) and len(need) == 2
+            and need[0] == "box")
+
+
 def _fall_faults(view, needs) -> list:
     """Rule S over each fall need of ``needs`` (``world_needs()``,
     ``("fall", world cell)`` pairs; any other need is passed over): in the
@@ -940,6 +973,116 @@ def _tnt_rule(root) -> tuple:
         raise NBTError(f"{shown}'s {_TNT_EXPLODES} is {to_snbt(value)}, no "
                        f"byte, so whether it primes a charge cannot be said")
     return bool(int(value)), None
+
+
+#: The two game rules a pen and a turf ask of the world (group 14's facts 8
+#: and 9), joined from their words as :data:`_TNT_EXPLODES` is: how many
+#: mobs meet before one is crammed, stored as an int, and whether a mob's
+#: bite writes its block, stored as a byte.
+_CRAMMING = "{}:{}".format("minecraft", "max_entity_cramming")
+_GRIEFING = "{}:{}".format("minecraft", "mob_griefing")
+
+#: The game's default of :data:`_CRAMMING`, taken where the world keeps
+#: none (``GameRules``, javap 26.4.1).
+_CRAMMING_DEFAULT = 24
+
+#: The entity type a cramming pen holds, read off the contents value so
+#: that no entity id is spelled here: a circuit penning one reads the
+#: world's :data:`_CRAMMING`.
+_COW = Occupant.cow().kind
+
+
+def _game_rule(root, rule: str, kind, what: str) -> tuple:
+    """``(value, absent)``: the game rule ``rule`` read from
+    ``data/minecraft/game_rules.dat`` under the save's root ``root`` with
+    the lower tier's NBT reader, as :func:`_tnt_rule` reads its own, but
+    taking the rule as the tag type ``kind`` it is stored as -- a
+    ``TagInt`` for a count, a ``TagByte`` for a switch -- its value an int;
+    or ``(None, words)`` where the file, its ``data`` or the rule is
+    absent, ``words`` saying which, the game's default then taken by the
+    caller. A file that does not read, a ``data`` that is no compound or a
+    rule of another type raises ``NBTError`` naming the cause and ``what``
+    the rule decides: a damaged world is never taken for the default."""
+    path = os.path.join(root, *_GAME_RULES)
+    shown = "/".join(_GAME_RULES)
+    if not os.path.exists(path):
+        return None, f"no {shown}"
+    try:
+        loaded = NBT.load(path)
+    except Exception as exc:
+        # Whatever the reader raises on a damaged file is a file that does
+        # not read, never a traceback past the writer.
+        raise NBTError(f"{shown} does not read, so the world's {rule}, "
+                       f"which decides {what}, cannot be said: "
+                       f"{type(exc).__name__}: {exc}") from exc
+    rules = loaded.root.get("data") if isinstance(loaded.root,
+                                                  TagCompound) else None
+    if rules is None:
+        return None, f"{shown} keeps no data"
+    if not isinstance(rules, TagCompound):
+        raise NBTError(f"{shown}'s data is no compound, so the world's "
+                       f"{rule}, which decides {what}, cannot be said")
+    value = rules.get(rule)
+    if value is None:
+        return None, f"{shown} keeps no such rule"
+    if not isinstance(value, kind):
+        noun = "int" if kind is TagInt else "byte"
+        raise NBTError(f"{shown}'s {rule} is {to_snbt(value)}, no {noun}, "
+                       f"so {what} cannot be said")
+    return int(value), None
+
+
+def _herd_rules(root, *, cramming: bool, griefing: bool) -> tuple:
+    """``(refusals, said)`` for :meth:`MachineMixin.machine`'s check 4 over
+    a circuit that pens cows (``cramming``) or lays turf (``griefing``):
+    the world's ``max_entity_cramming``, an int, and ``mob_griefing``, a
+    byte, each read by :func:`_game_rule` -- absent, the game's default
+    (24, on) is taken -- and each read named in ``said`` for
+    ``MachineResult.unjudged``. Cramming at 0 or below, which no mob is
+    ever crammed under (``LivingEntity.pushEntities`` asks it above 0),
+    and griefing off, under which a sheep's bite never turns its turf to
+    dirt (``EatBlockGoal`` skips the block write alone), are each one
+    refusal. A file or a rule that does not read raises ``NBTError``."""
+    refusals, said = [], []
+    shown = "/".join(_GAME_RULES)
+    if cramming:
+        value, absent = _game_rule(root, _CRAMMING, TagInt,
+                                   "whether its pen culls a herd")
+        if absent is not None:
+            said.append(f"the world's {_CRAMMING}: {absent}, so the game's "
+                        f"default, {_CRAMMING_DEFAULT}, is taken -- its pen "
+                        f"culls where more than {_CRAMMING_DEFAULT} mobs "
+                        f"meet, at random (LivingEntity.pushEntities), which "
+                        f"nothing here runs")
+        elif value <= 0:
+            refusals.append(f"the world's {_CRAMMING} is {value}, so no mob "
+                            f"is ever crammed (LivingEntity.pushEntities asks "
+                            f"it above 0) and its pen culls nothing")
+        else:
+            said.append(f"the world's {_CRAMMING} is {value}, read from "
+                        f"{shown} -- its pen culls where more than {value} "
+                        f"mobs meet, at random (LivingEntity.pushEntities), "
+                        f"which nothing here runs")
+    if griefing:
+        value, absent = _game_rule(root, _GRIEFING, TagByte,
+                                   "whether a sheep's bite turns its turf "
+                                   "to dirt")
+        if absent is not None:
+            said.append(f"the world's {_GRIEFING}: {absent}, so the game's "
+                        f"default, on, is taken -- a sheep's bite turns its "
+                        f"turf to dirt (EatBlockGoal), which nothing here "
+                        f"runs")
+        elif value == 0:
+            refusals.append(f"the world's {_GRIEFING} is off, so a sheep's "
+                            f"bite never turns its turf to dirt (EatBlockGoal "
+                            f"skips the block write, and the sheep still eats "
+                            f"and regrows its wool): its observer never fires "
+                            f"and nothing is shorn")
+        else:
+            said.append(f"the world's {_GRIEFING} is on, read from {shown} "
+                        f"-- a sheep's bite turns its turf to dirt "
+                        f"(EatBlockGoal), which nothing here runs")
+    return refusals, said
 
 
 def _item_count(tag) -> int:
@@ -1485,7 +1628,8 @@ class _Occupied(NamedTuple):
     and found standing, by cell, and the cells left holding a block entity
     this library does not read at its chunk's DataVersion, then the cells
     left holding what its rule lets grow there (``grows``), the harvest a
-    write never takes."""
+    write never takes, and how many animals it left standing in its pens
+    (``Circuit.pens``), the owner's stock."""
 
     writes: dict
     written: list
@@ -1498,6 +1642,7 @@ class _Occupied(NamedTuple):
     occupants_already: list
     unread: list = ()
     grown: list = ()
+    livestock: int = 0
 
 
 class MachineResult:
@@ -1568,7 +1713,15 @@ class MachineResult:
     ``unjudged`` names the ride below ``run``, ``equivalent`` and
     ``tiled``, and at every proof each chunk border the box of its water
     cells crosses -- opened as a clock's border entry is -- never a fault;
-    what its chest holds is play. For a machine with a track ``unjudged`` names each chunk border
+    what its chest holds is play. ``livestock`` counts the animals found
+    standing in its pens (``Circuit.pens``) of the kind each holds, the
+    owner's stock, each left as it stands and never held to anything; 0
+    for a circuit with none. For a circuit holding lava ``unjudged`` names
+    what a later hand does to its box, and for one with pens what its
+    animals do, and the world's ``max_entity_cramming`` for one penning
+    cows and ``mob_griefing`` for one laying turf, as read, whatever the
+    proof and never a fault. For a machine with a track ``unjudged`` names
+    each chunk border
     the track's rails cross and a cart a player logged out riding, and for
     one with a stall what its villagers offer and what comes for them,
     whatever the proof and never a fault.
@@ -1590,7 +1743,8 @@ class MachineResult:
                  "written", "already", "cleared", "removed", "proof",
                  "unjudged", "reach", "pasted", "block_entities", "entities",
                  "entities_already", "kept", "unread", "strokes", "grown",
-                 "flights", "carts", "blast", "holding", "_checks",
+                 "flights", "carts", "blast", "holding", "livestock",
+                 "_checks",
                  "_verdict_files", "_carried")
 
     def __init__(self, name, circuit, *, written=0, already=0, cleared=0,
@@ -1598,7 +1752,7 @@ class MachineResult:
                  pasted=(), block_entities=0, entities=0, entities_already=0,
                  kept=0, unread=0, checks=(), verdict_files=(), carried=(),
                  strokes=(), grown=0, flights=(), carts=(), blast=None,
-                 holding=()):
+                 holding=(), livestock=0):
         self.name = name
         self.circuit = circuit
         self.frame = circuit.frame
@@ -1624,6 +1778,7 @@ class MachineResult:
         self.carts = tuple(carts)
         self.blast = blast
         self.holding = tuple(holding)
+        self.livestock = livestock
         # The names of the checks made, in the order made, for describe().
         self._checks = tuple(checks)
         # The verdict files the Builder merged into the table the proof
@@ -1712,6 +1867,10 @@ class MachineResult:
             cells = _count(self.grown, "cell", "cells")
             lines.append(f"grown, left as they stand: {cells} holding what "
                          f"its rule lets grow there")
+        if self.livestock:
+            animals = _count(self.livestock, "animal", "animals")
+            lines.append(f"livestock, left as they stand: {animals} in its "
+                         f"pens")
         lines.append(f"proof: {self.proof}")
         if self._verdict_files:
             lines.append(f"verdicts: the shipped table and "
@@ -1774,7 +1933,10 @@ class MachineMixin:
            back; and lava or flowing water among its cells, an
            ``NBTError`` -- but a stream part's flow standing as the
            captured table (:mod:`.captured`), looked up again, gives it for
-           the part's unit and cell, which is written;
+           the part's unit and cell, which is written, and a lava source a
+           ``Part.lava`` lays, walled in by the circuit's own cells on its
+           four sides and under it (:func:`~.ecology.unwalled`), whose
+           ``("box", cell)`` need check 11 judges;
         3. the proof (:func:`~.proof.proof_of`): the layout looked up by
            its digest, turn, hand and site in the verdict table -- the
            shipped one, with any verdict file the Builder was handed merged
@@ -1804,7 +1966,15 @@ class MachineMixin:
            first and nothing then primes the charge -- the file or the key
            absent, the game's default, on, is taken and named in
            ``MachineResult.unjudged``, and a file that does not read is
-           refused, naming the cause;
+           refused, naming the cause; and, from the same file
+           (:func:`_herd_rules`), for a circuit penning cows the world's
+           ``max_entity_cramming``, stored as an int, refused at 0 or
+           below, under which no mob is crammed, and for one laying turf
+           its ``mob_griefing``, stored as a byte, refused off, under which
+           a sheep's bite never turns its turf to dirt -- each absent
+           taken as the game's default (24, on), each read named in
+           ``MachineResult.unjudged``, and a file or a rule that does not
+           read refused, naming the cause;
         5. every state one the game has, every chunk it reaches -- an
            entity's cell among them -- generated and finished, every height
            inside the world, as ``_commit`` refuses them; then, the chunks
@@ -1941,7 +2111,13 @@ class MachineMixin:
            0) is left as the stall's villager too -- an empty stall given
            its villager, two or more villagers there refused as a stall
            holding one, and anything else standing there refused by
-           name. And what would make the game
+           name. An animal standing in a pen (``placed.world_pens()``) of
+           the kind it holds, the owner's stock, is left where it stands
+           and counted (``MachineResult.livestock``); a turf's cell
+           (``Part.turf``) found dirt, the turf a sheep has bitten, is at
+           rest and laid again as grass, without ``dig=``; and a bin's cart
+           (``placed.world_bins()``) found at rest is left whatever it
+           holds, as every track's cart is. And what would make the game
            drop an item frame of it (``ItemFrame.survives``) is refused: a
            fence, a wall or a shut gate under the frame, the world's or the
            machine's own, whose collision rises into the frame's cell and
@@ -1971,7 +2147,13 @@ class MachineMixin:
             sand or a magma block, a column off its floor, and water whose
             neighborhood cannot be read, one refusal naming each by cell
             and what it becomes. A stream's water run into a cell of the
-            machine is check 9's, as any block standing there is;
+            machine is check 9's, as any block standing there is. And, only
+            where the circuit holds lava (``Part.lava``), the box round each
+            source over the whole plan laid, its volume emptied
+            (:func:`~.ecology.lava_faults`): every side of it and the cell
+            under it closed to lava, no water over, beside or under it, and
+            nothing lava lights within its reach, three across and three up
+            -- one refusal naming each fault, whatever the proof;
         12. its signals (``standing.signal_check``), each block entity and
             each entity it writes laid as it will be stored: the
             surroundings rule -- two blocks clear of every signal source
@@ -2189,6 +2371,19 @@ class MachineMixin:
                     f"its rule's")
             elif said is not None:
                 ruled.append(said)
+        # A herd: the world's max_entity_cramming for a pen of cows, and its
+        # mob_griefing for turf a sheep bites (group 14's facts 8 and 9).
+        cows = _COW in placed.pens.values()
+        turfed = any(part.kind == "turf" for part in placed.parts)
+        if cows or turfed:
+            try:
+                refusals, said = _herd_rules(self.save.path, cramming=cows,
+                                             griefing=turfed)
+            except NBTError as exc:
+                raise Refused(f"{what} cannot be written: {exc}. Nothing was "
+                              f"written", faults=[str(exc)]) from exc
+            features += refusals
+            ruled += said
         if features:
             raise Refused(f"{what} cannot be written: {_first(features)}. "
                           f"Nothing was written", faults=features)
@@ -2369,7 +2564,9 @@ class MachineMixin:
                                    beings=beings, view=view, left=left,
                                    grows=placed.world_grows(),
                                    tracked=tracked,
-                                   rearm=flown == _REARMED)
+                                   rearm=flown == _REARMED,
+                                   turfs=_turfs(placed),
+                                   penned=_penned_beings(placed, beings))
         writes = occupied.writes
         checks.append("occupancy")
         write_ops = [("set", cell, writes[cell])
@@ -2395,6 +2592,21 @@ class MachineMixin:
             self._settled_refused({**{cell: _AIR for cell in volume},
                                    **cells}, what)
             checks.append("water at rest")
+        # 11, besides, only for a plan holding lava (Part.lava): its box,
+        # over the whole plan laid with its volume emptied -- closed, dry,
+        # and nothing within its reach for fire to take -- whatever the
+        # proof. A cell check 9 left as it stands, holding what its rule
+        # lets grow there, is read as the world holds it, not as the plan's
+        # air or block, since nothing is written there.
+        boxes = [cell for need, cell in placed.world_needs()
+                 if _box_need((need, cell))]
+        if boxes:
+            standing = set(occupied.grown)
+            boxed = {**{cell: _AIR for cell in volume}, **cells}
+            self._lava_box_refused({cell: state
+                                    for cell, state in boxed.items()
+                                    if cell not in standing}, boxes, what)
+            checks.append(_BOX_CHECK)
 
         # 12. Signals over the world with the plan laid: each block entity
         # it writes as its chunk will store it, and each entity as its entity
@@ -2410,7 +2622,8 @@ class MachineMixin:
                              block_entities=rendered or None,
                              entities=planned, dimension=self.dimension,
                              spill=excused)
-        unjudged = self._signal_refused(check, found, what)
+        unjudged = self._signal_refused(check, found, what,
+                                        stocked=occupied.livestock)
         checks += list(check.judged)
 
         # 13. Motion over the world with the plan laid, as 12 reads it.
@@ -2511,6 +2724,10 @@ class MachineMixin:
         unjudged += _track_aspects(placed)
         unjudged += _water_aspects(placed, found)
         unjudged += _flood_aspects(placed, found)
+        if boxes:
+            unjudged.append(_LAVA_ASPECT)
+        if placed.pens:
+            unjudged.append(_PENS_ASPECT)
         return MachineResult(
             label, placed, written=len(occupied.written),
             already=len(occupied.already), cleared=len(occupied.cleared),
@@ -2524,7 +2741,8 @@ class MachineMixin:
             carried=_carried(contents, versions), strokes=moves.poses,
             grown=len(occupied.grown), flights=flown,
             carts=_carts_said(tracked), blast=blast,
-            holding=self._holding(placed, tracked))
+            holding=self._holding(placed, tracked),
+            livestock=occupied.livestock)
 
     # -- the checks -----------------------------------------------------------
 
@@ -2568,7 +2786,14 @@ class MachineMixin:
         water, each an ``NBTError`` -- but flowing water in a stream part's
         cell standing as the captured table gives it, looked up again for
         the part's unit and captured cell (:func:`_stream_unlaid`), which
-        is written; then one
+        is written, and a lava source in a cell its ``("box", cell)`` need
+        names, the one a ``Part.lava`` lays, walled in by the circuit's own
+        cells on its four sides and under it, each one lava cannot enter
+        (:func:`~.ecology.unwalled`), which is written once check 11 has
+        judged its box over the plan laid (:func:`~.ecology.lava_faults`)
+        -- a ``Part.lava`` the circuit leaves open, as one read off a world
+        or a schematic may be, and every other lava, the world's or a plain
+        block's, refused as before; then one
         :class:`~heaton_voxel.craft.errors.Refused` naming a destructive
         machine from a Builder no worksite made, a rail on no track -- the
         run of rails a cart of the machine stands on (``world_tracks()``),
@@ -2578,7 +2803,8 @@ class MachineMixin:
         of where it stands, but the sky over a daylight detector, the light
         a farmland crop asks and the fall under a charge a flight spends,
         which check 5 judges (:func:`_sky_faults`, :func:`_light_faults`,
-        :func:`_fall_faults`). A piston is written, and its
+        :func:`_fall_faults`), and the box round a lava source, which check
+        11 judges (:func:`~.ecology.lava_faults`). A piston is written, and its
         strokes judged at
         check 13. A block that keeps a block entity is
         written with it -- every one a circuit holds carries its part's
@@ -2595,7 +2821,26 @@ class MachineMixin:
                 f"is written only with allow_destruction=True, from a "
                 f"worksite's site.builder(), whose restore() can take it back")
         streams = _world_streams(placed)
+        # Each lava source a Part.lava of the circuit lays, by its box need:
+        # passed here and judged at check 11 (ecology.lava_faults). Any
+        # other lava is refused as before.
+        boxed = {cell for need, cell in placed.world_needs()
+                 if _box_need((need, cell))}
         for cell in order:
+            if (cell in boxed
+                    and cells[cell].canonical() == _LAVA_SOURCE):
+                open_sides = unwalled(cells, cell)
+                if not open_sides:
+                    continue
+                side, near, state = open_sides[0]
+                where = "under it" if side == "under" else f"its {side} side"
+                held = ("holds no cell of the machine" if state is None
+                        else f"holds {state}, which lava runs into")
+                raise NBTError(
+                    f"{what} cannot be written: {_fluid_unlaid(cells[cell])}"
+                    f" -- but for a Part.lava walled in by the machine's own "
+                    f"cells on its four sides and under it, and {near}, "
+                    f"{where} of the lava at {cell}, {held}")
             told = streams.get(cell)
             why = (_fluid_unlaid(cells[cell]) if told is None
                    else _stream_unlaid(cells[cell], *told))
@@ -2631,10 +2876,11 @@ class MachineMixin:
         # The sky over a daylight detector (_sky_faults), the light a
         # farmland crop asks (_light_faults) and the fall under a charge a
         # flight spends (_fall_faults, rule S) are judged at check 5, with
-        # the chunks read; any other need is not judged yet.
+        # the chunks read, and a lava source's box (ecology.lava_faults) at
+        # check 11, over the whole plan; any other need is not judged yet.
         needs = tuple(need for need in placed.needs
                       if not _sky_need(need) and not _light_need(need)
-                      and not _fall_need(need))
+                      and not _fall_need(need) and not _box_need(need))
         if needs:
             faults.append(f"it needs {', '.join(str(need) for need in needs)} "
                           f"where it stands, which nothing here judges yet")
@@ -2671,6 +2917,22 @@ class MachineMixin:
                           f"stand as laid, and water is written only as the "
                           f"game leaves it -- {_first(faults, 'cells')}. "
                           f"Nothing was written", faults=faults)
+
+    def _lava_box_refused(self, laid: dict, boxes, what: str) -> None:
+        """Refuse what :meth:`machine`'s check 11 finds of the box round
+        each lava source of a plan (``boxes``, the world cells of its
+        ``("box", cell)`` needs): :func:`~.ecology.lava_faults` over the
+        plan ``laid`` -- its cells, its volume emptied -- over the world,
+        one :class:`~heaton_voxel.craft.errors.Refused` naming each fault,
+        whatever the proof, since what lava does is no signal a verdict
+        reads. Nothing is written."""
+        view = PlanView.over(self.save, overlay=laid,
+                             dimension=self.dimension)
+        faults = lava_faults(view, boxes)
+        if faults:
+            raise Refused(f"{what} cannot be written: its lava would not "
+                          f"stay in its box -- {_first(faults)}. Nothing "
+                          f"was written", faults=faults)
 
     def _world_water_over(self, laid: dict) -> list:
         """``[(cell, fault)]`` for the world's water the game would change
@@ -2885,7 +3147,8 @@ class MachineMixin:
                    contents: dict, stood: dict, what: str, *, dig: bool,
                    overwrite: bool, occupants=None, presence=None,
                    beings=None, view=None, left=frozenset(),
-                   grows=None, tracked=(), rearm=False) -> _Occupied:
+                   grows=None, tracked=(), rearm=False, turfs=frozenset(),
+                   penned=frozenset()) -> _Occupied:
         """What stands in the machine's cells (:meth:`machine`'s check 9),
         as an :class:`_Occupied`, or one refusal naming every cell taken.
 
@@ -2954,7 +3217,16 @@ class MachineMixin:
         has played it (a lever left on: a sortie leaves both dock levers
         thrown) and keeping no block entity is written as its rule lays it,
         so the engine is laid again at rest, its levers off; the spent
-        charge's cell, empty, is written as any empty cell is."""
+        charge's cell, empty, is written as any empty cell is.
+
+        A cell of ``turfs`` (:func:`~.standing._turfs`) found dirt, the turf
+        a sheep has bitten (``parts._turf_rests``), is at rest and laid
+        again as grass, as a crop's cell found empty is planted again,
+        without ``dig=``. An entity of ``penned`` -- the ``id`` of each
+        animal standing in a pen of the kind it holds
+        (:func:`~.standing._penned_beings`), the owner's stock -- is left
+        where it stands and counted (``_Occupied.livestock``), never
+        refused."""
         grows = grows or {}
         writes: dict = {}
         written, already, cleared, kept, unread = [], [], [], [], []
@@ -3006,6 +3278,11 @@ class MachineMixin:
                 contents_written[cell] = holds
             elif found.name in grows.get(cell, ()):
                 grown.append(cell)
+            elif (cell in turfs and found.name == _BITTEN
+                  and _turf_rests(found)):
+                # Turf a sheep has bitten: at rest, and laid again as grass.
+                writes[cell] = want
+                written.append(cell)
             elif holds_fluid(found.name, found.properties):
                 faults.append(wet(cell, found))
             elif (_empty(found) or (dig and _takes(found)) or overwrite):
@@ -3090,10 +3367,15 @@ class MachineMixin:
                 continue
             carted.update(id(being) for being in crowd)
             faults.append(_stall_crowded(cell, crowd))
+        livestock = 0
         for cell in sorted(beings or {}):
             occupant = occupants.get(cell)
             for being in beings[cell]:
                 if id(being) in carted:
+                    continue
+                if id(being) in penned:
+                    # The owner's stock in its pen: left, and counted.
+                    livestock += 1
                     continue
                 if (occupant is not None and presence.get(cell) == "already"
                         and being.ident == occupant.kind):
@@ -3116,7 +3398,7 @@ class MachineMixin:
                             if presence.get(cell) == "already"]
         return _Occupied(writes, written, already, cleared, removed,
                          contents_written, kept, written_entities,
-                         already_entities, unread, sorted(grown))
+                         already_entities, unread, sorted(grown), livestock)
 
     def _border_met(self, occupants: dict) -> list:
         """:func:`_bordered` over ``occupants`` (``{cell: Occupant}``) and
@@ -3166,7 +3448,7 @@ class MachineMixin:
         return _bordered(occupants, border)
 
     @staticmethod
-    def _signal_refused(check, found, what: str) -> list:
+    def _signal_refused(check, found, what: str, stocked: int = 0) -> list:
         """Refuse what the signal check found (:meth:`machine`'s check 12),
         every fault of it in one refusal: the surroundings rule's, then the
         model's -- a cell its next update would change, a declared sink not
@@ -3178,17 +3460,31 @@ class MachineMixin:
         model's are not, so a fault's type says which it is: a piston of
         the machine's held back at rest, the rest check's
         (``standing._JammedFault``), is counted with the wiring, never as
-        a thing beside the machine. Returns the entries not judged, for
-        the result."""
+        a thing beside the machine. ``stocked`` counts the animals check
+        9 left standing in the machine's pens (``_Occupied.livestock``):
+        where they are many enough to stand among what the model reads and
+        the proof is below the game's, the refusal says that a pen laid
+        again over its stock is written on the game's verdict alone, never
+        at ``proof="static"`` -- the cramming pen's cows stand over its
+        hopper, which the item routes read as a container entity they
+        cannot judge. Returns the entries not judged, for the result."""
 
         def wiring(fault) -> bool:
             return not isinstance(fault, str)
 
         around = [fault for fault in check.faults if not wiring(fault)]
         wired = [fault for fault in check.faults if wiring(fault)]
+        stock = ""
         if found.level not in _TRUSTED:
             wired += [f"not judged, and the game has not run this layout: "
                       f"{entry}" for entry in check.unjudged]
+            if stocked and check.unjudged:
+                animals = _count(stocked, "animal", "animals")
+                stock = (f" Its pens hold {animals}, and what an animal "
+                         f"stands over or among the static check does not "
+                         f"judge, so a pen laid again over its stock is "
+                         f"written on the game's verdict alone -- at the "
+                         f"default proof=, never proof='static'.")
         if around:
             things = ("a thing beside it is" if len(around) == 1
                       else f"{len(around)} things beside it are")
@@ -3200,11 +3496,11 @@ class MachineMixin:
                 f"world is not judged yet, so a machine is written two blocks "
                 f"clear of any signal source or reader it does not own, and "
                 f"clear of what its play would power past a conductor, set "
-                f"off, melt, wake or drop -- move it, or move them.{besides} "
-                f"Nothing was written", faults=around + wired)
+                f"off, melt, wake or drop -- move it, or move them.{besides}"
+                f"{stock} Nothing was written", faults=around + wired)
         if wired:
             raise Refused(f"{what} would not be wired as its rule says -- "
-                          f"{_first(wired)}. Nothing was written",
+                          f"{_first(wired)}.{stock} Nothing was written",
                           faults=wired)
         return list(check.unjudged)
 
@@ -3565,7 +3861,15 @@ class MachineMixin:
         read it, and is said the way ``verify(at_rest=True)`` says it: one
         ``not_at_rest`` entry, ``"cut: <cell> is empty, where its rule
         plants <plant>"``, in cell order among the grown, the cell neither
-        compared nor asked for.
+        compared nor asked for. A turf's cell (``Part.turf``) found dirt,
+        the turf a sheep has bitten (``parts._turf_rests``), is at rest the
+        same way: one ``not_at_rest`` entry, ``"bitten: <cell> is dirt,
+        where its rule lays grass"``, among the grown. An animal standing
+        in a pen (``Circuit.pens``) of the kind it holds is the owner's
+        stock, never a stranger and never held to anything; a bin's cart
+        (``Circuit.bins``) holds play, compared only with ``exact``. The
+        box round each lava source is asked again (:func:`~.ecology.
+        lava_faults`), each of its faults a fault of the machine.
 
         A cart on a track is read off the whole track, by the cell its
         ``Pos`` falls in and never where in that cell: at rest -- ``Motion``
@@ -3735,6 +4039,16 @@ class MachineMixin:
                 continue
             grown.add(cell)
             said.append((cell, f"grown: {cell} holds {found}"))
+        for cell in sorted(_turfs(placed)):
+            if cell in posed:
+                continue
+            found = self._peek(cell)
+            if (found is not None and found.name == _BITTEN
+                    and _turf_rests(found)):
+                # Turf a sheep has bitten: at rest, and neither compared
+                # nor asked for, as a crop's cell after a harvest is.
+                grown.add(cell)
+                said.append((cell, _bitten_line(cell)))
         not_at_rest += [line for _, line in sorted(said)]
         in_play = bool(posed or grown)
         for cell in sorted(cells):
@@ -3797,6 +4111,8 @@ class MachineMixin:
                 view, needs, self.save.dimension(self.dimension).name)
         faults += _fall_faults(view, needs)
         faults += _burn_faults(view, _charge_cells(placed))
+        faults += lava_faults(view, [cell for need, cell in needs
+                                     if _box_need((need, cell))])
         occupants = placed.world_entities()
         for cell in sorted(occupants):
             if cell in cells:
