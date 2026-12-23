@@ -452,20 +452,21 @@ unit, each dropper fired by a tap of casing beside it from a held
 ``RepeaterClock((1, 1))`` whose wave climbs round the column 8 ticks a
 level, passing one item up a level each period into a chest at the top.
 The row names it, so :data:`ANSWERS` gains nothing for it: its row names
-its class. The row stays partly answered: its ``ItemStream`` and
-``BubbleLift`` need captured water and are tranche C's, and no entry
-answers them yet. It is built as a tiling of one unit of three levels, so
-its entry's depth is ``"F (tiled)"`` where the row keeps the plan's "F";
-its samples are the rule's :attr:`~.droppers.DropperElevator.UNITS`, 1, 2
-and 3 units cased in stone, and any other count up to
-:attr:`~.droppers.DropperElevator.MOST`, 20, is ``tiled``. Each sample's
-cases are the rule's own ``cases()``: the lift asked ``lift``, at 2 units
-alone ``restart`` beside it -- the clock stopped with items in the column
-and started again -- and at 1 unit alone its twin, unit 0's first chain
-repeater turned round, asked ``twin_scenarios()``, which fails at
-``first``. Its dust makes every case positional. Neither of its nets is
-judged by the static checks, one running through the clock's loop and the
-other through droppers, so it is written only at ``run`` or ``tiled``.
+its class. Its ``ItemStream`` and ``BubbleLift`` need captured water,
+which is tranche C's: tranche C began with the later track's group 12,
+and both are answered, below. It is built as a tiling of one unit of three
+levels, so its entry's depth is ``"F (tiled)"`` where the row keeps the
+plan's "F"; its samples are the rule's
+:attr:`~.droppers.DropperElevator.UNITS`, 1, 2 and 3 units cased in stone,
+and any other count up to :attr:`~.droppers.DropperElevator.MOST`, 20, is
+``tiled``. Each sample's cases are the rule's own ``cases()``: the lift
+asked ``lift``, at 2 units alone ``restart`` beside it -- the clock
+stopped with items in the column and started again -- and at 1 unit alone
+its twin, unit 0's first chain repeater turned round, asked
+``twin_scenarios()``, which fails at ``first``. Its dust makes every case
+positional. Neither of its nets is judged by the static checks, one
+running through the clock's loop and the other through droppers, so it is
+written only at ``run`` or ``tiled``.
 
 The same group adds ``PistonHarvester``, in the module ``harvester`` and
 the family ``harvesters``, which answers "piston over a row", whose row
@@ -601,6 +602,52 @@ destructive, so it is written only with ``allow_destruction=True`` from a
 worksite's builder, and ``proof="static"`` writes no flyer: it is written
 only at ``run`` or ``tiled``. Where its charge falls and what its blast
 reaches are rule S, a static rule the game never ran.
+
+The later track's group 12, the first of tranche C, adds ``ItemStream``,
+in the module ``streams`` and the family ``streams``, which answers "water
+streams, item elevators" for the water stream: rows of seven flows over a
+bed of casing between glass, each row a block below the one before and fed
+by one cell of falling water, from one source under a glass lid down to a
+hopper and a chest. The row names it, so :data:`ANSWERS` gains nothing for
+it: its row names its class. It is built as a tiling of one row, so its
+entry's depth is ``"F (tiled)"`` where the row keeps the plan's "F"; its
+samples are the rule's :attr:`~.streams.ItemStream.UNITS`, 1, 2 and 3
+units cased in stone, and any other count up to
+:attr:`~.streams.ItemStream.MOST`, 16, is ``tiled``. Each sample's cases
+are the rule's own ``cases()``: the stream asked ``ride``, a stack dropped
+at its inlet and counted into the chest, and at 1 unit alone its twin, the
+row's source over the well, asked ``twin_scenarios()``, which fails at
+``first``. It holds no dust and no piston, so none of its cases is
+positional. It is written at ``run`` or ``tiled`` on stone, and at
+``proof="static"`` on another bed, the ride named not judged.
+
+The same group adds ``BubbleLift``, in the module ``bubbles`` and the
+family ``bubbles``, which answers the same row for the bubble lift: a
+shaft of bubble columns over soul sand, an iron trapdoor's sill in the
+wall of its foot cell, over which a thrown stack goes in, and at its head a
+source and one flow under a glass ceiling carrying what rises onto a hopper
+into a chest.
+:data:`ANSWERS` gains nothing for it: its row names its class. It is built
+as a tiling of one shaft cell, so its entry's depth is ``"F (tiled)"``;
+its samples are the rule's :attr:`~.bubbles.BubbleLift.UNITS`, rises 3, 4
+and 5, its tiling's counts 1, 2 and 3, and any rise up to
+:attr:`~.bubbles.BubbleLift.MOST`, 48, is ``tiled``. It has no casing.
+Each sample's cases are the rule's own ``cases()``: the lift asked
+``rise``, a stack dropped in its foot cell and counted into the chest, and
+at rise 3 alone its twin, on a magma block, its columns dragging down,
+asked ``twin_scenarios()``, which fails at ``first``. None of its cases is
+positional. It is written at ``run`` at rises 3, 4 and 5 and at ``tiled``
+at any other rise up to 48, and ``proof="static"`` writes it too, the ride
+named not judged.
+
+So the row "water streams, item elevators" is answered by all three of its
+rules. The water of both is the game's: each flowing cell is a
+:meth:`~.parts.Part.stream` read from the captured table
+(:mod:`.captured`), which the family ``captures`` makes by laying each
+rule's sources alone and letting the game settle them. That family is no
+entry's: ``tools/probe_machines.py`` reaches its rules by module, never
+through the catalog, so no sample here is a capture layout and none of its
+runs is a verdict.
 
 :data:`ANSWERS` is where a written rule answers a row that writes it under
 another name: :data:`CATALOG` is the plan's text and does not move, so a
@@ -1018,6 +1065,13 @@ RULES = (
     RuleEntry("Bomber", "bomber", "bombers",
               tuple((("distance", distance),) for distance in (2, 3, 4)),
               "F (tiled)", ("TNT payloads",)),
+    RuleEntry("ItemStream", "streams", "streams",
+              tuple((("count", count), ("casing", "minecraft:stone"))
+                    for count in (1, 2, 3)), "F (tiled)",
+              ("water streams, item elevators",)),
+    RuleEntry("BubbleLift", "bubbles", "bubbles",
+              tuple((("rise", rise),) for rise in (3, 4, 5)), "F (tiled)",
+              ("water streams, item elevators",)),
 )
 
 #: A written rule's class where a row of the plan writes it under another

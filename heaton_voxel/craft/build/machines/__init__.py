@@ -35,7 +35,8 @@ its eighth, :class:`NoteSequencer`, :class:`FireworkShow` and
 station and the trading hall of its tenth, :class:`CartStation` and
 :class:`TradingHall`, and the unload station, the storage hall and the
 bomber of its eleventh, :class:`UnloadStation`, :class:`StorageHall` and
-:class:`Bomber`)
+:class:`Bomber`, and the water stream and the bubble lift of its twelfth,
+:class:`ItemStream` and :class:`BubbleLift`)
 and the proof levels -- are
 exported from here; the rest is imported from its module:
 
@@ -115,6 +116,12 @@ exported from here; the rest is imported from its module:
   empties is sorted into a chest a kind: ``StorageHall``.
 * ``bomber`` -- a flying machine that carries one charge to a fuse and
   comes home without it: ``Bomber``.
+* ``captured`` -- **generated** by ``tools/probe_machines.py --family
+  captures``: the water the game made of each water rule's sources.
+* ``streams`` -- rows of flowing water stepping down to a hopper and a
+  chest, carrying what is dropped in: ``ItemStream``.
+* ``bubbles`` -- a shaft of bubble columns over soul sand that carries
+  what is thrown in up to a chest: ``BubbleLift``.
 
 Where each design came from
 ---------------------------
@@ -619,6 +626,31 @@ Where each design came from
 |                        | the tiling; fixture                                |
 |                        | ``fixtures/machines/bombers.json``                 |
 +------------------------+----------------------------------------------------+
+| ``ItemStream``         | a channel of flowing water carrying items into a   |
+|                        | hopper is the long-standing water stream           |
+|                        | (Minecraft Wiki, item transportation tutorials),   |
+|                        | its rules the game's own (``FlowingFluid``,        |
+|                        | ``ItemEntity``, ``HopperBlockEntity``), no grid of |
+|                        | it copied; ours: the rows of seven flows stepping  |
+|                        | down a block each, the one-cell fall under every   |
+|                        | row, the source under a glass lid, the cheeks, the |
+|                        | bed's rows and the sixteen-unit limit, its water   |
+|                        | the game's own from the family ``captures``;       |
+|                        | fixture ``fixtures/machines/streams.json``         |
++------------------------+----------------------------------------------------+
+| ``BubbleLift``         | a soul sand bubble elevator for items is common    |
+|                        | knowledge of the game (Minecraft Wiki,             |
+|                        | "Tutorials/Item transportation", in words; the     |
+|                        | game's ``BubbleColumnBlock``, ``FlowingFluid``,    |
+|                        | ``ItemEntity``, ``TrapDoorBlock``), no grid of it  |
+|                        | consulted; ours: the iron trapdoor's sill a block  |
+|                        | over the ground, the glass round the soul sand,    |
+|                        | the ceiling over the head, the one flow that       |
+|                        | carries what rises onto the hopper, the tiling and |
+|                        | the limit of 48, its water the game's own from the |
+|                        | family ``captures``; fixture                       |
+|                        | ``fixtures/machines/bubbles.json``                 |
++------------------------+----------------------------------------------------+
 """
 
 from . import catalog  # noqa: F401
@@ -628,6 +660,7 @@ from .bamboo import BambooFarm  # noqa: F401
 from .bolts import PistonBolt  # noqa: F401
 from .bomber import Bomber  # noqa: F401
 from .bookkey import BookKey  # noqa: F401
+from .bubbles import BubbleLift  # noqa: F401
 from .canes import CaneFarm  # noqa: F401
 from .circuit import (HAND, LAYOUT_FORMAT, NET_KINDS, PORT_KINDS,  # noqa: F401
                       VOLUMES, Circuit, Flight, Found, Joined, Net, Port,
@@ -662,17 +695,20 @@ from .staged import VaultDoor  # noqa: F401
 from .stations import CartStation  # noqa: F401
 from .standing import played  # noqa: F401
 from .storage import StorageHall  # noqa: F401
+from .streams import ItemStream  # noqa: F401
 from .timing import DaylightClock, RepeaterClock  # noqa: F401
 from .unload import UnloadStation  # noqa: F401
 
-__all__ = ["BambooFarm", "Bomber", "BookKey", "Calculator", "CaneFarm",
+__all__ = ["BambooFarm", "Bomber", "BookKey", "BubbleLift", "Calculator",
+           "CaneFarm",
            "CartStation", "Circuit",
            "CombinationLock",
            "DaylightClock", "DropperElevator", "FireworkShow", "Flight",
            "FlyingMachine",
            "Found", "GourdFarm",
            "HAND", "HatchEntrance", "HiddenDoor", "HopperClock", "HopperRun",
-           "ItemSorter", "JebDoor", "Joined", "LAYOUT_FORMAT", "LampSwitch",
+           "ItemSorter", "ItemStream", "JebDoor", "Joined", "LAYOUT_FORMAT",
+           "LampSwitch",
            "MemoryArray",
            "NET_KINDS", "Net", "NightLights", "NoteSequencer", "ObserverTap",
            "PART_KINDS",

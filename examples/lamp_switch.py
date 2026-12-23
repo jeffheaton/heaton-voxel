@@ -233,8 +233,13 @@ def checks(b, placed, site, report, dimension) -> list:
                  for fault in found.unsupported
                  if fault.kind != "one-way door"]
     problems += [f"audit: {leak}" for leak in found.leaks]
+    # Water the machine lays moving -- a stream's flows, a lift's head
+    # flow -- is the machine working; a body that moves anywhere else is
+    # still a problem.
+    own = {cell for cell, state in placed.world_cells().items()
+           if state.name == "minecraft:water"}
     problems += [f"audit: moving water from {body.seed}"
-                 for body in found.flowing]
+                 for body in found.flowing if not body.flowing <= own]
     problems += [f"audit: stale heightmaps in chunk {chunk}"
                  for chunk in found.heightmaps]
     if site.check():

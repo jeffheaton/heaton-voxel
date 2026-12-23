@@ -535,7 +535,7 @@ of, and answers 0 there (javap 26.4; the pilot's P-bench, below).
 ### `probe_machines.py`
 
 The steward's tool: it compiles the cases, plans where every copy stands,
-runs the harness, judges every copy, holds the whole run to nine gates, and
+runs the harness, judges every copy, holds the whole run to ten gates, and
 only then writes. A fault anywhere stops the run with every other fault
 listed, and nothing is written.
 
@@ -605,86 +605,93 @@ The five rules with no game twin are `fuse_guard` (its own),
 half is in the case) and `format4_entities`. In the pilot's P-bench
 (2026-12-13, below) all 104 gave their expected verdict and gate 9 read
 `47 cases contained, 2 tripped as built`, the two `fuse_guard` and
-`escape_twin`. `--family parts` is
-`craft.build.machines.rigs`, the 146 rig cases, rigs and twins together, in
-the identity frame: the 54 of the parts that carry a signal and the 92 of
-those that hold or carry items. `--family motion` is the 50 piston rigs of
-`rigs.motion_cases()`, rigs and twins together, in the identity frame -- a
-piston and a sticky piston pushing out of each side, a line of twelve and
-of thirteen, a piston held by obsidian and by a chest, slime and honey
-carrying, a piston fed past its own cell, a jammed piston, and the four
-outcomes of a sticky piston's pull in five rigs -- each written on `Still` and
-`Snapshot`, so its poses are what gate 8 replays. No motion rig declares a
-stroke; in its place three hand tables stand beside the rigs in
-`craft.build.machines.rigs`, literals the probe holds a run to before
-anything is vendored and `tests/test_motion_runs.py` (`MotionRigTests`, `HeldReplayTests`,
-`BridgeRunTests` and their neighbors) holds the vendored records to after: `MOTION_TRAVELS`, every pose of each of the 50 and the
-travels the game must show there (gate 8); `MOTION_HELD`, the travels the
-game refuses, each with the reason and cell the model must give, asked of
-the layout as placed (gate 8); and `MOTION_TWIN_FAILS`, the step, cell and
-finding every copy of each twin must first fail at (gate 3). `--rule NAME` is a
-catalog rule's samples, all its cases in all eight turns and hands
-(`--rule LampSwitch`, `--rule HopperRun`, `--rule RetractableBridge`,
-`--rule ItemSorter`, `--rule PistonDoor`, and the core set's first group,
-`--rule ObserverTap`, `--rule NightLights`, `--rule SwitchedLights`,
-`--rule RepeaterClock`, `--rule HopperClock`, `--rule DaylightClock`, and
-its second, `--rule HatchEntrance`, `--rule HiddenDoor`, `--rule
-PistonDoor3`, `--rule CombinationLock`, and its third, `--rule
-SmelterArray`, `--rule CaneFarm`, `--rule GourdFarm`, and its fourth, `--rule
-FlyingMachine`, `--rule SevenSegment`, and the later track's fifth group,
-`--rule JebDoor`, `--rule VaultDoor`, `--rule PaintingDoor`, `--rule
-BookKey`, and its sixth, `--rule TFlipFlop`, `--rule MemoryArray`, `--rule
-Ram`, `--rule Calculator`, and its seventh, `--rule PistonElevator`,
-`--rule PistonDoor4`, `--rule PistonBolt`, and its eighth, `--rule
-NoteSequencer`, `--rule FireworkShow`, `--rule BambooFarm`, and its ninth,
-`--rule DropperElevator`, `--rule PistonHarvester`, `--rule CartStation`,
-`--rule TradingHall`), or every case
-whose rule id is
-NAME (a part or piston rig, `bench.lamp_line`,
-`lamp_switch`), `--facing` and `--mirrored` narrowing its frames;
-`--family` of a catalog family runs that family (`adders`, `amenities`,
-`bamboos`, `canes`, `bolts`, `bookkeys`, `clocks`, `displays`, `doors`, `doors3`,
-`doors4`, `droppers`, `entrances`, `flipflops`, `flyers`, `gourds`,
-`halls`, `harvesters`, `itemways`,
+`escape_twin`. `--family parts` is `craft.build.machines.rigs`, the 146
+rig cases, rigs and twins together, in the identity frame: the 54 of the
+parts that carry a signal and the 92 of those that hold or carry items.
+`--family motion` is the 50 piston rigs of `rigs.motion_cases()`, rigs and
+twins together, in the identity frame -- a piston and a sticky piston
+pushing out of each side, a line of twelve and of thirteen, a piston held
+by obsidian and by a chest, slime and honey carrying, a piston fed past
+its own cell, a jammed piston, and the four outcomes of a sticky piston's
+pull in five rigs -- each written on `Still` and `Snapshot`, so its poses
+are what gate 8 replays. No motion rig declares a stroke; in its place
+three hand tables stand beside the rigs in `craft.build.machines.rigs`,
+literals the probe holds a run to before anything is vendored and
+`tests/test_motion_runs.py` (`MotionRigTests`, `HeldReplayTests`,
+`BridgeRunTests` and their neighbors) holds the vendored records to after:
+`MOTION_TRAVELS`, every pose of each of the 50 and the travels the game
+must show there (gate 8); `MOTION_HELD`, the travels the game refuses,
+each with the reason and cell the model must give, asked of the layout as
+placed (gate 8); and `MOTION_TWIN_FAILS`, the step, cell and finding every
+copy of each twin must first fail at (gate 3). `--rule NAME` is a catalog
+rule's samples, all its cases in all eight turns and hands (`--rule
+LampSwitch`, `--rule HopperRun`, `--rule RetractableBridge`, `--rule
+ItemSorter`, `--rule PistonDoor`, and the core set's first group, `--rule
+ObserverTap`, `--rule NightLights`, `--rule SwitchedLights`, `--rule
+RepeaterClock`, `--rule HopperClock`, `--rule DaylightClock`, and its
+second, `--rule HatchEntrance`, `--rule HiddenDoor`, `--rule PistonDoor3`,
+`--rule CombinationLock`, and its third, `--rule SmelterArray`, `--rule
+CaneFarm`, `--rule GourdFarm`, and its fourth, `--rule FlyingMachine`,
+`--rule SevenSegment`, and the later track's fifth group, `--rule
+JebDoor`, `--rule VaultDoor`, `--rule PaintingDoor`, `--rule BookKey`, and
+its sixth, `--rule TFlipFlop`, `--rule MemoryArray`, `--rule Ram`, `--rule
+Calculator`, and its seventh, `--rule PistonElevator`, `--rule
+PistonDoor4`, `--rule PistonBolt`, and its eighth, `--rule NoteSequencer`,
+`--rule FireworkShow`, `--rule BambooFarm`, and its ninth, `--rule
+DropperElevator`, `--rule PistonHarvester`, `--rule CartStation`, `--rule
+TradingHall`, and its eleventh, `--rule UnloadStation`, `--rule
+StorageHall`, `--rule Bomber`, and its twelfth, `--rule ItemStream` and
+`--rule BubbleLift`), or every case whose rule id is NAME (a part or
+piston rig, `bench.lamp_line`, `lamp_switch`), `--facing` and `--mirrored`
+narrowing its frames; `--family` of a catalog family runs that family
+(`adders`, `amenities`, `bamboos`, `canes`, `bolts`, `bookkeys`, `clocks`,
+`displays`, `doors`, `doors3`, `doors4`, `droppers`, `entrances`,
+`flipflops`, `flyers`, `gourds`, `halls`, `harvesters`, `itemways`,
 `jebs`, `lifts`, `lights`, `locks`, `memories`, `notes`, `paintings`,
 `pistons`, `rams`, `sensors`, `shows`, `smelters`, `sorters`, `stations`,
-`vaults`),
-vendoring
-it alone where it is not a
-development run: it composes `proven.py` from every committed fixture with
-the family it ran, and gate 5 meets no committed record for a new family,
-so `--family doors` and `--family sorters` each wrote their own fixture and
-left the six before them byte for byte, and `--family sensors`, `--family
-lights` and `--family clocks`, in that order on 2026-11-30, theirs, leaving
-the eight before them byte for byte, and `--family entrances`, `--family
-doors3` and `--family locks`, in that order later that day, theirs,
-leaving the eleven before them byte for byte, and on 2026-12-01, once
-`--all` had run the fourteen committed families again under the driver
-the third group's growth step changed, `--family smelters`, `--family
-canes` and `--family gourds`, theirs, and `--family sorters`, which added
-the sorter's tiling keys to `sorters.json` and moved no verdict, trace or
-measure of it, each leaving every other family byte for byte, and
-`--family flyers` on 2026-12-01 and `--family displays`, finishing on
-2026-12-02, theirs, leaving the seventeen before them byte for byte, since
-the fourth group added no driver step, and on 2026-12-09 `--family
-jebs`, `--family vaults`, `--family paintings` and `--family bookkeys`,
-in that order, theirs, leaving the nineteen before them byte for byte, since
-the later track's fifth group added none either, and later that day
-`--family flipflops`, `--family memories`, `--family rams --heap 24G` and
-`--family adders --heap 24G`, in that order, theirs, leaving the
-twenty-three before them byte for byte, since the sixth group added none
-either, and on 2026-12-10, after the 26.4 rerun, `--family lifts`,
-`--family doors4` and `--family bolts`, in that order, theirs, leaving the
-twenty-seven before them byte for byte, since the seventh group added none
-either, and on 2026-12-11 `--family notes`, `--family shows` and `--family
-bamboos`, in that order, theirs, leaving the thirty before them byte for
-byte, since the eighth group added none either, and on 2026-12-14, after
-H1's `--all` had run every family under the frozen driver, `--family
-droppers` and `--family harvesters`, in that order, theirs, leaving the
-thirty-three before them byte for byte, since the ninth group used the
-driver as frozen, and on 2026-12-15 `--family stations` and `--family
-halls`, in that order, theirs, leaving the thirty-five before them byte
-for byte, since the tenth group used it as frozen too. **A driver
+`vaults`, and the later track's eleventh and twelfth groups' `bombers`,
+`bubbles`, `stores`, `streams` and `unloads`), vendoring it alone where it
+is not a development run: it composes `proven.py` from every committed
+fixture with the family it ran, and gate 5 meets no committed record for a
+new family, so `--family doors` and `--family sorters` each wrote their
+own fixture and left the six before them byte for byte, and `--family
+sensors`, `--family lights` and `--family clocks`, in that order on
+2026-11-30, theirs, leaving the eight before them byte for byte, and
+`--family entrances`, `--family doors3` and `--family locks`, in that
+order later that day, theirs, leaving the eleven before them byte for
+byte, and on 2026-12-01, once `--all` had run the fourteen committed
+families again under the driver the third group's growth step changed,
+`--family smelters`, `--family canes` and `--family gourds`, theirs, and
+`--family sorters`, which added the sorter's tiling keys to `sorters.json`
+and moved no verdict, trace or measure of it, each leaving every other
+family byte for byte, and `--family flyers` on 2026-12-01 and `--family
+displays`, finishing on 2026-12-02, theirs, leaving the seventeen before
+them byte for byte, since the fourth group added no driver step, and on
+2026-12-09 `--family jebs`, `--family vaults`, `--family paintings` and
+`--family bookkeys`, in that order, theirs, leaving the nineteen before
+them byte for byte, since the later track's fifth group added none either,
+and later that day `--family flipflops`, `--family memories`, `--family
+rams --heap 24G` and `--family adders --heap 24G`, in that order, theirs,
+leaving the twenty-three before them byte for byte, since the sixth group
+added none either, and on 2026-12-10, after the 26.4 rerun, `--family
+lifts`, `--family doors4` and `--family bolts`, in that order, theirs,
+leaving the twenty-seven before them byte for byte, since the seventh
+group added none either, and on 2026-12-11 `--family notes`, `--family
+shows` and `--family bamboos`, in that order, theirs, leaving the thirty
+before them byte for byte, since the eighth group added none either, and
+on 2026-12-14, after H1's `--all` had run every family under the frozen
+driver, `--family droppers` and `--family harvesters`, in that order,
+theirs, leaving the thirty-three before them byte for byte, since the
+ninth group used the driver as frozen, and on 2026-12-15 `--family
+stations` and `--family halls`, in that order, theirs, leaving the
+thirty-five before them byte for byte, since the tenth group used it as
+frozen too, and on 2026-12-20 `--family unloads`, `--family stores --heap
+24G` and `--family bombers --heap 24G`, in that order, theirs, leaving the
+thirty-seven before them byte for byte, and later that day `--family
+captures`, which wrote the capture fixture and `captured.py` and neither a
+family fixture nor `proven.py`, then `--family bubbles` and `--family
+streams`, theirs, leaving the forty before them byte for byte, since the
+eleventh and the twelfth groups used the driver as frozen too. **A driver
 change is vendored in that order**: `--family` cannot vendor until every
 other fixture names the driver it runs (`prelaunch_faults`), so after a
 change to `Bench.java` the committed families go first, together, by
@@ -706,12 +713,12 @@ RepeaterClock at delays (1, 1) and (4, 4), HopperClock of one and five
 items, each with its twin, and DaylightClock's `daylight_clock` (`noon`,
 `dusk`), `daylight_clock_night` (`midnight`, `dawn`) and
 `daylight_clock_twin` (`dusk`), 104 cases. A scenario sets the clock only
-as its first step (`scenario._at_rest_rule`), since a case's executions run
-staggered in one level with one clock, and a case that sets it stands in a
-batch of its own, every batch's environment putting the clock back at
+as its first step (`scenario._at_rest_rule`), since a case's executions
+run staggered in one level with one clock, and a case that sets it stands
+in a batch of its own, every batch's environment putting the clock back at
 6000: a dry run plans the `lights` family's 96 cases in 55 batches a
-launch and the `clocks` family's 104 in 44. LampSwitch's and
-HopperRun's cases are the rule, its twin and its cross (`lamp_switch_cross`,
+launch and the `clocks` family's 104 in 44. LampSwitch's and HopperRun's
+cases are the rule, its twin and its cross (`lamp_switch_cross`,
 `hopper_run_cross`: the rule on its casing's second class member, which
 must pass as the rule does), and RetractableBridge's the bridge and its
 twin, each in all eight turns and hands.
@@ -853,7 +860,8 @@ unsatisfied one fails as `<n> moving pistons and <p> scheduled ticks` at
 its last reading. A case passes when every copy of every
 execution held and their traces are one -- or several, where the case may
 differ by chance, as `deterministic_required` reads it, each state as the
-game loads it: its layout holds an entity; its scenario drops an item; a
+game loads it: its layout holds an entity; its scenario drops an item,
+outside the families of `ONE_TRACE_DROPS`; a
 dispenser holds an item or is put one; a dropper faces no container (it
 spawns its item, with a random motion); a hopper pushes into a dropper or a
 dispenser; a dropper has more than one slot filled or put
@@ -1000,6 +1008,61 @@ every property a passing case changed after its wake, less the build's own
    case is built to meet the last two. A run that judged a planned case
    ends `gate 9: <n> cases contained, <t> tripped as built`; one of the
    families before H1, which plan none, ends as it did.
+
+10. capture (the later track's twelfth group; `capture_faults`,
+   `capture_cells`, `tiled_capture`), on every case of the family
+   `captures` and no other: each case passes leaving one trace; its
+   `settled` snapshot differs from the layout as placed only in cells the
+   layout left air or laid as a source, and no cell of its margin is wet
+   -- the water left the layout -- or holds anything else than the layout
+   left there; every frame's changed cells are frame 0's, each state
+   turned by the frame; the frame-0 captures of one rule's tiles -- grouped
+   by the rule, its tiles' step and its unit's cells, never by the tiling
+   digest alone -- name one tiling digest, or the head or tail says
+   something of the count and each count is refused; the least count's
+   own copies past the first are its first, since the table keeps copy 0
+   alone; and each later count's changed cells are the least count's
+   tiled to it by the sources circuit's own `Tiles`. The run ends `gate
+   10: <n> captures, <u> units`, a unit each tiling's least count or each
+   case with no tiles, and composes the table of them (below).
+
+**The family `captures`** (`capture_cases`, `CAPTURE_RULES`) is each
+rule of `CAPTURE_RULES`, `(("streams", "ItemStream"), ("bubbles",
+"BubbleLift"))`, reached by module and never through the catalog, laid as
+its sources -- every `Part.stream` left out and every `Part.bubbles` a
+plain source, what a player lays -- by its classmethod `captures()`, each
+case asked `capture` (a `Wake` that settles and must change exactly the
+cells of water the game makes, `Snapshot("settled")`, a second `Wake` and
+`Unchanged("settled", name="rewoken")`), each to pass, in eight frames:
+the stream's sources at 1, 2 and 3 units and its twin's, and the lift's at
+rises 3, 4 and 5 and its twin's, 64 cases. It runs alone: `family_cases`
+knows the name, `--all` does not run it, and `prelaunch_faults` does not
+ask it the family fixtures' game and driver, since it composes none of
+them. It writes `fixtures/machines/captured/captures.json` (`capture_fixture_path`),
+a fixture of the family fixtures' shape in a directory of its own that
+`committed_families()` does not list -- so no capture is a verdict and
+nothing of it reaches `proven.py` -- then
+`heaton_voxel/craft/build/machines/captured.py` (`compose_captured`), both
+read back before either is written (`captured_readback_faults`), and
+digests `proven.py` and every family fixture before and after, saying
+they stood as they were. A vendoring capture run is refused before its
+launch where a rule of `CAPTURE_RULES` has no module
+(`capture_missing_faults`). Every run that compiles a rule of
+`CAPTURE_RULES` -- `--all`, `--family streams`, `--family bubbles`, their
+`--rule`s -- is refused before any launch unless the capture fixture names
+its game, driver and protocol and `captured.GAME` its game, saying to run
+`--family captures` first (`capture_reader_faults`); gate 6 counts the
+capture fixture, and gate 5 holds a rerun capture of one game to its
+committed trace. So after a game update or a driver change the order is
+`probe_contents.py`, `probe_level.py`, `--family captures`, `--all`.
+**The families `streams` and `bubbles`** are ItemStream at 1, 2 and 3
+units on stone and its one-unit twin, asked `ride`, and BubbleLift at
+rises 3, 4 and 5 and its twin, asked `rise`, 32 cases each in all eight
+turns and hands, each a tiling at counts 1, 2 and 3, none positional, one
+copy an execution. Each drops a stack, which frees every other family's
+case of one trace, and is held to one all the same
+(`ONE_TRACE_DROPS`): every development run of their cells had left one,
+and the vendoring runs did, one trace a case.
 
 Before any launch it refuses a case the protocol cannot run -- a layout
 brought in at another DataVersion than the running game's; a layout holding
@@ -1456,6 +1519,32 @@ run writes changed. The development runs wrote nothing.
 | `--family bombers --heap 24G` | 900 s | two launches of 438.0 s and 413.1 s under bounds of 3,795 s and 3,796 s, 32 batches each, one case a batch, 61,155 and 61,196 chunks, no players: 32 cases, 2,720 copies each, the bomber at 2, 3 and 4 2,720 of 2,720 in every frame, `primed` 4, `out_1` 10, `back_1` 24, 34 and 44 and `spent` 25, 35 and 45, every wake 0, and its twin at 3 0, failing at `primed`; `gate 8: 0 travels of 32 cases replayed, 64 flights, 0 still poses with none`, `gate 9: 32 cases contained, 0 tripped as built`; wrote `fixtures/machines/bombers.json` (1,754,945 bytes) and `proven.py`, then 1,297,560 bytes: 1,836 verdicts over 471 layouts, the 1,732 before the group each as it was, `PLAYED` twenty-two entries, `CLASSES` two classes and `TILINGS` twenty-three |
 | `bench_machine.py --make-cargo`, then its `--seeded` with `--vendor` | 0.68 s and 5.79 s | the world made, `finish()` leaving 55 findings not judged, the halls at classes 15 and 3; then one launch, the server 5.2 s, 4 boxes over 2 region files, 12 steps after no puts and a wait of 20 ticks, its 36 `--holds-at`, 12 `--expect`, 4 `--entity-at` and 4 `--emptied` holding; wrote `fixtures/machines/seeded/cargo.json`, 262,318 bytes, 49 events and 6 reads of each box |
 
+The later track's twelfth group's runs, on 2026-12-20, each through the
+game lock at `--version 26.4` on the frozen driver (`65a6f7373fb8`), used
+as frozen: `--family captures` first, then `--family bubbles` and
+`--family streams`, each family vendored by its own run. The steward's
+digests of the tree before and after each run found only the files that
+run writes changed; the development runs wrote nothing. The machine stood
+at loads of about 4 to 35 from other agents' work through them, and the
+first attempt at `--family streams`, at a load of about 22, came back with
+52 executions of 11 cases `bench: running on tick 0`, and its second
+launch's server exiting 52, and was refused on 76 harness faults, nothing
+written: its chunks were not ready within the driver's await (CLAUDE.md,
+"A busy machine starves a large launch"). Run again at a load of 4 to 8,
+it came back whole.
+
+| run | took | what ran |
+| --- | --- | --- |
+| `--family captures --dry-run` | -- | the plan: 64 cases in two launches of 7 batches each, 851 and 704 chunks, under bounds of 1,861 s and 1,857 s, 10 copies a case; nothing run |
+| `--family captures --quick` | 24.30 s | one launch of 22.9 s, 2 batches, 282 chunks: 64 cases, one copy each, every first wake changing exactly its cells -- the stream's 8, 16 and 24, its twin's 8, the lift's 4, 5 and 6, its twin's 4 -- and every second wake none; `gate 10: 64 captures, 4 units`; `proven.py` and 40 family fixtures standing as they were; nothing written |
+| `--family captures` | 164.46 s | two launches of 71.3 s and 90.4 s under bounds of 1,861 s and 1,857 s, 7 batches each, 851 and 704 chunks, no players: 64 cases, 10 copies of 10 each, at ten interior classes, the first wakes as above in every copy, one trace a case; `gate 10: 64 captures, 4 units`; wrote `fixtures/machines/captured/captures.json` (865,040 bytes) and `captured.py` (2,567 bytes), `proven.py` and 40 family fixtures standing as they were |
+| `--family streams --quick` | 20.99 s | one launch of 19.1 s, 1 batch, 154 chunks: 32 cases, one copy each, the stream of 1, 2 and 3 units `first` 35, 52 and 69 and `all` 539, 556 and 573 in every frame, its twin failing at `first`; nothing written |
+| `--family bubbles --quick` | 31.48 s | one launch of 29.4 s, 1 batch, 124 chunks: 32 cases, one copy each, the lift of rise 3, 4 and 5 `first` 22, 24 and 25 and `all` 526, 528 and 529 in every frame, its twin failing at `first`; nothing written |
+| `--family bubbles` | 54.09 s | two launches of 27.0 s and 25.4 s under bounds of 1,832 s and 1,829 s, 4 batches each, 379 and 283 chunks, no players: 32 cases, 10 copies each at ten interior classes, one copy an execution, the lift of rise 3, 4 and 5 10 of 10 in every frame, one trace a case, `first` 22, 24 and 25, `all` 526, 528 and 529 and `none_left` at the `all` tick, every wake 0, and its twin at 3 0, failing at `first`; wrote `fixtures/machines/bubbles.json` (490,767 bytes) and `proven.py`; run again after `streams` at 56.63 s, two launches of 27.9 s and 27.0 s, every case as before and every file already as composed, nothing written |
+| `--family streams` | 58.11 s | two launches of 28.2 s and 27.9 s under bounds of 1,835 s and 1,832 s, 4 batches each, 479 and 390 chunks, no players: 32 cases, 10 copies each at ten interior classes, the stream of 1, 2 and 3 units 10 of 10 in every frame, one trace a case, `first` 35, 52 and 69, `all` 539, 556 and 573 and `none_left` at the `all` tick, every wake 0, and its twin at 1 0, failing at `first`; wrote `fixtures/machines/streams.json` (711,583 bytes) and `proven.py`, then 1,337,578 bytes: 1,900 verdicts over 479 layouts, the 1,836 before the group each as it was, `PLAYED` twenty-two entries, `CLASSES` two classes and `TILINGS` twenty-five |
+| `bench_machine.py --make-streams`, then its `--seeded`, twice | the server 8.0 s and 6.3 s | development runs over two worlds made afresh, 0.60 s and 0.54 s each: one launch each, 4 boxes over 1 region file, 12 steps after no puts, each `spawn_abs` making its one item entity, every count, block and sameness asked holding; to scratch |
+| the same, with `--vendor` | 0.60 s and 7.88 s | the world made, `finish()` finding nothing and leaving nothing not judged; then one launch, the server 7.1 s, the same boxes and steps -- drops of 16 iron ingots, waits of 208, 248, 188 and 188 ticks and a read after each -- every count, block and sameness asked holding; wrote `fixtures/machines/seeded/streams.json`, 93,757 bytes, 37 events and 24 snapshots |
+
 ### `bench_machine.py`
 
 ```bash
@@ -1468,7 +1557,7 @@ python tools/bench_machine.py <world> --seeded --box ... [--box ...]
     [--put X Y Z ITEM COUNT [SLOT] ...]
     [--then use X Y Z | --then wait N | --then read NAME | --then time N
      | --then grow X0 Y0 Z0 X1 Y1 Z1 TICKS [X Y Z BLOCK]
-     | --then press X Y Z ...]
+     | --then press X Y Z | --then drop X Y Z ITEM COUNT ...]
     [--wait TICKS]
     [--holds X Y Z ITEM COUNT ...] [--holds-at NAME X Y Z ITEM COUNT ...]
     [--holds-between NAME X Y Z ITEM LOW HIGH ...]
@@ -1492,6 +1581,7 @@ python tools/bench_machine.py --make-shows DIR
 python tools/bench_machine.py --make-harvests DIR
 python tools/bench_machine.py --make-stalls DIR
 python tools/bench_machine.py --make-cargo DIR
+python tools/bench_machine.py --make-streams DIR
 ```
 
 The shipped verdict table holds the layouts `probe_machines.py` vendored. A
@@ -1524,7 +1614,12 @@ holds an entity whose `Pos` is not three finite numbers, since entities may
 stand there; a structure void standing in the box, a paste's
 hole and never a block of a machine; and whatever `Circuit.read` refuses,
 among it a dust that does not stand as the wire rule derives it over the box
-alone, as a box cutting through a machine leaves one. The box is read in the
+alone, as a box cutting through a machine leaves one, and, since the later
+track's twelfth group, flowing water, which it kept as found before: a
+level alone does not say which capture the game settled it in, so a
+machine holding a `Part.stream` is benched from its schematic, whose
+`Streams` names each stream's capture, never from a box. A bubble column
+in the box reads as `Part.bubbles`. The box is read in the
 dimension `--dimension` names, and with none in the one the save's player
 stands in, else the overworld, as every read of a save chooses
 (`MinecraftSave.dimension`). `--frame X Y Z FACING [--mirrored]` reads the
@@ -1765,8 +1860,18 @@ next tick every cell of it that ticks at random is ticked once a game tick,
 the growth ending `TICKS` ticks after the step, 1 to 72000, as `--then wait
 TICKS` ends -- `TICKS - 1` random ticks in all -- or sooner, in the first
 tick the cell `X Y Z` holds `BLOCK`, a whole id the game has; a growth runs
-beside the steps after it, so they wait for what it grows; then come
-`--wait` and the last reads. `--expect NAME X Y Z STATE` is a cell that must hold
+beside the steps after it, so they wait for what it grows; and `--then
+drop X Y Z ITEM COUNT` sets one item entity of `COUNT` of `ITEM` -- an
+item the game has, 1 to a stack of it, refused in words otherwise -- at
+rest at the floor center of the cell, which must lie in a `--box` (a drop
+at a cell in no box is refused before anything is run), through
+protocol 1's `spawn_abs` (`drop_step`), as a scenario's `Drop` sets one
+at a copy's cell: nothing is thrown, and the driver is asked nothing new;
+then come `--wait` and the last reads. A drop that did not make its one
+item entity (`spawn_abs`'s `uuids` and `failed`) is a fault, and so is a
+drop of `--then` that left no `spawn_abs` event at its cell, each drop
+matched to the events in order -- where the driver stopped on an error,
+that error already says why the steps after it left nothing. `--expect NAME X Y Z STATE` is a cell that must hold
 that block in the read `NAME`, each property the text names as named, and
 `--same NAME NAME X0 Y0 Z0 X1 Y1 Z1` two reads of one box that must be
 equal cell for cell, block entities and entities with them; each that
@@ -2472,19 +2577,65 @@ events and 6 reads of each box. `tests/test_bench_machine.py`'s
 and the option against canned entity reads; `tests/test_group11_runs.py`'s
 `SeededCargoTests` judges the vendored file again over the world
 `cargo_world` makes now.
+`--make-streams DIR` (`streams_world(directory)`) makes a copy of
+`fixtures/v26_4/` padded with finished air chunks as the cargo world is
+(`STREAMS_PADDING`), and writes, by `Builder.machine` at the default
+`proof=`, unturned and apart (`STREAMS_AT`), the later track's twelfth
+group's item stream of 3 units at `run` and of 5 at `tiled`, and its
+bubble lift of rise 3 at `run` and of rise 8 at `tiled`, every flow the
+captured table's and every chest and hopper empty, each machine's walk
+left out -- the walk to a stream's inlet, which is fed from above, and to
+a lift's chest, which serves the floor over it, is the hand test's. Then
+`finish()` and the save, refused as the writer refuses -- a machine
+written at another level than `STREAMS_LEVELS` names refused naming the
+family to vendor -- and for anything `finish()` finds, a finding left not
+judged among it. It prints each box, the cell each machine is fed at, its
+hopper and chest, its cells of water and bubble column, its site and its
+ticks, and the `--seeded` command that works them in place
+(`streams_command`, `streams_steps`, `streams_measures`): each machine fed
+`STREAMS_FED`, 16, iron ingots (`STREAMS_ITEM`) by `--then drop` -- a
+stream at its inlet's flow cell, the top row's first flow, and a lift in
+its foot cell -- and read its wait after the drop, a stream's `bound()`
+(`20 n + 20`) or a lift's `STREAMS_LIFT_FIRST`, 60, and a hopper's beat
+of 8 ticks for each item: the chest holding all 16 and the hopper empty
+(`--holds-at`), and every cell of water and of bubble column the state the
+world stores there (`--expect`). No sameness is asked of a box whose chest
+fills, and the last entity read, which finds every item left lying in a
+box, says that none rode short. Its `--vendor` is
+`fixtures/machines/seeded/streams.json`. `tests/test_group12_seeded.py`
+holds `--then drop`, the two drop faults, the world and its command
+against canned events, with no game; `tests/test_bench_machine.py`'s
+`StreamsUuidTests` holds the mask the vendored record is judged through,
+since each drop mints its item's UUID. `fixtures/machines/seeded/streams.json`
+was written by the command `--make-streams DIR` printed, run as printed with
+`--vendor fixtures/machines/seeded/streams.json` on 2026-12-20, over a
+world made in 0.60 s whose `finish()` found nothing: one launch through the
+game lock, the server 7.1 s and 7.88 s for the whole command, 4 boxes over
+the one region file it seeded, 12 steps after no puts, the stream of 3 at
+hash class 7 fed at its inlet's flow and read 208 ticks later, the stream
+of 5 at class 15 read 248 later, and each lift, of rise 3 at class 8 and
+of rise 8 at class 7, read 188 later, each chest holding its 16 and each
+hopper empty, every cell of water and of bubble column as stored, 93,757
+bytes, 37 events -- 4 `force_abs`, 4 `await_ticking`, 1 `player_abs`, 4
+`spawn_abs` and 24 `entities_abs` -- and 24 snapshots, `first`,
+`stream3_fed`, `stream5_fed`, `lift3_fed`, `lift8_fed` and `last` over the
+4 boxes. Two development runs before it, over worlds made afresh, held the
+same, their servers 8.0 s and 6.3 s; no two runs write the same bytes,
+since each drop mints a new UUID.
 `--make-seeded` and `--make-slices` go with no other mode, and never with a
 world argument that exists and is not empty; `--make-machines`,
 `--make-clocks`, `--make-doors`, `--make-farms`, `--make-flyers`,
 `--make-passages`, `--make-memories`, `--make-lifts`, `--make-shows`,
-`--make-harvests`, `--make-stalls` and `--make-cargo` go with nothing else
-at all, a world argument included.
+`--make-harvests`, `--make-stalls`, `--make-cargo` and `--make-streams` go
+with nothing else at all, a world argument included.
 
 **Exit** 0: every case passed, the model agrees with the game wherever it
 judges, and every case `--record` was asked for is written; a dry run that
 read and planned; seeded, nothing found; `--make-seeded`, `--make-slices`,
 `--make-machines`, `--make-clocks`, `--make-doors`, `--make-farms`,
 `--make-flyers`, `--make-passages`, `--make-memories`, `--make-lifts`, `--make-shows`,
-`--make-harvests` or `--make-stalls`, the world made. 1: a case whose verdict is not a
+`--make-harvests`, `--make-stalls`, `--make-cargo` or `--make-streams`, the
+world made. 1: a case whose verdict is not a
 pass, a disagreement (its reproduction written), a fault gate 8 found, or a
 case `--record` did not write; seeded, what `seeded_faults` found, nothing
 vendored. 2: refused, no bench file written -- before anything is run; on a
@@ -2492,7 +2643,9 @@ harness fault, which leaves nothing judged; or where `--record` refuses
 after the run, as above; `--make-seeded`, `--make-slices`,
 `--make-machines`, `--make-clocks`, `--make-doors`, `--make-farms`,
 `--make-flyers`, `--make-passages`, `--make-memories`, `--make-lifts`,
-`--make-shows`, `--make-harvests` or `--make-stalls`, a directory that is there and holds something, or a refusal while the world
+`--make-shows`, `--make-harvests`, `--make-stalls`, `--make-cargo` or
+`--make-streams`, a directory that is there and holds something, or a
+refusal while the world
 was made, the partial world named, and for `--make-machines`,
 `--make-clocks`, `--make-doors`, `--make-farms` and `--make-stalls` a world made whose
 `--seeded` command could not be printed, as above.

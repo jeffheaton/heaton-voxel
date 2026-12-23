@@ -259,7 +259,7 @@ from .layout import (CONTENTS_FORMAT, LAYOUT_FORMAT, layout_digest,
                      layout_format, layout_text, state_text)
 from .parts import (_bare, _CART_WORDS, _cell, _CONTENTS_CLASSES,
                     _entity_part, _inferred, _keeper, _rebuilt_part,
-                    _stacks_said, Part, PART_KINDS)
+                    _stacks_said, _WATER, Part, PART_KINDS)
 
 __all__ = ["Circuit", "Flight", "Found", "HAND", "Joined", "LAYOUT_FORMAT",
            "Net", "NET_KINDS", "Port", "PORT_KINDS", "Stroke", "Tiled",
@@ -371,6 +371,8 @@ _KIND_WORDS = {
     "rail": ("rail", "rails"),
     "villager": ("villager", "villagers"),
     "tnt": ("TNT", "TNT"),
+    "stream": ("stream cell", "stream cells"),
+    "bubbles": ("bubble column", "bubble columns"),
 }
 
 #: The memo entries that do not depend on where a circuit is placed, which
@@ -944,6 +946,10 @@ def _noun(part: Part, state: BlockState) -> str:
         return "dust"
     if part.kind == "water":
         return "a water source"
+    if part.kind == "stream":
+        return "flowing water"
+    if part.kind == "bubbles":
+        return "a bubble column"
     if part.kind == "note":
         return "a note block"
     if part.kind == "crop":
@@ -2058,7 +2064,12 @@ def _mirrored_part(part: Part) -> Part:
     ``on`` to and everything else of its intent -- what it holds, its
     turns, its glow, a cart's kind and items -- as it is, as the game's
     ``HangingEntity.mirror`` turns a frame's direction alone (javap,
-    26.3)."""
+    26.3). A stream, whose state no turn moves and which no state alone
+    names, is made again by its own constructor at its cell mirrored, its
+    unit and captured cell as they are."""
+    if part.kind == "stream":
+        return _rebuilt_part(part.kind, _flipped(part.at),
+                             tuple(part.intent.items()))
     if part.occupant is not None:
         intent = dict(part.intent)
         if "on" in intent:
@@ -2642,6 +2653,26 @@ def _intent_of(schematic):
     return found
 
 
+def _told_streams(meta: TagCompound) -> dict:
+    """What a circuit's ``HeatonVoxel`` compound says of its streams:
+    ``{cell: (unit, captured cell)}``, each cell in the schematic's own
+    terms. ``Streams`` is written only where a circuit holds a stream, so
+    its absence is no fault: it holds none."""
+    streams: dict = {}
+    if meta.get("Streams") is None:
+        return streams
+    for tag in _told_list(meta, "Streams", "the circuit"):
+        entry = _told_compound(tag, "a stream entry")
+        cell = _told_cell(entry.get("Pos"), "a stream cell")
+        unit = _told_text(entry, "Unit", f"stream cell {cell}")
+        spot = _told_cell(entry.get("Cell"), f"stream cell {cell}'s captured "
+                                             f"cell")
+        if cell in streams:
+            _refuse_intent(f"names a stream at {cell} twice")
+        streams[cell] = (unit, spot)
+    return streams
+
+
 def _told(meta: TagCompound) -> dict:
     """What a circuit's ``HeatonVoxel`` compound says, each field held to
     the form :meth:`Circuit.to_schematic` writes: a refusal names the field
@@ -2660,7 +2691,8 @@ def _told(meta: TagCompound) -> dict:
             "casing": [_told_cell(tag, "a casing cell")
                        for tag in _told_list(meta, "Casing", "the circuit")],
             "roles": {}, "volume": {}, "ports": [], "nets": [],
-            "strokes": [], "flights": [], "shell": False}
+            "strokes": [], "flights": [], "shell": False,
+            "streams": _told_streams(meta)}
     # Shell is written only where a circuit is shelled, so its absence is
     # no fault: it is not.
     shell = meta.get("Shell")
@@ -2984,8 +3016,46 @@ def _keeper_fault(state: BlockState, at) -> str:
             f"what one holds")
 
 
+def _flowing(state: BlockState) -> bool:
+    """Whether ``state`` is flowing water: ``minecraft:water`` at a level
+    other than 0, which no part but a stream holds."""
+    return (state.name == _WATER
+            and state.properties.get("level", "0") != "0")
+
+
+def _flow_fault(state: BlockState, at) -> str:
+    """Why flowing water read at ``at`` is refused: what made its level is
+    not in it."""
+    return (f"{at} holds {state}, flowing water: a level alone does not say "
+            f"which capture the game settled it in, so a circuit holds it "
+            f"only as Part.stream, which a schematic's intent names and a "
+            f"world's blocks do not")
+
+
+def _streamed(cell, state: BlockState, streams: dict) -> Part:
+    """The part ``state`` is at ``cell``: :meth:`Part.stream` where
+    ``streams`` -- a schematic's intent, ``{cell: (unit, captured cell)}``
+    -- names a capture for the cell, held to the state the schematic
+    holds there, and otherwise the part :func:`~.parts._inferred` makes.
+    A stream the captured table does not give, or gives another state, is
+    refused as intent its cells do not hold."""
+    told = streams.get(cell)
+    if told is None:
+        return _inferred(cell, state)
+    unit, spot = told
+    try:
+        made = Part.stream(cell, unit=unit, cell=spot)
+    except NBTError as error:
+        _refuse_intent(f"names a stream at {cell} that is none: {error}")
+    if made.cells[cell] != state:
+        _refuse_intent(f"names a stream at {cell}, captured cell {spot} of "
+                       f"unit {unit[:12]}, whose water is "
+                       f"{made.cells[cell]}, and the schematic holds {state}")
+    return made
+
+
 def _read_cells(schematic, where, local, turn, stored_in, loss: str, *,
-                voids: bool, standing) -> tuple:
+                voids: bool, standing, flows=None) -> tuple:
     """Every cell of ``schematic`` as a circuit reads it, in ``(y, z, x)``
     order: ``(found, plain, held, clear, faults)``.
 
@@ -3004,7 +3074,11 @@ def _read_cells(schematic, where, local, turn, stored_in, loss: str, *,
     none of its type (``loss`` saying what becomes of it), a block that
     keeps one standing with none stored (:func:`_keeper_fault`), what
     :func:`_block_entity_read` and the part refuse, and with ``voids`` a
-    structure void, which stands in no world's machine."""
+    structure void, which stands in no world's machine; and with ``flows``
+    -- the cells, in the circuit's terms, that may hold flowing water, as
+    a schematic's intent names its streams -- every other cell of flowing
+    water (:func:`_flow_fault`). With ``flows`` None, flowing water is not
+    asked of here."""
     found: dict = {}
     plain: dict = {}
     clear: dict = {}
@@ -3043,6 +3117,9 @@ def _read_cells(schematic, where, local, turn, stored_in, loss: str, *,
                     if tag is not None:
                         faults.append(_block_entity_read(
                             state, tag, at, *stored_in(at), loss)[1])
+                    elif (flows is not None and _flowing(turned)
+                          and cell not in flows):
+                        faults.append(_flow_fault(state, at))
                     else:
                         plain[cell] = turned
                     continue
@@ -4407,8 +4484,9 @@ class Circuit:
         to it, each casing cell's role, under ``Roles``, where any names
         one, its strokes, under ``Strokes``, where it declares one, its
         flights, under ``Flights``, where it declares one, each flight's
-        ``Spends`` where it spends a charge, and ``Shell`` where it is
-        shelled -- in the
+        ``Spends`` where it spends a charge, ``Shell`` where it is
+        shelled, and each stream's unit and captured cell, under
+        ``Streams``, where it holds one -- in the
         schematic's own terms -- a
         schematic cell ``(x, y, z)`` is local ``(offset_x + x, offset_y + y
         - 1, offset_z + z)`` -- which :meth:`from_schematic` reads back
@@ -4650,6 +4728,19 @@ class Circuit:
         # bytes.
         if self._shell:
             tag["Shell"] = TagByte(1)
+        # Each stream's capture, said only where the circuit holds one, so
+        # every other schematic keeps its bytes: a level alone does not say
+        # which capture made a cell's water, and a schematic read back
+        # without it refuses the flow.
+        streams = sorted(((put(part.at), part.intent)
+                          for part in self._parts if part.kind == "stream"),
+                         key=lambda item: _yzx(item[0]))
+        if streams:
+            tag["Streams"] = _compounds(
+                TagCompound({"Pos": TagIntArray(list(cell)),
+                             "Unit": TagString(said["unit"]),
+                             "Cell": TagIntArray(list(said["cell"]))})
+                for cell, said in streams)
         return tag
 
     @classmethod
@@ -4675,7 +4766,10 @@ class Circuit:
 
         With ``intent`` (the default), a schematic :meth:`to_schematic` wrote
         gives its intent back -- name, casing and each casing cell's role,
-        volume kinds, ports, nets, strokes and flights -- once its cells,
+        volume kinds, ports, nets, strokes, flights and each stream's
+        capture, its flowing water read as :meth:`Part.stream` only where
+        that names it and kept as found elsewhere, since a level alone does
+        not say which capture made it -- once its cells,
         size and
         offset are checked to be the ones written: a schematic turned or edited
         since keeps metadata that no longer says it, and is refused naming both
@@ -4704,7 +4798,9 @@ class Circuit:
         entities in one cell; a block entity held at a DataVersion no block
         entity was read from the game at, or an entity at one no entity was read at in its
         test server, each named; a dust that stands other than the wire
-        rule derives over the schematic's cells; and with ``intent``,
+        rule derives over the schematic's cells; a stream its intent names
+        at a cell holding no flowing water, or one the captured table does
+        not give or gives at another level; and with ``intent``,
         metadata whose layout, format, size or offset is not the
         schematic's, or that is malformed or says something its cells do
         not hold -- a name, a volume kind, a port, a net or a stroke no
@@ -4745,16 +4841,23 @@ class Circuit:
             (tag, version, stored,
              _spot(tag) or f"entry {index} of the schematic's entity list")
             for index, tag in enumerate(schematic.entities, 1))
+        meta = _intent_of(schematic) if intent else None
         found, plain, kept, clear, faults = _read_cells(
             schematic, tuple, local, lambda state: state,
             lambda at: (version, stored), _NOT_ITS_TYPE, voids=False,
             standing=standing)
         _refuse_read(faults + entity_faults, source)
+        # Every flow is read as found here; the streams its intent names
+        # are read as Part.stream only once its metadata is held to its
+        # cells below, since a schematic turned or edited after it was
+        # written is that, whatever its streams then name. The layout text
+        # is blocks alone, so a flow found and a stream read the same.
+        states = dict(plain)
         parts = _unstuck(
-            [_inferred(cell, state) for cell, state in plain.items()] + kept
+            [_inferred(cell, state) for cell, state in plain.items()]
+            + kept
             + [_entity_part(local(cell), standing[cell])
                for cell in sorted(standing, key=_yzx)])
-        meta = _intent_of(schematic) if intent else None
         taken: tuple = ()
         # What its tracks and stalls claim, of the cells it holds as air,
         # is kept clear as access.
@@ -4800,6 +4903,17 @@ class Circuit:
                          f"{', '.join(held)}: it was turned or edited after "
                          f"it was written; {_CELLS_ALONE}")
                 raise Refused(fault, faults=[fault])
+            # The streams its intent names, the one way flowing water is
+            # read as a part; any other flow is kept as found, as it always
+            # was, which the writer refuses.
+            streams = told["streams"]
+            streamed = {}
+            for cell in sorted(streams, key=_yzx):
+                if cell not in states:
+                    _refuse_intent(f"names a stream at {cell}, which holds no "
+                                   f"flowing water of the schematic")
+                streamed[cell] = _streamed(cell, states[cell], streams)
+            parts = [streamed.get(part.at, part) for part in parts]
             plain = {part.at: part for part in parts if part.kind == "block"}
             casing = set()
             for cell in told["casing"]:
@@ -4924,8 +5038,11 @@ class Circuit:
         cell; a block entity stored in a chunk at a DataVersion no block
         entity was read from the game at, or an entity in an entity chunk
         at one no entity was read at in its test server, or recording none,
-        each named; a structure void standing in the world; and a dust the
-        replay finds. A box reaching a chunk not generated or not readable
+        each named; a structure void standing in the world; flowing water,
+        since a level alone does not say which capture the game settled it
+        in, so a circuit holding a stream is read off no world (a bubble
+        column is read as :meth:`Part.bubbles`); and a dust the replay
+        finds. A box reaching a chunk not generated or not readable
         is the lower tier's ``NBTError``; one reaching entity storage that
         exists and cannot be read -- bytes that do not decode, or
         ``Entities`` that is no list of entities' compounds -- or that holds
@@ -5032,7 +5149,7 @@ class Circuit:
 
         found, plain, kept, empty, faults = _read_cells(
             schematic, at, local, frame.unstate, stored_in, _DROPPED,
-            voids=True, standing=standing)
+            voids=True, standing=standing, flows=())
         _refuse_read(faults + entity_faults, box)
         hung = []
         for (x, y, z), occupant in sorted(standing.items(),
@@ -5329,6 +5446,10 @@ class Circuit:
             word = "note block"
         elif part.kind == "crop":
             word = _bare(part.intent["plant"])
+        elif part.kind == "stream":
+            word = "flowing water"
+        elif part.kind == "bubbles":
+            word = "bubble column"
         else:
             word = part.kind
         return f"{word} at {cell}"

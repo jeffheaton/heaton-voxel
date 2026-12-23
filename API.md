@@ -4635,7 +4635,13 @@ them:
    flying machine moves itself, and with its far dock broken would fly on
    through the world) -- an `NBTError` without `allow_destruction=True` and
    refused from a Builder no worksite made; and lava or flowing water among its cells,
-   an `NBTError`. A block entity and an entity are written ("What a
+   an `NBTError` -- but, since the later track's twelfth group, a
+   `Part.stream`'s cell standing as the captured table, looked up again
+   then, gives it for the part's unit and cell, which is written; a unit or
+   cell the table no longer holds, or a text there that does not read, is
+   refused naming `python tools/probe_machines.py --version 26.4 --family
+   captures`, and any other state there as `flowing water is written only
+   as the game settled it`. A block entity and an entity are written ("What a
    machine holds, and what stands on it", below);
 3. the proof (`proof_of`, below): the layout looked up by its digest, turn,
    hand and site in the verdict table -- the generated one, with every
@@ -4751,7 +4757,23 @@ them:
    `FlyingMachine.describe()` says why (below);
 10. what the plan would leave that the game will not keep (`_audit_plan`);
 11. water the plan would let out (`_contain_plan`), but into the cells
-    `spill=` names and the volume the circuit keeps for a `flow`;
+    `spill=` names and the volume the circuit keeps for a `flow`; and,
+    only where the circuit holds a `Part.stream` or a `Part.bubbles`, its
+    water as the game leaves it at its next update: `survey.settled` over
+    the whole plan with its volume emptied, each cell it names refused by
+    cell and what it becomes -- a flow off the level its neighbors give
+    it, a source over soul sand or a magma block, a column off its floor,
+    or water whose neighborhood cannot be read -- and, since `settled`
+    judges none of the world's own water, the world's water source
+    directly over a cell the plan lays as a bubble column, soul sand or a
+    magma block, refused by that cell and naming the column it becomes
+    (`LiquidBlock.tryScheduleBubbleBlockColumn`,
+    `BubbleColumnBlock.getColumnState`; javap, 26.4), and so a world
+    bubble column of the other drag there, and a cell there that cannot be
+    read; all in one `Refused`. This half reads the whole plan, the cells
+    written and the cells already standing as the rule lays them alike, so
+    a rerun over a machine that stands, which writes nothing, is held to
+    it as the first write is;
 12. its signals, over the world with the plan laid, each block entity and
     entity it writes laid as it will be stored
     (`machines.standing.signal_check`): the surroundings rule, below; then
@@ -4978,7 +5000,7 @@ machine the session wrote again, and lists what a later write did to one.
 | `.flights` | where a flying machine's engine stood at the write (`standing.flight_poses`): `("rest", 0)`, or `(flight name, k)` for an engine found `k` cycles along a flight and left as it stands -- told apart by `k`, 0 only at rest, since a flight may be named `"rest"` -- and empty for a circuit declaring no flight; `describe()` says `flights: at rest` or `flights: the engine stands <k> blocks out along '<name>', left as it stands` |
 | `.carts` | where each track's cart stood at the write (`Circuit.tracks`), `((cell, how), ...)` in its tracks' order, `how` one of `"written"` (none was on the track, and the rule's was written at its stop, `cell`), `"left at its stop"` and `"left at its other stop"` (`cell` the stop it rests in), and empty for a circuit with no track; a cart mid-trip -- between its stops, moving, or carrying a passenger -- or two on one track refused the write |
 | `.grown` | how many cells it found holding what its rule lets grow there (`Circuit.grows`) and left as they stand: a cane over a farm's first, a fruit in a stem's sweep, an attached stem in its stem's cell; counted nowhere else, and 0 for a circuit that grows nothing |
-| `.unjudged` | `"<cell or aspect>: <why>"` for everything the static checks read and did not judge -- never empty: what a control powers inside the machine beyond its declared nets is not judged until phase 4; where it holds a hopper, a dropper or a dispenser, where items go outside its declared item nets and when a hopper moves them; where it holds an entity, what its entities do once the game loads them; where it holds a piston, what a stroke does to whatever stands in its way that is no block -- a player, a mob, a cart, an item -- and the order strokes fire in; where it holds a daylight detector, the detector's cell -- its power is the sky's -- and what the sky and the clock give it, rain and thunder reading as dusk; where it is a clock -- a loop the model finds among its cells, or a daylight detector -- each chunk border the box of its cells crosses (`it crosses the chunk border x=<16k>: ...`); where it flies, what starts each travel, each chunk border its cells and flight volume cross, and entities and a rider (check 13); each hand port nobody walks to (check 14); where it has a track, each chunk border its rails cross (`it crosses the chunk border x=<16k> along its track: ...`, opened as a clock's is, so `examples/lamp_switch.crossings` reads it) and a cart a player logged out riding, which the game saves with the player and the writer cannot see; where it has a stall, what each villager offers -- no trade is run -- and what comes for its villagers, a baby zombie through a gap a block high, a zombie siege and a raid; each of the last four whatever the proof and never a fault; and `declared nets: none` only for a circuit holding a signal source or a `power_in` port that declares no net, since one with nothing to drive a net has none to declare |
+| `.unjudged` | `"<cell or aspect>: <why>"` for everything the static checks read and did not judge -- never empty: what a control powers inside the machine beyond its declared nets is not judged until phase 4; where it holds a hopper, a dropper or a dispenser, where items go outside its declared item nets and when a hopper moves them; where it holds an entity, what its entities do once the game loads them; where it holds a piston, what a stroke does to whatever stands in its way that is no block -- a player, a mob, a cart, an item -- and the order strokes fire in; where it holds a daylight detector, the detector's cell -- its power is the sky's -- and what the sky and the clock give it, rain and thunder reading as dusk; where it is a clock -- a loop the model finds among its cells, or a daylight detector -- each chunk border the box of its cells crosses (`it crosses the chunk border x=<16k>: ...`); where it flies, what starts each travel, each chunk border its cells and flight volume cross, and entities and a rider (check 13); each hand port nobody walks to (check 14); where it has a track, each chunk border its rails cross (`it crosses the chunk border x=<16k> along its track: ...`, opened as a clock's is, so `examples/lamp_switch.crossings` reads it) and a cart a player logged out riding, which the game saves with the player and the writer cannot see; where it has a stall, what each villager offers -- no trade is run -- and what comes for its villagers, a baby zombie through a gap a block high, a zombie siege and a raid; each of the last four whatever the proof and never a fault; where it holds a `Part.stream` or a `Part.bubbles`, below `run`, `equivalent` and `tiled`, the ride -- what its water carries from where an item is put in to the hopper, and when -- and at every proof, never a fault, each chunk border the box of its water cells and of the cell over each hopper an items net starts from crosses (`it crosses the chunk border x=<16k> in its water: ...`, opened as a clock's is, so `examples/lamp_switch.crossings` reads it), since an item stops where a chunk does not tick entities; and `declared nets: none` only for a circuit holding a signal source or a `power_in` port that declares no net, since one with nothing to drive a net has none to declare |
 | `.reach` / `.pasted` | the walk to its controls and back (None where nothing was walked); the lower tier's result of each paste, in the order written |
 | `.describe()` | the result one fact a line: what was written, left and cleared, what was taken, what its blocks hold and what stands in it (`block entities written: N; entities written: M (K already standing)`, where it holds either, and a `kept as they stood: ...` line for each of `kept` and `unread` that counts any), for a circuit holding a piston how its strokes stood (`strokes: deck at rest`, `deck out, left as it stands`, or `none declared`), where it left any grown cell `grown, left as they stand: N cells holding what its rule lets grow there`, the proof and, where the Builder was handed any, the verdict files read for it (`verdicts: the shipped table and <file>`), and, for each chunk the machine's block entities stand in at another DataVersion than the verdicts' game, whether the newest game's own chunk fixer turned every case of their kinds read there into its own (`contents_facts.carried`), which says nothing of the chunk's blocks and leaves the proof as it is, the checks made, that the proof line says whether the game has run the machine, and what was not judged |
 
@@ -5229,6 +5251,16 @@ what the Builder holds, in the order handed -- which is how a guarded
 session takes one: `b = site.builder(); b.verdicts = path` -- setting None
 goes back to the shipped table, and a value refused leaves the table as it
 was. Every machine result after it names its files beside its proof line.
+The bench reads its layout off a world box (`tools/bench_machine.py <world>
+--box ...`, through `Circuit.read`) or off a schematic (`--schematic`,
+through `Circuit.from_schematic`), so since the later track's twelfth group
+a box holding flowing water is no longer read: it is refused cell by cell
+at the read, where before the group the flow was kept as found, a part of
+kind `"found"`, which the writer then refused. A machine holding a
+`Part.stream` is benched from its schematic, whose `Streams` names each
+stream's capture. The seeded
+route (`--seeded`) reads no box as a machine, so a box of a stream's water
+is seeded and judged there as any box is.
 
 The merge is frame by frame of each layout: a frame only one side holds is
 taken; a frame both hold is one verdict where the two agree on everything
@@ -5679,7 +5711,7 @@ property keyword -- `facing=`, `face=`, `axis=`, `rotation=`,
 | `Part.observer(at, *, watching)` | `minecraft:observer` facing `watching`, any of the six, `powered=false`: the game's `facing` is the side whose shape update it answers (`ObserverBlock.updateShape`), and its signal leaves by the side opposite (`getSignal`, `getDirectSignal`), the repeater's trap, so the argument is named for what it does. There is no `powered=`: one written into a chunk powered, with no tick scheduled, is never cleared -- only its own tick clears it, or `onPlace` when the game itself places one (javap 26.3), and an offline write runs neither -- so it is written unpowered, as a button is unpressed |
 | `Part.detector(at, *, inverted=False, power=0)` | `minecraft:daylight_detector`, inverted or not, at `power`, 0 to 15: what the sky and the clock give it where it stands, re-read every 20 game ticks (`DaylightDetectorBlock.tickEntity`), declared as a lamp's `lit` is. It holds the empty block entity its block keeps (`Contents.empty`), has no side to aim, and a circuit holding one needs the sky over it (`Circuit.needs`) |
 | `Part.trapdoor(at, block, *, against, top=True)` | the trapdoor `block`, always named, any whose own class is `TrapDoorBlock` -- iron, the woods and the four waxed coppers -- written shut, unpowered and dry (`open=false`, `powered=false`, `waterlogged=false`), its `facing` `OPPOSITE[against]`: `against`, one of the four sides, is the side of its cell its panel stands against once open, which is where a ladder under it hangs, since the open shape is `TrapDoorBlock.SHAPES.get(FACING)`, a panel on the side opposite `facing`, the shape a ladder of that `facing` has (javap 26.3) -- the repeater's trap again, so the argument is named for what it does and a raw `facing=` or `half=` is refused. `top` puts it flush with the top of its cell, `half=top`, and False at the bottom, `half=bottom`. There is no `open=` or `powered=`: the game sets both from the signal it reads (`TrapDoorBlock.neighborChanged`), so an open one is play. A copper trapdoor that is not waxed is refused by its own class, `WeatheringCopperTrapDoorBlock`, which is none the signal model judges and which turns each stage but the oxidized one into the next on a random tick, the refusal naming its waxed form |
-| `Part.water(at)` | still water, one source, `minecraft:water[level=0]` (`LiquidBlock.getFluidState` reads level 0 as a source; javap 26.3), in a cell of its own -- the water a cane stands beside, the water that keeps farmland moist. It has no side to aim and takes its cell alone, a raw property refused. A source flows out of its cell once the game ticks it wherever a side lets water in, so the writer holds a machine's water in by its one water check (`_contain_plan`, check 11), but into the cells `spill=` names and the volume kept for a `flow`, and refuses lava and flowing water among a machine's cells (check 2). No part writes a flow, lava or a waterlogged block |
+| `Part.water(at)` | still water, one source, `minecraft:water[level=0]` (`LiquidBlock.getFluidState` reads level 0 as a source; javap 26.3), in a cell of its own -- the water a cane stands beside, the water that keeps farmland moist. It has no side to aim and takes its cell alone, a raw property refused. A source flows out of its cell once the game ticks it wherever a side lets water in, so the writer holds a machine's water in by its one water check (`_contain_plan`, check 11), but into the cells `spill=` names and the volume kept for a `flow`, and refuses lava and flowing water among a machine's cells (check 2). No part writes lava or a waterlogged block, and flowing water only as the game settled it, `Part.stream`, below |
 | `Part.lectern(at, *, contents, reader)` | `minecraft:lectern` holding `contents`, a `Contents` -- `Contents.lectern(book, page)`, or `Contents.empty("minecraft:lectern")` for none -- its `has_book` written from them -- a comparator reads the book only where the state says it holds one (`LecternBlock.getAnalogOutputSignal`) -- and `powered=false`, its `facing` `reader`: `reader`, one of the four sides, is the side its reader stands on, which is the game's own `facing`, since a lectern placed faces the player placing it (`LecternBlock.getStateForPlacement`). Contents that are no `Contents` are a `TypeError`, another kind's or one read raw an `NBTError`. There is no `powered=`: a page turn powers a lectern and schedules the tick that clears it (`LecternBlock.signalPageChange`, `changePowered`; javap 26.3), and one stored powered with no tick scheduled is never cleared, so it is written unpowered, as an observer is |
 | `Part.bulb(at, block="minecraft:waxed_copper_bulb", *, lit=False)` | a waxed copper bulb, any of the four, its own class `CopperBulbBlock`, `lit` as declared and `powered=false`. There is no `powered=`: the game sets a bulb's `powered` to the signal that reaches it, in the same update that flips its light where the signal rises (`CopperBulbBlock.checkAndFlip`, javap 26.3), so `lit` is its rest value, the toggle's state, and the writer's rest check judges `powered`. A copper bulb that is not waxed is refused by its own class, `WeatheringCopperBulbBlock`, which no rest here judges and each stage of which but the oxidized one weathers into the next on a random tick, the refusal naming its waxed form |
 | `Part.painting(at, *, variant, on)` | a painting one block square, `variant` one of `contents.PAINTING_VARIANTS` by id or bare name, hanging in `at` on the block to its side `on`, one of the four sides, facing away from it: no block. It hangs where `HangingEntity.survives` keeps it -- nothing colliding in its cell, and the block behind it solid or a repeater or a comparator -- which the circuit holds as it holds a frame's, and the writer over the world |
@@ -5688,6 +5720,8 @@ property keyword -- `facing=`, `face=`, `axis=`, `rotation=`,
 | `Part.rail(at, joins, *, kind="plain", powered=False)` | a rail lying flat on the block below it, `joins` the two sides of its cell it joins, two of north, south, east and west in either order -- `("east", "west")` -- never a shape word; `kind` `"plain"`, `minecraft:rail`, which runs straight or turns a corner, or `"powered"`, `minecraft:powered_rail`, which runs straight alone, as the game's own shapes for it do. `powered` is a powered rail's rest value, what the rail chain gives it at rest (`redstone`'s rail families, below), and no plain rail's. Its state is complete -- `minecraft:rail[shape=east_west,waterlogged=false]` -- its intent the joins in the order its shape names them, its kind and `powered`, so two spellings of one rail are one part. It lies flat, since a slope's footing is unmodeled, and is written dry, always: a waterlogged rail's updates schedule the water, which nothing here follows, so it has no rest rule, and a circuit read back refuses one. A minecart may stand in its cell (`Part.cart`), which a circuit takes as a cart on a rail: the rail's footing is the cart's, and the cart is written 0.0625 over the rail (`Occupant.nbt(..., on_rail=True)`, below). Refused: joins that are no two different sides of the compass, `up` and `down` among them, or a shape word given for them; a powered rail turning a corner and `powered` on a plain rail; `kind` `"activator"` or `"detector"`, rails no rule here builds yet, and any other word; `powered` that is no bool (each an `NBTError`); and `waterlogged=`, `shape=` or any other keyword (`TypeError`). An activator or a detector rail handed to `Part.block` is refused, saying no rule here builds one yet and `Part.rail` lays a plain or a powered rail, and a plain or a powered one pointing at `Part.rail`. It meets the game in `CartStation`, no rig of its own |
 | `Part.villager(at, *, type="minecraft:plains")` | no block: a villager standing in `at`, of `type`, one of the seven the game gives a villager, by id or by bare name (`"taiga"`), kept in its intent as its whole id, written unemployed and holding nothing as `Occupant.villager` writes one (below), which takes the profession of the job site it reaches, which is play. A villager stands two cells tall, so a circuit keeps its cell and the cell over it clear, the second as `access`, and stands it on a block of its own whose top is full. A type the game lacks is the `NBTError` the contents value gives, since the game would read one as plains without a word; a type that is no string its `TypeError`; any other keyword, `facing=` among them, a `TypeError`. It meets the game in `TradingHall`, no rig of its own |
 | `Part.tnt(at)` | a charge, `minecraft:tnt[unstable=false]`, which has no side to aim and takes its cell alone, with no intent. A part a machine's own work takes away, as a crop is: set down beside a signal it is primed (`TntBlock.onPlace` and `neighborChanged` call `prime` and take the block away where it answered true, javap 26.4), and a primed charge is an entity, no block, so its cell found empty is the charge spent, which a flight that leaves it primed declares (`Flight.spends`, below). A circuit holding one is `destructive` whether it flies or not, and `Circuit.read` reads a TNT as this part. `unstable=` is a `TypeError` -- an unstable TNT primes when it is broken, which no rule here asks -- as is any other keyword, `facing=` among them; `Part.block` handed a TNT points here. New with the later track's eleventh group, whose `Bomber` hangs one under its engine |
+| `Part.stream(at, *, unit, cell)` | one cell of flowing water, its state the one the game settled at `cell`, an `(across, up, out)` of the captured unit `unit`, the 64-hex layout digest of a sources-only layout -- a rule's sources and walls, every flowing cell left air -- that the game was given to settle: `captured.UNITS[unit][3][cell]` (`machines.captured`, the captured table, written by `python tools/probe_machines.py --version 26.4 --family captures`), read when the part is made and never an argument, since a level alone does not say which layout of sources made it, so the level written is the game's and never worked out here. Its intent is the unit and the cell; water has no side to aim, so a stream turns and mirrors as it is, and a schematic carries its intent (`Streams`, below). Its words are `flowing water at <at>, level <n>` below level 8, `falling water at <at>` at 8 and `falling water at <at>, level <n>` above it, each with `, cell <cell> of capture <first twelve hex>`. Refused (`NBTError`): a unit that is no 64-hex digest, or one the table lacks, and a cell that is no three whole numbers, or one the unit lacks -- the last two naming the captures run -- a captured value that is no text, which only a damaged table holds, and a captured state that is a source, which is `Part.water`, a bubble column, which is `Part.bubbles`, or anything but flowing water; an argument left out, a raw property and any other keyword (`TypeError`). `Part.block` still refuses every wet state, flowing water naming this part. It meets the game in the later track's twelfth group's `ItemStream` and `BubbleLift`, no rig of its own |
+| `Part.bubbles(at, *, drag=False)` | a bubble column, `minecraft:bubble_column[drag=false]` pushing up, or `drag=true` with `drag`, dragging down, written itself, since a column's state is its floor's alone (`BubbleColumnBlock.getColumnState`, javap 26.4): soul sand under a column that pushes up, a magma block under one that drags down, or another column of its own drag. What it stands over is the rule's to lay; the part reads no floor. Read back, a column is this part by its class, `BubbleColumnBlock`, at the drag it stands at, and `Part.block` handed one points here. Refused: a `drag` that is not True or False (`NBTError`), a raw property and any other keyword (`TypeError`). It meets the game in `BubbleLift`, no rig of its own |
 
 `on=` is the block a part stands or hangs on. `handle=` is which way a lever
 or button on a floor or ceiling lies, north when left out (its block's own
@@ -5727,10 +5761,11 @@ piston, a travel in progress; a block a contents part writes, sent
 to that part by the block's own class (a hopper to `Part.hopper`, a smoker
 to `Part.furnace`); a trapped chest, whose part comes with M4; or any other,
 a block no part writes yet; a state that holds fluid, a waterlogged one
-included -- still water, a source, sent to `Part.water`, and lava, flowing
-water (which runs, and is play) and every other wet state, a waterlogged
-block or a bubble column, refused, each naming `Part.water`, the one fluid a
-circuit holds; a block a part here writes, named by the part to use -- a piston
+included -- still water, a source, sent to `Part.water`, a bubble column
+sent to `Part.bubbles`, and lava, flowing water (which runs, and is play,
+but where the game settled it in a capture, `Part.stream`) and every other
+wet state, a waterlogged block or seagrass, refused, each naming the part
+that writes water; a block a part here writes, named by the part to use -- a piston
 or a sticky piston to `Part.piston`, one with its arm out told first that a
 part writes a piston retracted, slime and honey to their parts, and an observer and a daylight detector
 to `Part.observer` and `Part.detector`, and a trapdoor to `Part.trapdoor`,
@@ -5774,12 +5809,19 @@ shape names, a powered one at the `powered` it stands at; a sloping rail,
 an activator and a detector rail are kept as found; and a waterlogged rail
 of any of the four is refused, never kept as found, since its updates
 schedule the water, which nothing here follows. A villager stored in a
-cell reads back as `Part.villager` of its type, whatever it holds.
+cell reads back as `Part.villager` of its type, whatever it holds. A
+bubble column reads back as `Part.bubbles`, by its class,
+`BubbleColumnBlock`, at the drag it stands at. Flowing water is no part's
+to infer: a level alone does not say which capture made it, so
+`Circuit.read` refuses it, and `Circuit.from_schematic` reads it as
+`Part.stream` only where the schematic's intent names its capture
+(`Streams`) and keeps it as found elsewhere.
 `PART_KINDS` is `("block", "dust", "repeater", "torch", "lever", "button",
 "plate", "lamp", "found", "hopper", "dropper", "dispenser", "chest",
 "barrel", "furnace", "comparator", "frame", "cart", "piston", "slime",
 "honey", "observer", "detector", "trapdoor", "water", "lectern", "bulb",
-"painting", "note", "crop", "rail", "villager")`, append-only. A part has `.kind`, `.at`, `.cells` (`{at: state}`,
+"painting", "note", "crop", "rail", "villager", "tnt", "stream",
+"bubbles")`, append-only. A part has `.kind`, `.at`, `.cells` (`{at: state}`,
 empty for an entity part), `.casing`, `.role` (the casing role named, None
 for `casing=True`, for no casing and for every other kind), `.intent` (as
 given and defaulted, a role kept as `intent["role"]` only where one is
@@ -6349,15 +6391,21 @@ Piston, Moves, Returns}` a stroke) only where the circuit declares one,
 `Flights` (`{Name, Port, Cycle, Step, Cycles, Carries}` a flight, each
 travel of its cycle `{Piston, Travel}`, `After` only where it starts after
 another, its step a direction laid with no origin) only where it declares
-one, and a port's `Walked` (`0b`) only where nobody walks to it, so the
-schematic of a circuit with none of them is the NBT it always was --
+one, a port's `Walked` (`0b`) only where nobody walks to it, and
+`Streams` (`{Pos, Unit, Cell}` a stream: its cell in the schematic's own
+terms, its captured unit's digest and the captured cell, in the `(y, z,
+x)` order of its cell) only where the circuit holds a `Part.stream`, so
+the schematic of a circuit with none of them is the NBT it always was --
 payload digests in `tests/test_circuit.py` hold it so, each a sha256 of
 the uncompressed NBT, since the gzip around it moves with the Python
 version that wrote it. **A flying machine keeps its flights through a
 file**, and with them `destructive` and check 13: left out, a flyer sent
 through `to_schematic` and `from_schematic` would keep its layout digest,
 and so its `run` verdict, and be written by any Builder with no flag. What
-a file cannot keep is said under `FlyingMachine`, below. **What it holds**: each
+a file cannot keep is said under `FlyingMachine`, below. **A stream keeps
+its capture through a file** the same way: its cells hold the water's level
+alone, which does not say which capture made it, so `Streams` is what reads
+it back as `Part.stream`. **What it holds**: each
 block that keeps a block entity carries its contents as the game stores
 them at `data_version` (`Contents.nbt`), and each entity is its occupant as
 the game stores it there (`Occupant.nbt`), positioned in the schematic's
@@ -6398,7 +6446,7 @@ that writes it holding that, and each entity by `Occupant.read`, as the
 entity part it is, anchored in the cell it is read to stand or hang in -- a
 frame's `block_pos`, otherwise the floor of its `Pos`. **A schematic's
 metadata does not turn with it**, so with `intent` the metadata
-is taken -- name, casing, roles, volume kinds, ports, nets, strokes, flights -- only once the cells,
+is taken -- name, casing, roles, volume kinds, ports, nets, strokes, flights and each stream's capture -- only once the cells,
 size and offset are checked to be the ones written: a schematic turned or
 edited since is refused naming both layouts, and metadata that is malformed
 or says what its cells do not hold is refused, each ending "pass
@@ -6408,7 +6456,19 @@ about its own origin keeps its digest and offset, and then its ports' faces
 are the ones before the turn.) `Found.taken` lists what of the intent came
 (`"roles"` after `"casing"`, `"strokes"` and `"flights"`), and `describe` says it; a
 role cell that is no casing cell and a role outside `casing.ROLES` are
-refused.
+refused. **Flowing water is read as a stream only where `Streams` names
+it**, and only once the metadata is held to the cells, as the rest of the
+intent is, so a schematic turned or edited since it was written is refused
+before any stream it names is read: each cell it names is `Part.stream` of
+its unit and captured cell, held to the state the schematic holds there --
+the layout text is blocks alone, so the check of the cells reads a flow and
+a stream the same -- and every other flow, and
+every flow read with `intent=False`, is kept as found, since a level alone
+does not say which capture made it -- which the writer refuses. A stream
+`Streams` names at a cell holding no flowing water, one the captured table
+does not give, or one it gives at another state than the schematic holds,
+is refused as metadata its cells do not hold. A bubble column is
+`Part.bubbles`, by its class.
 
 `Circuit.read(save, corner1, corner2, *, frame=None, name=None,
 dimension=None)` takes the machine standing in a world box (inclusive, any
@@ -6443,7 +6503,12 @@ group 10 -- one read raw, or one no part
 writes as it stands; two entities in one cell; a block entity stored at a
 DataVersion no block entity was read from the game at, or an entity at one
 no entity was read at in its test server, each named; a structure void
-standing in a world; and every dust the replay finds. A chunk the box
+standing in a world; flowing water (`minecraft:water` at a level from 1 to
+15) standing in a world, since a level alone does not say which capture the
+game settled it in, so a circuit holding a `Part.stream` is read off no
+world -- new with the later track's twelfth group: before it `read` kept a
+flow as found, which the writer then refused; and every dust the replay
+finds. A chunk the box
 reaches that is not generated, not readable or not finished is an
 `NBTError`, and so is entity storage that exists and cannot be read --
 never a box with no entities in it -- and an entity stored there whose
@@ -6458,7 +6523,7 @@ loads it -- is a fault of the replay, since a circuit reads an entity where
 it is stored. **Its stated limit**: a frame stored with its `Pos` outside
 the box and its `block_pos` inside it is not found; no writer here and no
 save of the game's makes one. A retracted piston reads as its part and
-slime and honey as theirs, a base with its arm out, an arm and a moving
+slime and honey as theirs, a bubble column as `Part.bubbles`, a base with its arm out, an arm and a moving
 piston are refused, and `read` gives no strokes and no roles: a circuit
 read off a world cannot know what its pistons were meant to move.
 
@@ -6591,8 +6656,8 @@ and bamboo", below). The later track's ninth group adds two, each in a
 family of its own, every sample on `minecraft:stone`:
 `RuleEntry("DropperElevator", "droppers", "droppers", ...)`, its samples
 counts 1, 2 and 3, at depth `F (tiled)`, `("water streams, item
-elevators",)`, a row it answers for the item elevator alone, its
-`ItemStream` and `BubbleLift` tranche C's; and
+elevators",)`, a row it answered for the item elevator alone until its
+`ItemStream` and `BubbleLift` came with the twelfth group; and
 `RuleEntry("PistonHarvester", "harvester", "harvesters", ...)`, its samples
 counts 1, 2, 3 and 14, at depth `F (tiled)`, `("piston over a row",)`
 ("Up, and across a row", below). Both rows name their class, so `ANSWERS`
@@ -6615,7 +6680,16 @@ unloading station",)`; and `RuleEntry("Bomber", "bomber", "bombers",
 ((("distance", 2),), (("distance", 3),), (("distance", 4),)), "F
 (tiled)", ("TNT payloads",))`, distances 2, 3 and 4, with no casing
 ("Unload, store, and the bomber", below). Every row names its class, so
-`ANSWERS` gains nothing. `RULES` holds forty-one entries. `rule_class(entry)` and
+`ANSWERS` gains nothing. The later track's twelfth group adds two, each in
+a family of its own, under the row `DropperElevator` answers too, `("water
+streams, item elevators",)`, which names all three, so `ANSWERS` gains
+nothing: `RuleEntry("ItemStream", "streams", "streams", ...)`, its samples
+counts 1, 2 and 3 on `minecraft:stone`, at depth `F (tiled)`; and
+`RuleEntry("BubbleLift", "bubbles", "bubbles", ((("rise", 3),), (("rise",
+4),), (("rise", 5),)), "F (tiled)", ("water streams, item elevators",))`,
+with no casing ("Streams and bubble lifts", below). The family `captures`
+is no entry's: the probe reaches its rules by module, so no sample is a
+capture layout. `RULES` holds forty-three entries. `rule_class(entry)` and
 `samples(entry)` reach a rule's module only when asked. A value among a
 sample's keyword arguments may be an `Own(name)`, a value its rule holds
 as a class attribute -- `("tune", Own("SAMPLE"))` builds the sample with
@@ -11589,7 +11663,7 @@ residues, 2,720 copies a case, and a site at any other residue is
 
 `DropperElevator(count, *, casing="minecraft:stone")`, the item elevator of
 "water streams, item elevators" (its `ItemStream` and `BubbleLift` are
-tranche C's, and the row stays partly answered): a column of `3 count`
+the twelfth group's, below): a column of `3 count`
 droppers firing up into a chest, `count` units of three levels, 1 to 20
 (`MOST`, sixty levels: a choice, since its arithmetic has no limit), fed by
 a held `RepeaterClock((1, 1))` moved ten blocks west of the column, its
@@ -12635,6 +12709,383 @@ writer's refusal names. The first draft of the example named the bare
 box's class there, beside a proof line naming the shell's; it names the
 shell's in both now.
 
+### Streams and bubble lifts: the later track's twelfth group
+
+The first group of tranche C, water. Two rules, two families: `ItemStream`
+(`machines/streams.py`, family `streams`,
+`fixtures/machines/streams.json`) and `BubbleLift` (`machines/bubbles.py`,
+family `bubbles`, `fixtures/machines/bubbles.json`), each exported from
+`machines` as well as its module, and the groundwork every water rule
+after them stands on: the family `captures` and the table it writes,
+`machines/captured.py` (below); `Part.stream` and `Part.bubbles` (above,
+under the parts), with a bubble column read back as its part and flowing
+water read as a stream only where a schematic's `Streams` names its
+capture (under `Circuit.read` and the schematics); the writer's
+flowing-water refusal lifted for a stream's captured cells alone, and
+`survey.settled` asked of every plan holding either part (check 11, under
+the writer); and `--then drop` and `--make-streams` for the seeded run
+("In place: the streams' world", below). Built on the driver H1 froze,
+used as frozen: nothing here asks it a new step, so `--family captures`,
+then `--family bubbles` and `--family streams`, each run on 2026-12-20 by
+`python tools/probe_machines.py --version 26.4 --family <family>`, left
+the forty committed families byte for byte. Each rule is a value in
+`ItemSorter`'s mold -- `circuit()`, `twin()`, `scenarios()`, `cases()`,
+`at(x, y, z)` and `turned(frame)` -- immutable and hashable, with
+`describe()` and `use()`, and each adds `sources()`, `twin_sources()`,
+`unit()` and the classmethod `captures()` for the capture.
+
+```python
+from heaton_voxel.craft.build.machines import BubbleLift, ItemStream
+
+ItemStream(3)                             # 1, 2, 3 run on stone; 4 to 16 tiled
+ItemStream(3, casing="minecraft:andesite")  # written at proof="static"
+ItemStream(17)                            # NBTError: past 16, lay two
+BubbleLift(3)                             # rises 3, 4, 5 run; 6 to 48 tiled
+BubbleLift(2)                             # NBTError: a rise of 3 to 48
+ItemStream.captures()                     # what --family captures lays
+```
+
+Neither holds dust or a piston, so each case ran one copy an execution,
+two launches of five repeats, 10 copies, at ten interior classes, and a
+verdict of either covers every site. Every rule case held in all 10 copies
+of each of its eight frames, one trace a case, its wake changing nothing,
+and each twin failed in every copy at `first`. **One trace a case is
+required of both families though their scenarios drop**
+(`probe_machines.ONE_TRACE_DROPS`): a `Drop` frees every other family's
+case of it, and these two were held to it because every judged case of
+the design's development runs had left one trace; the vendoring runs left
+one trace a case too, so neither family was taken out of the set, which a
+family leaving two would be.
+
+#### `ItemStream`
+
+`ItemStream(count=1, *, casing="minecraft:stone")`, the stream of the
+catalog's "water streams, item elevators": a channel one wide between
+glass, stepping down from one source to a hopper and a chest. `count` is
+1 to 16 units (`MOST`, a choice; `UNITS`, `(1, 2, 3)`, are what the game
+ran); `casing` the bed the water runs over, every cell of it. Local
+`(across, up, out)`, designed facing south, `up=0` the feet cell and
+nothing written in the floor course; rows `r = 0 .. n - 1` counted up from
+the chest:
+
+| cells | part |
+| --- | --- |
+| `(0, 0, 0)` (`HOPPER`); `(0, 0, 1)` (`CHEST`) | a hopper into south; a chest, its front south |
+| `(7r, 1 + r, 0)` | the fall under row `r`, falling water (`Part.stream`) |
+| `(7r + 7 - L, 2 + r, 0)`, `L` 1 to 7 | row `r`'s flow of level `L` (`Part.stream`) |
+| `(7r + 1 .. 7r + 7, 1 + r, 0)` | row `r`'s bed, the casing, role `course` |
+| out -1 and 1 of every water cell | glass walls |
+| `(7r - 1, 2 + r, -1)`, `(7r - 1, 2 + r, 1)` | row `r`'s cheeks, glass |
+| `(-1, 1, 0)`, `(-1, 2, 0)` | the end walls, glass |
+| `(7n, 1 + n, 0)` (`source`) | the source (`Part.water`), walled both sides |
+| `(7n + 1, 1 + n, 0)`; `(7n, 2 + n, 0)` | its back wall and its lid, glass |
+
+`33 n + 9` blocks in a box `7n + 3` by `n + 3` by 3, its low corner at the
+hopper's level. The fall under row `r + 1` stands at row `r`'s level and
+feeds its level-1 flow; the fall under row 0 is the well over the hopper.
+Past each row's level-7 flow is open air over the row below, the open
+joint, with a cheek of glass either side of it; row 0's cheeks stand
+beside the end wall touching no water, so that every unit is the same
+cells. **Tiles**: step `STEP`, `(7, 1, 0)`, the unit row 0's eight water
+cells, the cells kept clear over its flows, its bed, walls and cheeks;
+the head the hopper, the chest and the end walls; the tail the source,
+its walls and lid. **Volume**: `clear` the cell over every flow, so
+nothing roofs the channel or closes a joint. **Ports**: `in`, `item_in`,
+at the top row's first flow (`first_flow`, `(7n - 1, 1 + n, 0)`), met
+from above; `chest`, a hand port, stood at `STAND`, `(0, -1, 2)`. **Net**:
+`catch`, items, the hopper to the chest, judged statically. No stroke and
+no signal. `inlet` is the open cell over `first_flow`, `count + 2` over the
+ground, and `water` every cell of flowing water with its level.
+
+**Its water is the game's.** Every flow and fall is a `Part.stream`
+naming the captured unit `ItemStream.unit()` -- the layout digest of
+`ItemStream(1).sources()` on stone -- and its cell there, row `r`'s parts
+standing `r` steps on whatever the bed, so a level is never worked out
+here. Until the table holds the unit, `circuit()` and `twin()` are refused
+naming the capture run; `sources()` and `captures()` need no table.
+
+**The bed** is kept as `HopperRun` keeps its floor (`casing.keep(...,
+"course", ...)`, which refuses ice, frosted ice, a sponge and whatever
+falls) and then held to five rows of the rule's own, each refused in its
+own words: a block of either bubble column tag (soul sand, the magma
+block), which turns the source standing on the bed into a column; a
+collision that does not close every face (mud), which water passes; a
+`waterlogged` property (a waxed copper grate, mangrove roots); blue ice,
+beside which 26.4 turns water to brittle ice, closing the fall beside the
+bed's first cell; and brittle ice, which cracks under whatever stands on
+it (`BrittleIceBlock.stepOn`). Stone, andesite, smooth stone, stone
+bricks, planks and glass carry it.
+
+**The inlet is high, so a stream is fed from above.** Its walls' tops
+stand 3 up at the chest's end and higher further on, and nothing thrown
+from the ground clears them: a dropper or a floor at the inlet's level,
+or anything dropped into the open channel from over it, feeds it. Never a
+hopper: one facing an open cell ejects nothing
+(`HopperBlockEntity.ejectItems`, javap 26.4), and the inlet is kept clear.
+`describe()` and `use()` say so.
+
+**The twin** (`twin()`, count 1) is the row's source over the well,
+`(0, 2, 0)`, lidded, its levels 1 to 7 running back up to the top, a
+capture of its own (`twin_sources()`, `twin_unit()`): contained and
+settled, so no static check refuses it, and nothing reaches the chest.
+
+**Scenario `ride`**: `Snapshot("rest")`, `Wake()`, `Unchanged("rest",
+name="at_rest")`; a `Drop` of 64 iron ingots (`stock.SORTED_FIRST`) at
+`first_flow`; the chest holding 1 within `first` (`first`) and 64 within
+`first + 504` (`all`), 63 hopper beats behind; the hopper empty; nothing
+lying in the box grown by one (`none_left`); and `Unchanged("rest",
+name="water_as_it_was")`. The game gave `first` 35, 52 and 69 and `all`
+539, 556 and 573 at 1, 2 and 3 units, in every copy of every frame
+(`arithmetic()`, `measures()`). Past three, `bound()`, `20 n + 20` ticks
+to the first, is a wait and never a pinned tick. **Proof**: `run` at 1, 2
+and 3 on stone, `tiled` at 4 to 16, and `proof="static"` for another bed,
+the ride named not judged. The hopper and the chest are written empty,
+and what the chest holds afterwards is play.
+
+#### `BubbleLift`
+
+`BubbleLift(rise)`, the bubble lift of the same row: soul sand standing on
+the floor, `rise` cells of bubble column over it in a glass shaft, an iron
+trapdoor's sill one block over the ground for an inlet, and at the head a
+source and one flow under a glass ceiling pushing what rises onto a dry
+cell over a hopper into a chest. `rise` is how far over the ground the
+chest stands and the count of the shaft's cells, 3 to 48 (`LEAST`, `MOST`,
+48 a choice; `UNITS`, `(3, 4, 5)`, what the game ran). No casing
+(`casing` is None): every block is the mechanism's.
+
+| cells | part |
+| --- | --- |
+| `(0, 0, 0)` (`SOUL`) | soul sand |
+| `(-1, 0, 0)`, `(1, 0, 0)`, `(0, 0, -1)`, `(0, 0, 1)` | glass, the pedestal |
+| `(0, 1 .. rise, 0)`, the foot `FOOT`, `(0, 1, 0)` | the shaft (`Part.bubbles`, `drag=False`) |
+| the four sides of each shaft cell, but the two below | glass |
+| `(0, 1, -1)` (`SILL`) | `Part.trapdoor(iron, against="south", top=False)`, the sill |
+| `(1, rise, 0)`; `(1, rise, 1)` | a hopper into south; a chest, its front south |
+| `(-1, rise + 1, 0)`; `(0, rise + 1, 0)` (`flow`) | a water source (`Part.water`); the head's flow (`Part.stream`) |
+| `(-2, rise + 1, 0)`, `(2, rise + 1, 0)` | glass, the head's ends |
+| `(-1 .. 1, rise + 1, -1)`, `(-1 .. 1, rise + 1, 1)`; `(-1 .. 1, rise + 2, 0)` | glass, its sides; its ceiling |
+
+`5 rise + 19` blocks in a box 5 by `rise + 3` by 4, its low corner the
+soul sand's level. **Why it works**: water over soul sand is a column,
+and a column with water or a collision over it pushes what is in it up,
+at most 0.7 a block a tick (`BubbleColumnBlock.entityInside`,
+`onInsideBubbleColumn`), while one with open air over it does otherwise
+(`onAboveBubbleColumn`): so the head stands under a glass ceiling, and in
+a development run of rise 3 an open head took 45 ticks to the first item
+in the chest where the ceiling took 22. The head's flow, with
+water under it, goes down and never sideways (`FlowingFluid.spread`), so
+the dry cell over the hopper stays dry, and a trapdoor takes only a
+source, which one source beside it never makes, so the sill stays dry
+(`SimpleWaterloggedBlock.canPlaceLiquid`). **Its water**: each shaft cell
+is a `Part.bubbles`, whose state is its floor's alone, and the head's flow
+a `Part.stream` of `BubbleLift.unit()`, the layout digest of
+`BubbleLift(3).sources()` -- the lift as a player lays it, every shaft
+cell a plain source and the flow left out. **Volume**: `clear` the dry
+cell and `BEFORE_SILL`, `(0, 1, -2)`, which a throw comes through.
+**Ports**: `in`, `item_in`, on the sill's cell, met from the north --
+not on the foot cell, every side of which is a cell of the circuit, and a
+port facing into its own circuit is refused as the circuit is made --
+and `chest`, a hand port with `walked=False`, since the chest stands
+`rise` over the floor the lift stands on and serves the floor above.
+**Net** `catch`, the hopper to the chest. **Tiles**: step `(0, 1, 0)`,
+`rise - 2` copies of the shaft cell at up 2 and its four walls; the head
+the soul sand, the pedestal, the foot, its three walls, the sill and the
+cell before it; the tail the top shaft cell, its walls, the hopper, the
+chest and the head row; rises 3, 4 and 5 are counts 1, 2 and 3.
+
+**Throwing in.** A stack is thrown from the floor the lift stands on,
+standing at the trapdoor -- on `THROW_STAND`, `(0, -1, -2)`, the floor
+block before the sill -- facing it, level or a little up. A thrown stack
+leaves the hand 1.32 over the thrower's feet, 0.3 along the look and 0.1
+up (`LivingEntity.createItemStackToDrop`, javap 26.4), so an opening whose
+floor is at the thrower's feet lies under its path, and one a block up in
+it: in the design review's development run none of ten throws at five
+pitches went in over a sill at the thrower's feet, and all six of three
+throws over the sill a block up, as did both executions of each of three
+thrown stacks of 16 in the design's last round. An item that stops on the
+sill may stay there: one set on the sill reached the chest in one of four
+executions. `describe()` and
+`use()` say to pick it up and throw it again. That a thrown stack goes in
+is those runs' and the owner's hand test: a spawn's `Motion` does not turn
+with a frame, so no step of a rule's scenario throws.
+
+**The twin** (`twin()`, rise 3) stands on a magma block, its columns
+dragging down, a capture of its own (`BubbleLift.unit(twin=True)`):
+nothing reaches the chest. **Scenario `rise`**: as `ride`, but its `Drop`
+of 64 names the foot cell by cell, never the port, since a drop at the
+port's cell is a drop on the sill. The game gave `first` 22, 24 and 25
+and `all` 526, 528 and 529 at rises 3, 4 and 5 in every copy of every
+frame (`arithmetic()`); at any other rise `bound()` is `2 rise + 16`, a
+wait above every rise the design's development runs gave (25, 27 and 32
+at 5, 6 and 10). **Proof**: `run` at rises 3, 4 and 5, `tiled` at 6 to
+48, and `proof="static"` writes it too, the ride named not judged.
+
+#### Captured water: the family `captures`
+
+A flow's level alone does not say which layout of sources made it, so no
+level is worked out here: the game is given each rule's sources and its
+answer is kept. **The contract** a rule makes to be captured is a
+classmethod `captures()` giving `(case id, sources circuit, scenarios,
+expect)`, the rule named in `probe_machines.CAPTURE_RULES` by module and
+class, `(("streams", "ItemStream"), ("bubbles", "BubbleLift"))`, and so
+reached without the catalog: the capture runs before any rule reading the
+table can build. A sources circuit is the rule with every `Part.stream`
+left out, its cell a `flow` of the volume, and every `Part.bubbles` a
+`Part.water`: what a player lays. It names nothing captured, so it builds
+with any table, the empty one included. Its scenario, `capture`, is
+`Wake(settle=S, changes=N)`, `Snapshot("settled")`, `Wake(settle=40)` and
+`Unchanged("settled", name="rewoken")`: the game makes exactly `N` cells
+of water, and what it made is at rest. A stream of `n` units makes `8 n`
+cells, the last at tick `40 n`, settled over `S = 40 n + 20`; a lift of
+rise `c` makes `c + 1`, every column at tick 20 and the head's flow at 5,
+settled over 40. The cases: the stream's sources at 1, 2 and 3 units and
+its twin's (`item_stream_<n>_sources`, `item_stream_1_twin_sources`), and
+the lift's at rises 3, 4 and 5 and its twin's (`bubble_lift_<rise>_capture`,
+`bubble_lift_3_twin_capture`), each in eight frames, each to pass: 64.
+
+**Gate 10**, on every case of the family: it passes leaving one trace;
+its `settled` snapshot differs from the layout as placed only in cells
+the layout left air or laid as a source, and no cell of its margin is
+wet; every frame's water is frame 0's turned; and the frame-0 captures of
+one rule's tiles -- one step, one unit -- name one tiling digest, the
+least count's own copies past the first are its first, and each count's
+water is the least count's tiled to it by the sources circuit's own
+`Tiles` (`capture_faults`, `tiled_capture`). A run ends `gate 10: <n>
+captures, <u> units`.
+
+**What it writes, and where.** `fixtures/machines/captured/captures.json`,
+a fixture of the family fixtures' shape in a directory of its own, then
+`heaton_voxel/craft/build/machines/captured.py` (`compose_captured`), each
+read back before either is written. The tool's `committed_families()` and
+the tests' `shipped_families()` list the `.json` files of
+`fixtures/machines/` itself, so neither sees the capture: **no capture
+layout is a verdict** -- a sources layout that passes its capture is by
+that pass not at rest -- nothing of it reaches `proven.py`, and a capture
+run composes no family fixture, never calls the composer of `proven.py`,
+and says that `proven.py` and every family fixture stood as they were.
+`captured.py` is data and a leaf, generated and never edited:
+
+```python
+GAME = "26.4"
+UNITS = {
+    "<64 hex>": ("ItemStream", (7, 1, 0), (1, 2, 3),
+                 {(0, 1, 0): "minecraft:water[level=8]", ...}),
+}
+```
+
+`UNITS[digest]` is `(rule, step, counts, {cell: state text})`: the rule's
+class name, its sources circuit's tiles' step (None where it declares
+none), the counts its captures were settled at, and every cell the water
+changed at the least of them, in the rule's own cells. It holds four
+units: the stream's, eight cells at step `(7, 1, 0)` at counts 1, 2 and 3
+-- its fall at level 8 and its flows 7 down to 1 -- and its twin's, eight
+with no tiles; the lift's at step `(0, 1, 0)` at counts 1, 2 and 3, and
+its twin's, each four cells, the three columns of rise 3 (`drag=false`,
+the twin's `drag=true`) and the head's flow at level 1. A lift's parts
+name the unit's flow cell alone, since its columns are `Part.bubbles`.
+
+**The order after a game update or a driver change.** `--family
+captures` runs alone and first: `--all` does not run it, and it is not
+asked the family fixtures' game and driver before its launch, since it
+composes none of them. Every run that compiles a rule of `CAPTURE_RULES`
+-- `--all`, `--family streams`, `--family bubbles`, their `--rule`s -- is
+refused before any launch unless the capture fixture names its game,
+driver and protocol and `captured.GAME` its game, in words that say to
+run `--family captures` first (`capture_reader_faults`); a vendoring
+capture run is refused before its launch where a rule of `CAPTURE_RULES`
+has no module, since it composes the table whole. Gate 6 counts the
+capture fixture among those that name one game, driver and protocol, and
+gate 5 holds a rerun capture of one game to its committed trace. So the
+order is `probe_contents.py`, `probe_level.py`, `--family captures`,
+`--all`; between the last two the tests that hold a stream's records to
+its layouts are red, as every pin is until `--all`.
+
+**The run that wrote it**, on 2026-12-20 through the game lock, at a load
+of 17 to 31: two launches of 71.3 s and 90.4 s, 7 batches each, 851 and
+704 chunks, no players, 164.46 s for the whole command; 64 cases, 10
+copies of 10 each, each first wake changing exactly its `N` cells -- 8,
+16 and 24 for the stream, 8 for its twin, 4, 5 and 6 for the lift and 4
+for its twin -- and each second wake none; `gate 10: 64 captures, 4
+units`; `fixtures/machines/captured/captures.json`, 865,040 bytes, and
+`captured.py`, 2,567 bytes, written, and `proven.py` and the forty family
+fixtures standing as they were. Each settled state is the rule's own laid
+water cell for cell (`tests/test_group12_runs.py`'s `CaptureTests`).
+**What `survey.settled` says of the sources**: a lift's sources are
+unsettled at the foot, the source over the soul sand becoming a column,
+while a stream's are settled -- its one source is a source, and `settled`
+asks only of the water a plan lays -- and `survey.contained` finds that
+source running into the air its flows will fill (`SettledTests`).
+
+#### The examples
+
+**`examples/item_stream.py <world> --at X Z [--y Y] [--facing F] [--count
+N] [--casing ID] [--name N] [--write]`** lays a stream through
+`lamp_switch.lay`: `--at` the column of the hopper under the last fall,
+`--count` 3 (1 to 16, 4 to 16 at `tiled`), `--casing` `minecraft:stone`,
+any other bed the rule takes written at `proof="static"` and its first
+line saying so, `--name` `item-stream`, its doorstep the chest's stand. No
+`--proof` and no `--mirrored`. Its line after the result names, by world
+cell, the inlet and how far over the ground it is, that the stream is fed
+from above, the chest and the floor block it is opened from, how long the
+ride takes -- the game's measure at a count it ran on stone, a bound past
+it, and on another bed the stone stream's ticks only as the stone
+stream's, the ride named not judged -- the floor a second session names as
+`--y`, each chunk border the writer names in its water, and then
+`describe()`. **A second session names `--y` one under the low corner of
+the box the first line printed**: once the stream stands, the column
+reader at `--at` stands in the water over its hopper, three over the
+floor, and a session with no `--y` plans the chest's stand in the air and
+is refused, exit 2, nothing written.
+
+**`examples/bubble_lift.py <world> --at X Z [--y Y] [--facing F] [--rise
+R] [--name N] [--write]`** lays a lift: `--at` the column of the shaft,
+`--rise` 3 (3 to 48, 6 to 48 at `tiled`), `--name` `bubble-lift`, no
+casing and no doorstep, since nobody on the ground works its chest. What a
+thrower needs the session asks itself, from its result: the floor block
+before the sill must be one a player stands on with room over it, read by
+`survey.StepSpace` over the world with the placed lift laid on it, or the
+lift is refused and nothing saved. Its line names the sill and the stand
+by world cell and the way to face, that an item left on the sill may stay
+there, the chest and the floor it serves, how long the ride takes, the
+floor a second session names, each chunk border, and then `describe()`.
+**A second session names `--y` one under the low corner of the box**:
+with none the column reader stands on the lift's ceiling, and the throw
+stand of a second lift laid there is air, which the session refuses, exit
+2, nothing written. `tests/test_group12_examples.py` lays each at `--at 8
+8` over the 26.4 stone scene, the stream at class 14 and the lift at 13,
+writes each again over itself with `--y` -- `0 written`, every cell
+already standing -- and refuses each without it.
+
+#### In place: the streams' world
+
+`tools/bench_machine.py --make-streams DIR` (`streams_world`) makes a copy
+of `fixtures/v26_4/` padded with finished air chunks as the cargo world
+is, holding an item stream of 3 units at `run` and of 5 at `tiled`, and a
+bubble lift of rise 3 at `run` and of rise 8 at `tiled`, each written by
+`Builder.machine` at the default `proof=`, unturned and apart, every flow
+the captured table's and every chest and hopper empty; a machine written
+at another level than the run asks of it is refused naming the family to
+vendor, and so is anything `finish()` finds. The command it prints feeds
+each machine 16 iron ingots by **`--then drop X Y Z ITEM COUNT`**, an
+option new with it: one item entity of `COUNT` of `ITEM` -- an item the
+game has, 1 to a stack of it -- set at rest at the floor center of the
+cell through protocol 1's `spawn_abs` (`drop_step`), as a scenario's
+`Drop` sets one at a copy's cell, nothing thrown and the driver asked
+nothing new; a drop at a cell in no box is refused before anything is
+run. A stream is fed at its inlet's first flow, the top row's, and a lift
+in its foot cell, and each is read its wait after the drop -- a stream's
+`bound()` or a lift's 60 ticks, and a hopper's beat of 8 for each item --
+its chest holding all 16 and its hopper empty (`--holds-at`), and every
+cell of its water and bubble column as the world stores it (`--expect`).
+No sameness is asked of a box whose chest fills, and the last entity
+read, which finds every item left lying in a box, says that none rode
+short. A drop that did not make its one item entity is a fault, and so is
+a drop of `--then` that left no `spawn_abs` event at its cell, each drop
+matched to the events in order -- where the driver stopped on an error,
+that error says why the steps after it left nothing. Its `--vendor` is
+`fixtures/machines/seeded/streams.json` (`tests/test_group12_seeded.py`
+holds the option, its faults, the world and its command with no game).
+
 ## `heaton_voxel.craft.contents` — items, and what a block or an entity holds
 
 ```python
@@ -13628,7 +14079,11 @@ found.clean        # nothing found
 | `.clean`, `.report()`, `.box` | nothing found (as far as it read); the findings in words; the box |
 
 Read-only, and nothing here refuses: a one-way door or a fountain may be what
-was meant, so a finding is a thing to look at. A chunk that cannot be read
+was meant, so a finding is a thing to look at. A standing `ItemStream`'s
+flows and a `BubbleLift`'s head flow are moving water to it, in
+`.flowing`, a finding to look at and no fault; the machine examples' own
+check (`examples/lamp_switch.py`'s `checks`) passes over moving water whose
+cells are all the machine's. A chunk that cannot be read
 raises a plain `NBTError`, since could-not-read must never pass for clean.
 `allow_jump=False` walks without jumping. The command line is `python -m
 heaton_voxel audit <world> --box X1 Y1 Z1 X2 Y2 Z2 [--from X Y Z] [--no-jump]
@@ -14339,6 +14794,56 @@ the cell holds, the cell is starved and the flows it fed are read again,
 down to whatever else feeds them or to nothing. A source is never starved:
 the game never re-reads one. A stream cut off from its source starves
 whole; falling water beside a fill is fed from above, and is not.
+
+`settled` is whether a plan's water is at rest: every cell of it the
+game would change at its next update, which a script's write never
+schedules (water written outside the game stands until a block beside it
+changes). It is not on `craft`, so it is imported from the module:
+
+```python
+from heaton_voxel.craft.survey import Unsettled, settled
+
+for found in settled(save, plan):                 # [] where the plan's water is at rest
+    found.cell, found.block, found.becomes, found.reason
+```
+
+It asks of the plan's own cells only -- each `minecraft:water` and each
+`minecraft:bubble_column` the overlay writes -- with the world read round
+them through the plan, as `contained` reads it, and names four things,
+sorted by cell, each an `Unsettled(cell, block, becomes, reason)`:
+
+- **flowing water** (`level` 1 to 15) whose amount is not
+  `FlowingFluid.getNewLiquid`'s for its cell, by the one amount model
+  `contained` and `starved` read: `becomes` what the game makes it, so a
+  flow written a level too strong and the cell it feeds are both named; a
+  flow that should fall becomes falling water, `level=8`
+  (`FlowingFluid.getLegacyLevel`, javap 26.4);
+- **a plain source directly over a bubble column or a block of either
+  bubble column tag**, which the game turns into a column
+  (`LiquidBlock.tryScheduleBubbleBlockColumn`,
+  `BubbleColumnBlock.getColumnState`, javap 26.4);
+- **a bubble column** standing over no column of its own drag and no
+  block of the tag its drag needs, `enables_bubble_column_push_up` for
+  `drag=false` and `enables_bubble_column_drag_down` for `drag=true`: it
+  becomes the column its floor gives, or a water source where nothing
+  under it holds one (`canSurvive`, `getColumnState`);
+- **a cell whose neighborhood could not be read** -- it or one of its six
+  neighbors in a chunk not generated, only partly generated or
+  unreadable, or past the world's top or floor -- with `becomes` None,
+  since could not read is never at rest.
+
+The two tags are copies, `survey._BUBBLES_UP` (soul sand) and
+`_BUBBLES_DOWN` (the magma block), held to the tags vendored in
+`fixtures/block_shapes.json` by `tests/test_settled.py`. It judges
+nothing of the world's own water: the world's source over a column, soul
+sand or a magma block the plan lays is the writer's to refuse (check 11,
+under the writer), and it replaces no check -- `contained` still says
+where water gets out, and names the plan's water beside blue ice, so a
+writer runs both. A waterlogged block is not asked, since its water never
+changes. Over every rule of the twelfth group and its twin, laid with the
+captured table in four frames over the 26.4 scene, it finds nothing, and a
+flow one level off is named by cell (`tests/test_group12_runs.py`'s
+`SettledTests`).
 
 ## Reading a plan over the world: `PlanView`
 

@@ -170,6 +170,29 @@ never showed its machine at rest, so it teaches the table nothing.
    rule's, and a travel the game refused anywhere ``MOTION_HELD`` does not
    name (nothing flipped, so nothing is replayed), which the level stage
    holds of the resolver.
+10. *capture*, on every case of the family ``captures``
+   (:func:`capture_faults`): it passes with one trace; its ``settled``
+   snapshot differs from the layout as placed only in cells the layout
+   left air or laid as a source, and no cell of the margin is wet; every
+   frame's water is frame 0's, turned; and each count of one tiling
+   changes the cells its least count does, tiled by the sources circuit's
+   own ``Tiles``. A capture run ends ``gate 10: {n} captures, {u} units``.
+
+**The capture family.** ``--family captures`` runs alone, and first after
+a game update or a driver change: it lays each rule of
+:data:`CAPTURE_RULES` as its sources and lets the game make the water,
+and writes ``fixtures/machines/captured/captures.json`` -- a fixture of
+the family fixtures' shape in a directory of its own, which
+:func:`committed_families` does not list -- then
+``heaton_voxel/craft/build/machines/captured.py`` (:func:`compose_captured`),
+both read back before either is written. It composes no family fixture
+and never ``proven.py``, says they stood as they were, and is not asked
+the family fixtures' game and driver before its launch; ``--all`` does
+not run it. Every run that compiles a rule of :data:`CAPTURE_RULES` is
+refused before any launch unless the capture fixture and
+``captured.GAME`` name its game, driver and protocol
+(:func:`capture_reader_faults`); gate 6 counts the capture fixture, and
+gate 5 holds a rerun capture of one game to its committed trace.
 
 Every case is built at the running game's DataVersion, so a new game's
 first run builds what it runs -- but for a layout holding a block entity,
@@ -231,6 +254,7 @@ Usage::
     python tools/probe_machines.py --version 26.3 --family bench --quick
     python tools/probe_machines.py --version 26.3 --all --dry-run
     python tools/probe_machines.py --version 26.3 --all --heap 24G
+    python tools/probe_machines.py --version 26.4 --family captures
 
 ``--family NAME`` runs a family (``bench``, ``parts``, ``motion``, or a
 catalog family); ``--rule NAME`` a catalog rule (all its cases) or every
@@ -281,7 +305,8 @@ from generate_block_defaults import game_classpath  # noqa: E402
 from heaton_voxel.blocks import AIR_BLOCKS, BlockState  # noqa: E402
 from heaton_voxel.craft import contents_facts  # noqa: E402
 from heaton_voxel.craft._plan import PlanView, loads_as  # noqa: E402
-from heaton_voxel.craft.block_facts import block_entity_of  # noqa: E402
+from heaton_voxel.craft.block_facts import (  # noqa: E402
+    block_entity_of, holds_fluid, holds_water)
 from heaton_voxel.craft.build.machines import proven  # noqa: E402
 from heaton_voxel.craft.build.machines.layout import state_text  # noqa: E402
 from heaton_voxel.craft.build.machines.proof import unit_fillings  # noqa: E402
@@ -315,6 +340,34 @@ CANNED = os.path.join(FIXTURES, "canned")
 PROVEN = os.path.join(REPO_ROOT, "heaton_voxel", "craft", "build", "machines",
                       "proven.py")
 PROVEN_PATH = "heaton_voxel/craft/build/machines/proven.py"
+#: The generated table of captured water, and its path as the word scan
+#: names it (W3 of group 12's design).
+CAPTURED = os.path.join(REPO_ROOT, "heaton_voxel", "craft", "build", "machines",
+                        "captured.py")
+CAPTURED_PATH = "heaton_voxel/craft/build/machines/captured.py"
+
+#: The capture family: each rule of :data:`CAPTURE_RULES` laid as its
+#: sources alone -- what a player lays -- and the game left to make the
+#: water. Vendored in ``fixtures/machines/captured/captures.json``
+#: (:func:`capture_fixture_path`), a directory of its own that
+#: :func:`committed_families` does not list, so no capture is a verdict
+#: and none reaches ``proven.py``; and from it :data:`CAPTURED`. Run by
+#: ``--family captures`` alone, never by ``--all``.
+CAPTURES = "captures"
+#: ``(module, class)`` of every rule whose cells hold captured water,
+#: imported by module when asked and never through the catalog, so the
+#: family runs before the rules' catalog entries can build. Each class's
+#: ``captures()`` gives ``(id, sources circuit, scenario, expect)``.
+CAPTURE_RULES = (("streams", "ItemStream"), ("bubbles", "BubbleLift"))
+#: The snapshot a capture's scenario takes once its first wake has
+#: settled the water: what gate 10 reads and the table is made of.
+CAPTURE_SNAPSHOT = "settled"
+#: The families whose cases drop an item and are still held to one trace
+#: (:func:`deterministic_required`): every judged case of group 12's
+#: development runs left one. A family whose case leaves two comes out of
+#: this set and is judged on its assertions, as every dropping family
+#: before it.
+ONE_TRACE_DROPS = frozenset({"streams", "bubbles"})
 
 #: How far from a mock player the test server makes forced fresh chunks
 #: ready: ``"none"`` (no player is needed), ``"anywhere"`` (one player in
@@ -665,6 +718,12 @@ _FLIGHTS: dict = {}
 #: (:func:`case_record`).
 _TILING: dict = {}
 
+#: Each capture case's rule and tiles, ``(class name, Tiles or None)``,
+#: by case id: its class of :data:`CAPTURE_RULES` and the unturned sources
+#: circuit's own tiles, what gate 10 tiles a first capture by
+#: (:func:`capture_faults`).
+_CAPTURE: dict = {}
+
 
 def _declared_strokes(circuit) -> tuple:
     """The strokes ``circuit`` declares (``Circuit.strokes``), in its own
@@ -718,6 +777,7 @@ def _keep_compiled(case, origin, casing=None, strokes=(), tiling=None,
     layout compiled after a circuit of the same id carries none of the
     circuit's."""
     _LOCAL_ORIGINS[case.id] = origin
+    _CAPTURE.pop(case.id, None)
     _CASING.pop(case.id, None)
     _STROKES.pop(case.id, None)
     _TILING.pop(case.id, None)
@@ -1331,6 +1391,48 @@ def catalog_cases(entries=None, data_version=None) -> tuple:
             for rule, circuit, scenarios, expect in instance.cases():
                 cases += compile_circuit_cases(rule, entry.family, circuit, scenarios,
                                                expect=expect, data_version=data_version)
+    return tuple(cases)
+
+
+def capture_cases(data_version=None) -> tuple:
+    """The family ``captures``: for each ``(module, class)`` of
+    :data:`CAPTURE_RULES`, every ``(id, sources circuit, scenarios,
+    expect)`` of the class's ``captures()`` -- a classmethod, since no
+    catalog sample builds the instance -- in all eight frames, family
+    :data:`CAPTURES`, built at ``data_version`` (the running game's). A
+    sources circuit is the rule's with its captured water left out, so it
+    names no captured state and builds with any table, the empty one
+    included. A module that is not there yet is said and passed over;
+    one whose class is not there, or whose ``captures`` asks an instance,
+    raises :class:`NBTError` naming it. Each case keeps its class name and
+    the unturned circuit's tiles (``_CAPTURE``) for gate 10."""
+    cases = []
+    for module_name, class_name in CAPTURE_RULES:
+        module = _module(module_name)
+        if module is None:
+            print(f"no {class_name} yet: heaton_voxel.craft.build.machines."
+                  f"{module_name} is not there")
+            continue
+        rule = getattr(module, class_name, None)
+        if rule is None:
+            raise NBTError(f"{CAPTURES}: heaton_voxel.craft.build.machines."
+                           f"{module_name} has no {class_name}")
+        try:
+            captures = tuple(rule.captures())
+        except TypeError as error:
+            raise NBTError(f"{CAPTURES}: {class_name}.captures() is asked of the "
+                           f"class, and a classmethod: {error}") from None
+        for capture in captures:
+            try:
+                name, circuit, scenarios, expect = capture
+            except (TypeError, ValueError):
+                raise NBTError(f"{CAPTURES}: {class_name}.captures() gives (id, "
+                               f"circuit, scenario, expect), not {capture!r}") from None
+            built = compile_circuit_cases(name, CAPTURES, circuit, scenarios,
+                                          expect=expect, data_version=data_version)
+            for case in built:
+                _CAPTURE[case.id] = (class_name, getattr(circuit, "tiles", None))
+            cases += built
     return tuple(cases)
 
 
@@ -3212,10 +3314,16 @@ def deterministic_required(case) -> bool:
     (:func:`by_chance_plan`): a spawn, a player, a raid, a structure, a
     range, or an environment that spawns, turns or ticks. A scenario cannot
     opt out by itself, and a case so judged may still come out
-    deterministic."""
+    deterministic. A drop in a family of :data:`ONE_TRACE_DROPS` frees
+    nothing: those cases are held to one trace though they drop."""
     layout = case.layout
     steps = case.scenario.steps
-    if layout.entities or any(isinstance(step, (Drop, Grow)) for step in steps):
+    if layout.entities or any(isinstance(step, Grow) for step in steps):
+        return False
+    # A drop frees a case of one trace, but in a family of ONE_TRACE_DROPS:
+    # an item set at rest in water, whose every judged case left one.
+    if any(isinstance(step, Drop) for step in steps) \
+            and getattr(case, "family", None) not in ONE_TRACE_DROPS:
         return False
     if by_chance_plan(case.scenario):
         return False
@@ -6442,6 +6550,589 @@ def prelaunch_faults(untouched, game, bench) -> list:
     return faults
 
 
+# -- the capture family -----------------------------------------------------
+
+
+def capture_fixture_path() -> str:
+    """``fixtures/machines/captured/captures.json``: a directory of its own,
+    as ``canned/`` and ``seeded/`` are, which :func:`committed_families`
+    does not list."""
+    return os.path.join(FIXTURES, "captured", f"{CAPTURES}.json")
+
+
+def read_capture_fixture():
+    """The committed capture fixture, parsed, or None."""
+    path = capture_fixture_path()
+    if not os.path.exists(path):
+        return None
+    with open(path, encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def _captured_module(text: str, where: str):
+    """``captured.py``'s text made a module of its own: it imports nothing."""
+    module = types.ModuleType("heaton_voxel._composed_captured")
+    exec(compile(text, where, "exec"), module.__dict__)  # nosec B102
+    return module
+
+
+def captured_game():
+    """``GAME`` of the table at :data:`CAPTURED` as it stands on disk, read
+    from its text rather than the imported module, or None where there is
+    no table or it binds none."""
+    if not os.path.exists(CAPTURED):
+        return None
+    with open(CAPTURED, encoding="utf-8") as handle:
+        text = handle.read()
+    try:
+        return getattr(_captured_module(text, _shown(CAPTURED)), "GAME", None)
+    except (Exception, SystemExit):  # a table that does not import names no game
+        return None
+
+
+def capture_families(entries=None) -> frozenset:
+    """The families whose rules read captured water: the family of each
+    catalog entry (``entries``, ``catalog.RULES`` when None) of a rule of
+    :data:`CAPTURE_RULES`, its module and class both, since the catalog is
+    the one way a run compiles a rule's cases."""
+    rules = set(CAPTURE_RULES)
+    if entries is None:
+        entries = catalog_entries() or ()
+    return frozenset(e.family for e in entries if (e.module, e.rule) in rules)
+
+
+def _capture_first(game: str) -> str:
+    return (f"run python tools/probe_machines.py --version {game} --family "
+            f"{CAPTURES} first")
+
+
+def capture_header_faults(game, bench) -> list:
+    """The committed capture fixture where it names another game, driver or
+    protocol than the run's: what gate 6 counts beside the family fixtures,
+    and what a vendoring run refuses before any launch, as it does a
+    family fixture (:func:`prelaunch_faults`). None where there is no
+    capture fixture."""
+    data = read_capture_fixture()
+    if data is None:
+        return []
+    return [f"fixtures/machines/captured/{CAPTURES}.json names {key} "
+            f"{data.get(key)!r}, and this run {wanted!r}: {_capture_first(game)}"
+            for key, wanted in (("game", game), ("bench", bench), ("protocol", PROTOCOL))
+            if data.get(key) != wanted]
+
+
+def capture_reader_faults(families, game, bench) -> list:
+    """Before any launch of a run that compiles a rule of
+    :data:`CAPTURE_RULES` -- one of ``families`` is one of
+    :func:`capture_families` -- the capture fixture and ``captured.GAME``
+    must name the run's game, and the fixture its driver and protocol,
+    since every stream cell such a rule lays is read off that table: a
+    fault for each that does not, saying to run ``--family captures``
+    first. ``[]`` for a run that compiles none of them, and for the capture
+    run itself."""
+    readers = sorted(set(families) & capture_families())
+    if not readers:
+        return []
+    data = read_capture_fixture()
+    faults = []
+    what = f"the families {', '.join(readers)} read captured water, and"
+    if data is None:
+        faults.append(f"{what} fixtures/machines/captured/{CAPTURES}.json is not "
+                      f"there: {_capture_first(game)}")
+    else:
+        faults += [f"{what} {fault}" for fault in capture_header_faults(game, bench)]
+    table = captured_game()
+    if table != game:
+        faults.append(f"{what} {CAPTURED_PATH} names the game {table!r}, and this run "
+                      f"{game!r}: {_capture_first(game)}")
+    return faults
+
+
+def capture_missing_faults() -> list:
+    """A fault for each rule of :data:`CAPTURE_RULES` whose module is not
+    there: what a capture run that vendors refuses before any launch, since
+    it composes the capture fixture and ``captured.py`` whole, and would
+    drop every unit of a rule it ran no case of. A development run notes
+    them, as :func:`capture_cases` says and passes them over."""
+    return [f"no {class_name} yet: heaton_voxel.craft.build.machines.{module_name} is "
+            f"not there, and a {CAPTURES} run composes the capture fixture and "
+            f"captured.py whole, so {class_name}'s units would be dropped"
+            for module_name, class_name in CAPTURE_RULES
+            if _module(module_name) is None]
+
+
+def _asked_families(args) -> set:
+    """The families a run's selectors name, read off the arguments and the
+    catalog before any case is built: ``--all``'s every family of
+    :func:`capture_families`, ``--family``'s own, and ``--rule``'s entry's."""
+    entries = catalog_entries() or ()
+    if args.all:
+        return {e.family for e in entries}
+    if args.family:
+        return {args.family}
+    return {e.family for e in entries if e.rule == args.rule}
+
+
+def _is_margin(cell, size) -> bool:
+    """Whether a box cell, layout-relative, is in the margin round
+    a layout of ``size``."""
+    return any(c < 0 or c >= n for c, n in zip(cell, size))
+
+
+def _wet(text: str) -> bool:
+    state = _state(text)
+    return holds_fluid(state.name, state.properties)
+
+
+def _left_open(text: str) -> bool:
+    """Whether a placed state is one a capture may wet: any of the game's
+    airs, or a water source."""
+    state = _state(text)
+    return state.name in AIR_BLOCKS or (
+        state.name == "minecraft:water"
+        and state.canonical().properties.get("level") == "0")
+
+
+def capture_cells(case, trace) -> tuple:
+    """``(changed, faults)`` of one capture trace: ``changed`` every cell
+    of the box whose state the ``settled`` snapshot holds otherwise than
+    the layout placed it, ``{local cell: state}`` in the rule's own cells
+    (:func:`local_cell`), each state as ``state_text`` writes it; and a
+    fault for each margin cell the water reached, and for each cell
+    changed that the layout neither left air nor laid as a source."""
+    size = _structure_size(case)
+    snapshot = trace.get("snapshots", {}).get(CAPTURE_SNAPSHOT)
+    what = f"{_what(case)} {case.local.name}"
+    if snapshot is None:
+        return {}, [f"gate 10: {what} took no {CAPTURE_SNAPSHOT!r} snapshot"]
+    settled = _box_states(snapshot, size)
+    placed = _placed_states(case, None, size)
+    layout = case.layout.size
+    changed, faults = {}, []
+    for cell in sorted(settled, key=_yzx):
+        now = settled[cell]
+        was = placed.get(cell, _AIR)
+        local = local_cell(case, cell)
+        if _is_margin(cell, layout):
+            if _wet(now):
+                faults.append(f"gate 10: {what}: the margin cell {_cell_text(local)} "
+                              f"holds {now}: the water left the layout")
+            elif now != was:
+                faults.append(f"gate 10: {what}: the margin cell {_cell_text(local)} "
+                              f"holds {now}, where the layout left {was}")
+            continue
+        if now == was:
+            continue
+        if not _left_open(was):
+            faults.append(f"gate 10: {what}: {_cell_text(local)} holds {now}, where the "
+                          f"layout laid {was}, which is neither air nor a source")
+            continue
+        changed[local] = now
+    return changed, faults
+
+
+def _turned_cells(changed, frame) -> dict:
+    """Frame 0's changed cells, local, with each state as the frame turns
+    it: what the same capture leaves in ``frame``."""
+    turn = Frame((0, 0, 0), frame[0], mirrored=frame[1])
+    first = Frame((0, 0, 0), FRAMES[0][0], mirrored=FRAMES[0][1])
+    return {cell: state_text(turn.state(first.unstate(BlockState.parse(text))))
+            for cell, text in changed.items()}
+
+
+def _first_unlike(found, wanted):
+    """The first cell, in ``(y, z, x)`` order, where two ``{cell: state}``
+    disagree, with each's state (None where it has none), or None."""
+    for cell in sorted(set(found) | set(wanted), key=_yzx):
+        if found.get(cell) != wanted.get(cell):
+            return cell, found.get(cell), wanted.get(cell)
+    return None
+
+
+def tiled_capture(changed, tiles, count) -> dict:
+    """``changed``, the cells a capture of ``tiles.count`` copies changed
+    (``{local cell: state}``), as the same tiles at ``count`` copies would
+    change them: a head cell where it is, a cell of a copy in every copy at
+    ``count`` -- read off copy 0 alone, since the later copies are its own
+    cells moved -- and a tail cell moved on with the count. A cell of the
+    circuit in no copy and not in the tail is the head's, as ``Tiles``
+    says, and so is a cell the circuit holds nothing in."""
+    step = tuple(tiles.step)
+    unit = set(map(tuple, tiles.unit))
+    tail = set(map(tuple, tiles.tail))
+
+    def move(cell, k):
+        return tuple(c + k * s for c, s in zip(cell, step))
+
+    copies = {move(cell, k): (cell, k) for cell in unit for k in range(tiles.count)}
+    out = {}
+    for cell, state in changed.items():
+        if cell in tail:
+            out[move(cell, count - tiles.count)] = state
+        elif cell in copies:
+            first, k = copies[cell]
+            if k == 0:
+                for j in range(count):
+                    out[move(first, j)] = state
+        else:
+            out[cell] = state
+    return out
+
+
+class CaptureUnit(NamedTuple):
+    """One captured unit, as ``captured.UNITS`` holds it under its digest."""
+
+    #: The rule's class name, of :data:`CAPTURE_RULES`.
+    rule: str
+    #: The step of the sources circuit's tiles, or None where it declares
+    #: none.
+    step: tuple | None
+    #: The counts its captures were settled at, least first; ``()`` where
+    #: it declares no tiles.
+    counts: tuple
+    #: ``{local cell: state}``: every cell the water changed at the least
+    #: count, frame 0.
+    cells: dict
+
+
+def capture_faults(judgments) -> tuple:
+    """Gate 10, over every judgment of the family ``captures``: ``(faults,
+    units)``. Each case must pass, leaving one trace, its ``settled``
+    snapshot differing from the layout as placed only in cells it left
+    air or laid as a source, with no cell of the margin wet
+    (:func:`capture_cells`); every frame's changed cells must be frame 0's,
+    turned; and, of the frame-0 cases of one tiling -- one rule's sources
+    circuits whose own ``Tiles`` have one step and one unit, which must
+    name one tiling digest -- each count's changed cells must be the least
+    count's tiled to it (:func:`tiled_capture`), the least count's own
+    included, since the table keeps its first copy alone.
+    ``units`` maps each tiling's least count's pin -- a case with no tiles
+    is its own unit -- to its :class:`CaptureUnit`."""
+    faults = []
+    frame0 = {}
+    others = []
+    for judgment in judgments:
+        case = judgment.case
+        what = f"{_what(case)} {case.local.name}"
+        if len(judgment.traces) != 1:
+            faults.append(f"gate 10: {what} left {len(judgment.traces)} traces, and a "
+                          f"capture leaves one")
+            continue
+        # Its one trace is read whatever the verdict, so a capture that
+        # failed its wake's count says where its water went too.
+        changed, found = capture_cells(case, next(iter(judgment.traces.values())))
+        faults += found
+        if judgment.verdict != "pass":
+            faults.append(f"gate 10: {what} is {judgment.verdict}, and a capture "
+                          f"must pass")
+            continue
+        if found:
+            continue
+        key = (case.pin, case.local.digest())
+        if (case.facing, case.mirrored) == FRAMES[0]:
+            frame0[key] = (case, changed)
+        else:
+            others.append((key, case, changed))
+    for key, case, changed in others:
+        what = f"{_what(case)} {case.local.name}"
+        if key not in frame0:
+            faults.append(f"gate 10: {what} has no {_frame_name_of(FRAMES[0])} case "
+                          f"to be turned from")
+            continue
+        try:
+            wanted = _turned_cells(frame0[key][1], (case.facing, case.mirrored))
+        except (Refused, NBTError, ValueError) as error:
+            faults.append(f"gate 10: {what}: frame 0's water does not turn: {error}")
+            continue
+        unlike = _first_unlike(changed, wanted)
+        if unlike is not None:
+            cell, now, then = unlike
+            faults.append(f"gate 10: {what} left {now or 'it as laid'} at "
+                          f"{_cell_text(cell)}, where frame 0's turned leaves "
+                          f"{then or 'it as laid'}")
+    # A rule's tilings are grouped by what makes them one tiling -- the
+    # rule, its tiles' step and unit cells -- and never by the tiling
+    # digest alone: samples whose head or tail says something of their
+    # count would each be a group of one, which nothing compares.
+    groups: dict = {}
+    digests: dict = {}
+    for case, changed in frame0.values():
+        rule, tiles = _CAPTURE.get(case.id, (case.rule, None))
+        tiling = _TILING.get(case.id)
+        if tiles is None or tiling is None:
+            groups.setdefault(("pin", case.pin), []).append((1, case, changed, rule, None))
+        else:
+            key = ("tiling", rule, tuple(tiles.step),
+                   tuple(sorted(map(tuple, tiles.unit), key=_yzx)))
+            groups.setdefault(key, []).append((tiles.count, case, changed, rule, tiles))
+            digests.setdefault(key, {}).setdefault(tiling[0], []).append(tiles.count)
+    for key, found in sorted(digests.items()):
+        if len(found) > 1:
+            said = "; ".join(f"{digest[:12]} at {', '.join(map(str, sorted(counts)))}"
+                             for digest, counts in sorted(found.items()))
+            faults.append(f"gate 10: {key[1]}'s captures of one step and unit name "
+                          f"{len(found)} tiling digests ({said}): its head or tail "
+                          f"differs by count, and each count must be its first tiled")
+    units = {}
+    for _, members in sorted(groups.items()):
+        members.sort(key=lambda member: member[0])
+        count, first, changed, rule, tiles = members[0]
+        if tiles is not None:
+            # The least capture's own copies past the first must be its
+            # first's, since the table keeps copy 0 alone.
+            unlike = _first_unlike(changed, tiled_capture(changed, tiles, count))
+            if unlike is not None:
+                cell, now, then = unlike
+                faults.append(f"gate 10: {_what(first)} at {count} left "
+                              f"{now or 'it as laid'} at {_cell_text(cell)}, where its "
+                              f"first copy, tiled, leaves {then or 'it as laid'}")
+        for later, case, found, _, _ in members[1:]:
+            if later == count:
+                faults.append(f"gate 10: {_what(first)} and {_what(case)} are both its "
+                              f"tiling at {count}")
+                continue
+            wanted = tiled_capture(changed, tiles, later)
+            unlike = _first_unlike(found, wanted)
+            if unlike is not None:
+                cell, now, then = unlike
+                faults.append(f"gate 10: {_what(case)} at {later} left "
+                              f"{now or 'it as laid'} at {_cell_text(cell)}, where "
+                              f"{_what(first)} at {count}, tiled, leaves "
+                              f"{then or 'it as laid'}")
+        units[first.pin] = CaptureUnit(
+            rule, None if tiles is None else tuple(tiles.step),
+            () if tiles is None else tuple(m[0] for m in members),
+            dict(sorted(changed.items(), key=lambda item: _yzx(item[0]))))
+    return faults, dict(sorted(units.items()))
+
+
+def _frame_name_of(frame) -> str:
+    return frame[0] + (", mirrored" if frame[1] else "")
+
+
+def gate10_line(captures: int, units: int) -> str:
+    """The line a capture run ends with."""
+    return f"gate 10: {captures} captures, {units} units"
+
+
+def _unit_cell(digest, cell) -> tuple:
+    """A captured unit's cell as ``captured.UNITS`` keys it: a tuple of
+    three ints, never a bool, which ``Part.stream`` looks it up by. An
+    ``NBTError`` naming the unit and the cell otherwise."""
+    if not isinstance(cell, tuple) or len(cell) != 3 or any(
+            type(value) is not int for value in cell):
+        raise NBTError(f"the captured unit {digest[:12]}'s cell {cell!r} is no tuple "
+                       f"of three whole numbers, and captured.py keys its cells by one")
+    return cell
+
+
+def _said_whole(state: str) -> bool:
+    """Whether a state's text says every property it has, as
+    ``str(BlockState)`` gives a canonical state: water with its level, and
+    never a bare id that stands for a default."""
+    try:
+        return state == state_text(BlockState.parse(state))
+    except (NBTError, ValueError):
+        return False
+
+
+def compose_captured(game, units) -> str:
+    """The text of ``captured.py``: a docstring, ``GAME`` and ``UNITS``,
+    data alone, importing nothing; ``UNITS[digest] = (rule, step, counts,
+    {cell: state})``, digests sorted and each unit's cells in ``(y, z, x)``
+    order. Each cell is written as a tuple of three ints and each state as
+    the text it is given, which :func:`capture_cells` gives as
+    ``str(BlockState)`` of the canonical state, a water cell's level said;
+    a cell that is no tuple of three ints, or a state that is no text,
+    raises ``NBTError``, and a bare id is :func:`captured_readback_faults`'
+    to refuse."""
+    lines = ['"""The water the game made of the sources each water rule lays.',
+             "",
+             "Generated by ``python tools/probe_machines.py --version "
+             f"{game} --family",
+             f"{CAPTURES}`` from ``fixtures/machines/captured/{CAPTURES}.json``: "
+             "never edit it",
+             "by hand. ``UNITS`` maps the layout digest of each sources-only "
+             "layout",
+             "the game settled to ``(rule, step, counts, cells)``: the rule's "
+             "class",
+             "name, its tiles' step (None where it declares none), the counts "
+             "its",
+             "captures were settled at, and each cell the water changed at "
+             "the least",
+             "of them, in the rule's own cells, to the state the game left "
+             "there. A",
+             "leaf: it imports nothing.",
+             '"""',
+             "",
+             "#: The game the table was settled in.",
+             f"GAME = {_literal(game)}",
+             "",
+             "#: Each captured unit by the layout digest of its sources-only "
+             "layout:",
+             "#: ``(rule, step, counts, {cell: state text})``."]
+    if not units:
+        lines.append("UNITS = {}")
+    else:
+        lines.append("UNITS = {")
+        for digest, unit in sorted(units.items()):
+            lines.append(f"    {_literal(digest)}: (")
+            lines.append(f"        {_literal(unit.rule)}, {_literal(unit.step)}, "
+                         f"{_literal(tuple(unit.counts))}, {{")
+            cells = [(_unit_cell(digest, cell), state) for cell, state in unit.cells.items()]
+            for cell, state in sorted(cells, key=lambda item: _yzx(item[0])):
+                if not isinstance(state, str):
+                    raise NBTError(f"the captured unit {digest[:12]} holds {state!r} at "
+                                   f"{cell}, and captured.py holds a state's text")
+                lines.append(f"            {_literal(cell)}: {_literal(state)},")
+            lines.append("        }),")
+        lines.append("}")
+    return "\n".join(lines) + "\n"
+
+
+def captured_readback_faults(text: str, game, units) -> list:
+    """The composed ``captured.py`` read back before it is written: it
+    parses; its body is its docstring and one binding each of ``GAME`` and
+    ``UNITS``, and nothing imported or bound besides; imported, it answers
+    ``game`` and ``units`` entry for entry; every cell it keys is a tuple
+    of three ints, never a bool, which ``==`` would take for 0 or 1; every
+    state it holds is water the game's block list has, written as
+    ``state_text`` writes it, so a water cell's level is said and no state
+    is a bare id; and its text says no word ``tests/test_machine_words.py``
+    bars."""
+    import ast
+    faults = []
+    try:
+        tree = ast.parse(text)
+    except SyntaxError as error:
+        return [f"the composed captured.py does not parse: {error}"]
+    body = list(tree.body)
+    if body and isinstance(body[0], ast.Expr) and isinstance(
+            getattr(body[0], "value", None), ast.Constant) \
+            and isinstance(body[0].value.value, str):
+        body = body[1:]
+    bound = []
+    for node in body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 \
+                and isinstance(node.targets[0], ast.Name):
+            bound.append(node.targets[0].id)
+        else:
+            faults.append(f"the composed captured.py holds a {type(node).__name__} "
+                          f"statement, and it binds GAME and UNITS alone")
+    if bound != ["GAME", "UNITS"]:
+        faults.append(f"the composed captured.py binds {bound}, and it binds GAME and "
+                      f"UNITS once each")
+    if any(isinstance(node, (ast.Import, ast.ImportFrom)) for node in ast.walk(tree)):
+        faults.append("the composed captured.py imports, and it is a leaf")
+    if faults:
+        return faults
+    try:
+        module = _captured_module(text, "<composed captured.py>")
+    except (Exception, SystemExit) as error:  # whatever the text raises, said
+        return [f"the composed captured.py does not import: {error!r}"]
+    if module.GAME != game:
+        faults.append(f"the composed captured.py names the game {module.GAME!r}, and "
+                      f"the run {game!r}")
+    wanted = {digest: (unit.rule, unit.step, tuple(unit.counts), dict(unit.cells))
+              for digest, unit in units.items()}
+    if module.UNITS != wanted:
+        faults.append("the composed captured.py's UNITS is not the capture's units")
+    from heaton_voxel.craft.blockinfo import check_state
+    for digest, unit in sorted(module.UNITS.items()):
+        for cell in unit[3]:
+            try:
+                _unit_cell(digest, cell)
+            except NBTError as error:
+                faults.append(f"the composed captured.py: {error}")
+        for cell, state in sorted(unit[3].items(), key=lambda item: repr(item[0])):
+            if not isinstance(state, str):
+                faults.append(f"the composed captured.py's unit {digest[:12]} holds "
+                              f"{state!r} at {cell}, which is no state's text")
+                continue
+            if not _said_whole(state):
+                faults.append(f"the composed captured.py's unit {digest[:12]} holds "
+                              f"{state} at {cell}, which does not say every property "
+                              f"its state has: a water cell's level is said, never "
+                              f"left a bare id")
+                continue
+            try:
+                parsed = check_state(state)
+            except (Refused, NBTError, ValueError) as error:
+                faults.append(f"the composed captured.py's unit {digest[:12]} holds "
+                              f"{state} at {cell}, which the game does not have: {error}")
+                continue
+            if state != state_text(parsed) or not holds_water(parsed.name,
+                                                               parsed.properties):
+                faults.append(f"the composed captured.py's unit {digest[:12]} holds "
+                              f"{state} at {cell}, which is no water state written "
+                              f"whole")
+    from tests.test_machine_words import scan_source, unexcused
+    for finding in unexcused(scan_source(text, path=CAPTURED_PATH)):
+        faults.append(f"the composed captured.py says a barred word: {finding}")
+    return faults
+
+
+def capture_fixture_readback_faults(text: str, header, judgments, units) -> list:
+    """The composed capture fixture read back before anything is written:
+    it parses as the family fixtures do (format 1, family ``captures``, the
+    run's header), holds a record for every judgment, and each unit's
+    least count's record's trace, read from the text, changes the cells
+    the unit holds."""
+    try:
+        data = json.loads(text)
+    except ValueError as error:
+        return [f"the composed capture fixture does not parse: {error}"]
+    faults = []
+    if data.get("format") != 1 or data.get("family") != CAPTURES:
+        faults.append(f"the composed capture fixture is format {data.get('format')!r} "
+                      f"of {data.get('family')!r}, and it is format 1 of {CAPTURES}")
+    for key in _HEADER_KEYS:
+        if data.get(key) != header.get(key):
+            faults.append(f"the composed capture fixture names {key} "
+                          f"{data.get(key)!r}, and the run {header.get(key)!r}")
+    records = {(r["pin"], r["facing"], r["mirrored"], r["scenario"]): r
+               for r in data.get("cases", [])}
+    cases = {}
+    for judgment in judgments:
+        case = judgment.case
+        key = (case.pin, case.facing, case.mirrored, case.local.digest())
+        if key not in records:
+            faults.append(f"the composed capture fixture holds no record of "
+                          f"{_what(case)} {case.local.name}")
+        if (case.facing, case.mirrored) == FRAMES[0]:
+            cases[case.pin] = (case, records.get(key))
+    for digest, unit in sorted(units.items()):
+        case, record = cases.get(digest, (None, None))
+        if record is None:
+            faults.append(f"the composed capture fixture holds no record of the unit "
+                          f"{digest[:12]}")
+            continue
+        trace = data.get("traces", {}).get(record.get("trace"))
+        if trace is None:
+            faults.append(f"the composed capture fixture holds no trace of the unit "
+                          f"{digest[:12]}")
+            continue
+        changed, found = capture_cells(case, trace)
+        if found or changed != dict(unit.cells):
+            faults.append(f"the composed capture fixture's trace of the unit "
+                          f"{digest[:12]} does not change the cells its table holds")
+    return faults
+
+
+def _stood() -> dict:
+    """``{path: sha256 or None}`` of ``proven.py`` and every family
+    fixture: what a capture run must leave as they stood."""
+    paths = [PROVEN] + [fixture_path(family) for family in committed_families()]
+    found = {}
+    for path in paths:
+        try:
+            with open(path, "rb") as handle:
+                found[path] = hashlib.sha256(handle.read()).hexdigest()
+        except FileNotFoundError:
+            found[path] = None
+    return found
+
+
 # --------------------------------------------------------------------------
 # Composition
 # --------------------------------------------------------------------------
@@ -7289,6 +7980,8 @@ def family_cases(family: str, data_version=None) -> tuple:
         return rig_cases(data_version)
     if family == MOTION:
         return rig_cases(data_version, family=MOTION)
+    if family == CAPTURES:
+        return capture_cases(data_version)
     entries = catalog_entries() or ()
     return catalog_cases([entry for entry in entries if entry.family == family],
                          data_version)
@@ -7313,11 +8006,12 @@ def select(args, data_version=None) -> tuple:
     elif args.family:
         cases = list(family_cases(args.family, data_version))
         families = [args.family]
-        if args.family not in ("bench",) + RIG_FAMILIES and not any(
+        if args.family not in ("bench", CAPTURES) + RIG_FAMILIES and not any(
                 e.family == args.family for e in catalog_entries() or ()):
             raise NBTError(f"--family {args.family}: no such family; the families are "
                            f"bench, parts, motion and those of "
-                           f"craft.build.machines.catalog")
+                           f"craft.build.machines.catalog, and {CAPTURES}, which runs "
+                           f"alone")
     else:
         entries = [e for e in catalog_entries() or () if e.rule == args.rule]
         if entries:
@@ -7648,13 +8342,60 @@ def conclude(outputs, faults, findings, *, vendor: bool) -> int:
     return 0
 
 
+def _conclude_captures(cases, judgments, faults, findings, account, header, game,
+                       replace, stood, *, vendor: bool) -> int:
+    """The end of a ``--family captures`` run: gate 10 over its judgments
+    (:func:`capture_faults`), gate 5 against the committed capture
+    fixture, then the capture fixture and ``captured.py`` composed and both
+    read back before either is written, the fixture first. It composes no
+    family fixture and never ``proven.py``, and says they stood as they
+    were (``stood``, :func:`_stood` before the launches)."""
+    judged = [judgments[case.id] for case in cases if case.id in judgments]
+    gate10, units = capture_faults(judged)
+    faults = list(faults) + gate10
+    records = [case_record(judgment) for judgment in judged]
+    faults += same_case_faults(records, read_capture_fixture(), game, replace,
+                               cases=[judgment.case for judgment in judged])
+    outputs = []
+    if not faults:
+        try:
+            text = compose_family(CAPTURES, header, judged)
+        except NBTError as error:
+            faults.append(str(error))
+        else:
+            try:
+                table = compose_captured(game, units)
+            except NBTError as error:
+                faults.append(str(error))
+            else:
+                faults += capture_fixture_readback_faults(text, header, judged, units)
+                faults += captured_readback_faults(table, game, units)
+                outputs = [(capture_fixture_path(), text), (CAPTURED, table)]
+    code = conclude(outputs, faults, findings, vendor=vendor)
+    moved = [path for path, digest in _stood().items() if stood.get(path) != digest]
+    for path in moved:
+        print(f"  fault: {_shown(path)} moved during a capture run, which composes it "
+              f"never")
+    if moved:
+        code = 1
+    else:
+        print(f"proven.py and {len(stood) - 1} family fixtures stood as they were")
+    if account.get("cases"):
+        print(account_line(account))
+    if account.get("planned"):
+        print(gate9_line(account))
+    print(gate10_line(len(judged), len(units)))
+    return code
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--version", required=True,
                         help="an installed game version, e.g. 26.3")
     chosen = parser.add_mutually_exclusive_group()
     chosen.add_argument("--all", action="store_true", help="every family")
-    chosen.add_argument("--family", help="one family: bench, parts, or a catalog family")
+    chosen.add_argument("--family", help="one family: bench, parts, motion, captures "
+                                         "(alone, first), or a catalog family")
     chosen.add_argument("--rule", help="a catalog rule, or every case of one rule id")
     parser.add_argument("--facing", choices=FACINGS, help="only this facing (with --rule)")
     parser.add_argument("--mirrored", action="store_true",
@@ -7729,13 +8470,26 @@ def main(argv=None) -> int:
 
     try:
         replace = _parse_replace(args.replace)
-        cases, families = select(args, data_version)
+        # A run that compiles a rule reading captured water is refused
+        # before its cases are built off a table of another game or driver.
+        readers = capture_reader_faults(_asked_families(args), game, bench)
+        if not readers:
+            cases, families = select(args, data_version)
+            readers = capture_reader_faults(
+                {case.family for case in cases} | set(families), game, bench)
     except NBTError as error:
         print(f"refused: {error}")
         first = _contents_first(error, data_version, game)
         if first is not None:
             print(f"  {first}")
         return 1
+    if readers:
+        for fault in readers:
+            print(f"  refused: {fault}")
+        print("refused before any launch: nothing run, nothing written")
+        return 1
+    # The capture family runs alone and composes no family fixture.
+    capture_run = tuple(families) == (CAPTURES,)
     refusals = [fault for case in cases for fault in runnable_faults(
         case, data_version, repeats=1 if args.quick else args.repeats)]
     if refusals:
@@ -7754,9 +8508,17 @@ def main(argv=None) -> int:
     classes = DIAGONAL if args.quick else None
 
     ran_families = set(families)
-    untouched = {family: read_fixture(family) for family in committed_families()
-                 if family not in ran_families}
+    # A capture run composes none of the family fixtures, so their game and
+    # driver are not asked of it; every other run counts the capture
+    # fixture among those gate 6 holds to one game and driver.
+    untouched = {} if capture_run else {
+        family: read_fixture(family) for family in committed_families()
+        if family not in ran_families}
     early = prelaunch_faults(untouched, game, bench)
+    if capture_run:
+        early += capture_missing_faults()
+    else:
+        early += capture_header_faults(game, bench)
     # Every family the run composes, built now at the running game's
     # DataVersion, as the composition after the launches builds it. One that
     # cannot be -- a family holding a block entity at a DataVersion no game's
@@ -7819,6 +8581,7 @@ def main(argv=None) -> int:
         print("a dry run: nothing run, nothing written")
         return 0
 
+    stood = _stood() if capture_run else {}
     table = None
     faults: list = []
     if "bench" in ran_families and not args.quick:
@@ -7859,6 +8622,9 @@ def main(argv=None) -> int:
     print("verdicts:")
     for judgment in judgments.values():
         _print_judgment(judgment)
+    if capture_run:
+        return _conclude_captures(cases, judgments, faults, findings, account, header,
+                                  game, replace, stood, vendor=vendor)
 
     composed: dict = {}
     outputs = []
@@ -7922,8 +8688,15 @@ def main(argv=None) -> int:
     every.update({family: read_fixture(family) for family in uncomposed})
     every.update(composed)
     every = {family: data for family, data in every.items() if data is not None}
-    driver += driver_faults({family: {key: data.get(key) for key in _HEADER_KEYS}
-                             for family, data in every.items()})
+    headers = {family: {key: data.get(key) for key in _HEADER_KEYS}
+               for family, data in every.items()}
+    # The capture fixture is held to the same game and driver, and never
+    # composed into proven.py.
+    captured_fixture = read_capture_fixture()
+    if captured_fixture is not None:
+        headers[f"captured/{CAPTURES}"] = {key: captured_fixture.get(key)
+                                           for key in _HEADER_KEYS}
+    driver += driver_faults(headers)
     if vendor:
         faults += driver
     for note in driver if not vendor else ():

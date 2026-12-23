@@ -146,10 +146,11 @@ class LecternPartTests(unittest.TestCase):
                          "appended after water, in the design's order")
         self.assertEqual(PART_KINDS[start - 1], "water")
         self.assertEqual(PART_KINDS[start + 3:],
-                         ("note", "crop", "rail", "villager", "tnt"),
+                         ("note", "crop", "rail", "villager", "tnt",
+                          "stream", "bubbles"),
                          "group 8's note, group 9's crop, group 10's rail "
-                         "and villager and group 11's TNT, appended after "
-                         "them")
+                         "and villager, group 11's TNT and group 12's "
+                         "stream and bubble column, appended after them")
         self.assertEqual(parts._CONTENTS_CLASSES["LecternBlock"], "lectern")
         self.assertEqual(parts._PART_CLASSES["CopperBulbBlock"], "bulb")
         self.assertNotIn("CopperBulbBlock", parts._READERS_PLANNED,

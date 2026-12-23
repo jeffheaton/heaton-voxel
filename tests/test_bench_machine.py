@@ -40,6 +40,7 @@ import importlib
 import io
 import json
 import os
+import re
 import shlex
 import shutil
 import sys
@@ -3441,7 +3442,8 @@ class SeededStepTests(MachineSceneCase):
         for more, words in (
                 (["--then", "jump", "1"],
                  "--then is 'use X Y Z', 'wait N', 'read NAME', 'time N', 'grow X0 Y0 "
-                 "Z0 X1 Y1 Z1 TICKS [X Y Z BLOCK]' or 'press X Y Z', not jump 1"),
+                 "Z0 X1 Y1 Z1 TICKS [X Y Z BLOCK]', 'press X Y Z' or 'drop X Y Z ITEM "
+                 "COUNT', not jump 1"),
                 (["--then", "press", "1", "2"],
                  "--then press takes X Y Z, the button's cell, not press 1 2"),
                 (["--then", "press", "a", "2", "3"],
@@ -3569,7 +3571,11 @@ SEEDED_RESULT = os.path.join(SEEDED_DIR, "hopper_run.json")
 #: the run of the world ``bm.stalls_world`` makes, by
 #: ``tests/test_group10_runs.py``'s ``SeededStallsTests``, and
 #: ``cargo.json``, the run of the world ``bm.cargo_world`` makes, by
-#: ``tests/test_group11_runs.py``'s ``SeededCargoTests``.
+#: ``tests/test_group11_runs.py``'s ``SeededCargoTests``, and
+#: ``streams.json``, the run of the world ``bm.streams_world`` makes, by
+#: ``tests/test_group12_runs.py``'s ``SeededStreamsTests``, which compares
+#: it whole only through :func:`without_minted_uuids` and asks nothing else
+#: of a minted UUID, and by :class:`StreamsUuidTests` here.
 SEEDED_FILES = (os.path.basename(SEEDED_RESULT), os.path.basename(bm.AWAY_VENDOR),
                 os.path.basename(bm.SLICES_VENDOR), os.path.basename(bm.MACHINES_VENDOR),
                 os.path.basename(bm.CLOCKS_VENDOR), os.path.basename(bm.DOORS_VENDOR),
@@ -3580,7 +3586,8 @@ SEEDED_FILES = (os.path.basename(SEEDED_RESULT), os.path.basename(bm.AWAY_VENDOR
                 os.path.basename(bm.SHOWS_VENDOR),
                 os.path.basename(bm.HARVESTS_VENDOR),
                 os.path.basename(bm.STALLS_VENDOR),
-                os.path.basename(bm.CARGO_VENDOR))
+                os.path.basename(bm.CARGO_VENDOR),
+                os.path.basename(bm.STREAMS_VENDOR))
 #: What a chunk stores of a block entity beside what the block entity saves
 #: of itself, which is all the driver's snapshot holds of one
 #: (``saveWithoutMetadata``): its id and cell, which
@@ -3629,6 +3636,103 @@ def seeded_copy(directory, *, away=False) -> tuple:
         with open(os.path.join(directory, relative), "wb") as handle:
             handle.write(data)
     return given
+
+
+#: The streams' seeded run (``bm.STREAMS_VENDOR``), vendored by G-6.
+STREAMS_RESULT = os.path.join(_ROOT, *bm.STREAMS_VENDOR.split("/"))
+#: How many drops the streams' seeded run makes (``--then drop``), each one
+#: ``spawn_abs`` of one item entity: one into the inlet of each of its two
+#: streams and two lifts.
+STREAMS_DROPS = 4
+#: What :func:`without_minted_uuids` writes in place of each UUID a drop's
+#: ``spawn_abs`` event names.
+MINTED = "<minted>"
+#: A UUID as the driver writes one into an event.
+_UUID_TEXT = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+
+def without_minted_uuids(result) -> dict:
+    """``result``, a seeded run's record, with each UUID its ``spawn_abs``
+    events name written as :data:`MINTED`, each list keeping its length, and
+    nothing else changed; ``result`` itself is left as it is.
+
+    The game mints a drop's item entity a new UUID every run, so a second
+    vendoring of ``fixtures/machines/seeded/streams.json`` writes other bytes
+    in those four lists and nowhere else (the two G-5 development records of
+    2026-12-20, equal once the four were masked). Every test that holds that
+    record holds it through this. The count is kept, never blanked: a drop
+    whose event names no UUID made no item, and the bench finds it so."""
+    masked = json.loads(json.dumps(result))
+    for event in masked.get("events", ()):
+        if event.get("op") == "spawn_abs" and "uuids" in event:
+            event["uuids"] = [MINTED] * len(event["uuids"])
+    return masked
+
+
+class StreamsUuidTests(unittest.TestCase):
+    """The mask the streams' seeded record is held through, and what the
+    record, once vendored, says of the UUIDs in it."""
+
+    @staticmethod
+    def record(*uuids, read="minecraft:iron_ingot") -> dict:
+        events = [{"op": "force_abs", "chunks": [[-31, 0]]}]
+        for at, uuid in zip(((-480, 77, 6), (-466, 79, 14), (-490, 74, 30),
+                             (-475, 74, 30)), uuids):
+            events.append({"at": list(at), "finalize": False, "free_will": True,
+                           "op": "spawn_abs", "type": "minecraft:item",
+                           "uuids": [uuid]})
+        events.append({"op": "entities_abs", "entities": [], "read": read})
+        return {"dimension": OVERWORLD, "events": events, "id": "streams",
+                "snapshots": {}}
+
+    def test_two_records_differing_only_in_minted_uuids_mask_alike(self):
+        one = self.record("8fc90f95-e66e-4221-b6f6-738c64a16070",
+                          "d654a246-e47d-4915-a762-83b423eb2b5f")
+        two = self.record("927eb7ce-3646-4147-9e09-cf260c153a2b",
+                          "a7cd085e-7a89-4692-b33f-8234e37261d0")
+        self.assertNotEqual(one, two)
+        self.assertEqual(without_minted_uuids(one), without_minted_uuids(two))
+
+    def test_the_mask_moves_nothing_but_the_uuids_and_leaves_its_argument(self):
+        one = self.record("8fc90f95-e66e-4221-b6f6-738c64a16070")
+        kept = json.loads(json.dumps(one))
+        masked = without_minted_uuids(one)
+        self.assertEqual(one, kept)
+        self.assertEqual(masked["events"][1]["uuids"], [MINTED])
+        masked["events"][1]["uuids"] = kept["events"][1]["uuids"]
+        self.assertEqual(masked, kept)
+        other = self.record("8fc90f95-e66e-4221-b6f6-738c64a16070",
+                            read="minecraft:gold_ingot")
+        self.assertNotEqual(without_minted_uuids(other), without_minted_uuids(one))
+
+    def test_a_drop_that_made_no_item_stays_one_that_made_none(self):
+        one = self.record("8fc90f95-e66e-4221-b6f6-738c64a16070")
+        one["events"][1]["uuids"] = []
+        self.assertEqual(without_minted_uuids(one)["events"][1]["uuids"], [])
+        two = self.record("8fc90f95-e66e-4221-b6f6-738c64a16070")
+        self.assertNotEqual(without_minted_uuids(one), without_minted_uuids(two))
+
+    def test_the_vendored_record_mints_one_uuid_a_drop_and_names_none_elsewhere(self):
+        """The vendored record: its four drops each made one item, of its
+        own UUID, and no other text of the record names a UUID, so its
+        masked form is all a second vendoring could match. A record gone
+        missing fails here by name, never skips."""
+        if not os.path.exists(STREAMS_RESULT):
+            self.fail(f"{bm.STREAMS_VENDOR} is not there: the streams' seeded "
+                      f"run has not been vendored (python tools/bench_machine.py "
+                      f"--make-streams DIR, then the --seeded command it prints)")
+        with open(STREAMS_RESULT, encoding="utf-8") as handle:
+            result = json.load(handle)
+        drops = [event for event in result["events"] if event["op"] == "spawn_abs"]
+        self.assertEqual(len(drops), STREAMS_DROPS)
+        self.assertEqual([len(event["uuids"]) for event in drops], [1] * STREAMS_DROPS)
+        minted = [event["uuids"][0] for event in drops]
+        self.assertEqual(len(set(minted)), STREAMS_DROPS)
+        for uuid in minted:
+            self.assertRegex(uuid, _UUID_TEXT.pattern)
+        masked = json.dumps(without_minted_uuids(result))
+        self.assertEqual(_UUID_TEXT.findall(masked), [])
+        self.assertNotIn("UUID", masked)
 
 
 class SeededTests(MachineSceneCase):

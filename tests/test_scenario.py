@@ -114,18 +114,23 @@ def shipped(name: str):
 #: ``unloads.json``, UnloadStation and its twin, ``stores.json``,
 #: StorageHall and its twin, and ``bombers.json``, Bomber and its twin,
 #: which the later track's eleventh group, unload, store, and the bomber,
-#: added.
+#: added; and ``streams.json``, ItemStream and its twin, and
+#: ``bubbles.json``, BubbleLift and its twin, which the later track's
+#: twelfth group, streams and bubble lifts, added. The capture fixture that
+#: group's water was read off, ``captured/captures.json``, is none of these:
+#: it stands in a directory of its own, and no capture is a verdict.
 #: A phase that vendors a family adds it here.
 FAMILY_FILES = ("adders.json", "amenities.json", "bamboos.json", "bench.json",
-                "bolts.json", "bombers.json", "bookkeys.json", "canes.json",
-                "clocks.json", "displays.json", "doors.json", "doors3.json",
-                "doors4.json", "droppers.json", "entrances.json", "flipflops.json",
-                "flyers.json", "gourds.json", "halls.json", "harvesters.json",
-                "itemways.json", "jebs.json", "lifts.json", "lights.json",
-                "locks.json", "memories.json", "motion.json", "notes.json",
-                "paintings.json", "parts.json", "pistons.json", "rams.json",
-                "sensors.json", "shows.json", "smelters.json", "sorters.json",
-                "stations.json", "stores.json", "unloads.json", "vaults.json")
+                "bolts.json", "bombers.json", "bookkeys.json", "bubbles.json",
+                "canes.json", "clocks.json", "displays.json", "doors.json",
+                "doors3.json", "doors4.json", "droppers.json", "entrances.json",
+                "flipflops.json", "flyers.json", "gourds.json", "halls.json",
+                "harvesters.json", "itemways.json", "jebs.json", "lifts.json",
+                "lights.json", "locks.json", "memories.json", "motion.json",
+                "notes.json", "paintings.json", "parts.json", "pistons.json",
+                "rams.json", "sensors.json", "shows.json", "smelters.json",
+                "sorters.json", "stations.json", "stores.json", "streams.json",
+                "unloads.json", "vaults.json")
 
 
 def shipped_names() -> list:
@@ -3787,11 +3792,12 @@ class VerdictTests(unittest.TestCase):
         BookKey, TFlipFlop, MemoryArray, Ram, Calculator, PistonElevator,
         PistonDoor4, PistonBolt, NoteSequencer, FireworkShow, BambooFarm,
         DropperElevator, PistonHarvester, CartStation, TradingHall,
-        UnloadStation, StorageHall and Bomber -- so a fixture
-        lost, or the whole
+        UnloadStation, StorageHall, Bomber, ItemStream and BubbleLift -- so
+        a fixture lost, or the whole
         directory, fails here rather than reading as nothing to hold:
         silence is never approval. A phase that vendors a family adds it
-        to the list."""
+        to the list. The capture fixture under ``captured/`` is none of
+        them, and no capture layout is a verdict here."""
         self.assertEqual(sc.verdicts("0" * 64), tuple(proven.VERDICTS.get("0" * 64, ())))
         for pin, found in proven.VERDICTS.items():
             for verdict in found:
@@ -3799,6 +3805,7 @@ class VerdictTests(unittest.TestCase):
                               verdict)
         families = shipped_names()
         self.assertEqual(families, sorted(FAMILY_FILES))
+        self.assertNotIn("captures.json", families)
         self.assertTrue(proven.VERDICTS)
         self.assertTrue(proven.PLAYED)
         folder = os.path.join(ROOT, "fixtures", "machines")

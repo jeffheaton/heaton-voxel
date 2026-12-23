@@ -94,7 +94,10 @@ IDS = (
 #: group 8's note block in ``NoteSequencer`` (``notes``); and group 9's
 #: crop in ``PistonHarvester`` (``harvesters``); and group 10's two, the
 #: rail in ``CartStation`` and the villager in ``TradingHall``; and group
-#: 11's TNT in ``Bomber``, the family that rule's segment vendors. A
+#: 11's TNT in ``Bomber``, the family that rule's segment vendors; and
+#: group 12's two, the stream in ``ItemStream`` and ``BubbleLift`` and the
+#: bubble column in ``BubbleLift``, the families ``streams`` and
+#: ``bubbles``. A
 #: rig would make the parts family's 146 cases be vendored again. ``tests/test_machine_parts.py``
 #: reads it too, and each family's vendored fixture is held to it (group
 #: 1's segment S10 for its three; group 2's S9 for ``entrances``, whose
@@ -111,7 +114,9 @@ SLICE_MET = MappingProxyType({"observer": ("ObserverTap",),
                               "crop": ("PistonHarvester",),
                               "rail": ("CartStation",),
                               "villager": ("TradingHall",),
-                              "tnt": ("Bomber",)})
+                              "tnt": ("Bomber",),
+                              "stream": ("ItemStream", "BubbleLift"),
+                              "bubbles": ("BubbleLift",)})
 
 #: The six faces, in the order the rigs take them.
 FACES = ("down", "up", "north", "south", "west", "east")
@@ -490,7 +495,8 @@ class MotionRigTests(unittest.TestCase):
         lever's on east, through a rig -- but the observer, the daylight
         detector, the trapdoor, still water, the waxed copper bulb, the
         lectern, the painting, the note block, the crop, the rail, the
-        villager and TNT, which no rig of either family holds:
+        villager, TNT, the stream and the bubble column, which no rig of
+        either family holds:
         they are met in the catalog slices ``SLICE_MET`` names, and are the
         only kinds so met. A piston's every side and both of its kinds meet it
         in a rig that holds."""
@@ -503,7 +509,7 @@ class MotionRigTests(unittest.TestCase):
         self.assertEqual(sliced, {"observer", "detector", "trapdoor",
                                   "water", "bulb", "lectern", "painting",
                                   "note", "crop", "rail", "villager",
-                                  "tnt"})
+                                  "tnt", "stream", "bubbles"})
         self.assertLessEqual(sliced, set(PART_KINDS))
         self.assertEqual(dict(SLICE_MET),
                          {"observer": ("ObserverTap",),
@@ -517,7 +523,9 @@ class MotionRigTests(unittest.TestCase):
                           "crop": ("PistonHarvester",),
                           "rail": ("CartStation",),
                           "villager": ("TradingHall",),
-                          "tnt": ("Bomber",)})
+                          "tnt": ("Bomber",),
+                          "stream": ("ItemStream", "BubbleLift"),
+                          "bubbles": ("BubbleLift",)})
         self.assertEqual({case.part for case in self.cases
                           if case.outcome == "pass"},
                          {"piston", "slime", "honey"})

@@ -89,6 +89,7 @@ from ... import contents_facts, item_registry
 from ... import motion as _motion
 from ..._plan import (BORDER_CENTER_REACH, PlanView, _walls_said,
                       border_walls, read_flags)
+from ...blockinfo import check_state
 from ...block_facts import (block_entity_of, classes_of, facts,
                             holds_fluid, holds_water, mechanics)
 from ...contents import (FACINGS, MINECART_KINDS, PAINTING_VARIANTS,
@@ -97,11 +98,11 @@ from ...contents import (FACINGS, MINECART_KINDS, PAINTING_VARIANTS,
 from ...errors import Refused
 from ...redstone import OPPOSITE, settle
 from ...worksite import list_worksites
-from ...survey import StepSpace, reachable
+from ...survey import StepSpace, _column_over, reachable, settled
 from .._common import (AIR, HEAD_ROOM, _derived, _empty, _fluid_unlaid,
                        _same_crown, _same_standing, _spill, _state_matches,
                        _takes)
-from . import proven
+from . import captured, proven
 from .circuit import (_PLACEHOLDER, HAND, Circuit, _holds_frame, _meets_frame,
                       _flight_start, _shapes, _spent_at)
 from .parts import _cell, _flag
@@ -349,6 +350,38 @@ _LOGGED_OUT_ASPECT = ("a cart a player logged out riding: the game saves it "
                       "(ServerPlayer.saveParentVehicle), so the writer finds "
                       "its track empty and writes a second cart -- get out "
                       "of the cart before the machine is laid again")
+
+#: What a machine result names, once, for a circuit holding a stream of
+#: flowing water or a bubble column, below ``run``, ``equivalent`` and
+#: ``tiled`` -- where the game has run the layout, its scenario's ride is
+#: the proof -- and never a fault: the static checks hold every water cell
+#: to the state the game settled (checks 2 and 11), and nothing here
+#: follows an item in water.
+_RIDE_ASPECT = ("the ride: what its water carries from where an item is put "
+                "in to the hopper, and when -- nothing here follows an item "
+                "in water, and the proof line says the game has not run "
+                "this layout")
+
+#: What a machine result names, once a border, for each chunk border the
+#: box of the ride of a circuit holding a stream or a bubble column -- its
+#: water cells and the cell over each hopper an items net starts from --
+#: crosses, whatever its proof and never a fault, opened as a clock's
+#: border entry is (:data:`_BORDER_ASPECT`), so
+#: ``examples/lamp_switch.crossings`` reads it: an item stops where a chunk
+#: does not tick entities.
+_WATER_BORDER_ASPECT = ("it crosses the chunk border {axis}={at} in its "
+                        "water: the game's test server force-loads chunks, "
+                        "and an item stops where a chunk nobody is near does "
+                        "not tick entities, so a ride across it is not "
+                        "judged")
+
+#: The part kinds whose water :meth:`MachineMixin.machine`'s check 11 asks
+#: ``survey.settled`` of: a stream the game settled and a bubble column.
+_SETTLED_KINDS = ("stream", "bubbles")
+
+#: The kinds of part that hold the water :data:`_WATER_BORDER_ASPECT` is
+#: said of.
+_WATER_KINDS = ("water", "stream", "bubbles")
 
 #: What a machine result names, once, for a machine with a stall, whatever
 #: its proof and never a fault: no trade is run, and the test server runs
@@ -1249,6 +1282,65 @@ def _carried_words(chunk, version: int, kinds) -> str:
             f"of the chunk's blocks, so it leaves the proof as it is")
 
 
+def _world_streams(placed) -> dict:
+    """``{world cell: (unit, captured cell)}``: each stream part of the
+    placed circuit ``placed`` (:meth:`~.parts.Part.stream`) at the world
+    cell its frame lays it in, with the capture its intent names. Every
+    other cell -- a flow kept as found, read off a schematic whose intent
+    names no stream there or read with ``intent=False``, among them -- is
+    no entry, and check 2 refuses its flow as it always did."""
+    return {placed.world_cell(part.at): (part.intent["unit"],
+                                         part.intent["cell"])
+            for part in placed.parts if part.kind == "stream"}
+
+
+#: The run that settles the captured table, said where check 2 finds a
+#: stream the table no longer gives as it was laid.
+_CAPTURES_RUN = ("python tools/probe_machines.py --version 26.4 --family "
+                 "captures")
+
+
+def _stream_unlaid(state, unit: str, spot) -> str | None:
+    """Why the writer does not write ``state`` in a stream part's cell, in
+    words, or None where it may (:meth:`MachineMixin.machine`'s check 2):
+    the captured table (:mod:`.captured`) is looked up again for the
+    part's ``unit`` and captured cell ``spot`` -- as it stands now, never
+    as it stood when the part was made -- and ``state`` is written only
+    where it is that table's state for them, read as
+    :meth:`~.parts.Part.stream` reads it. A unit or a cell the table no
+    longer holds, a captured text that does not read, and a state that is
+    not the captured one are refused, the first three naming the run that
+    settles the table. :func:`~.._common._fluid_unlaid` is asked of no
+    stream cell, and of every other cell as before."""
+    found = captured.UNITS.get(unit)
+    if found is None:
+        return (f"{state} is a stream of captured unit {unit[:12]}, which "
+                f"the captured table no longer holds, and {_CAPTURES_RUN} "
+                f"settles it")
+    if not (isinstance(found, tuple) and len(found) == 4
+            and isinstance(found[3], dict)):
+        return (f"{state} is a stream of captured unit {unit[:12]}, whose "
+                f"entry in the captured table is damaged -- not the "
+                f"(rule, step, counts, cells) the table writes -- and "
+                f"{_CAPTURES_RUN} settles it again")
+    text = found[3].get(spot)
+    if not isinstance(text, str):
+        return (f"{state} is a stream at cell {spot} of captured unit "
+                f"{unit[:12]}, which the captured table no longer gives as "
+                f"a block state, and {_CAPTURES_RUN} settles it")
+    try:
+        held = check_state(text).canonical()
+    except NBTError as error:
+        return (f"{state} is a stream at cell {spot} of captured unit "
+                f"{unit[:12]}, whose captured text {text!r} does not read "
+                f"({error}), and {_CAPTURES_RUN} settles it again")
+    if state != held:
+        return (f"{state} is a stream at cell {spot} of captured unit "
+                f"{unit[:12]}, which the game settled as {held}: flowing "
+                f"water is written only as the game settled it")
+    return None
+
+
 class _MachineRecord(NamedTuple):
     """One machine a session wrote, as :meth:`MachineMixin.machine` keeps
     it for ``finish()`` to check again: its name, the placed circuit, the
@@ -1359,7 +1451,11 @@ class MachineResult:
     rule never run: each of the nine columns round its fall followed down
     to its first block, or :data:`FUSE_FALL` under the charge where that is
     deeper or the column runs out of the world; None for a circuit that
-    spends none. For a machine with a track ``unjudged`` names each chunk border
+    spends none. For a circuit holding a stream or a bubble column
+    ``unjudged`` names the ride below ``run``, ``equivalent`` and
+    ``tiled``, and at every proof each chunk border the box of its water
+    cells crosses -- opened as a clock's border entry is -- never a fault;
+    what its chest holds is play. For a machine with a track ``unjudged`` names each chunk border
     the track's rails cross and a cart a player logged out riding, and for
     one with a stall what its villagers offer and what comes for them,
     whatever the proof and never a fault.
@@ -1563,7 +1659,9 @@ class MachineMixin:
            ``allow_destruction=True`` and refused from a Builder no
            worksite made, since only a worksite's ``restore()`` takes it
            back; and lava or flowing water among its cells, an
-           ``NBTError``;
+           ``NBTError`` -- but a stream part's flow standing as the
+           captured table (:mod:`.captured`), looked up again, gives it for
+           the part's unit and cell, which is written;
         3. the proof (:func:`~.proof.proof_of`): the layout looked up by
            its digest, turn, hand and site in the verdict table -- the
            shipped one, with any verdict file the Builder was handed merged
@@ -1749,7 +1847,15 @@ class MachineMixin:
         10. what the plan would leave that the game will not keep
             (``_audit_plan``);
         11. water the plan would let out (``_contain_plan``), but into the
-            cells ``spill=`` names and the volume kept for a flow;
+            cells ``spill=`` names and the volume kept for a flow; and,
+            only where the circuit holds a stream or a bubble column, its
+            water as the game leaves it at its next update
+            (``survey.settled`` over the whole plan, its volume emptied):
+            a flow off the level its neighbors give it, a source over soul
+            sand or a magma block, a column off its floor, and water whose
+            neighborhood cannot be read, one refusal naming each by cell
+            and what it becomes. A stream's water run into a cell of the
+            machine is check 9's, as any block standing there is;
         12. its signals (``standing.signal_check``), each block entity and
             each entity it writes laid as it will be stored: the
             surroundings rule -- two blocks clear of every signal source
@@ -2151,6 +2257,14 @@ class MachineMixin:
             self._contain_plan(write_ops, what=what, spill=sorted(excused),
                                sealing=False, spilling="spill=")
             checks += ["footing", "water"]
+        # 11, besides, only for a plan holding a stream or a bubble column:
+        # its water as the game leaves it at its next update, over the
+        # whole plan with its volume emptied -- written or standing already
+        # -- so a rerun is held to it as the first write is.
+        if any(part.kind in _SETTLED_KINDS for part in placed.parts):
+            self._settled_refused({**{cell: _AIR for cell in volume},
+                                   **cells}, what)
+            checks.append("water at rest")
 
         # 12. Signals over the world with the plan laid: each block entity
         # it writes as its chunk will store it, and each entity as its entity
@@ -2265,6 +2379,7 @@ class MachineMixin:
             unjudged.append(_BURN_ASPECT)
         unjudged += clocked
         unjudged += _track_aspects(placed)
+        unjudged += _water_aspects(placed, found)
         return MachineResult(
             label, placed, written=len(occupied.written),
             already=len(occupied.already), cleared=len(occupied.cleared),
@@ -2319,7 +2434,10 @@ class MachineMixin:
         """Refuse what nothing here writes yet (:meth:`machine`'s check 2),
         read off the circuit and the generated facts alone: a destructive
         machine without ``allow_destruction=True`` and lava or flowing
-        water, each an ``NBTError``; then one
+        water, each an ``NBTError`` -- but flowing water in a stream part's
+        cell standing as the captured table gives it, looked up again for
+        the part's unit and captured cell (:func:`_stream_unlaid`), which
+        is written; then one
         :class:`~heaton_voxel.craft.errors.Refused` naming a destructive
         machine from a Builder no worksite made, a rail on no track -- the
         run of rails a cart of the machine stands on (``world_tracks()``),
@@ -2344,8 +2462,11 @@ class MachineMixin:
                 f"{what} would destroy what it reaches -- {named} -- so it "
                 f"is written only with allow_destruction=True, from a "
                 f"worksite's site.builder(), whose restore() can take it back")
+        streams = _world_streams(placed)
         for cell in order:
-            why = _fluid_unlaid(cells[cell])
+            told = streams.get(cell)
+            why = (_fluid_unlaid(cells[cell]) if told is None
+                   else _stream_unlaid(cells[cell], *told))
             if why is not None:
                 raise NBTError(f"{what} cannot be written: {why}")
         faults = []
@@ -2386,6 +2507,77 @@ class MachineMixin:
         if faults:
             raise Refused(f"{what} cannot be written yet: {_first(faults)}. "
                           f"Nothing was written", faults=faults)
+
+    def _settled_refused(self, laid: dict, what: str) -> None:
+        """Refuse what :meth:`machine`'s check 11 finds of a plan holding a
+        stream or a bubble column: every cell of its water the game would
+        change at its next update (``survey.settled`` over ``laid``, the
+        plan's cells with its volume emptied), one
+        :class:`~heaton_voxel.craft.errors.Refused` naming each by cell and
+        what the game makes of it -- a flow off the level its neighbors
+        give it, a source over soul sand or a magma block, a column off its
+        floor -- or that nothing can be said of it, its neighborhood not
+        there to read -- and, since ``settled`` judges none of the world's
+        own water, the world's water directly over a cell the plan lays as
+        a bubble column, soul sand or a magma block
+        (:meth:`_world_water_over`). Nothing is written."""
+        found_at = []
+        for found in settled(self.save, laid, dimension=self.dimension):
+            if found.becomes is None:
+                found_at.append((found.cell, f"{found.cell}: {found.block} "
+                                             f"-- {found.reason}"))
+            else:
+                found_at.append((found.cell, f"{found.cell}: {found.block} "
+                                             f"becomes {found.becomes} -- "
+                                             f"{found.reason}"))
+        found_at += self._world_water_over(laid)
+        faults = [fault for _, fault in sorted(found_at)]
+        if faults:
+            raise Refused(f"{what} cannot be written: its water would not "
+                          f"stand as laid, and water is written only as the "
+                          f"game leaves it -- {_first(faults, 'cells')}. "
+                          f"Nothing was written", faults=faults)
+
+    def _world_water_over(self, laid: dict) -> list:
+        """``[(cell, fault)]`` for the world's water the game would change
+        over the plan ``laid`` (:meth:`_settled_refused`): for each cell
+        the plan lays as a bubble column or a block of either bubble tag,
+        the cell directly over it where the plan does not lay it, read as
+        the game loads it -- a water source there the game turns into the
+        column the plan's cell gives (``LiquidBlock.
+        tryScheduleBubbleBlockColumn``, ``BubbleColumnBlock.
+        getColumnState``; javap, 26.4), a column of the other drag into
+        that column (``canSurvive``), and a cell that could not be read
+        never at rest. ``survey.settled`` asks none of this: it judges the
+        plan's own water alone, and says a writer laying one under standing
+        water refuses it itself. Reads only."""
+        view = PlanView.over(self.save, overlay=laid,
+                             dimension=self.dimension)
+        found = []
+        for cell in sorted(laid):
+            gives = _column_over(view.state(cell))
+            above = (cell[0], cell[1] + 1, cell[2])
+            if gives is None or above in laid:
+                continue
+            there = view.state(above)
+            if there is None:
+                found.append((above, f"{above}: nothing can be said of the "
+                                     f"world's cell over the "
+                                     f"{laid[cell]} the plan lays at {cell} "
+                                     f"-- {view.why(above)}"))
+                continue
+            source = (there.name == "minecraft:water"
+                      and there.properties.get("level") == "0")
+            column = there.name == gives.name
+            if (source or column) and there != gives:
+                found.append((above, (
+                    f"{above}: {there} becomes {gives} -- the world's "
+                    f"{'water source' if source else 'bubble column'} over "
+                    f"the {laid[cell]} the plan lays at {cell}, which the "
+                    f"game turns into {gives} at its next block update "
+                    f"(LiquidBlock.tryScheduleBubbleBlockColumn, "
+                    f"BubbleColumnBlock.getColumnState)")))
+        return found
 
     def _clock_aspects(self, placed, cells: dict, *, overlay=None,
                        block_entities=None, entities=()) -> list:
@@ -4071,6 +4263,30 @@ def _carts_said(tracked) -> tuple:
         else:
             said.append((track_cart.carts[0].cell, "left at its other stop"))
     return tuple(said)
+
+
+def _water_aspects(placed, found) -> list:
+    """What :meth:`MachineMixin.machine` names as not judged of the placed
+    circuit's water, for a circuit holding a stream or a bubble column
+    alone, never a fault: below ``run``, ``equivalent`` and ``tiled`` --
+    ``found`` is the :class:`~.proof.Proof` it was written at -- the ride
+    (:data:`_RIDE_ASPECT`); at every proof, each chunk border the box of
+    its ride crosses -- its water cells and the cell over each hopper an
+    items net starts from, where the ride ends whether or not that cell
+    holds water (a bubble lift's is a dry cell over its hopper) -- once a
+    border and in order, ``x`` before ``z`` (:data:`_WATER_BORDER_ASPECT`).
+    Empty for any other circuit. Reads only the circuit."""
+    if not any(part.kind in _SETTLED_KINDS for part in placed.parts):
+        return []
+    said = [] if found.level in _TRUSTED else [_RIDE_ASPECT]
+    ride = [placed.world_cell(part.at) for part in placed.parts
+            if part.kind in _WATER_KINDS]
+    hoppers = {part.at for part in placed.parts if part.kind == "hopper"}
+    ride += [placed.world_cell((x, y + 1, z)) for net in placed.nets
+             if net.kind == "items" for x, y, z in net.sources
+             if (x, y, z) in hoppers]
+    return said + [_WATER_BORDER_ASPECT.format(axis=axis, at=at)
+                   for axis, at in _chunk_borders(ride)]
 
 
 def _track_aspects(placed) -> list:

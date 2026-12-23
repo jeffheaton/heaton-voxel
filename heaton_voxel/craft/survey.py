@@ -112,6 +112,8 @@ __all__ = [
     "Containment",
     "Leak",
     "starved",
+    "settled",
+    "Unsettled",
 ]
 
 #: The snow *layer* block. ``snow_block`` is a full block and real ground;
@@ -3166,6 +3168,181 @@ def starved(save, removed, *, overlay=None, dimension: str | None = None
                     and 0 < world.code(near, beside) < _SOURCE):
                 work.append(near)
     return sorted(starved_cells)
+
+
+#: ``enables_bubble_column_push_up``: what a bubble column stands on that
+#: lifts what is in it, ``drag=false`` (``BubbleColumnBlock.getColumnState``
+#: and ``canSurvive``; javap, 26.4). A copy of the game's tag, held to the
+#: vendored one by ``tests/test_settled.py``.
+_BUBBLES_UP = frozenset(("minecraft:soul_sand",))
+#: ``enables_bubble_column_drag_down``: what a bubble column stands on that
+#: drags what is in it down, ``drag=true``. A copy, held as the other is.
+_BUBBLES_DOWN = frozenset(("minecraft:magma_block",))
+_COLUMN = "minecraft:bubble_column"
+_COLUMN_UP = BlockState(_COLUMN, {"drag": "false"})
+_COLUMN_DOWN = BlockState(_COLUMN, {"drag": "true"})
+#: ``Blocks.WATER.defaultBlockState()``: what a column with nothing to
+#: stand on becomes (``getColumnState``), and what two sources make.
+_WATER_SOURCE = BlockState(_PLAIN_WATER, {"level": "0"})
+
+
+class Unsettled(NamedTuple):
+    """One cell of a plan's water that is not at rest (:func:`settled`)."""
+
+    #: The world cell.
+    cell: tuple[int, int, int]
+    #: The plan's block there.
+    block: BlockState
+    #: What the game makes of it at its next update, or None where nothing
+    #: can be said, its neighborhood not there to read.
+    becomes: BlockState | None
+    #: Why, in words.
+    reason: str
+
+
+def _water_of(code: int) -> BlockState:
+    """The ``minecraft:water`` block (or air) that holds water ``code``, as
+    the game writes it: a flow of amount ``k`` at ``level`` ``8 - k``,
+    falling water at ``level`` 8, a source at 0."""
+    if code <= 0:
+        return _AIR_STATE
+    if code >= _SOURCE:
+        return _WATER_SOURCE
+    if code == _FALLING:
+        # FlowingFluid.getLegacyLevel: 8 - min(amount, 8), plus 8 where
+        # falling (javap, 26.4), so falling water is level 8, never 0.
+        return BlockState(_PLAIN_WATER, {"level": "8"})
+    return BlockState(_PLAIN_WATER, {"level": str(8 - code)})
+
+
+def _amount_words(code: int) -> str:
+    if code <= 0:
+        return "no water"
+    if code >= _SOURCE:
+        return "a source"
+    if code == _FALLING:
+        return "falling water"
+    return f"a flow of amount {code}"
+
+
+def _column_over(below) -> BlockState | None:
+    """``BubbleColumnBlock.getColumnState``'s answer for the block under a
+    cell, as the game loads it: the column under it, or a column of the
+    drag its floor gives, or None where nothing under it holds a column."""
+    if below.name == _COLUMN:
+        return (_COLUMN_DOWN if below.properties.get("drag") == "true"
+                else _COLUMN_UP)
+    if below.name in _BUBBLES_UP:
+        return _COLUMN_UP
+    if below.name in _BUBBLES_DOWN:
+        return _COLUMN_DOWN
+    return None
+
+
+def settled(save, overlay, *, dimension: str | None = None
+            ) -> list[Unsettled]:
+    """Every cell of a plan's water the game would change at its next
+    update; empty when the plan's water is at rest.
+
+    Asked over the plan's own cells only -- each ``minecraft:water`` and
+    each ``minecraft:bubble_column`` the plan writes -- with the world read
+    round them through the plan, as :func:`contained` reads it. Water a
+    script writes schedules no tick and stands until a block beside it
+    changes; this says what that change would find:
+
+    * **flowing water** (``level`` 1 to 15) whose amount is not
+      ``FlowingFluid.getNewLiquid``'s for its cell (the one amount model
+      :func:`contained` and :func:`starved` read: a source and falling
+      water give 7 to their sides, a flow one less than its own, water
+      above makes falling water, two sources over a solid block or a
+      source make a third), ``becomes`` what the game would make it -- a
+      flow one level too strong and the cell it feeds are both named;
+    * **a plain source** (``level`` 0) directly over a bubble column or a
+      block of either bubble tag (:data:`_BUBBLES_UP`,
+      :data:`_BUBBLES_DOWN`): the game turns it into a column
+      (``LiquidBlock.tryScheduleBubbleBlockColumn``,
+      ``BubbleColumnBlock.getColumnState``; javap, 26.4);
+    * **a bubble column** not over a block of the push-up tag
+      (``drag=false``), of the drag-down tag (``drag=true``) or a column of
+      its own drag: it becomes the column its floor gives, or a water
+      source where nothing under it holds one (``canSurvive``,
+      ``getColumnState``);
+    * **a cell whose neighborhood could not be read** -- the cell or one of
+      its six neighbors in a chunk never generated, only partly generated
+      or unreadable, or the cell past the world's top or floor -- is
+      unsettled, ``becomes`` None: could not read is never at rest.
+
+    Those four and nothing else. It judges nothing of the world's own
+    water -- so the world's source over a column, soul sand or magma the
+    plan lays, which the game turns into a column, is not named here, and
+    a writer laying one under standing water refuses it itself -- and
+    replaces no check: :func:`contained` still says where water gets out,
+    and names the plan's water beside blue ice, which the game turns to
+    brittle ice (a ``Leak`` of kind ``"blue_ice"``), so a writer runs both.
+    A waterlogged block is not asked, since its water never changes.
+    Returns the cells sorted.
+    """
+    plan = read_overlay(overlay)
+    world = _WaterWorld(save, dimension, plan, unreadable="record")
+    found: list[Unsettled] = []
+    for cell, block in sorted(plan.items()):
+        read = loads_as(block)
+        if read.name not in (_PLAIN_WATER, _COLUMN):
+            continue
+        x, y, z = cell
+        lost = None
+        for dx, dy, dz in ((0, 0, 0), *_STEPS):
+            near = (x + dx, y + dy, z + dz)
+            if world.state(*near) is None:
+                chunk = (near[0] >> 4, near[2] >> 4)
+                lost = (f"nothing can be said of the water at {cell}: chunk "
+                        f"{chunk} is "
+                        f"{_NOT_THERE[world.missing.get(chunk, 'ungenerated')]}")
+                break
+        if lost is None and world.state(*cell) is _VOID:
+            lost = (f"the water at {cell} is past the world's top or floor, "
+                    f"where nothing is ever written")
+        if lost is not None:
+            found.append(Unsettled(cell, block, None, lost))
+            continue
+        here = world.flow(*cell)
+        under = world.state(x, y - 1, z)
+        below = loads_as(_AIR_STATE if under is _VOID else under)
+        if read.name == _COLUMN:
+            becomes = _column_over(below)
+            if becomes is None:
+                becomes = _WATER_SOURCE
+            # ``read`` is as the game loads it, its drag spelled out: the
+            # defaults table is the one home of a bare column's drag.
+            if becomes != BlockState(_COLUMN, {
+                    "drag": read.properties["drag"]}):
+                found.append(Unsettled(cell, block, becomes, (
+                    f"a bubble column with drag="
+                    f"{read.properties['drag']} over "
+                    f"{below.name}, which the game makes {becomes} at its "
+                    f"next block update (BubbleColumnBlock.canSurvive, "
+                    f"getColumnState): a column stands only over a column "
+                    f"of its own drag, {sorted(_BUBBLES_UP)} for drag=false "
+                    f"or {sorted(_BUBBLES_DOWN)} for drag=true")))
+            continue
+        code = here.code
+        if code == _SOURCE:
+            becomes = _column_over(below)
+            if becomes is not None:
+                found.append(Unsettled(cell, block, becomes, (
+                    f"a water source over {below.name}, which the game turns "
+                    f"into {becomes} at its next block update "
+                    f"(LiquidBlock.tryScheduleBubbleBlockColumn, "
+                    f"BubbleColumnBlock.getColumnState)")))
+            continue
+        new = _new_liquid(world, x, y, z, here)
+        if new != code:
+            becomes = _water_of(new)
+            found.append(Unsettled(cell, block, becomes, (
+                f"{_amount_words(code)} where the water round it makes "
+                f"{_amount_words(new)} (FlowingFluid.getNewLiquid): the game "
+                f"writes {becomes} there at its next update")))
+    return found
 
 
 #: What a removed water cell reads as where the plan says nothing: solid

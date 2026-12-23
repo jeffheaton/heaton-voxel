@@ -168,9 +168,15 @@ from heaton_voxel.nbt import (  # noqa: E402
     TagIntArray,
     TagString,
 )
+from tests.test_group12_parts import (  # noqa: E402
+    captured_table,
+    FLOWS,
+    UNIT,
+)
 from tests.test_motion_rigs import SLICE_MET  # noqa: E402
 
 AT = (2, -1, 5)
+COLUMN = "minecraft:bubble_column"
 SIDES = ("north", "south", "east", "west")
 SIX = ("down", "up", "north", "south", "east", "west")
 OPPOSITE6 = {"down": "up", "up": "down", "north": "south",
@@ -229,7 +235,8 @@ NO_PART_WORDS = "it holds a block entity, and no part writes one for it yet"
 LAVA_WORDS = ("lava, never: the one fluid a circuit holds is still water, "
               "Part.water")
 FLOWING_WORDS = ("flowing water runs, which is play: a circuit holds still "
-                 "water, a source, with Part.water")
+                 "water, a source, with Part.water, and flowing water only "
+                 "as the game settled it in a capture, with Part.stream")
 
 
 def wet_words(name: str) -> str:
@@ -642,6 +649,22 @@ def every_tnt_part(at=AT):
     yield Part.tnt(at), "minecraft:tnt[unstable=false]"
 
 
+def every_stream_part(at=AT):
+    """One part for every cell of group 12's test unit
+    (``tests/test_group12_parts.py``'s table, which the caller patches in),
+    with the state its capture holds: what :meth:`Part.stream` writes is
+    the table's, never an argument."""
+    for cell, state in FLOWS.items():
+        yield Part.stream(at, unit=UNIT, cell=cell), state
+
+
+def every_bubbles_part(at=AT):
+    """The two columns :meth:`Part.bubbles` writes, pushing up and dragging
+    down, with the state the parts module's docstring says."""
+    yield Part.bubbles(at), "minecraft:bubble_column[drag=false]"
+    yield Part.bubbles(at, drag=True), "minecraft:bubble_column[drag=true]"
+
+
 def every_entity_part(at=AT):
     """One part for every value of every intent argument of the two
     entity parts, with the occupant it puts in its cell, built here from
@@ -678,6 +701,7 @@ class ConstructorTests(unittest.TestCase):
                       "complete, in name order, as the game writes it")
         self.assertEqual(dict(part.intent), intent)
 
+    @captured_table()
     def test_every_constructor_and_intent_writes_its_tables_state(self):
         seen = set()
         for part, state in every_part():
@@ -794,6 +818,15 @@ class ConstructorTests(unittest.TestCase):
                 self.assertEqual(str(part.cells[AT]), state)
                 self.assertIs(part.cells[AT].canonical(), part.cells[AT])
                 self.assertEqual(dict(part.intent), {})
+                self.assertIsNone(part.contents)
+                self.assertIsNone(part.occupant)
+                self.assertFalse(part.casing)
+        for part, state in (*every_stream_part(), *every_bubbles_part()):
+            with self.subTest(part=part):
+                seen.add(part.kind)
+                self.assertEqual(list(part.cells), [AT])
+                self.assertEqual(str(part.cells[AT]), state)
+                self.assertIs(part.cells[AT].canonical(), part.cells[AT])
                 self.assertIsNone(part.contents)
                 self.assertIsNone(part.occupant)
                 self.assertFalse(part.casing)
@@ -979,25 +1012,28 @@ class ConstructorTests(unittest.TestCase):
             "note",
             "crop",
             "rail", "villager",
-            "tnt"))
-        self.assertEqual(PART_KINDS[-15:-12], ("piston", "slime", "honey"),
+            "tnt",
+            "stream", "bubbles"))
+        self.assertEqual(PART_KINDS[-17:-14], ("piston", "slime", "honey"),
                          "phase 3's three, appended")
-        self.assertEqual(PART_KINDS[-12:-10], ("observer", "detector"),
+        self.assertEqual(PART_KINDS[-14:-12], ("observer", "detector"),
                          "group 1's two, appended after them")
-        self.assertEqual(PART_KINDS[-10:-9], ("trapdoor",),
+        self.assertEqual(PART_KINDS[-12:-11], ("trapdoor",),
                          "group 2's one, appended after those")
-        self.assertEqual(PART_KINDS[-9:-8], ("water",),
+        self.assertEqual(PART_KINDS[-11:-10], ("water",),
                          "group 3's one, appended after that")
-        self.assertEqual(PART_KINDS[-8:-5], ("lectern", "bulb", "painting"),
+        self.assertEqual(PART_KINDS[-10:-7], ("lectern", "bulb", "painting"),
                          "group 5's three, appended after that")
-        self.assertEqual(PART_KINDS[-5:-4], ("note",),
+        self.assertEqual(PART_KINDS[-7:-6], ("note",),
                          "group 8's one, appended after those")
-        self.assertEqual(PART_KINDS[-4:-3], ("crop",),
+        self.assertEqual(PART_KINDS[-6:-5], ("crop",),
                          "group 9's one, appended after that")
-        self.assertEqual(PART_KINDS[-3:-1], ("rail", "villager"),
+        self.assertEqual(PART_KINDS[-5:-3], ("rail", "villager"),
                          "group 10's two, appended after that")
-        self.assertEqual(PART_KINDS[-1:], ("tnt",),
+        self.assertEqual(PART_KINDS[-3:-2], ("tnt",),
                          "group 11's one, appended after those")
+        self.assertEqual(PART_KINDS[-2:], ("stream", "bubbles"),
+                         "group 12's two, appended after that")
         self.assertEqual(PHASE1_KINDS,
                          PART_KINDS[:PART_KINDS.index("found") + 1])
 
@@ -1498,6 +1534,9 @@ class RefusalTests(unittest.TestCase):
             "rail": lambda **k: Part.rail(AT, ("east", "west"), **k),
             "villager": lambda **k: Part.villager(AT, **k),
             "tnt": lambda **k: Part.tnt(AT, **k),
+            "stream": lambda **k: Part.stream(AT, unit=UNIT, cell=(0, 1, 0),
+                                              **k),
+            "bubbles": lambda **k: Part.bubbles(AT, **k),
         }
         intent = {"block": "casing=", "dust": "dot=", "repeater": "toward=",
                   "torch": "on=", "lever": "on=", "button": "on=",
@@ -1512,7 +1551,8 @@ class RefusalTests(unittest.TestCase):
                   "lectern": "reader=", "bulb": "lit=",
                   "painting": "variant=", "note": "pitch=",
                   "crop": "age=", "rail": "kind=", "villager": "type=",
-                  "tnt": "its cell alone"}
+                  "tnt": "its cell alone", "stream": "unit=",
+                  "bubbles": "drag="}
         self.assertEqual(set(calls), set(PART_KINDS) - {"found"})
         for kind, call in calls.items():
             for raw in ("facing", "face", "axis", "rotation", "orientation",
@@ -2200,8 +2240,7 @@ class RefusalTests(unittest.TestCase):
             ("minecraft:lava[level=4]", (LAVA_WORDS,)),
             ("minecraft:oak_stairs[waterlogged=true]",
              (wet_words("minecraft:oak_stairs"),)),
-            ("minecraft:bubble_column",
-             (wet_words("minecraft:bubble_column"),)),
+            ("minecraft:bubble_column", ("use Part.bubbles",)),
             ("minecraft:seagrass", (wet_words("minecraft:seagrass"),)),
             ("minecraft:repeater", ("use Part.repeater",)),
             ("minecraft:comparator", ("use Part.comparator",)),
@@ -2440,6 +2479,8 @@ class PlainTests(unittest.TestCase):
             elif holds_fluid(name):
                 if name == "minecraft:water":
                     want = "use Part.water"
+                elif name == "minecraft:bubble_column":
+                    want = "use Part.bubbles"
                 elif name == "minecraft:lava":
                     want = LAVA_WORDS
                 else:
@@ -2494,7 +2535,8 @@ class PlainTests(unittest.TestCase):
                  | {parts._MOVING_PISTON, parts._TRAPPED_CHEST,
                     parts._PISTON_HEAD, parts._PISTON_BASE, parts._TARGET,
                     parts._TRAPDOOR, parts._WEATHERING_TRAPDOOR,
-                    parts._BULB_CLASS, parts._WEATHERING_BULB})
+                    parts._BULB_CLASS, parts._WEATHERING_BULB,
+                    parts._BUBBLE_CLASS})
         self.assertEqual(sorted(named - known), [])
         self.assertEqual(set(parts._PART_CLASSES), PART_CLASSES,
                          "the classes phase 1's, phase 3's, group 1's, "
@@ -2545,10 +2587,14 @@ class PlainTests(unittest.TestCase):
                          sorted(set(PART_KINDS)
                                 - {"block", "found", "frame", "cart",
                                    "painting", "water", "crop", "rail",
-                                   "villager"}),
+                                   "villager", "stream", "bubbles"}),
                          "every part that writes a block is sent a block "
                          "by its class: still water is sent to Part.water "
                          "by its state, a source, which no class names, "
+                         "a bubble column to Part.bubbles by its class "
+                         "among the wet states, which come first, flowing "
+                         "water to no part, since no state alone names a "
+                         "stream's capture, "
                          "a crop to Part.crop by its id, since "
                          "CropBlock is the torchflower crop's class too, "
                          "and a rail to Part.rail by its id, since "
@@ -2994,6 +3040,8 @@ def _commuting_parts():
         yield part
     for part, _ in every_tnt_part():
         yield part
+    for part, _ in (*every_stream_part(), *every_bubbles_part()):
+        yield part
     for block in TURNING:
         for casing in FLAGS:
             yield Part.block(AT, block, casing=casing)
@@ -3140,6 +3188,7 @@ class CommutationTests(unittest.TestCase):
                         self.assertEqual(written, state,
                                          "a detector faces nothing")
 
+    @captured_table()
     def test_a_part_turned_is_the_part_its_turned_intent_names(self):
         made = list(_commuting_parts())
         for part in made:
@@ -3187,6 +3236,7 @@ class CommutationTests(unittest.TestCase):
             self.assertEqual(sorted({part.intent["block"] for part in made
                                      if part.kind == kind}), blocks, kind)
 
+    @captured_table()
     def test_an_intent_left_unturned_puts_another_state_there(self):
         """Wherever a frame moves a part's intent -- a repeater's or a
         comparator's toward, a hopper's into, a dropper's or a dispenser's
@@ -3436,6 +3486,15 @@ ONE_OF_EACH = (
      "Part.villager((0, 1, 3), type='minecraft:desert')",
      "desert villager at (0, 1, 3)"),
     (lambda: Part.tnt((4, 0, 1)), "Part.tnt((4, 0, 1))", "TNT at (4, 0, 1)"),
+    (lambda: Part.stream((5, 0, 1), unit=UNIT, cell=(1, 1, 0)),
+     f"Part.stream((5, 0, 1), unit={UNIT!r}, cell=(1, 1, 0))",
+     f"flowing water at (5, 0, 1), level 6, cell (1, 1, 0) of capture "
+     f"{UNIT[:12]}"),
+    (lambda: Part.bubbles((5, 1, 1)), "Part.bubbles((5, 1, 1))",
+     "bubble column at (5, 1, 1), pushing up"),
+    (lambda: Part.bubbles((5, 1, 2), drag=True),
+     "Part.bubbles((5, 1, 2), drag=True)",
+     "bubble column at (5, 1, 2), dragging down"),
 )
 
 
@@ -3514,7 +3573,10 @@ class WaterTests(unittest.TestCase):
             with self.subTest(name=name):
                 with self.assertRaises(NBTError) as caught:
                     Part.block(AT, name)
-                self.assertIn("Part.water", str(caught.exception))
+                # A bubble column is sent to the part that writes it, as
+                # still water is (group 12).
+                self.assertIn("Part.bubbles" if name == COLUMN
+                              else "Part.water", str(caught.exception))
         for level in range(16):
             said = _plain(f"minecraft:lava[level={level}]")
             self.assertEqual(said, LAVA_WORDS)
@@ -3527,6 +3589,7 @@ class ValueTests(unittest.TestCase):
     """A part is a value: equal by what it writes and means, hashable,
     immutable, copied as itself, and pickled through its constructor."""
 
+    @captured_table()
     def test_repr_and_describe(self):
         kinds = set()
         for make, shown, said in ONE_OF_EACH:
@@ -3587,6 +3650,7 @@ class ValueTests(unittest.TestCase):
         self.assertNotEqual(Part.comparator(AT, toward="east"),
                             Part.comparator(AT, toward="east", output=1))
 
+    @captured_table()
     def test_copies_and_pickles(self):
         for make, _, _ in ONE_OF_EACH:
             part = make()
@@ -5128,16 +5192,16 @@ class RigTests(unittest.TestCase):
         # these 146 stand as the game ran them.
         # The observer, the daylight detector, the trapdoor, still water,
         # the lectern, the waxed copper bulb, the painting, the note block,
-        # the crop, the rail, the villager and TNT have no rig at all: they
-        # meet the game in the catalog rules SLICE_MET names, so that no
-        # rig sends these 146 to the game again (core set, groups 1 to 3,
-        # and groups 5, 8, 9, 10 and 11).
+        # the crop, the rail, the villager, TNT, the stream and the bubble
+        # column have no rig at all: they meet the game in the catalog rules
+        # SLICE_MET names, so that no rig sends these 146 to the game again
+        # (core set, groups 1 to 3, and groups 5, 8, 9, 10, 11 and 12).
         motion = {"piston", "slime", "honey"}
         sliced = set(SLICE_MET)
         self.assertEqual(sliced, {"observer", "detector", "trapdoor",
                                   "water", "lectern", "bulb", "painting",
                                   "note", "crop", "rail", "villager",
-                                  "tnt"})
+                                  "tnt", "stream", "bubbles"})
         self.assertEqual({case.part for case in self.cases},
                          set(PART_KINDS) - {"found"} - motion - sliced)
         self.assertEqual({case.part for case in self.cases

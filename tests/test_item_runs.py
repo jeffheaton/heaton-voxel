@@ -300,7 +300,12 @@ STAYS_PRESSED = 20
 #: no hopper, dropper or button. What their traces show played
 #: is a lever's ``powered``, the bomber's, which the table already held; the
 #: station's and the hall's show nothing played
-#: (``tests/test_group11_runs.py``).
+#: (``tests/test_group11_runs.py``). The twelfth group's, ``streams`` and
+#: ``bubbles``, are walked too and show none of the three: each holds one
+#: hopper under its water, which nothing locks, and no dropper or button;
+#: their traces show nothing played (``tests/test_group12_runs.py``). The
+#: capture family that group's water was read off is no family of
+#: :data:`FAMILIES` and is not walked.
 TAUGHT = {
     ("minecraft:hopper", "enabled"): frozenset(
         {("part_hopper_locked", "south", False)}

@@ -105,8 +105,8 @@ direction by intent, and a raw property keyword (``facing=``, ``face=``,
   farmland moist. A source written in a cell flows from it once the game
   ticks it wherever a side is open, so the writer holds a circuit's water
   in by its one water check (``_contain_plan``), which refuses a source
-  that runs and every flow and lava; no part writes a flow, lava or a
-  waterlogged block;
+  that runs and every flow and lava; no part writes lava or a waterlogged
+  block, and a flow only as the game settled it, ``Part.stream``;
 * ``Part.lectern(at, contents=c, reader=d)``: ``minecraft:lectern`` holding
   ``c`` -- :meth:`~heaton_voxel.craft.contents.Contents.lectern`, a book
   open at a page, or ``Contents.empty("minecraft:lectern")``, no book --
@@ -134,7 +134,19 @@ direction by intent, and a raw property keyword (``facing=``, ``face=``,
 * ``Part.villager(at, type="plains")``: a villager of ``type`` standing in
   ``at``, written unemployed: an entity part, as a cart is;
 * ``Part.tnt(at)``: ``minecraft:tnt[unstable=false]``, a charge, which a
-  machine's own work spends: a circuit holding one is destructive.
+  machine's own work spends: a circuit holding one is destructive;
+* ``Part.stream(at, unit=u, cell=c)``: one cell of flowing water, its
+  state the one the game settled at cell ``c`` of the captured unit ``u``
+  (:mod:`.captured`), read from the captured table when the part is made
+  and never given: a level alone does not say which layout of sources
+  made it, so the game is asked (``python tools/probe_machines.py
+  --version 26.4 --family captures``). Never a source, which is
+  ``Part.water``, and never a bubble column, which is ``Part.bubbles``;
+* ``Part.bubbles(at, drag=False)``:
+  ``minecraft:bubble_column[drag=...]``, a column pushing up, or dragging
+  down with ``drag``, written itself, since a column's state is its
+  floor's alone: soul sand under a column that pushes up, a magma block
+  under one that drags down.
 
 A piston is written retracted, at rest, always: no argument names its
 ``extended``, and no part writes a piston's arm or a moving piston. Its arm
@@ -247,7 +259,8 @@ that keeps a block entity (a moving piston, a piston's stroke in progress;
 a block one of the parts above writes, named by that part; a trapped chest,
 whose part comes with M4; or any other, which no part writes yet); one that
 holds fluid, a waterlogged state included, still water sent to
-``Part.water`` and lava and every other wet state refused, naming it; a
+``Part.water``, a bubble column to ``Part.bubbles``, and lava, flowing
+water and every other wet state refused, naming it; a
 block a part here writes -- a piston, slime, honey, an observer, a plain
 and a powered rail and TNT among them; any other block that reads a signal
 -- a door, an activator or a detector rail -- which is a part with a rest
@@ -280,7 +293,10 @@ which no rig holds and which meets the game in group 9's
 ``PistonHarvester``; and for the rail and the villager, which no rig holds
 and which meet the game in group 10's rules, the rail in ``CartStation``
 and the villager in ``TradingHall``; and for TNT, which no rig holds and
-which meets the game in group 11's ``Bomber``.
+which meets the game in group 11's ``Bomber``; and for the stream and the
+bubble column, which no rig holds and which meet the game in group 12's
+rules, the stream in ``ItemStream`` and ``BubbleLift`` and the column in
+``BubbleLift``.
 
 A part read off a world or a schematic is the part its state is, with its
 contents where its block keeps a block entity (:func:`_inferred`), and an
@@ -292,7 +308,12 @@ retracted piston is its part, while a piston with its arm out and a
 piston's arm are refused, never kept as found; and a waterlogged rail,
 which has no rest rule, is refused too, never kept as found. A flat, dry
 plain or powered rail is :meth:`Part.rail`; a sloping one, an activator
-and a detector rail are kept as found.
+and a detector rail are kept as found. A bubble column is
+:meth:`Part.bubbles`, by its class, ``BubbleColumnBlock``; flowing water
+is kept as found by the part it is, since a level alone does not say which
+capture made it: a circuit read off a world refuses it
+(``Circuit.read``), and one read out of a schematic is a stream only where
+the schematic's intent names its capture (``Circuit.from_schematic``).
 
 Part of :mod:`heaton_voxel.craft.build.machines`.
 """
@@ -334,7 +355,8 @@ PART_KINDS = ("block", "dust", "repeater", "torch", "lever", "button",
               "note",
               "crop",
               "rail", "villager",
-              "tnt")
+              "tnt",
+              "stream", "bubbles")
 
 #: What a torch stands or hangs on: the block below it, or one beside it.
 _TORCH_ON = ("down", "north", "south", "east", "west")
@@ -539,6 +561,16 @@ _TAKES = {
         "its cell alone",
         "TNT has no side to aim",
         None),
+    "stream": (
+        "unit= and cell=, the captured unit and its cell the game settled "
+        "its water at",
+        "flowing water has no side a part aims: its level is the one the "
+        "game settled, read from the captured table",
+        "unit= and cell="),
+    "bubbles": (
+        "drag=, whether it drags down",
+        "a bubble column has no side to aim, and its drag is its floor's",
+        "drag="),
 }
 
 #: Each intent argument at the default a part's repr leaves out: the rest
@@ -577,6 +609,7 @@ _REST = {
     ("bulb", "lit"): False,
     ("rail", "kind"): "plain",
     ("rail", "powered"): False,
+    ("bubbles", "drag"): False,
 }
 
 #: The default of an intent argument :data:`_REST` names none for: equal
@@ -688,6 +721,16 @@ _SOURCE = BlockState(_WATER, {"level": "0"}).canonical()
 
 #: Lava, which no part writes, ever.
 _LAVA = "minecraft:lava"
+
+#: The block :meth:`Part.bubbles` writes, and its class, by which a column
+#: read back is that part.
+_BUBBLE_COLUMN = "minecraft:bubble_column"
+_BUBBLE_CLASS = "BubbleColumnBlock"
+
+#: The run that settles the captured table :meth:`Part.stream` reads, said
+#: in every refusal of a unit or a cell the table lacks.
+_CAPTURES_RUN = ("python tools/probe_machines.py --version 26.4 --family "
+                 "captures")
 
 #: The block :meth:`Part.note` writes, and its class.
 _NOTE_BLOCK = "minecraft:note_block"
@@ -1030,18 +1073,23 @@ def _weathering(name: str, classes) -> str | None:
 def _wet(state: BlockState) -> str:
     """Why :meth:`Part.block` refuses ``state``, which holds fluid --
     rule 4 of :func:`_plain`, in whose words :func:`_unwritten` refuses a
-    waterlogged chest too -- naming :meth:`Part.water` every time: still
-    water, a source, is sent to it; lava is refused outright; flowing water
-    runs, which is play; and any other wet state -- a waterlogged block, a
-    bubble column -- holds water no part writes in it."""
+    waterlogged chest too -- naming a part that writes water every time:
+    still water, a source, is sent to :meth:`Part.water` and a bubble
+    column to :meth:`Part.bubbles`; lava is refused outright; flowing water
+    runs, which is play, but where the game settled it in a capture,
+    :meth:`Part.stream`; and any other wet state -- a waterlogged block,
+    seagrass -- holds water no part writes in it."""
     if state.canonical() == _SOURCE:
         return "use Part.water"
+    if state.name == _BUBBLE_COLUMN:
+        return "use Part.bubbles"
     if state.name == _LAVA:
         return ("lava, never: the one fluid a circuit holds is still water, "
                 "Part.water")
     if state.name == _WATER:
         return ("flowing water runs, which is play: a circuit holds still "
-                "water, a source, with Part.water")
+                "water, a source, with Part.water, and flowing water only as "
+                "the game settled it in a capture, with Part.stream")
     return (f"{_bare(state.name)} holds water, and no part writes water in a "
             f"block: still water is Part.water, a source in a cell of its "
             f"own")
@@ -1061,8 +1109,9 @@ def _plain(state) -> str | None:
        a comparator, a daylight detector, a lectern -- named by the part
        to use; and any other, which no part writes yet;
     4. a state that holds fluid, a waterlogged one included
-       (:func:`_wet`): still water sent to :meth:`Part.water`, and lava,
-       flowing water and every other wet state refused, each naming it;
+       (:func:`_wet`): still water sent to :meth:`Part.water`, a bubble
+       column to :meth:`Part.bubbles`, and lava, flowing water and every
+       other wet state refused, each naming the part that writes water;
     5. a block a part here writes, named by the part to use: a piston, a
        sticky piston, slime, honey, an observer, a trapdoor and a waxed
        copper bulb among them -- a piston with its arm out told first that
@@ -1198,7 +1247,8 @@ class Part:
     :meth:`slime`, :meth:`honey`, :meth:`observer`, :meth:`detector`,
     :meth:`trapdoor`, :meth:`water`, :meth:`lectern`, :meth:`bulb`,
     :meth:`painting`, :meth:`note`, :meth:`crop`, :meth:`rail`,
-    :meth:`villager` and :meth:`tnt` -- each writing
+    :meth:`villager`, :meth:`tnt`, :meth:`stream` and :meth:`bubbles` --
+    each writing
     exactly one cell, ``at``, a local ``(across, up, out)`` of the circuit,
     with one complete canonical state, or, for :meth:`frame`,
     :meth:`painting`, :meth:`cart` and :meth:`villager`, putting one entity
@@ -1247,7 +1297,8 @@ class Part:
                         "Part.honey, Part.observer, Part.detector, "
                         "Part.trapdoor, Part.water, Part.lectern, "
                         "Part.bulb, Part.painting, Part.note, Part.crop, "
-                        "Part.rail, Part.villager or Part.tnt")
+                        "Part.rail, Part.villager, Part.tnt, Part.stream "
+                        "or Part.bubbles")
 
     def __setattr__(self, name, value):
         raise AttributeError("a Part is immutable")
@@ -1468,6 +1519,16 @@ class Part:
             return f"{_bare(intent['type'])} villager at {at}"
         if kind == "tnt":
             return f"TNT at {at}"
+        if kind == "stream":
+            level = int(self._cells[at].properties["level"])
+            text = (f"flowing water at {at}, level {level}" if level < 8
+                    else f"falling water at {at}" if level == 8
+                    else f"falling water at {at}, level {level}")
+            return (f"{text}, cell {intent['cell']} of capture "
+                    f"{intent['unit'][:12]}")
+        if kind == "bubbles":
+            way = "dragging down" if intent["drag"] else "pushing up"
+            return f"bubble column at {at}, {way}"
         return f"{_bare(intent['state'])} at {at}, as found"
 
     def __repr__(self) -> str:
@@ -2395,6 +2456,107 @@ class Part:
         cell = _cell(at, "a part's cell")
         return _made("tnt", cell, _STABLE_TNT, {})
 
+    @classmethod
+    def stream(cls, at, *, unit=_NEEDED, cell=_NEEDED, **raw) -> "Part":
+        """One cell of flowing water at ``at``, its state the one the game
+        settled: ``unit`` is the 64-hex layout digest of a sources-only
+        layout the game was given to settle -- a rule's sources and walls,
+        every flowing cell left air -- and ``cell`` a cell of that layout,
+        ``(across, up, out)`` in its own terms. The state is
+        ``captured.UNITS[unit][3][cell]`` (:mod:`.captured`), read from the
+        captured table when the part is made and never an argument, since a
+        level alone does not say which layout of sources made it: the level
+        written is the game's, never worked out here. Water's state has no
+        side to aim, so a stream turns and mirrors as it is, and its intent
+        -- the unit and the cell -- goes with it into a schematic.
+
+        Refused: a unit that is no 64-hex digest, or one the captured table
+        lacks, and a cell that is no three whole numbers, or one the unit
+        lacks (``NBTError``, the last two naming ``python
+        tools/probe_machines.py --version 26.4 --family captures``, the run
+        that settles the table); a unit whose entry is no ``(rule, step,
+        counts, cells)``, or a captured value that is no text, which only a
+        damaged table holds (``NBTError``, naming that run too); a captured
+        state that is a source, which is
+        :meth:`water`, a bubble column, which is :meth:`bubbles`, or
+        anything but flowing water (``NBTError``); an argument left out, a
+        raw property and any other keyword (``TypeError``)."""
+        _refuse_raw("stream", raw)
+        _needed(unit, "stream", "unit",
+                "the layout digest of the captured unit its water was "
+                "settled in")
+        _needed(cell, "stream", "cell",
+                "the cell of that unit whose settled water it is")
+        at = _cell(at, "a part's cell")
+        if (not isinstance(unit, str) or len(unit) != 64
+                or any(ch not in "0123456789abcdef" for ch in unit)):
+            raise NBTError(f"Part.stream's unit is the 64-hex layout digest "
+                           f"of a captured unit, not {unit!r}")
+        spot = _cell(cell, "Part.stream's cell")
+        # Read when the part is made, so a table a test hands in, or the one
+        # a capture run wrote since, is the one asked.
+        from . import captured
+        found = captured.UNITS.get(unit)
+        if found is None:
+            table = ("the captured table is empty" if captured.GAME is None
+                     else f"the captured table, settled in {captured.GAME}, "
+                          f"does not hold it")
+            raise NBTError(f"Part.stream's unit {unit} is no captured unit: "
+                           f"{table}, and {_CAPTURES_RUN} settles it")
+        # The same guard the writer's _stream_unlaid gives an entry, so a
+        # damaged table is refused by name, never a raw IndexError.
+        if not (isinstance(found, tuple) and len(found) == 4
+                and isinstance(found[3], dict)):
+            raise NBTError(f"Part.stream's unit {unit[:12]} has an entry in "
+                           f"the captured table that is damaged -- not the "
+                           f"(rule, step, counts, cells) the table writes "
+                           f"-- and {_CAPTURES_RUN} settles it again")
+        text = found[3].get(spot)
+        if text is None:
+            raise NBTError(f"Part.stream's cell {spot} is no cell the game "
+                           f"settled in captured unit {unit[:12]}, "
+                           f"captured for {found[0]}: its cells are "
+                           f"{_cells_said(found[3])}, and {_CAPTURES_RUN} "
+                           f"settles them")
+        if not isinstance(text, str):
+            raise NBTError(f"the captured table gives cell {spot} of unit "
+                           f"{unit[:12]} as {text!r}, which is no block "
+                           f"state's text: the table is damaged, and "
+                           f"{_CAPTURES_RUN} settles it again")
+        state = check_state(text).canonical()
+        said = (f"the captured state of cell {spot} of unit {unit[:12]}, "
+                f"{state}, is")
+        if state == _SOURCE:
+            raise NBTError(f"{said} still water, a source, which is "
+                           f"Part.water, never a stream")
+        if state.name == _BUBBLE_COLUMN:
+            raise NBTError(f"{said} a bubble column, which is Part.bubbles, "
+                           f"never a stream")
+        if state.name != _WATER:
+            raise NBTError(f"{said} no flowing water, and a stream is "
+                           f"flowing water")
+        return _made("stream", at, state, {"unit": unit, "cell": spot})
+
+    @classmethod
+    def bubbles(cls, at, *, drag=False, **raw) -> "Part":
+        """A bubble column at ``at``: ``minecraft:bubble_column``, pushing
+        up, or with ``drag`` dragging down. Written itself, since a column's
+        state is its floor's alone (``BubbleColumnBlock.getColumnState``,
+        javap 26.4): soul sand under a column that pushes up, a magma block
+        under one that drags down, or another column of its own drag. What
+        it stands over is the rule's to lay; nothing here reads its floor.
+        Read back, a column is this part by its class,
+        ``BubbleColumnBlock``.
+
+        Refused: a ``drag`` that is not True or False (``NBTError``), a raw
+        property and any other keyword (``TypeError``)."""
+        _refuse_raw("bubbles", raw)
+        at = _cell(at, "a part's cell")
+        drag = _flag(drag, "Part.bubbles's drag")
+        state = BlockState(_BUBBLE_COLUMN,
+                           {"drag": "true" if drag else "false"}).canonical()
+        return _made("bubbles", at, state, {"drag": drag})
+
 
 def _rail_joins(joins) -> tuple:
     """``joins``, two different sides of the compass, as a tuple, or the
@@ -2424,6 +2586,22 @@ def _listed_crops() -> str:
     """The ids of :data:`CROPS`, in words."""
     names = list(CROPS)
     return ", ".join(names[:-1]) + " or " + names[-1]
+
+
+#: How many of a captured unit's cells a refusal names before it counts
+#: the rest.
+_CELLS_NAMED = 6
+
+
+def _cells_said(cells) -> str:
+    """A captured unit's cells in words, in ``(y, z, x)`` order: the first
+    :data:`_CELLS_NAMED` and how many more."""
+    ordered = sorted(cells, key=lambda cell: (cell[1], cell[2], cell[0]))
+    if not ordered:
+        return "none"
+    shown = ", ".join(str(cell) for cell in ordered[:_CELLS_NAMED])
+    rest = len(ordered) - _CELLS_NAMED
+    return shown if rest <= 0 else f"{shown} and {rest} more"
 
 
 def _sticky(kind: str, block: str, at, raw: dict) -> Part:
@@ -2589,7 +2767,8 @@ def _named_part(cell, state: BlockState, classes) -> Part | None:
     each to :func:`_found`, which keeps the first and refuses the second.
     TNT is :meth:`Part.tnt`, which writes it stable: an unstable one names
     a part that writes another state, and :func:`_inferred` keeps it as
-    found."""
+    found. A bubble column is :meth:`Part.bubbles`, by its class,
+    ``BubbleColumnBlock``, at the drag it stands at."""
     p = state.properties
     if "RepeaterBlock" in classes:
         return Part.repeater(cell, toward=OPPOSITE[p["facing"]],
@@ -2634,6 +2813,8 @@ def _named_part(cell, state: BlockState, classes) -> Part | None:
                          powered=p.get("powered") == "true")
     if "TntBlock" in classes:
         return Part.tnt(cell)
+    if _BUBBLE_CLASS in classes:
+        return Part.bubbles(cell, drag=p["drag"] == "true")
     return None
 
 
@@ -2824,6 +3005,11 @@ def _inferred(at, state, contents=None) -> Part:
         waterlogged rail of any of the four is refused (:func:`_found`):
         its updates schedule the water, which nothing here follows.
     10d. TNT, stable: :meth:`Part.tnt`. An unstable one is kept as found.
+    10e. a bubble column, by its class: :meth:`Part.bubbles` at the drag it
+        stands at. Flowing water stays as found (10a): a level alone does not
+        say which capture made it, so no stream is inferred: a circuit read
+        off a world refuses it, and one read out of a schematic is a stream
+        only where the schematic's intent names its capture.
     11. a plain block (:func:`_plain`), once the properties a block update
         derives are left to the circuit: :meth:`Part.block`.
     12. anything else: :func:`_found`.

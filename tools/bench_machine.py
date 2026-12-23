@@ -123,8 +123,13 @@ there pressed, held as long as it holds itself and let go
 (:func:`press_steps`): protocol 1 presses no button at an absolute cell,
 so a lever, off, is stood in the button's place, pulled on, pulled off
 after the button's hold and the button put back, which gives the cells
-round it what a press and its release give them; ``--wait`` ticks; then a
-snapshot and an entity read again.
+round it what a press and its release give them; and ``drop X Y Z ITEM
+COUNT``, one item entity of ``COUNT`` of ``ITEM`` -- 1 to a stack of it --
+set at rest at the floor center of the cell, which lies in a ``--box``,
+through protocol 1's ``spawn_abs`` (:func:`drop_step`), as a scenario's
+``Drop`` sets one at a copy's cell: nothing is thrown, and the driver is
+asked nothing new; ``--wait`` ticks; then a snapshot and an entity read
+again.
 :func:`seeded_faults` holds it: every cell of each box in the game's first
 snapshot, taken before any put or step, the state the world stores there;
 every stored block entity of each box typed-equal (``Contents.read``) to
@@ -141,7 +146,14 @@ The run's own reads are ``first`` and ``last``. The boxes are read, seeded, run
 and judged in one dimension: the one ``--dimension`` names, else the one
 the save's player stands in, else the overworld. ``--vendor PATH`` writes
 the result less its timings and the corner the test server drew for its own
-test, once nothing is found.
+test, once nothing is found. The seeded route reads no box as a machine:
+neither :func:`read_box` nor ``Circuit.read`` is asked of a box, before
+the run or after it, every cell being held to the state the world stores
+there and no more. So a box holding flowing water -- a stream's flows, a
+water machine's settled cells -- is seeded and judged as any box is, where
+``Circuit.read`` refuses every cell of flowing water by its world cell (a
+level alone does not say which capture the game settled it in), and the
+read above, ``--box`` without ``--seeded``, refuses that box at the read.
 
 **Making the seeded world** (``--make-seeded DIR [--away]``,
 :func:`seeded_world`): a padded copy of ``fixtures/v26_4/`` holding a
@@ -506,6 +518,24 @@ unpowered and the stop's hopper enabled (``--expect``); and each cart, at
 a box whose chests fill. This is the command
 ``fixtures/machines/seeded/cargo.json`` is vendored by.
 
+**Making the streams' world** (``--make-streams DIR``,
+:func:`streams_world`): a copy of ``fixtures/v26_4/`` padded as the cargo
+world is (:data:`STREAMS_PADDING`). It holds an item stream of 3 units,
+written at ``run``, the same rule at 5 units, written at ``tiled``, a
+bubble lift of rise 3 at ``run`` and one of rise 8 at ``tiled``, each
+written by ``Builder.machine`` at the default ``proof=``, in air and apart,
+its water the captured table's. The printed command (:func:`streams_command`,
+:func:`streams_steps`) feeds each machine :data:`STREAMS_FED` iron ingots by
+``--then drop`` -- a stream at its inlet's flow cell, the top row's first
+flow, and a lift in its foot cell -- and reads it its wait after the drop
+(:func:`streams_measures`: a stream's ``bound()`` and a hopper beat an
+item, a lift's :data:`STREAMS_LIFT_FIRST` and the same): the chest holding
+all of them and the hopper empty (``--holds-at``), and every cell of water
+and of bubble column as the world stores it (``--expect``). No sameness is
+asked of a box whose chest fills, and the last entity read, which finds
+every item left lying in a box, says that none rode short. This is the
+command ``fixtures/machines/seeded/streams.json`` is vendored by.
+
 Usage::
 
     python tools/bench_machine.py <world> --box X0 Y0 Z0 X1 Y1 Z1 \\
@@ -518,7 +548,7 @@ Usage::
         [--put X Y Z ITEM COUNT [SLOT] ...]
         [--then use X Y Z | --then wait N | --then read NAME | --then time N
          | --then grow X0 Y0 Z0 X1 Y1 Z1 TICKS [X Y Z BLOCK]
-         | --then press X Y Z ...]
+         | --then press X Y Z | --then drop X Y Z ITEM COUNT ...]
         [--wait TICKS] [--holds X Y Z ITEM COUNT ...]
         [--holds-at NAME X Y Z ITEM COUNT ...]
         [--holds-between NAME X Y Z ITEM LOW HIGH ...]
@@ -541,6 +571,7 @@ Usage::
     python tools/bench_machine.py --make-harvests DIR
     python tools/bench_machine.py --make-stalls DIR
     python tools/bench_machine.py --make-cargo DIR
+    python tools/bench_machine.py --make-streams DIR
 
 Exit 0: every scenario held in every copy and the model agrees with the game
 where it judges (seeded: nothing found); 1: a disagreement (its reproduction
@@ -550,9 +581,9 @@ written), a fault gate 8 found, a scenario that did not hold, or one
 nothing judged (``--make-seeded``, ``--make-slices``, ``--make-machines``,
 ``--make-clocks``, ``--make-doors``, ``--make-farms``, ``--make-flyers``,
 ``--make-passages``, ``--make-memories``, ``--make-lifts``,
-``--make-shows``, ``--make-harvests``, ``--make-stalls``, ``--make-cargo``: a
-directory that is there and holds something, or a refusal while the world was
-made).
+``--make-shows``, ``--make-harvests``, ``--make-stalls``, ``--make-cargo``,
+``--make-streams``: a directory that is there and holds something, or a
+refusal while the world was made).
 
 Development tooling, as the probes beside it: it needs the game installed,
 and nothing in the test suite or the package runs it; ``--quick`` (one
@@ -595,6 +626,7 @@ from heaton_voxel.craft.build.machines.amenities import LampSwitch  # noqa: E402
 from heaton_voxel.craft.build.machines.adders import (  # noqa: E402
     shown as calculator_shown)
 from heaton_voxel.craft.build.machines.bookkey import BookKey  # noqa: E402
+from heaton_voxel.craft.build.machines.bubbles import BubbleLift  # noqa: E402
 from heaton_voxel.craft.build.machines.droppers import DropperElevator  # noqa: E402
 from heaton_voxel.craft.build.machines.halls import TradingHall  # noqa: E402
 from heaton_voxel.craft.build.machines.harvester import PistonHarvester  # noqa: E402
@@ -606,6 +638,7 @@ from heaton_voxel.craft.build.machines.ram import (  # noqa: E402
     RECALL_DATA as RAM_RECALL_DATA, Ram)
 from heaton_voxel.craft.build.machines.stations import CartStation  # noqa: E402
 from heaton_voxel.craft.build.machines.storage import StorageHall  # noqa: E402
+from heaton_voxel.craft.build.machines.streams import ItemStream  # noqa: E402
 from heaton_voxel.craft.build.machines.unload import UnloadStation  # noqa: E402
 from heaton_voxel.craft.build.machines.scenario import (  # noqa: E402
     FACINGS, FRAMES, LOCAL_FAMILY, Drop, Expect, Grow, Holds, Lying, Press, Put, Sample,
@@ -968,7 +1001,9 @@ def read_box(save, low, high, *, frame=None, name=None, dimension=None) -> Circu
     unplaced: ``Circuit.read`` in ``frame`` (by default ``Frame((x0, y0 - 1,
     z0))``, facing south), each block entity read at its own chunk's
     DataVersion and each entity at its entity chunk's, then
-    :meth:`~Circuit.unplaced`. Raises what ``Circuit.read`` raises."""
+    :meth:`~Circuit.unplaced`. Raises what ``Circuit.read`` raises, so a
+    box holding flowing water is refused here, cell by cell; the seeded
+    route never calls it (:func:`run_seeded`)."""
     low, high = _box(low, high)
     return Circuit.read(save, low, high, frame=frame, name=name,
                         dimension=dimension).unplaced()
@@ -1607,7 +1642,9 @@ def stand_of(boxes) -> tuple:
 
 #: The verbs of a seeded run's ``then`` steps, as :func:`seeded_steps` takes
 #: them and ``--then`` spells them.
-THEN_VERBS = ("use", "wait", "read", "time", "grow", "press")
+THEN_VERBS = ("use", "wait", "read", "time", "grow", "press", "drop")
+#: The entity type a ``("drop", ...)`` step spawns: an item entity.
+DROP_TYPE = "minecraft:item"
 #: How long a button stays pressed, in game ticks, by its block:
 #: ``ButtonBlock``'s ``ticksToStayPressed``, which ``Blocks`` gives the two
 #: buttons of ``BlockSetType.STONE`` -- the stone and the polished
@@ -1699,9 +1736,11 @@ def seeded_steps(boxes, *, puts=(), then=(), wait=SEEDED_WAIT, player=None,
     what it grows -- and ``("press", cell)`` the button there pressed and
     released, as a player presses it and the button lets go, through a
     lever stood in its place (:func:`press_steps`), ``buttons`` ``{cell:
-    state}`` naming the button the world stores at each press's cell;
-    ``wait`` ticks; then a snapshot ``last_<i>`` and an entity read of each
-    box again.
+    state}`` naming the button the world stores at each press's cell; and
+    ``("drop", (cell, item, count))`` one item entity of ``count`` of
+    ``item`` set at rest at the cell's floor center (:func:`drop_step`,
+    ``spawn_abs``); ``wait`` ticks; then a snapshot ``last_<i>`` and an
+    entity read of each box again.
 
     ``ends`` are boxes read whole only at ``first`` and ``last``, after
     ``boxes``, each forced and awaited as every box is: a ``("read",
@@ -1747,6 +1786,8 @@ def seeded_steps(boxes, *, puts=(), then=(), wait=SEEDED_WAIT, player=None,
                                f"the button the world stores there, and none is "
                                f"named at that cell (buttons=)")
             press_steps(tuple(value), buttons[tuple(value)])
+        if verb == "drop":
+            drop_step(value)
     named = [value for verb, value in then if verb == "read"]
     for name in named:
         if not _read_name(str(name)) or name in SEEDED_READS or named.count(name) > 1:
@@ -1769,6 +1810,8 @@ def seeded_steps(boxes, *, puts=(), then=(), wait=SEEDED_WAIT, player=None,
             steps.append(_grow_step(value))
         elif verb == "press":
             steps += press_steps(tuple(value), buttons[tuple(value)])
+        elif verb == "drop":
+            steps.append(drop_step(value))
         else:
             raise NBTError(f"a seeded run's step is one of {', '.join(THEN_VERBS)}, "
                            f"not {verb!r}")
@@ -1815,6 +1858,38 @@ def _grow_step(value) -> dict:
                            f"whole id, as the driver compares it: not {block!r}")
         step["until"] = {"at": list(cell), "block": block}
     return step
+
+
+def drop_step(value) -> dict:
+    """The protocol-1 ``spawn_abs`` step of a seeded run's ``("drop",
+    (cell, item, count))``: one entity of :data:`DROP_TYPE` at ``cell``,
+    holding a stack of ``count`` of ``item`` (``{Item:{id:...,count:...}}``),
+    which the driver loads with no ``Motion`` and snaps to the cell's floor
+    center (``Copies.spawnAt``), so it is set there at rest, as a
+    scenario's ``Drop`` sets one at a copy's cell, and never thrown. The
+    driver is asked nothing it does not do: ``spawn_abs`` is protocol 1's
+    since harness H1, and H1's P-abs ran it.
+
+    ``cell`` three whole numbers; ``item`` an item the game has
+    (``iteminfo.check_item``, whose ``IllegalItem`` names it and its
+    nearest spellings), kept as its whole id; ``count`` 1 to a stack of it
+    (``iteminfo.stack_size``). Refused (``NBTError``) otherwise, in
+    words."""
+    if not (isinstance(value, (tuple, list)) and len(value) == 3):
+        raise NBTError(f"a seeded run's drop is (cell, item, count), not {value!r}")
+    cell, item, count = value
+    if not _whole_cell(cell):
+        raise NBTError(f"a seeded run's drop is at a cell, three whole numbers, "
+                       f"not {cell!r}")
+    if not isinstance(item, str):
+        raise NBTError(f"a seeded run's drop names an item by its id, not {item!r}")
+    item = iteminfo.check_item(item)
+    most = iteminfo.stack_size(item)
+    if type(count) is not int or not 1 <= count <= most:
+        raise NBTError(f"a seeded run's drop of {item} is 1 to {most}, a stack of it "
+                       f"holding that many, not {count!r}")
+    return {"op": "spawn_abs", "type": DROP_TYPE, "at": list(cell),
+            "nbt": f'{{Item:{{id:"{item}",count:{count}}}}}'}
 
 
 def button_hold(button) -> int:
@@ -2092,7 +2167,11 @@ def seeded_faults(result, save, boxes, *, holds=(), dimension=None, then=(),
     running game's, which the run required.
 
     * a step the driver could not perform (an ``error`` event), a put the
-      game would not take from a player, and a use that found no lever --
+      game would not take from a player, a drop that did not make its one
+      item entity (``spawn_abs``'s ``uuids`` and ``failed``) or, where no
+      step stopped the driver, left no ``spawn_abs`` event at its cell,
+      each drop of ``then`` matched in order, and a use
+      that found no lever --
       a press's two pulls among them (:func:`press_steps`) -- and each of a
       press's placements found holding otherwise than it was put: the
       lever, off, at each first of a cell's two, and the button as the
@@ -2185,6 +2264,28 @@ def seeded_faults(result, save, boxes, *, holds=(), dimension=None, then=(),
             faults.append(f"the use at {tuple(event.get('at') or ())} found "
                           f"{event.get('state')}, which is no lever: nothing was "
                           f"pulled there")
+        elif event.get("op") == "spawn_abs" and (
+                event.get("failed") or len(event.get("uuids") or ()) != 1):
+            why = "; ".join(str(reason) for reason in event.get("failed") or ())
+            faults.append(f"the drop at {tuple(event.get('at') or ())} made "
+                          f"{len(event.get('uuids') or ())} {event.get('type')} "
+                          f"entities, where it makes one"
+                          + (f": {why}" if why else ""))
+    if not any(event.get("op") == "error" for event in events):
+        # A drop of ``then`` that left no ``spawn_abs`` event at its cell, in
+        # order, is found; where the driver stopped on an error, that error
+        # already says why the steps after it left nothing.
+        spawned = [tuple(event.get("at") or ()) for event in events
+                   if event.get("op") == "spawn_abs"]
+        for verb, value in then:
+            if verb != "drop":
+                continue
+            cell = tuple(value[0])
+            if cell in spawned:
+                spawned = spawned[spawned.index(cell) + 1:]
+            else:
+                faults.append(f"the drop at {cell} left no spawn_abs event: the "
+                              f"driver made no item there")
     faults += _press_faults(events, save, dim.name)
     origin = result.get("origin")
     if isinstance(origin, list) and len(origin) == 3:
@@ -4771,6 +4872,9 @@ def _then_words(then) -> list:
             words += ["--then", verb, *low, *high, ticks]
             if until is not None:
                 words += [*until[0], until[1]]
+        elif verb == "drop":
+            cell, item, count = value
+            words += ["--then", verb, *cell, item, count]
         else:
             words += ["--then", verb, value]
     return words
@@ -7906,6 +8010,275 @@ def cargo_command(directory, made, measures) -> str:
     return _seeded_command(directory, cargo_boxes(made), *words)
 
 
+STREAMS_AT = (("stream of 3", (-500, 72, 6)),
+              ("stream of 5", (-500, 72, 14)),
+              ("lift of rise 3", (-490, 72, 30)),
+              ("lift of rise 8", (-475, 72, 30)))
+#: The rule each label writes, by its catalog name, and its size: a
+#: stream's count of units, a lift's rise. The stream of 3 and the lift of
+#: rise 3 are catalog samples the game ran; the stream of 5 and the lift of
+#: rise 8 the same rules -- the stream on the sample's bed -- at a size the
+#: game did not run, which the writer writes at ``tiled``.
+STREAM_RULES = {"stream of 3": ("ItemStream", 3),
+                "stream of 5": ("ItemStream", 5),
+                "lift of rise 3": ("BubbleLift", 3),
+                "lift of rise 8": ("BubbleLift", 8)}
+#: The proof each machine is written at, by label: ``run`` where the game
+#: ran its layout, ``tiled`` where it ran the tiling (the stream's at 1, 2
+#: and 3 units, the lift's at rises 3, 4 and 5).
+STREAMS_LEVELS = {"stream of 3": "run", "stream of 5": "tiled",
+                  "lift of rise 3": "run", "lift of rise 8": "tiled"}
+#: The prefix of each machine's read, by label: its read is
+#: ``<prefix>_fed``, taken its wait after its drop.
+STREAMS_PREFIXES = {"stream of 3": "stream3", "stream of 5": "stream5",
+                    "lift of rise 3": "lift3", "lift of rise 8": "lift8"}
+#: The finished air chunks the streams' world is padded with round the
+#: fixture's own: as the cargo world's.
+STREAMS_PADDING = ((-528, 0, -16), (-433, 0, 63))
+#: How many items each machine is fed, one stack of ``stock.SORTED_FIRST``
+#: dropped at once.
+STREAMS_FED = 16
+#: The item the streams' run feeds: an iron ingot, as the families' rides
+#: drop.
+STREAMS_ITEM = stock.SORTED_FIRST
+#: The ticks a lift's read waits for its first item, whatever its rise: above
+#: ``BubbleLift.bound()`` at every rise the world holds (22 and 32 at rises
+#: 3 and 8), as DESIGN.md section 6 sets it.
+STREAMS_LIFT_FIRST = 60
+#: Game ticks a hopper waits after it moves an item
+#: (``HopperBlockEntity.MOVE_ITEM_SPEED``): each item after the first is
+#: one beat behind it.
+STREAMS_BEAT = ItemStream.PERIOD
+#: Where the streams' world's seeded run is vendored, from the repository's
+#: root.
+STREAMS_VENDOR = "fixtures/machines/seeded/streams.json"
+#: The blocks a machine's cells of water are, which its read holds as the
+#: world stores them: water, flowing or still, and a bubble column.
+STREAMS_WET = ("minecraft:water", "minecraft:bubble_column")
+
+
+def stream_rule(label: str) -> tuple:
+    """``(entry, rule)``: the catalog entry of the rule ``label`` writes
+    (:data:`STREAM_RULES`), and the rule -- an item stream of the count it
+    names on the catalog sample's bed, or a bubble lift of the rise it
+    names. Refused (``NBTError``): a rule the catalog has no entry for, or
+    an entry with no sample."""
+    rule_name, size = STREAM_RULES[label]
+    entry = next((entry for entry in catalog.RULES if entry.rule == rule_name), None)
+    if entry is None:
+        raise NBTError(f"the catalog has no entry for {rule_name}, which the "
+                       f"streams' world writes as its {label}")
+    found = catalog.samples(entry)
+    if not found:
+        raise NBTError(f"the catalog has no sample of {rule_name} the streams' "
+                       f"world could read the {label} off")
+    sample = found[0]
+    if isinstance(sample, ItemStream):
+        return entry, ItemStream(size, casing=sample.casing)
+    return entry, BubbleLift(size)
+
+
+def _is_stream(label: str) -> bool:
+    return STREAM_RULES[label][0] == "ItemStream"
+
+
+def _stream_cells(label: str, placed, rule) -> dict:
+    """The world cells of a placed machine of the streams' world its seeded
+    run names, by role: ``drop``, where it is fed -- a stream's inlet's
+    flow cell, the top row's first flow (``ItemStream.first_flow``, the
+    port ``in``'s cell), and a lift's foot cell (``BubbleLift.FOOT``, never
+    the port's, which is the sill's); its ``hopper`` and ``chest``; and
+    ``water``, every cell of it that holds water or a bubble column
+    (:data:`STREAMS_WET`), in ``(y, z, x)`` order."""
+    if _is_stream(label):
+        local = {"drop": rule.first_flow, "hopper": rule.HOPPER, "chest": rule.CHEST}
+    else:
+        local = {"drop": rule.FOOT, "hopper": rule.hopper, "chest": rule.chest}
+    cells = {role: placed.world_cell(cell) for role, cell in local.items()}
+    cells["water"] = tuple(sorted(
+        (cell for cell, state in placed.world_cells().items()
+         if state.name in STREAMS_WET), key=_yzx))
+    return cells
+
+
+def streams_world(directory) -> dict:
+    """The streams' world, made in ``directory``, which must not be there or
+    must be an empty directory (``NBTError`` otherwise):
+    ``fixtures/v26_4/``'s ``level.dat`` and region, padded with finished
+    air chunks (:data:`STREAMS_PADDING`) and saved; then, loaded afresh, the
+    item stream of 3 units and of 5 and the bubble lift of rise 3 and of
+    rise 8 -- each its rule of :func:`stream_rule` -- written by
+    ``Builder.machine`` at the default ``proof=`` on its floor block of
+    :data:`STREAMS_AT`, unturned, under its label (``name=``), its walk left
+    out (the walk to a stream's inlet, which is fed from above, and to a
+    lift's chest, which serves the floor over it, is the hand test's); the
+    session finished, and saved. Every flow is the captured table's, every
+    chest and hopper empty.
+
+    Gives ``{label: machine}`` in :data:`STREAMS_AT` order, each machine a
+    dict: ``label``, ``rule``, ``family`` its catalog family, ``placed``
+    the placed circuit, ``result`` the writer's result, ``box`` the placed
+    circuit's box, volume and all, which the run reads at every read,
+    ``cells`` the world cells its seeded run names (:func:`_stream_cells`),
+    ``positional`` whether it holds dust or a piston -- neither does -- and
+    ``site`` its site's hash class.
+
+    Refused as the writer refuses -- a machine the verdict table does not
+    hold at a level the default ``proof=`` takes, or a stream whose
+    captured table is not written, is the writer's
+    :class:`~heaton_voxel.craft.errors.Refused` or the rule's ``NBTError``
+    -- and, as an ``NBTError``, before any machine is written: one whose box
+    overlaps another's, reaches a chunk the copy does not store or holds
+    anything but air there (:func:`_check_sites`); then a machine written
+    at another level than :data:`STREAMS_LEVELS` names, naming the family
+    to vendor; and anything ``finish()`` found: a block the game will not
+    keep, a machine fault, one not at rest, and any finding it left not
+    judged. A refusal leaves what was made before it in ``directory``, and
+    no machine saved."""
+    fault = _not_new(directory, "the streams' world")
+    if fault is not None:
+        raise NBTError(fault)
+    region = os.path.join(directory, "dimensions", "minecraft", "overworld", "region")
+    os.makedirs(region)
+    shutil.copyfile(os.path.join(_MODERN, "level.dat"),
+                    os.path.join(directory, "level.dat"))
+    shutil.copyfile(os.path.join(_MODERN, "r.-1.0.mca"),
+                    os.path.join(region, "r.-1.0.mca"))
+    save = MinecraftSave.load(directory)
+    save.create_chunks(*STREAMS_PADDING, dimension=OVERWORLD)
+    save.save()
+    save = MinecraftSave.load(directory)
+    rules = {label: stream_rule(label) for label, _ in STREAMS_AT}
+    _check_sites(save, [(label, at, rules[label][1].at(*at))
+                        for label, at in STREAMS_AT], "the streams' world")
+    b = Builder(save, dimension=OVERWORLD)
+    made = {}
+    for label, at in STREAMS_AT:
+        entry, rule = rules[label]
+        placed = rule.at(*at)
+        result = b.machine(placed, walk=False, name=label)
+        wanted = STREAMS_LEVELS[label]
+        if result.proof.level != wanted:
+            raise NBTError(f"the {label} machine was written at {result.proof}, and the "
+                           f"streams' world's seeded run asks it of the game only "
+                           f"written at {wanted}: vendor its family first (python "
+                           f"tools/probe_machines.py --version {proven.GAME_VERSION} "
+                           f"--family {entry.family})")
+        positional, site = _site_of(placed)
+        made[label] = {"label": label, "rule": rule, "family": entry.family,
+                       "placed": placed, "result": result, "box": placed.box(),
+                       "cells": _stream_cells(label, placed, rule),
+                       "positional": positional, "site": site}
+    finished = b.finish()
+    found = [*(f"the game will not keep {fault}" for fault in finished.unsupported),
+             *(f"a machine fault: {fault}" for fault in finished.machines),
+             *(f"not at rest: {fault}" for fault in finished.machines_not_at_rest),
+             *(f"not judged: {fault}" for fault in finished.machines_unjudged)]
+    if found:
+        raise NBTError("finish() found what a streams' world must not hold: "
+                       + "; ".join(str(line) for line in found))
+    save.save()
+    return made
+
+
+def streams_measures(made) -> dict:
+    """``{label: {measure: ticks}}``: for each machine of the streams' world
+    (:func:`streams_world` gave ``made``) ``first``, the ticks its read
+    allows the first item from the drop -- a stream's rule's ``bound()``,
+    ``20 n + 20``, and a lift's :data:`STREAMS_LIFT_FIRST` -- and ``wait``,
+    its read's wait after the drop, ``first`` and a hopper beat
+    (:data:`STREAMS_BEAT`) for each of the :data:`STREAMS_FED` items; and
+    for each machine written at ``run`` ``measured``, what the vendored
+    record of its layout, at the turn and hand it stands at, measured of
+    its own scenario's ``first``, which must be within ``first``. Refused
+    (``NBTError``): a lift whose rule's bound is past
+    :data:`STREAMS_LIFT_FIRST`, as :func:`machine_measures` refuses, a
+    family not vendored among it, and a vendored ``first`` past the
+    machine's."""
+    found = {}
+    for label, _ in STREAMS_AT:
+        machine = made[label]
+        rule = machine["rule"]
+        if _is_stream(label):
+            first = rule.bound()
+        else:
+            if rule.bound() > STREAMS_LIFT_FIRST:
+                raise NBTError(f"the {label}'s rule bounds its first item at "
+                               f"{rule.bound()} ticks, past the {STREAMS_LIFT_FIRST} "
+                               f"its read allows")
+            first = STREAMS_LIFT_FIRST
+        measures = {"first": first, "wait": first + STREAMS_BEAT * STREAMS_FED}
+        if STREAMS_LEVELS[label] == "run":
+            (scenario,) = rule.scenarios()
+            measured = _vendored_measures(label, machine["placed"], scenario,
+                                          machine["family"], ("first",))["first"]
+            if measured > first:
+                raise NBTError(f"fixtures/machines/{machine['family']}.json measures "
+                               f"first of the {label} as {measured} ticks, past the "
+                               f"{first} its read allows")
+            measures["measured"] = measured
+        found[label] = measures
+    return found
+
+
+def _stream_steps(machine, measures, then, counts, expects) -> None:
+    """A machine's steps: :data:`STREAMS_FED` of :data:`STREAMS_ITEM`
+    dropped at its ``drop`` cell (``--then drop``) and, its ``wait`` after
+    the drop, a read ``<prefix>_fed``, in which its chest holds all of them
+    and its hopper nothing (``--holds-at``), and every cell of its water
+    and bubble column the state the world stores there (``--expect``, each
+    property named). No sameness is asked: its chest fills. Refused
+    (``NBTError``): the machine turned or mirrored."""
+    label, placed = machine["label"], machine["placed"]
+    _unturned(label, placed)
+    cells = machine["cells"]
+    read = f"{STREAMS_PREFIXES[label]}_fed"
+    then += [("drop", (cells["drop"], STREAMS_ITEM, STREAMS_FED)),
+             ("wait", measures["wait"]), ("read", read)]
+    counts += [(read, cells["chest"], STREAMS_ITEM, STREAMS_FED),
+               (read, cells["hopper"], None, 0)]
+    states = placed.world_cells()
+    expects += [(read, cell, check_state(str(states[cell].canonical())))
+                for cell in cells["water"]]
+
+
+def streams_steps(made, measures) -> tuple:
+    """``(then, counts, expects)`` of the streams' run, in the forms the
+    bench's readers give (:func:`_then`, :func:`_holds_at`,
+    :func:`_expects`): each machine in :data:`STREAMS_AT` order fed, waited
+    and read (:func:`_stream_steps`). Refused (``NBTError``) as that
+    refuses."""
+    then, counts, expects = [], [], []
+    for label, _ in STREAMS_AT:
+        _stream_steps(made[label], measures[label], then, counts, expects)
+    return then, counts, expects
+
+
+def streams_boxes(made) -> list:
+    """The boxes of the streams' run, each machine's whole box, read at
+    every read, in :data:`STREAMS_AT` order."""
+    return [made[label]["box"] for label, _ in STREAMS_AT]
+
+
+def streams_command(directory, made, measures) -> str:
+    """The ``--seeded`` command of the streams' run over the world in
+    ``directory`` (:func:`streams_world` gave ``made``;
+    :func:`streams_measures` ``measures``): the boxes of
+    :func:`streams_boxes`; the steps of :func:`streams_steps` -- each
+    machine fed by ``--then drop`` and read its wait after -- with their
+    ``--holds-at``s and ``--expect``s; a wait of :data:`SEEDED_WAIT`;
+    vendored at :data:`STREAMS_VENDOR`. No sameness."""
+    then, counts, expects = streams_steps(made, measures)
+    words = _then_words(then)
+    words += ["--wait", SEEDED_WAIT]
+    for name, cell, item, count in counts:
+        words += ["--holds-at", name, *cell, "any" if item is None else item, count]
+    for name, cell, state in expects:
+        words += ["--expect", name, *cell, str(state)]
+    words += ["--vendor", STREAMS_VENDOR]
+    return _seeded_command(directory, streams_boxes(made), *words)
+
+
 # --------------------------------------------------------------------------
 # The command line
 # --------------------------------------------------------------------------
@@ -7981,7 +8354,9 @@ def _parser() -> argparse.ArgumentParser:
                              "the cell holds BLOCK; beside the steps after it) or "
                              "'press X Y Z' (the button there pressed, held as long "
                              "as it holds itself and let go, through a lever stood "
-                             "in its place)")
+                             "in its place) or 'drop X Y Z ITEM COUNT' (one item "
+                             "entity of COUNT of ITEM set at rest at the cell's "
+                             "floor center)")
     parser.add_argument("--holds-at", nargs=6, action="append", default=[],
                         metavar=("NAME", "X", "Y", "Z", "ITEM", "COUNT"),
                         help="with --seeded: a container's count in the read NAME, "
@@ -8085,6 +8460,11 @@ def _parser() -> argparse.ArgumentParser:
                              "print the --seeded command that sends the two unload "
                              "stations' and the two storage halls' loaded carts by "
                              "their buttons and asks each come home empty in place")
+    parser.add_argument("--make-streams", metavar="DIR",
+                        help="make the streams' world in DIR, a new directory, and "
+                             "print the --seeded command that feeds the two item "
+                             "streams and the two bubble lifts a stack each and "
+                             "counts what reaches each chest in place")
     parser.add_argument("--make-stalls", metavar="DIR",
                         help="make the stalls' world in DIR, a new directory, and "
                              "print the --seeded command that sends the two cart "
@@ -8175,7 +8555,8 @@ def _read_name(text: str) -> bool:
 def _then(values, parser) -> list:
     """``--then`` steps as :func:`seeded_steps` takes them, in the order
     given; a malformed one is a parser error, as is a read named as the
-    run's own first or last read, or twice."""
+    run's own first or last read, or twice, and a drop of an item the game
+    lacks or of more than a stack of it (:func:`drop_step`), each named."""
     found = []
     named = set()
     for given in values:
@@ -8250,10 +8631,27 @@ def _then(values, parser) -> list:
             except ValueError:
                 parser.error(f"--then press takes X Y Z, three whole numbers, not "
                              f"{shown}")
+        elif verb == "drop":
+            if len(rest) != 5:
+                parser.error(f"--then drop takes X Y Z ITEM COUNT, the cell, the item "
+                             f"and how many, not {shown}")
+            try:
+                numbers = [int(v) for v in (*rest[:3], rest[4])]
+            except ValueError:
+                parser.error(f"--then drop takes whole numbers for its cell and its "
+                             f"count, not {shown}")
+            value = (tuple(numbers[:3]), rest[3], numbers[3])
+            try:
+                drop_step(value)
+                # The item as its whole id, as the step names it.
+                item = iteminfo.check_item(value[1])
+            except NBTError as error:
+                parser.error(f"--then drop: {error}")
+            found.append(("drop", (value[0], item, value[2])))
         else:
             parser.error(f"--then is 'use X Y Z', 'wait N', 'read NAME', 'time N', "
-                         f"'grow X0 Y0 Z0 X1 Y1 Z1 TICKS [X Y Z BLOCK]' or 'press X Y "
-                         f"Z', not {shown}")
+                         f"'grow X0 Y0 Z0 X1 Y1 Z1 TICKS [X Y Z BLOCK]', 'press X Y "
+                         f"Z' or 'drop X Y Z ITEM COUNT', not {shown}")
     return found
 
 
@@ -9290,6 +9688,61 @@ def run_make_cargo(args, parser) -> int:
     return 0
 
 
+def run_make_streams(args, parser) -> int:
+    """``--make-streams DIR``: the streams' world made in ``DIR``
+    (:func:`streams_world`), each machine's box, the cells its run works,
+    its site and its ticks printed, and the ``--seeded`` command that feeds
+    and reads them in place (:func:`streams_command`), from the
+    repository's root, its waits :func:`streams_measures`'. It goes with no
+    other mode or option."""
+    for action in parser._actions:
+        if action.dest in ("help", "make_streams"):
+            continue
+        if getattr(args, action.dest) != parser.get_default(action.dest):
+            given = (action.dest if not action.option_strings
+                     else action.option_strings[0])
+            parser.error(f"--make-streams makes a world and goes with nothing else, "
+                         f"not {given}")
+    directory = args.make_streams
+    fault = _not_new(directory, "the streams' world")
+    if fault is not None:
+        return _refused([fault])
+    try:
+        made = streams_world(directory)
+    except (NBTError, Refused) as error:
+        print(f"refused: {error}")
+        print(f"what was made before the refusal is in {directory}; nothing "
+              f"else written")
+        return 2
+    try:
+        measures = streams_measures(made)
+        command = streams_command(directory, made, measures)
+    except (NBTError, Refused) as error:
+        print(f"refused: {error}")
+        print(f"the streams' world is made and saved in {directory}, every machine "
+              f"in it; only the --seeded command, whose ticks are the machines' "
+              f"waits, is not printed")
+        return 2
+    levels = ", ".join(f"the {label} at {made[label]['result'].proof.level}"
+                       for label, _ in STREAMS_AT)
+    print(f"made the streams' world in {directory}: {levels}; finish() found "
+          f"nothing, and left nothing not judged")
+    for label, _ in STREAMS_AT:
+        machine = made[label]
+        low, high = machine["box"]
+        cells = machine["cells"]
+        ticks = ", ".join(f"{measure} {value}"
+                          for measure, value in measures[label].items())
+        print(f"  the {label}: --box {' '.join(str(v) for v in (*low, *high))}; "
+              f"fed at {cells['drop']}, its hopper at {cells['hopper']} and its "
+              f"chest at {cells['chest']}; "
+              f"{_count(len(cells['water']), 'cell', 'cells')} of water and "
+              f"bubble column; hash class {machine['site']}; {ticks} ticks")
+    print("run it in the game's test server, from the repository's root:")
+    print(f"  {command}")
+    return 0
+
+
 def run_seeded(args, parser) -> int:
     """``--seeded``: the world's files seeded into the test world, every box
     read back in place (:func:`seeded_case`), and the result held by
@@ -9300,7 +9753,9 @@ def run_seeded(args, parser) -> int:
     save chooses (``MinecraftSave.dimension``). Each ``--box-ends`` box is
     read whole only at ``first`` and ``last`` (:func:`read_boxes`): a put,
     a use, a press or a growth may lie in it, and an expectation, a count
-    or a sameness asks of it only at those two reads."""
+    or a sameness asks of it only at those two reads. No box is read as a
+    machine here (:func:`read_box`, ``Circuit.read``): those refuse every
+    cell of flowing water, and a stream's box is benched by this route."""
     if not args.world:
         parser.error("--seeded reads a world: name its folder")
     if not args.box:
@@ -9343,6 +9798,10 @@ def run_seeded(args, parser) -> int:
     for verb, value in then:
         if verb in ("use", "press") and _box_index(every, value) is None:
             return _refused([f"--then {verb} at {value}: the cell lies in no box"])
+        if verb == "drop" and _box_index(every, value[0]) is None:
+            # An item set down where no read looks would ride, or lie, unseen.
+            return _refused([f"--then drop of {value[2]} {value[1]} at {value[0]}: "
+                             f"the cell lies in no box"])
         if verb == "grow":
             # A growth ticks every cell of its box, so the whole box is one
             # the run reads: random ticks outside it would change what no
@@ -9605,6 +10064,8 @@ def main(argv=None) -> int:
         return run_make_stalls(args, parser)
     if args.make_cargo is not None:
         return run_make_cargo(args, parser)
+    if args.make_streams is not None:
+        return run_make_streams(args, parser)
     if args.seeded:
         return run_seeded(args, parser)
     _check_arguments(args, parser)
