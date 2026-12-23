@@ -121,8 +121,11 @@ NAMES_ITEMS = {
     "heaton_voxel/craft/contents_facts.py": frozenset({"block_entity",
                                                        "entity",
                                                        "component"}),
-    # The item ids the machine rules, rigs and examples carry.
-    "heaton_voxel/craft/build/machines/stock.py": frozenset({"item"}),
+    # The item ids the machine rules, rigs and examples carry, and the one
+    # entity a scenario of theirs spawns (stock.RIDER), whose spawn tag is
+    # composed from the name, so no other file spells it.
+    "heaton_voxel/craft/build/machines/stock.py": frozenset({"item",
+                                                             "entity"}),
     # The generated verdict table, which prints what the game's verdicts
     # say, a stack a container held among it.
     "heaton_voxel/craft/build/machines/proven.py": frozenset(item_registry.KINDS),

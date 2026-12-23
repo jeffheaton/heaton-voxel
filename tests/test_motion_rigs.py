@@ -97,7 +97,10 @@ IDS = (
 #: 11's TNT in ``Bomber``, the family that rule's segment vendors; and
 #: group 12's two, the stream in ``ItemStream`` and ``BubbleLift`` and the
 #: bubble column in ``BubbleLift``, the families ``streams`` and
-#: ``bubbles``. A
+#: ``bubbles``; and group 13's two, the crop in ``WaterHarvestField``,
+#: the first game run of a crop on farmland, and the bubble column in
+#: ``BubbleElevator``, the first of a dragging column in a rule, the
+#: families ``fields`` and ``elevators``. A
 #: rig would make the parts family's 146 cases be vendored again. ``tests/test_machine_parts.py``
 #: reads it too, and each family's vendored fixture is held to it (group
 #: 1's segment S10 for its three; group 2's S9 for ``entrances``, whose
@@ -111,12 +114,12 @@ SLICE_MET = MappingProxyType({"observer": ("ObserverTap",),
                               "lectern": ("BookKey",),
                               "painting": ("PaintingDoor",),
                               "note": ("NoteSequencer",),
-                              "crop": ("PistonHarvester",),
+                              "crop": ("PistonHarvester", "WaterHarvestField"),
                               "rail": ("CartStation",),
                               "villager": ("TradingHall",),
                               "tnt": ("Bomber",),
                               "stream": ("ItemStream", "BubbleLift"),
-                              "bubbles": ("BubbleLift",)})
+                              "bubbles": ("BubbleLift", "BubbleElevator")})
 
 #: The six faces, in the order the rigs take them.
 FACES = ("down", "up", "north", "south", "west", "east")
@@ -520,12 +523,12 @@ class MotionRigTests(unittest.TestCase):
                           "lectern": ("BookKey",),
                           "painting": ("PaintingDoor",),
                           "note": ("NoteSequencer",),
-                          "crop": ("PistonHarvester",),
+                          "crop": ("PistonHarvester", "WaterHarvestField"),
                           "rail": ("CartStation",),
                           "villager": ("TradingHall",),
                           "tnt": ("Bomber",),
                           "stream": ("ItemStream", "BubbleLift"),
-                          "bubbles": ("BubbleLift",)})
+                          "bubbles": ("BubbleLift", "BubbleElevator")})
         self.assertEqual({case.part for case in self.cases
                           if case.outcome == "pass"},
                          {"piston", "slime", "honey"})

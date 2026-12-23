@@ -159,7 +159,7 @@ from heaton_voxel.craft.contents import (  # noqa: E402
 )
 from heaton_voxel.craft.errors import IllegalBlock, IllegalItem  # noqa: E402
 from heaton_voxel.craft.geometry import Frame  # noqa: E402
-from heaton_voxel.craft.iteminfo import check_item  # noqa: E402
+from heaton_voxel.craft.iteminfo import check_entity, check_item  # noqa: E402
 from heaton_voxel.craft.style import FROM_PALETTE, Material, Mix  # noqa: E402
 from heaton_voxel.nbt import (  # noqa: E402
     NBTError,
@@ -6013,20 +6013,40 @@ class RigTests(unittest.TestCase):
 
 class StockTests(unittest.TestCase):
     """``machines/stock.py``, the one hand-written machine file that names
-    item ids: each id one the game's item registry holds at every game it
-    was read at, what each is for held to the registry's own facts, and a
-    file that imports nothing."""
+    item ids, and the one entity type a machine scenario spawns: each item
+    id one the game's item registry holds at every game it was read at, the
+    entity type one the game saves at each of them, what each is for held to
+    the registry's own facts, and a file that imports nothing."""
 
-    NAMES = ("BAMBOO", "BOOK", "CARGO", "COUNTER", "DISPENSED", "FILTER",
-             "FRAMED", "FUEL", "HELD", "PAINTING", "ROCKET", "SMELTABLE",
-             "SMELTED", "SMELTS", "SORTED_FIRST", "SORTED_SECOND",
-             "SORTED_THIRD", "STRAY", "STRAY_ELSE", "WART")
+    NAMES = ("BAMBOO", "BOOK", "BUCKET", "CARGO", "CARROT", "COUNTER",
+             "DISPENSED", "FILTER", "FRAMED", "FUEL", "HELD", "PAINTING",
+             "POISONOUS_POTATO", "POTATO", "ROCKET", "SMELTABLE", "SMELTED",
+             "SMELTS", "SORTED_FIRST", "SORTED_SECOND", "SORTED_THIRD",
+             "STRAY", "STRAY_ELSE", "WART", "WATER_BUCKET", "WHEAT",
+             "WHEAT_SEEDS")
+
+    #: The names that are entity types, not items: held by
+    #: :func:`check_entity`, never through the item registry.
+    ENTITIES = ("RIDER",)
 
     def test_it_names_these_items_and_nothing_else(self):
-        self.assertEqual(sorted(stock.__all__), sorted(self.NAMES))
+        named = sorted(self.NAMES + self.ENTITIES)
+        self.assertEqual(sorted(stock.__all__), named)
         self.assertEqual(sorted(name for name in vars(stock)
-                                if not name.startswith("_")),
-                         sorted(self.NAMES))
+                                if not name.startswith("_")), named)
+
+    def test_every_entity_is_one_the_game_saves_in_every_game(self):
+        for name in self.ENTITIES:
+            value = getattr(stock, name)
+            with self.subTest(name=name, entity=value):
+                self.assertIsInstance(value, str)
+                self.assertTrue(value.startswith("minecraft:"))
+                self.assertNotIn(value, item_registry.ITEM_IDS)
+                self.assertEqual(check_entity(value), value)
+                for version in item_registry.VERSIONS:
+                    self.assertEqual(check_entity(value,
+                                                  data_version=version),
+                                     value)
 
     def test_every_id_is_an_item_the_game_has_in_both_games(self):
         # SMELTS is pairs, (ore, ingot); every other name one id. Each id of

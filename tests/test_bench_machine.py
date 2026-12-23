@@ -3442,8 +3442,9 @@ class SeededStepTests(MachineSceneCase):
         for more, words in (
                 (["--then", "jump", "1"],
                  "--then is 'use X Y Z', 'wait N', 'read NAME', 'time N', 'grow X0 Y0 "
-                 "Z0 X1 Y1 Z1 TICKS [X Y Z BLOCK]', 'press X Y Z' or 'drop X Y Z ITEM "
-                 "COUNT', not jump 1"),
+                 "Z0 X1 Y1 Z1 TICKS [X Y Z BLOCK]', 'press X Y Z', 'drop X Y Z ITEM "
+                 "COUNT', 'spawn X Y Z TYPE [NBT] [no-free-will]' or 'discard TYPE X0 "
+                 "Y0 Z0 X1 Y1 Z1', not jump 1"),
                 (["--then", "press", "1", "2"],
                  "--then press takes X Y Z, the button's cell, not press 1 2"),
                 (["--then", "press", "a", "2", "3"],
@@ -3575,7 +3576,11 @@ SEEDED_RESULT = os.path.join(SEEDED_DIR, "hopper_run.json")
 #: ``streams.json``, the run of the world ``bm.streams_world`` makes, by
 #: ``tests/test_group12_runs.py``'s ``SeededStreamsTests``, which compares
 #: it whole only through :func:`without_minted_uuids` and asks nothing else
-#: of a minted UUID, and by :class:`StreamsUuidTests` here.
+#: of a minted UUID, and by :class:`StreamsUuidTests` here, and
+#: ``floods.json`` (``bm.FLOODS_VENDOR``), the run of the world
+#: ``bm.floods_world`` makes, by ``tests/test_group13_runs.py``'s
+#: ``SeededFloodsTests``, which compares it whole only through its
+#: ``masked`` helper.
 SEEDED_FILES = (os.path.basename(SEEDED_RESULT), os.path.basename(bm.AWAY_VENDOR),
                 os.path.basename(bm.SLICES_VENDOR), os.path.basename(bm.MACHINES_VENDOR),
                 os.path.basename(bm.CLOCKS_VENDOR), os.path.basename(bm.DOORS_VENDOR),
@@ -3587,7 +3592,8 @@ SEEDED_FILES = (os.path.basename(SEEDED_RESULT), os.path.basename(bm.AWAY_VENDOR
                 os.path.basename(bm.HARVESTS_VENDOR),
                 os.path.basename(bm.STALLS_VENDOR),
                 os.path.basename(bm.CARGO_VENDOR),
-                os.path.basename(bm.STREAMS_VENDOR))
+                os.path.basename(bm.STREAMS_VENDOR),
+                os.path.basename(bm.FLOODS_VENDOR))
 #: What a chunk stores of a block entity beside what the block entity saves
 #: of itself, which is all the driver's snapshot holds of one
 #: (``saveWithoutMetadata``): its id and cell, which

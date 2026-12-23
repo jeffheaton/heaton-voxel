@@ -340,7 +340,9 @@ class DropStepTests(unittest.TestCase):
                       self.refused("drop", "1", "2", "3", "stone"))
         self.assertIn("--then drop takes whole numbers for its cell and its count, not "
                       "drop 1 2 a stone 3", self.refused("drop", "1", "2", "a", "stone", "3"))
-        self.assertIn("or 'drop X Y Z ITEM COUNT', not jump 1", self.refused("jump", "1"))
+        self.assertIn("'drop X Y Z ITEM COUNT', 'spawn X Y Z TYPE [NBT] [no-free-will]' "
+                      "or 'discard TYPE X0 Y0 Z0 X1 Y1 Z1', not jump 1",
+                      self.refused("jump", "1"))
 
     def test_a_drop_that_made_no_item_is_found(self):
         events = [{"tick": 1, "op": "spawn_abs", "at": [1, 2, 3], "type": "minecraft:item",

@@ -305,7 +305,15 @@ STAYS_PRESSED = 20
 #: hopper under its water, which nothing locks, and no dropper or button;
 #: their traces show nothing played (``tests/test_group12_runs.py``). The
 #: capture family that group's water was read off is no family of
-#: :data:`FAMILIES` and is not walked.
+#: :data:`FAMILIES` and is not walked. The thirteenth group's,
+#: ``elevators`` and ``fields``, are walked too and show none of the three:
+#: the elevator holds no hopper, dropper or button, and its traces show
+#: nothing played; the field's eight hoppers along its south edge are never
+#: locked, its dispensers are no droppers and it holds no button, and its
+#: passing records keep no trace -- what its drops count and where they
+#: lie is chance -- so they are let by, judged of nothing; what its records
+#: say played is a lever's ``powered``, which the table already held
+#: (``tests/test_group13_runs.py``).
 TAUGHT = {
     ("minecraft:hopper", "enabled"): frozenset(
         {("part_hopper_locked", "south", False)}

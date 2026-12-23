@@ -649,6 +649,52 @@ entry's: ``tools/probe_machines.py`` reaches its rules by module, never
 through the catalog, so no sample here is a capture layout and none of its
 runs is a verdict.
 
+The later track's group 13 adds ``BubbleElevator``, in the module
+``shafts`` and the family ``elevators``, which answers "water elevator":
+two shafts of bubble columns side by side, one over soul sand that carries
+a body up ``rise`` blocks to the stub of an upper floor and one over a
+magma block that carries it down again, each opening two ladders hung on
+the glass between the shafts, which keep the water in while a body walks
+through them. The row names it, so :data:`ANSWERS` gains nothing for it:
+its row names its class. It is built as a tiling of one level of the
+shafts, so its entry's depth is ``"F (tiled)"`` where the row keeps the
+plan's "F"; its samples are the rule's
+:attr:`~.shafts.BubbleElevator.UNITS`, rises 3, 4 and 5, its tiling's
+counts 1, 2 and 3, and any rise up to
+:attr:`~.shafts.BubbleElevator.MOST`, 32, is ``tiled``. It has no casing.
+Each sample's cases are the rule's own ``cases()``: the elevator asked
+``ride``, a rider spawned at the foot of the up shaft and counted at its
+head and a second spawned at the top of the down shaft and counted at its
+foot, and at rise 3 alone its twin, its up shaft on a magma block, both
+its columns dragging down, asked ``twin_scenarios()``, which fails at
+``risen``. It holds no dust and no piston, so no case of it is
+positional. It is written at ``run`` at rises 3, 4 and 5 and at ``tiled``
+at any other rise up to 32, and ``proof="static"`` writes it too, the ride
+named not judged. Its landing has no rail.
+
+The same group adds ``WaterHarvestField``, in the module ``fields`` and
+the family ``fields``, which answers "wheat, carrot, potato by water": an
+8 by 8 bed of ripe crops on moist farmland between glass walls, flooded
+from one edge by eight dispensers at one floor lever's pull, the water
+breaking every crop and carrying what it drops onto a row of hoppers into
+a chest, and taken back by the dispensers at the next pull. The row names
+it, so :data:`ANSWERS` gains nothing for it: its row names its class. It
+is one size with no tiling, so its entry's depth is the row's "F"; its
+samples are the rule's :attr:`~.fields.WaterHarvestField.SAMPLES`, wheat,
+carrots and potatoes, each cased in stone, the rule's default. Each
+sample's cases are the rule's own ``cases()``: each plant asked
+``harvest``, the bed flooded, drained and its chest counted, wheat asked
+``unconverted`` too, the same steps under
+``Plan(environment="no_conversion")``, and for wheat alone its twin,
+every dispenser holding an empty bucket, asked ``twin_scenarios()``,
+which fails at ``flooded``. It holds dust, so every case of it is
+positional, run at all 256 hash classes and 16 seamed residues; and each
+scenario sets the clock and awaits it, so each case stands alone in its
+batch and its executions take turns. It is written at ``run`` on stone in
+those three plants, and at ``proof="static"`` in another casing that
+carries a signal or in beetroots, the flood named not judged; nether wart
+it refuses, which stands on soul sand and is ``PistonHarvester``'s.
+
 :data:`ANSWERS` is where a written rule answers a row that writes it under
 another name: :data:`CATALOG` is the plan's text and does not move, so a
 class a row does not name says there which of the row's expressions it is,
@@ -1072,6 +1118,14 @@ RULES = (
     RuleEntry("BubbleLift", "bubbles", "bubbles",
               tuple((("rise", rise),) for rise in (3, 4, 5)), "F (tiled)",
               ("water streams, item elevators",)),
+    RuleEntry("BubbleElevator", "shafts", "elevators",
+              tuple((("rise", rise),) for rise in (3, 4, 5)), "F (tiled)",
+              ("water elevator",)),
+    RuleEntry("WaterHarvestField", "fields", "fields",
+              ((("plant", "minecraft:wheat"),),
+               (("plant", "minecraft:carrots"),),
+               (("plant", "minecraft:potatoes"),)), "F",
+              ("wheat, carrot, potato by water",)),
 )
 
 #: A written rule's class where a row of the plan writes it under another

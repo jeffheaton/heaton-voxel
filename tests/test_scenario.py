@@ -116,14 +116,18 @@ def shipped(name: str):
 #: which the later track's eleventh group, unload, store, and the bomber,
 #: added; and ``streams.json``, ItemStream and its twin, and
 #: ``bubbles.json``, BubbleLift and its twin, which the later track's
-#: twelfth group, streams and bubble lifts, added. The capture fixture that
+#: twelfth group, streams and bubble lifts, added; and ``elevators.json``,
+#: BubbleElevator and its twin, and ``fields.json``, WaterHarvestField and
+#: its twin, which the later track's thirteenth group, a water elevator and
+#: a field the water harvests, added. The capture fixture the twelfth
 #: group's water was read off, ``captured/captures.json``, is none of these:
 #: it stands in a directory of its own, and no capture is a verdict.
 #: A phase that vendors a family adds it here.
 FAMILY_FILES = ("adders.json", "amenities.json", "bamboos.json", "bench.json",
                 "bolts.json", "bombers.json", "bookkeys.json", "bubbles.json",
                 "canes.json", "clocks.json", "displays.json", "doors.json",
-                "doors3.json", "doors4.json", "droppers.json", "entrances.json",
+                "doors3.json", "doors4.json", "droppers.json", "elevators.json",
+                "entrances.json", "fields.json",
                 "flipflops.json", "flyers.json", "gourds.json", "halls.json",
                 "harvesters.json", "itemways.json", "jebs.json", "lifts.json",
                 "lights.json", "locks.json", "memories.json", "motion.json",
@@ -3792,8 +3796,9 @@ class VerdictTests(unittest.TestCase):
         BookKey, TFlipFlop, MemoryArray, Ram, Calculator, PistonElevator,
         PistonDoor4, PistonBolt, NoteSequencer, FireworkShow, BambooFarm,
         DropperElevator, PistonHarvester, CartStation, TradingHall,
-        UnloadStation, StorageHall, Bomber, ItemStream and BubbleLift -- so
-        a fixture lost, or the whole
+        UnloadStation, StorageHall, Bomber, ItemStream, BubbleLift,
+        BubbleElevator and WaterHarvestField -- so a fixture lost, or the
+        whole
         directory, fails here rather than reading as nothing to hold:
         silence is never approval. A phase that vendors a family adds it
         to the list. The capture fixture under ``captured/`` is none of

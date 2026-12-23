@@ -690,7 +690,8 @@ narrowing its frames; `--family` of a catalog family runs that family
 `jebs`, `lifts`, `lights`, `locks`, `memories`, `notes`, `paintings`,
 `pistons`, `rams`, `sensors`, `shows`, `smelters`, `sorters`, `stations`,
 `vaults`, and the later track's eleventh and twelfth groups' `bombers`,
-`bubbles`, `stores`, `streams` and `unloads`), vendoring it alone where it
+`bubbles`, `stores`, `streams` and `unloads`, and its thirteenth's
+`elevators` and `fields`), vendoring it alone where it
 is not a development run: it composes `proven.py` from every committed
 fixture with the family it ran, and gate 5 meets no committed record for a
 new family, so `--family doors` and `--family sorters` each wrote their
@@ -731,7 +732,10 @@ thirty-seven before them byte for byte, and later that day `--family
 captures`, which wrote the capture fixture and `captured.py` and neither a
 family fixture nor `proven.py`, then `--family bubbles` and `--family
 streams`, theirs, leaving the forty before them byte for byte, since the
-eleventh and the twelfth groups used the driver as frozen too. **A driver
+eleventh and the twelfth groups used the driver as frozen too, and on
+2026-12-22, after the 26.4.1 rerun, `--family elevators` and `--family
+fields --heap 24G`, in that order, theirs, leaving the forty before them
+byte for byte, since the thirteenth group used it as frozen too. **A driver
 change is vendored in that order**: `--family` cannot vendor until every
 other fixture names the driver it runs (`prelaunch_faults`), so after a
 change to `Bench.java` the committed families go first, together, by
@@ -1103,6 +1107,26 @@ copy an execution. Each drops a stack, which frees every other family's
 case of one trace, and is held to one all the same
 (`ONE_TRACE_DROPS`): every development run of their cells had left one,
 and the vendoring runs did, one trace a case.
+**The families `elevators` and `fields`**, the later track's thirteenth
+group's, are BubbleElevator at rises 3, 4 and 5 and its twin at 3, asked
+`ride`, 32 cases in all eight turns and hands, a tiling at counts 1, 2 and
+3, none positional, one copy an execution, each under a plan with
+entities -- a pig of `stock.RIDER` spawned with no free will at each
+shaft's entry, swept at the end and held by gate 9 -- and
+WaterHarvestField in wheat, asked `harvest` and `unconverted`, the second
+under `Plan(environment="no_conversion")`, carrots and potatoes, asked
+`harvest`, and its wheat twin, 40 cases, positional, since the field
+holds dust, at all 256 classes and 16 seamed residues an execution. **Each
+field case stands alone in its batch and its five executions take turns**:
+its scenarios open `SetTime(6000)` and `AwaitClock(6000, 0)`, met at once,
+since a clock-setting scenario stands alone (`_alone`) and a clock-awaiting
+one has its executions run one at a time (H1's `Copies.TURNS`), and
+nothing else would keep 1,360 fields draining in one tick under the
+65,536 fluid ticks a level runs a tick, which the driver reports as
+`overdue`, a harness fault. 40 batches a launch, about 52 s a case: the
+field adds about 70 minutes to every `--all`. Its range and its clock steps
+make each field case judged on its assertions, its trace free on a rerun,
+and its failing twin records keep up to `CHANCE_GROUPS` traces.
 
 Before any launch it refuses a case the protocol cannot run -- a layout
 brought in at another DataVersion than the running game's; a layout holding
@@ -1616,6 +1640,23 @@ containment records; the gourd twin's `groups_met` in eight; and 120
 spreads. A machine in a world 26.4 saved is `static` from then on
 (`older_world`), which the default `proof=` refuses.
 
+The later track's thirteenth group's runs, on 2026-12-22, each through the
+game lock at `--version 26.4.1` on the frozen driver (`65a6f7373fb8`), used
+as frozen and nothing queued for it: `--family elevators`, then `--family
+fields --heap 24G`, each family vendored by its own run, the steward's
+digests of the tree before and after each finding only the files that run
+writes changed, at a load of 2.9 to 7.8 for the elevators and 3.0 at its
+start and 1.9 at its end for the fields; the development runs wrote
+nothing.
+
+| run | took | what ran |
+| --- | --- | --- |
+| `--family elevators --quick` | 12.21 s | one launch of 10.7 s, 1 batch, 122 chunks: 32 cases, one copy each, the elevator of rise 3, 4 and 5 `risen` 9, 11 and 13 and `sunk` 12, 15 and 19 in every frame, its twin failing at `risen`; nothing written |
+| `--family fields --launches 1 --repeats 1 --heap 24G` | 504.26 s | one launch of 476.2 s, 40 batches, 21,263 chunks: 40 cases, 272 copies each at all 256 classes and 16 seams, every rule case 272 of 272, `flooded` 4, `reached` 39, `taken` 4 and `dry` 44, its only play the lever's `powered`, and the twin failing at `flooded`; nothing written |
+| `--family elevators` | 58 s | two launches of 28.6 s and 27.0 s under bounds of 1,832 s and 1,830 s, 4 batches each, 390 and 301 chunks, no players: 32 cases, 10 copies each at ten interior classes, one copy an execution, the elevator of rise 3, 4 and 5 10 of 10 in every frame, one trace a case, `risen` 9, 11 and 13, `sunk` 12, 15 and 19, `stays_up` and `stays_down` 0, every wake 0, nothing played, and its twin at 3 0, failing at `risen`; `gate 9: 32 cases contained, 0 tripped as built`; wrote `fixtures/machines/elevators.json` (518,391 bytes) and `proven.py` |
+| `--family fields --heap 24G` | 4,408 s | two launches of 2,079.7 s and 2,102.7 s under bounds of 52,467 s and 52,492 s, 40 batches each, one case a batch, 105,555 and 106,382 chunks, no players: 40 cases, 2,720 copies each at all 256 classes and 16 seams, wheat `harvest` and `unconverted`, carrots and potatoes 2,720 of 2,720 in every frame, traces differing by chance, `flooded` 4, `reached` 39, `taken` 4 and `dry` 44, every wake 0, no `overdue` fault, and its twin 0, failing at `flooded`; wrote `fixtures/machines/fields.json` (4,688,950 bytes) and `proven.py`, then 1,385,896 bytes: 1,964 verdicts over 487 layouts, the 1,900 before the group each as it was, `PLAYED` twenty-two entries, `CLASSES` two classes and `TILINGS` twenty-six |
+| `bench_machine.py --make-floods`, then its `--seeded` with `--vendor` | 0.54 s and 5.99 s | the world made, `finish()` finding nothing and leaving nothing not judged, the field at hash class 12; then one launch, the server 5.4 s, 3 boxes over 1 region file, 25 steps after no puts and a wait of 20 ticks, its 17 `--holds-at`, 1 `--holds-between`, 128 `--expect`, 4 `--entity-in` and 2 `--same-blocks` holding, the chest 64 wheat and 172 seeds; wrote `fixtures/machines/seeded/floods.json`, 84,092 bytes, 40 events and 21 snapshots |
+
 ### `bench_machine.py`
 
 ```bash
@@ -1628,7 +1669,9 @@ python tools/bench_machine.py <world> --seeded --box ... [--box ...]
     [--put X Y Z ITEM COUNT [SLOT] ...]
     [--then use X Y Z | --then wait N | --then read NAME | --then time N
      | --then grow X0 Y0 Z0 X1 Y1 Z1 TICKS [X Y Z BLOCK]
-     | --then press X Y Z | --then drop X Y Z ITEM COUNT ...]
+     | --then press X Y Z | --then drop X Y Z ITEM COUNT
+     | --then spawn X Y Z TYPE [NBT] [no-free-will]
+     | --then discard TYPE X0 Y0 Z0 X1 Y1 Z1 ...]
     [--wait TICKS]
     [--holds X Y Z ITEM COUNT ...] [--holds-at NAME X Y Z ITEM COUNT ...]
     [--holds-between NAME X Y Z ITEM LOW HIGH ...]
@@ -1637,6 +1680,7 @@ python tools/bench_machine.py <world> --seeded --box ... [--box ...]
     [--same-blocks NAME NAME X0 Y0 Z0 X1 Y1 Z1 ...]
     [--entity-at NAME X Y Z TYPE [resting] [PATH=VALUE ...] ...]
     [--mover TYPE X Y Z X Y Z ...] [--emptied TYPE X Y Z ...]
+    [--entity-in NAME TYPE X0 Y0 Z0 X1 Y1 Z1 ...]
     [--box-ends X0 Y0 Z0 X1 Y1 Z1 ...] [--vendor PATH]
 python tools/bench_machine.py --make-seeded DIR [--away]
 python tools/bench_machine.py --make-slices DIR
@@ -1653,6 +1697,7 @@ python tools/bench_machine.py --make-harvests DIR
 python tools/bench_machine.py --make-stalls DIR
 python tools/bench_machine.py --make-cargo DIR
 python tools/bench_machine.py --make-streams DIR
+python tools/bench_machine.py --make-floods DIR
 ```
 
 The shipped verdict table holds the layouts `probe_machines.py` vendored. A
@@ -2697,11 +2742,80 @@ bytes, 37 events -- 4 `force_abs`, 4 `await_ticking`, 1 `player_abs`, 4
 4 boxes. Two development runs before it, over worlds made afresh, held the
 same, their servers 8.0 s and 6.3 s; no two runs write the same bytes,
 since each drop mints a new UUID.
+`--make-floods DIR` (`floods_world(directory)`) makes a copy of
+`fixtures/v26_4_1/` padded with finished air chunks as the streams' world
+is (`FLOODS_PADDING`), and writes, by `Builder.machine` at the default
+`proof=`, unturned and apart (`FLOODS_AT`), the later track's thirteenth
+group's water harvest field in wheat at `run`, at an interior hash class
+-- asked of `scenario.site_class` before anything is written -- under open
+sky, and its bubble elevator of rise 3 at `run` and of rise 8 at `tiled`,
+each machine's walk left out. Then `finish()` and the save, refused as the
+writer refuses -- a machine written at another level than `FLOODS_LEVELS`
+names refused naming the family to vendor -- and for anything `finish()`
+finds. It prints each box, the field's lever, its uses and waits and its
+chest, each elevator's spawn cells, the cells each rider is read in and
+its bound, and the `--seeded` command that works them in place
+(`floods_command`, `floods_steps`, `floods_measures`): the field's lever
+used `FLOODS_USES`, four, times, as its scenario `harvest` uses it,
+waiting after each what that scenario waits or allows, 800, 10, 600 and
+3,200 ticks (`field_plan`, which refuses, naming the step, any step after
+the lever's first use whose window is not counted from the stimulus), and
+its chest read holding 64 wheat (`--holds-at`) and 64 to 256 seeds
+(`--holds-between`), each dispenser one water bucket and each hopper
+nothing (`--holds-at`), and every crop cell of the bed air and every
+farmland cell `moisture` 7 (`--expect`); each elevator ridden by a rider
+of `stock.RIDER`, `FLOODS_RIDER_NBT` `{Invulnerable:1b}`, spawned with no
+free will at the foot of its up shaft and read its rule's `bound()` on
+resting under the ceiling, then taken away, and another spawned at the
+top of its down shaft, read on the magma block and taken away -- the lift
+of rise 8 stands where no record holds it, so its two reads are what hold
+its rule's bound in the game -- and `--same-blocks` over each elevator's
+box at `first` and `last`. It asks through three options new with it,
+judged in Python off the events and the entity reads every seeded run
+takes, the driver asked nothing new, `spawn_abs`, which takes
+`free_will`, and `discard_abs` being protocol 1's since harness H1:
+**`--then spawn X Y Z TYPE [NBT] [no-free-will]`**, one entity of `TYPE`
+made from `NBT` at the floor center of the cell, which lies in a `--box`,
+with no free will where `no-free-will` is said (`spawn_step`), as a
+scenario's `Spawn` makes one; **`--then discard TYPE X0 Y0 Z0 X1 Y1
+Z1`**, every entity of `TYPE` whose box meets the box, which lies inside
+one `--box`, taken out of the level (`discard_step`); and
+**`--entity-in NAME TYPE X0 Y0 Z0 X1 Y1 Z1`**, exactly one entity of
+`TYPE` whose `Pos` lies in the box at the read `NAME`, wherever in it --
+a rider resting somewhere in two cells -- which goes with `--seeded`
+alone. A spawn that made other than its one entity of its type, or with
+another free will than it was asked with, and a discard that took none of
+its type away, are faults, and so is each that left no event, unless the
+driver stopped on an error first, which says why. An entity spawned and
+taken away between the first read and the last stands in neither, which
+is what lets the standing rule -- every stored entity in its own cell at
+`first` and `last`, and none extra -- hold over a run that rides one. A
+spawn at a cell in no box, a discard over a box inside no one `--box` and
+an `--entity-in` over a box inside no one box its read takes are refused
+before anything is seeded. Its `--vendor` is
+`fixtures/machines/seeded/floods.json`. `tests/test_group13_seeded.py`
+holds the three options, their faults, the world and its command against
+canned events, with no game; `tests/test_group13_runs.py`'s
+`SeededFloodsTests` judges the vendored file again, each box at every read
+as at `first` but for the field's 64 crop cells, air after its harvest.
+`fixtures/machines/seeded/floods.json` was written by the command
+`--make-floods DIR` printed, run as printed with `--vendor
+fixtures/machines/seeded/floods.json` on 2026-12-22, over a world made in
+0.54 s whose `finish()` found nothing and left nothing not judged, the
+field at hash class 12 and each elevator at any site alike: one launch
+through the game lock, the server 5.4 s and 5.99 s for the whole command,
+3 boxes over the one region file it seeded, 25 steps after no puts and a
+wait of 20 ticks, every count, block and sameness asked holding and every
+entity asked where it stands -- the chest 64 wheat and 172 seeds, the
+eight hoppers empty, each dispenser one water bucket -- 84,092 bytes, 40
+events and 21 snapshots, `first`, `field_harvested`, `lift3_risen`,
+`lift3_sunk`, `lift8_risen`, `lift8_sunk` and `last` over the 3 boxes.
 `--make-seeded` and `--make-slices` go with no other mode, and never with a
 world argument that exists and is not empty; `--make-machines`,
 `--make-clocks`, `--make-doors`, `--make-farms`, `--make-flyers`,
 `--make-passages`, `--make-memories`, `--make-lifts`, `--make-shows`,
-`--make-harvests`, `--make-stalls`, `--make-cargo` and `--make-streams` go
+`--make-harvests`, `--make-stalls`, `--make-cargo`, `--make-streams` and
+`--make-floods` go
 with nothing else at all, a world argument included.
 
 **Exit** 0: every case passed, the model agrees with the game wherever it
@@ -2709,7 +2823,8 @@ judges, and every case `--record` was asked for is written; a dry run that
 read and planned; seeded, nothing found; `--make-seeded`, `--make-slices`,
 `--make-machines`, `--make-clocks`, `--make-doors`, `--make-farms`,
 `--make-flyers`, `--make-passages`, `--make-memories`, `--make-lifts`, `--make-shows`,
-`--make-harvests`, `--make-stalls`, `--make-cargo` or `--make-streams`, the
+`--make-harvests`, `--make-stalls`, `--make-cargo`, `--make-streams` or
+`--make-floods`, the
 world made. 1: a case whose verdict is not a
 pass, a disagreement (its reproduction written), a fault gate 8 found, or a
 case `--record` did not write; seeded, what `seeded_faults` found, nothing
@@ -2718,8 +2833,9 @@ harness fault, which leaves nothing judged; or where `--record` refuses
 after the run, as above; `--make-seeded`, `--make-slices`,
 `--make-machines`, `--make-clocks`, `--make-doors`, `--make-farms`,
 `--make-flyers`, `--make-passages`, `--make-memories`, `--make-lifts`,
-`--make-shows`, `--make-harvests`, `--make-stalls`, `--make-cargo` or
-`--make-streams`, a directory that is there and holds something, or a
+`--make-shows`, `--make-harvests`, `--make-stalls`, `--make-cargo`,
+`--make-streams` or `--make-floods`, a directory that is there and holds
+something, or a
 refusal while the world
 was made, the partial world named, and for `--make-machines`,
 `--make-clocks`, `--make-doors`, `--make-farms` and `--make-stalls` a world made whose

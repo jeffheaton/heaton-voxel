@@ -148,7 +148,9 @@ u, o)`` one row up and every state turned with it, then made canonical. A
 placed circuit answers in world cells: :meth:`~Circuit.world_cells`,
 :meth:`~Circuit.world_block_entities`, :meth:`~Circuit.world_entities`,
 :meth:`~Circuit.world_ports`, :meth:`~Circuit.world_nets`,
-:meth:`~Circuit.world_needs` (the sky over each daylight detector),
+:meth:`~Circuit.world_needs` (the sky over each daylight detector, the
+fall under each cell a flight spends a charge in, and the light at each
+crop on farmland),
 :meth:`~Circuit.claim`, :meth:`~Circuit.box`. Placing turns an entity's
 side with the cells -- an item frame's or a painting's ``on`` by the
 frame's heading --
@@ -3685,15 +3687,28 @@ class Circuit:
         """What it needs of where it stands, ``(what, local cell)`` pairs
         in cell order: ``("sky", cell)`` for each daylight detector
         (:meth:`~.parts.Part.detector`), whose power is what the sky over
-        it gives, and ``("fall", cell)`` for each cell a flight of it spends
+        it gives, ``("fall", cell)`` for each cell a flight of it spends
         a charge in (:attr:`Flight.spends`, the charge's rest cell moved by
-        its chain's steps), where a primed charge falls from -- and nothing
-        else yet: no part needs the dark, a light, a dimension or dry
-        ground. Empty for a circuit holding no detector and spending no
-        charge."""
+        its chain's steps), where a primed charge falls from, and
+        ``("light", cell)`` for each crop (:meth:`~.parts.Part.crop`) whose
+        soil is farmland -- wheat, carrots, potatoes and beetroots -- which
+        asks raw brightness 8 at its own cell before its soil
+        (``CropBlock.canSurvive``, javap 26.4): a kind of its own, never the
+        detector's ``sky``, since nothing about it is the sky's or the
+        clock's to give, and the writer judges it by open sky over the crop.
+        Nether wart, on soul sand, asks no light and needs nothing. And
+        nothing else yet: no part needs the dark, a dimension or dry
+        ground. Empty for a circuit holding no detector and no farmland
+        crop and spending no charge."""
+        from .parts import CROPS
+        lit = sorted(part.at for part in self._parts
+                     if part.kind == "crop"
+                     and CROPS[part.intent["plant"]].soil
+                     == "minecraft:farmland")
         return tuple(sorted(
             [("sky", cell) for cell in self._detector_cells()]
-            + [("fall", cell) for cell in self._fall_cells()],
+            + [("fall", cell) for cell in self._fall_cells()]
+            + [("light", cell) for cell in lit],
             key=lambda need: (need[1], need[0])))
 
     def world_needs(self) -> tuple:

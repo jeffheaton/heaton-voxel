@@ -36,7 +36,9 @@ station and the trading hall of its tenth, :class:`CartStation` and
 :class:`TradingHall`, and the unload station, the storage hall and the
 bomber of its eleventh, :class:`UnloadStation`, :class:`StorageHall` and
 :class:`Bomber`, and the water stream and the bubble lift of its twelfth,
-:class:`ItemStream` and :class:`BubbleLift`)
+:class:`ItemStream` and :class:`BubbleLift`, and the water elevator and
+the field the water harvests of its thirteenth, :class:`BubbleElevator`
+and :class:`WaterHarvestField`)
 and the proof levels -- are
 exported from here; the rest is imported from its module:
 
@@ -122,6 +124,10 @@ exported from here; the rest is imported from its module:
   chest, carrying what is dropped in: ``ItemStream``.
 * ``bubbles`` -- a shaft of bubble columns over soul sand that carries
   what is thrown in up to a chest: ``BubbleLift``.
+* ``shafts`` -- two shafts of bubble columns side by side that carry a
+  body up one and down the other: ``BubbleElevator``.
+* ``fields`` -- a bed of ripe crops the water eight dispensers lay at one
+  lever's pull harvests into a chest: ``WaterHarvestField``.
 
 Where each design came from
 ---------------------------
@@ -651,6 +657,31 @@ Where each design came from
 |                        | family ``captures``; fixture                       |
 |                        | ``fixtures/machines/bubbles.json``                 |
 +------------------------+----------------------------------------------------+
+| ``BubbleElevator``     | a pair of bubble columns, one over soul sand and   |
+|                        | one over a magma block, is common knowledge of the |
+|                        | game (its ``BubbleColumnBlock``, ``LivingEntity``, |
+|                        | ``FlowingFluid``, ``LadderBlock``,                 |
+|                        | ``MagmaBlock``), no grid of it consulted; ours:    |
+|                        | the two ladders in each opening that keep the      |
+|                        | water in, the wall between the shafts they hang    |
+|                        | on, the glass thresholds, ceilings and landing,    |
+|                        | and the tiling; fixture                            |
+|                        | ``fixtures/machines/elevators.json``               |
++------------------------+----------------------------------------------------+
+| ``WaterHarvestField``  | a field flooded from one edge so that the water    |
+|                        | breaks every crop and carries the drops to a row   |
+|                        | of hoppers is common knowledge of the game (its    |
+|                        | ``DispenserBlock``, ``BucketItem``,                |
+|                        | ``LiquidBlock``, ``FlowingFluid``,                 |
+|                        | ``FarmlandBlock``, ``CropBlock``,                  |
+|                        | ``HopperBlockEntity``), no grid of                 |
+|                        | it consulted; ours: the eight dispensers on one    |
+|                        | line of dust that lay the water and take it back,  |
+|                        | the side walls two high, the two sources in the    |
+|                        | side strips that keep the bed moist, and the step  |
+|                        | in over the south wall; fixture                    |
+|                        | ``fixtures/machines/fields.json``                  |
++------------------------+----------------------------------------------------+
 """
 
 from . import catalog  # noqa: F401
@@ -670,6 +701,7 @@ from .displays import SevenSegment  # noqa: F401
 from .door3 import PistonDoor3  # noqa: F401
 from .door4 import PistonDoor4  # noqa: F401
 from .droppers import DropperElevator  # noqa: F401
+from .fields import WaterHarvestField  # noqa: F401
 from .fireworks import FireworkShow  # noqa: F401
 from .flipflops import TFlipFlop  # noqa: F401
 from .flush import JebDoor  # noqa: F401
@@ -690,6 +722,7 @@ from .pistons import PistonDoor, RetractableBridge  # noqa: F401
 from .proof import PROOF_LEVELS, Proof, proof_of  # noqa: F401
 from .ram import Ram  # noqa: F401
 from .sensors import ObserverTap  # noqa: F401
+from .shafts import BubbleElevator  # noqa: F401
 from .smelters import SmelterArray  # noqa: F401
 from .staged import VaultDoor  # noqa: F401
 from .stations import CartStation  # noqa: F401
@@ -699,7 +732,8 @@ from .streams import ItemStream  # noqa: F401
 from .timing import DaylightClock, RepeaterClock  # noqa: F401
 from .unload import UnloadStation  # noqa: F401
 
-__all__ = ["BambooFarm", "Bomber", "BookKey", "BubbleLift", "Calculator",
+__all__ = ["BambooFarm", "Bomber", "BookKey", "BubbleElevator",
+           "BubbleLift", "Calculator",
            "CaneFarm",
            "CartStation", "Circuit",
            "CombinationLock",
@@ -721,5 +755,5 @@ __all__ = ["BambooFarm", "Bomber", "BookKey", "BubbleLift", "Calculator",
            "SwitchedLights", "TFlipFlop", "Tiled", "Tiles", "Track",
            "TradingHall", "UnloadStation",
            "VOLUMES",
-           "VaultDoor",
+           "VaultDoor", "WaterHarvestField",
            "casing_class", "casing_members", "catalog", "played", "proof_of"]

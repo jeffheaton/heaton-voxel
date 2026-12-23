@@ -128,8 +128,14 @@ COUNT``, one item entity of ``COUNT`` of ``ITEM`` -- 1 to a stack of it --
 set at rest at the floor center of the cell, which lies in a ``--box``,
 through protocol 1's ``spawn_abs`` (:func:`drop_step`), as a scenario's
 ``Drop`` sets one at a copy's cell: nothing is thrown, and the driver is
-asked nothing new; ``--wait`` ticks; then a snapshot and an entity read
-again.
+asked nothing new; ``spawn X Y Z TYPE [NBT] [no-free-will]``, one entity
+of ``TYPE`` made from ``NBT`` at the floor center of the cell, which lies
+in a ``--box``, with no free will where ``no-free-will`` is said, through
+protocol 1's ``spawn_abs`` (:func:`spawn_step`), as a scenario's
+``Spawn`` makes one; and ``discard TYPE X0 Y0 Z0 X1 Y1 Z1``, every entity
+of ``TYPE`` whose box meets the box, which lies inside one ``--box``,
+taken out of the level through ``discard_abs`` (:func:`discard_step`);
+``--wait`` ticks; then a snapshot and an entity read again.
 :func:`seeded_faults` holds it: every cell of each box in the game's first
 snapshot, taken before any put or step, the state the world stores there;
 every stored block entity of each box typed-equal (``Contents.read``) to
@@ -536,6 +542,47 @@ asked of a box whose chest fills, and the last entity read, which finds
 every item left lying in a box, says that none rode short. This is the
 command ``fixtures/machines/seeded/streams.json`` is vendored by.
 
+**Asking a spawned entity where it rests** (``--then spawn``, ``--then
+discard``, ``--entity-in NAME TYPE X0 Y0 Z0 X1 Y1 Z1``): judged in Python
+off the events and the entity reads every seeded run takes, the driver
+asked nothing new -- ``spawn_abs``, which takes ``free_will``, and
+``discard_abs`` are protocol 1's since harness H1. A spawn is found that
+made other than its one entity of its type, or with another free will
+than it was asked with, and a discard that took none of its type away;
+each that left no event, unless the driver stopped on an error first,
+which says why. ``--entity-in`` holds that the read ``NAME`` has exactly
+one entity of ``TYPE`` whose ``Pos`` lies in the box, wherever in it, its
+text one that reads: a rider resting somewhere in two cells. An entity
+spawned and taken away between the first read and the last stands in
+neither, which is what lets the standing rule -- every stored entity in
+its own cell at first and last, and none extra -- hold over a run that
+rides one. A spawn at a cell in no box, a discard over a box inside no
+one ``--box`` and an ``--entity-in`` over a box inside no one box its
+read takes are refused before anything is seeded.
+
+**Making the floods' world** (``--make-floods DIR``,
+:func:`floods_world`): a copy of ``fixtures/v26_4_1/`` padded as the
+streams' world is (:data:`FLOODS_PADDING`). It holds the water harvest
+field in wheat, written at ``run`` at an interior hash class -- asked of
+``scenario.site_class`` before anything is written -- under open sky, and
+the bubble elevator of rise 3 at ``run`` and of rise 8 at ``tiled``, each
+written by ``Builder.machine`` at the default ``proof=``, in air and
+apart. The printed command (:func:`floods_command`, :func:`floods_steps`)
+uses the field's lever four times, as its scenario ``harvest`` does,
+waiting after each what that scenario waits or allows (:func:`field_plan`:
+800, 10, 600 and 3,200 ticks), and reads its chest holding 64 wheat
+(``--holds-at``) and 64 to 256 seeds (``--holds-between``), each
+dispenser one water bucket, each hopper nothing and the bed every crop
+cell air and every farmland cell moist (``--expect``). Each elevator is
+ridden by a rider of ``stock.RIDER``, spawned with no free will at the
+foot of its up shaft and read its rule's ``bound()`` on resting under the
+ceiling (``--entity-in``), then taken away, and another spawned at the top
+of its down shaft, read on the magma block and taken away; the lift of
+rise 8 stands where no record holds it, so its two reads are what hold its
+rule's bound in the game. ``--same-blocks`` holds each elevator's box.
+This is the command ``fixtures/machines/seeded/floods.json`` is vendored
+by.
+
 Usage::
 
     python tools/bench_machine.py <world> --box X0 Y0 Z0 X1 Y1 Z1 \\
@@ -548,13 +595,16 @@ Usage::
         [--put X Y Z ITEM COUNT [SLOT] ...]
         [--then use X Y Z | --then wait N | --then read NAME | --then time N
          | --then grow X0 Y0 Z0 X1 Y1 Z1 TICKS [X Y Z BLOCK]
-         | --then press X Y Z | --then drop X Y Z ITEM COUNT ...]
+         | --then press X Y Z | --then drop X Y Z ITEM COUNT
+         | --then spawn X Y Z TYPE [NBT] [no-free-will]
+         | --then discard TYPE X0 Y0 Z0 X1 Y1 Z1 ...]
         [--wait TICKS] [--holds X Y Z ITEM COUNT ...]
         [--holds-at NAME X Y Z ITEM COUNT ...]
         [--holds-between NAME X Y Z ITEM LOW HIGH ...]
         [--expect NAME X Y Z STATE ...] [--same NAME OTHER X0 Y0 Z0 X1 Y1 Z1 ...]
         [--same-blocks NAME OTHER X0 Y0 Z0 X1 Y1 Z1 ...]
         [--entity-at NAME X Y Z TYPE [resting] [PATH=VALUE ...] ...]
+        [--entity-in NAME TYPE X0 Y0 Z0 X1 Y1 Z1 ...]
         [--mover TYPE X Y Z X Y Z ...] [--emptied TYPE X Y Z ...]
         [--box-ends X0 Y0 Z0 X1 Y1 Z1 ...] [--vendor PATH]
     python tools/bench_machine.py --make-seeded DIR [--away]
@@ -572,6 +622,7 @@ Usage::
     python tools/bench_machine.py --make-stalls DIR
     python tools/bench_machine.py --make-cargo DIR
     python tools/bench_machine.py --make-streams DIR
+    python tools/bench_machine.py --make-floods DIR
 
 Exit 0: every scenario held in every copy and the model agrees with the game
 where it judges (seeded: nothing found); 1: a disagreement (its reproduction
@@ -582,7 +633,8 @@ nothing judged (``--make-seeded``, ``--make-slices``, ``--make-machines``,
 ``--make-clocks``, ``--make-doors``, ``--make-farms``, ``--make-flyers``,
 ``--make-passages``, ``--make-memories``, ``--make-lifts``,
 ``--make-shows``, ``--make-harvests``, ``--make-stalls``, ``--make-cargo``,
-``--make-streams``: a directory that is there and holds something, or a
+``--make-streams``, ``--make-floods``: a directory that is there and holds
+something, or a
 refusal while the world was made).
 
 Development tooling, as the probes beside it: it needs the game installed,
@@ -636,6 +688,7 @@ from heaton_voxel.craft.build.machines.pistons import (  # noqa: E402
     PistonDoor, RetractableBridge)
 from heaton_voxel.craft.build.machines.ram import (  # noqa: E402
     RECALL_DATA as RAM_RECALL_DATA, Ram)
+from heaton_voxel.craft.build.machines.shafts import BubbleElevator  # noqa: E402
 from heaton_voxel.craft.build.machines.stations import CartStation  # noqa: E402
 from heaton_voxel.craft.build.machines.storage import StorageHall  # noqa: E402
 from heaton_voxel.craft.build.machines.streams import ItemStream  # noqa: E402
@@ -1642,9 +1695,14 @@ def stand_of(boxes) -> tuple:
 
 #: The verbs of a seeded run's ``then`` steps, as :func:`seeded_steps` takes
 #: them and ``--then`` spells them.
-THEN_VERBS = ("use", "wait", "read", "time", "grow", "press", "drop")
+THEN_VERBS = ("use", "wait", "read", "time", "grow", "press", "drop", "spawn",
+              "discard")
 #: The entity type a ``("drop", ...)`` step spawns: an item entity.
 DROP_TYPE = "minecraft:item"
+#: The word of a ``--then spawn`` that asks the entity spawned with no free
+#: will (``Mob.removeFreeWill``), as a scenario's ``Spawn(free_will=False)``
+#: spawns BubbleElevator's rider.
+NO_FREE_WILL = "no-free-will"
 #: How long a button stays pressed, in game ticks, by its block:
 #: ``ButtonBlock``'s ``ticksToStayPressed``, which ``Blocks`` gives the two
 #: buttons of ``BlockSetType.STONE`` -- the stone and the polished
@@ -1739,8 +1797,13 @@ def seeded_steps(boxes, *, puts=(), then=(), wait=SEEDED_WAIT, player=None,
     state}`` naming the button the world stores at each press's cell; and
     ``("drop", (cell, item, count))`` one item entity of ``count`` of
     ``item`` set at rest at the cell's floor center (:func:`drop_step`,
-    ``spawn_abs``); ``wait`` ticks; then a snapshot ``last_<i>`` and an
-    entity read of each box again.
+    ``spawn_abs``); ``("spawn", (cell, kind, nbt, free_will))`` one entity
+    of ``kind`` spawned at the cell's floor center, with no free will where
+    ``free_will`` is false (:func:`spawn_step`, ``spawn_abs``); and
+    ``("discard", (kind, low, high))`` every entity of ``kind`` whose box
+    meets the box ``low..high`` taken out of the level
+    (:func:`discard_step`, ``discard_abs``); ``wait`` ticks; then a
+    snapshot ``last_<i>`` and an entity read of each box again.
 
     ``ends`` are boxes read whole only at ``first`` and ``last``, after
     ``boxes``, each forced and awaited as every box is: a ``("read",
@@ -1788,6 +1851,10 @@ def seeded_steps(boxes, *, puts=(), then=(), wait=SEEDED_WAIT, player=None,
             press_steps(tuple(value), buttons[tuple(value)])
         if verb == "drop":
             drop_step(value)
+        if verb == "spawn":
+            spawn_step(value)
+        if verb == "discard":
+            discard_step(value)
     named = [value for verb, value in then if verb == "read"]
     for name in named:
         if not _read_name(str(name)) or name in SEEDED_READS or named.count(name) > 1:
@@ -1812,6 +1879,10 @@ def seeded_steps(boxes, *, puts=(), then=(), wait=SEEDED_WAIT, player=None,
             steps += press_steps(tuple(value), buttons[tuple(value)])
         elif verb == "drop":
             steps.append(drop_step(value))
+        elif verb == "spawn":
+            steps.append(spawn_step(value))
+        elif verb == "discard":
+            steps.append(discard_step(value))
         else:
             raise NBTError(f"a seeded run's step is one of {', '.join(THEN_VERBS)}, "
                            f"not {verb!r}")
@@ -1890,6 +1961,115 @@ def drop_step(value) -> dict:
                        f"holding that many, not {count!r}")
     return {"op": "spawn_abs", "type": DROP_TYPE, "at": list(cell),
             "nbt": f'{{Item:{{id:"{item}",count:{count}}}}}'}
+
+
+def _entity_ids(tag) -> list:
+    """Every entity id ``tag``, an entity's SNBT read, names: its own
+    ``id``, where it names one, and each rider's under ``Passengers``, as
+    the driver's ``explosiveEntities`` walks them."""
+    found = []
+    if isinstance(tag, dict):
+        ident = tag.get("id")
+        if isinstance(ident, TagString):
+            name = str(ident)
+            found.append(name if ":" in name else f"minecraft:{name}")
+        riders = tag.get("Passengers")
+        if isinstance(riders, list):
+            for rider in riders:
+                found += _entity_ids(rider)
+    return found
+
+
+def spawn_step(value) -> dict:
+    """The protocol-1 ``spawn_abs`` step of a seeded run's ``("spawn",
+    (cell, kind, nbt, free_will))``: one entity of ``kind`` at ``cell``,
+    made from ``nbt`` -- its SNBT text, or None for none -- which the
+    driver loads, snaps to the cell's floor center (``Copies.spawnAt``)
+    and, where ``free_will`` is false, takes the free will of
+    (``Mob.removeFreeWill``), as a scenario's ``Spawn`` spawns one at a
+    copy's cell. The driver is asked nothing it does not do:
+    ``spawn_abs`` is protocol 1's since harness H1, and takes
+    ``free_will``.
+
+    ``cell`` three whole numbers; ``kind`` an entity type the game saves,
+    by its whole id (``iteminfo.check_entity``, whose ``IllegalItem``
+    names it and its nearest spellings), and none of an item entity, which
+    ``drop`` sets down, nor one of ``scenario.EXPLOSIVES``, which protocol
+    1, with no fuse guard, refuses; ``nbt`` a compound's text that reads
+    (``parse_snbt``), naming no ``id`` but ``kind``'s, and no rider that
+    explodes; ``free_will`` a bool. Refused (``NBTError``) otherwise, in
+    words."""
+    if not (isinstance(value, (tuple, list)) and len(value) == 4):
+        raise NBTError(f"a seeded run's spawn is (cell, type, nbt, free_will), not "
+                       f"{value!r}")
+    cell, kind, text, free_will = value
+    if not _whole_cell(cell):
+        raise NBTError(f"a seeded run's spawn is at a cell, three whole numbers, "
+                       f"not {cell!r}")
+    if not isinstance(kind, str):
+        raise NBTError(f"a seeded run's spawn names an entity type by its id, not "
+                       f"{kind!r}")
+    kind = iteminfo.check_entity(kind)
+    if kind == DROP_TYPE:
+        raise NBTError(f"a seeded run's spawn of {kind}: an item entity is set down "
+                       f"by drop X Y Z ITEM COUNT, which names the stack it holds")
+    explosives = sc.EXPLOSIVES["types"]
+    if kind in explosives:
+        raise NBTError(f"a seeded run's spawn of {kind}: it explodes, and protocol 1 "
+                       f"has no fuse guard")
+    if not isinstance(free_will, bool):
+        raise NBTError(f"a seeded run's spawn's free will is true or false, not "
+                       f"{free_will!r}")
+    step = {"op": "spawn_abs", "type": kind, "at": list(cell), "free_will": free_will}
+    if text is not None:
+        if not isinstance(text, str):
+            raise NBTError(f"a seeded run's spawn's NBT is an entity's SNBT text, not "
+                           f"{text!r}")
+        try:
+            tag = parse_snbt(text)
+        except NBTError as error:
+            raise NBTError(f"a seeded run's spawn of {kind}: its NBT {text} does not "
+                           f"read: {error}") from None
+        if not isinstance(tag, TagCompound):
+            raise NBTError(f"a seeded run's spawn of {kind}: its NBT is a compound, "
+                           f"{{...}}, not {text}")
+        ids = _entity_ids(tag)
+        if "id" in tag and ids[:1] != [kind]:
+            raise NBTError(f"a seeded run's spawn of {kind}: its NBT names the id "
+                           f"{tag['id']}, and the driver spawns the type the step names")
+        riders = sorted(set(ids[1:] if "id" in tag else ids) & explosives)
+        if riders:
+            raise NBTError(f"a seeded run's spawn of {kind}: its NBT carries "
+                           f"{', '.join(riders)}, which explode, and protocol 1 has "
+                           f"no fuse guard")
+        step["nbt"] = text
+    return step
+
+
+def discard_step(value) -> dict:
+    """The protocol-1 ``discard_abs`` step of a seeded run's ``("discard",
+    (kind, low, high))``: every live entity of ``kind`` but a player whose
+    box meets the box ``low..high`` taken out of the level
+    (``Entity.discard``), as a scenario's ``Discard`` does at a copy's
+    cells, the driver recording how many. The driver is asked nothing it
+    does not do: ``discard_abs`` is protocol 1's since harness H1.
+
+    ``kind`` an entity type the game saves, by its whole id
+    (``iteminfo.check_entity``); ``low`` and ``high`` two cells, the box
+    between them, whichever way round. Refused (``NBTError``) otherwise, in
+    words."""
+    if not (isinstance(value, (tuple, list)) and len(value) == 3):
+        raise NBTError(f"a seeded run's discard is (type, low, high), not {value!r}")
+    kind, low, high = value
+    if not isinstance(kind, str):
+        raise NBTError(f"a seeded run's discard names an entity type by its id, not "
+                       f"{kind!r}")
+    kind = iteminfo.check_entity(kind)
+    if not (_whole_cell(low) and _whole_cell(high)):
+        raise NBTError(f"a seeded run's discard is over a box, two cells of three "
+                       f"whole numbers each, not {low!r} and {high!r}")
+    low, high = _box(low, high)
+    return {"op": "discard_abs", "type": kind, "from": list(low), "to": list(high)}
 
 
 def button_hold(button) -> int:
@@ -2144,7 +2324,7 @@ def _press_faults(events, save, dimension) -> list:
 
 def seeded_faults(result, save, boxes, *, holds=(), dimension=None, then=(),
                   expects=(), same=(), counts=(), ends=(), ranges=(), entities_at=(),
-                  movers=(), same_blocks=(), emptied=()) -> list:
+                  movers=(), same_blocks=(), emptied=(), entities_in=()) -> list:
     """What a seeded run's protocol-1 ``result`` shows standing otherwise
     than ``save`` stores it, or otherwise than it was asked to, each in
     words; empty where nothing differs.
@@ -2170,7 +2350,12 @@ def seeded_faults(result, save, boxes, *, holds=(), dimension=None, then=(),
       game would not take from a player, a drop that did not make its one
       item entity (``spawn_abs``'s ``uuids`` and ``failed``) or, where no
       step stopped the driver, left no ``spawn_abs`` event at its cell,
-      each drop of ``then`` matched in order, and a use
+      each drop of ``then`` matched in order -- and a spawn so, its one
+      entity of its type, and spawned with the free will it was asked
+      with, or without it (``spawn_abs``'s ``free_will``); a discard that
+      took none of its type away (``discard_abs``'s ``by_type``) or, where
+      no step stopped the driver, left no ``discard_abs`` event over its
+      box -- and a use
       that found no lever --
       a press's two pulls among them (:func:`press_steps`) -- and each of a
       press's placements found holding otherwise than it was put: the
@@ -2246,7 +2431,12 @@ def seeded_faults(result, save, boxes, *, holds=(), dimension=None, then=(),
       reads as no entity a case here reads, so what it holds is not
       counted, and one still holding anything, are found, and none stored
       there as that. The game is asked nothing new
-      (``--emptied``)."""
+      (``--emptied``);
+    * each of ``entities_in``, ``(name, kind, low, high)``: in the read
+      ``name``, exactly one entity of ``kind`` whose ``Pos`` lies in the
+      box ``low..high``, wherever in it (:func:`_entity_in_faults`) -- a
+      rider that rests somewhere in two cells -- read off the entity reads
+      the run takes already (``--entity-in``)."""
     boxes = [_box(low, high) for low, high in boxes]
     ends = [_box(low, high) for low, high in ends]
     every = boxes + ends
@@ -2267,25 +2457,66 @@ def seeded_faults(result, save, boxes, *, holds=(), dimension=None, then=(),
         elif event.get("op") == "spawn_abs" and (
                 event.get("failed") or len(event.get("uuids") or ()) != 1):
             why = "; ".join(str(reason) for reason in event.get("failed") or ())
-            faults.append(f"the drop at {tuple(event.get('at') or ())} made "
+            what = ("drop" if event.get("type") == DROP_TYPE
+                    else f"spawn of {event.get('type')}")
+            faults.append(f"the {what} at {tuple(event.get('at') or ())} made "
                           f"{len(event.get('uuids') or ())} {event.get('type')} "
                           f"entities, where it makes one"
                           + (f": {why}" if why else ""))
-    if not any(event.get("op") == "error" for event in events):
-        # A drop of ``then`` that left no ``spawn_abs`` event at its cell, in
-        # order, is found; where the driver stopped on an error, that error
-        # already says why the steps after it left nothing.
-        spawned = [tuple(event.get("at") or ()) for event in events
-                   if event.get("op") == "spawn_abs"]
-        for verb, value in then:
-            if verb != "drop":
-                continue
+    stopped = any(event.get("op") == "error" for event in events)
+    # Each drop and spawn of ``then`` is matched, in order, to the
+    # ``spawn_abs`` event at its cell of its type, and each discard to the
+    # ``discard_abs`` event over its box: one that left none is found where
+    # no step stopped the driver -- where one did, that error already says
+    # why the steps after it left nothing.
+    spawned = [(tuple(event.get("at") or ()), event.get("type"), event)
+               for event in events if event.get("op") == "spawn_abs"]
+    discarded = [((tuple(event.get("from") or ()), tuple(event.get("to") or ())), event)
+                 for event in events if event.get("op") == "discard_abs"]
+    for verb, value in then:
+        if verb in ("drop", "spawn"):
             cell = tuple(value[0])
-            if cell in spawned:
-                spawned = spawned[spawned.index(cell) + 1:]
-            else:
-                faults.append(f"the drop at {cell} left no spawn_abs event: the "
-                              f"driver made no item there")
+            kind = DROP_TYPE if verb == "drop" else iteminfo.check_entity(value[1])
+            match = next((i for i, (at, ident, _) in enumerate(spawned)
+                          if at == cell and ident == kind), None)
+            if match is None:
+                if stopped:
+                    continue
+                if verb == "drop":
+                    faults.append(f"the drop at {cell} left no spawn_abs event: the "
+                                  f"driver made no item there")
+                else:
+                    faults.append(f"the spawn of {kind} at {cell} left no spawn_abs "
+                                  f"event: the driver made no {kind} there")
+                continue
+            event = spawned[match][2]
+            spawned = spawned[match + 1:]
+            if verb == "spawn" and event.get("free_will") is not value[3]:
+                asked = "with free will" if value[3] else "with no free will"
+                given = ("with free will" if event.get("free_will") is True
+                         else "with no free will" if event.get("free_will") is False
+                         else f"its free will {event.get('free_will')!r}")
+                faults.append(f"the spawn of {kind} at {cell} was asked {asked}, and "
+                              f"the driver spawned it {given}")
+        elif verb == "discard":
+            kind = iteminfo.check_entity(value[0])
+            box = tuple(tuple(corner) for corner in _box(value[1], value[2]))
+            match = next((i for i, (over, _) in enumerate(discarded) if over == box),
+                         None)
+            if match is None:
+                if not stopped:
+                    faults.append(f"the discard of {kind} over {box[0]}..{box[1]} left "
+                                  f"no discard_abs event: the driver took nothing "
+                                  f"away there")
+                continue
+            event = discarded[match][1]
+            discarded = discarded[match + 1:]
+            by_type = event.get("by_type") if isinstance(event.get("by_type"), dict) else {}
+            took = by_type.get(kind, 0)
+            if not isinstance(took, int) or isinstance(took, bool) or took < 1:
+                faults.append(f"the discard of {kind} over {box[0]}..{box[1]} found "
+                              f"none there: no {kind} stood in the box to be taken "
+                              f"away")
     faults += _press_faults(events, save, dim.name)
     origin = result.get("origin")
     if isinstance(origin, list) and len(origin) == 3:
@@ -2513,6 +2744,14 @@ def seeded_faults(result, save, boxes, *, holds=(), dimension=None, then=(),
         else:
             asked_at.append((name, cell, kind, resting, paths))
     faults += _entity_at_faults(entity_reads, boxes, asked_at, ends)
+    asked_in = []
+    for name, kind, low, high in entities_in:
+        if name not in names:
+            faults.append(f"--entity-in asks the read {name!r}, which the run's steps "
+                          f"do not take: {taken}")
+        else:
+            asked_in.append((name, kind, low, high))
+    faults += _entity_in_faults(entity_reads, boxes, asked_in, ends)
     asked_counts = [("last", cell, item, count) for cell, item, count in holds]
     for name, cell, item, count in counts:
         if name not in names:
@@ -2843,6 +3082,58 @@ def _entity_at_faults(entity_reads, boxes, asked, ends=()) -> list:
                 faults.append(f"{cell}: {asked_words} with {path} {value}, and the "
                               f"game's {name} entity read holds one there with {path} "
                               f"{_leaf_text(leaf)}")
+    return faults
+
+
+def _in_read_box(boxes, ends, name, low, high) -> bool:
+    """Whether the box ``low..high`` lies whole inside one box the read
+    ``name`` takes (:func:`read_boxes`), so every entity in it is in that
+    box's entity read."""
+    return any(_inside(low, *box) and _inside(high, *box)
+               for _, box in read_boxes(boxes, ends, name))
+
+
+def _entity_in_faults(entity_reads, boxes, asked, ends=()) -> list:
+    """Each of ``asked``, ``(name, kind, low, high)``, held to the read
+    ``name``: exactly one entity of ``kind`` whose ``Pos`` falls in a cell
+    of the box ``low..high``, wherever in it -- BubbleElevator's rider
+    rests somewhere in the two cells under the head of its shaft, and
+    which was not read -- its text one that reads. Found, in words: a box
+    that lies inside no one box the read takes (one only a box of ``ends``
+    holds, asked of a read between, said so); none there, or more than
+    one; and one whose text does not read, or that the game would not
+    save. A read the run did not take is found where the run's reads are
+    counted, and not again here."""
+    faults = []
+    for name, kind, low, high in asked:
+        low, high = _box(low, high)
+        shown = f"{low}..{high}"
+        if not _in_read_box(boxes, ends, name, low, high):
+            if (name not in SEEDED_READS and any(_inside(low, *box) and _inside(high, *box)
+                                                 for box in ends)):
+                faults.append(f"{shown}: --entity-in asks the read {name} of a box only "
+                              f"a box read at first and last holds")
+            else:
+                faults.append(f"{shown}: --entity-in asks the read {name} of a box that "
+                              f"lies inside no one box it takes")
+            continue
+        if name not in entity_reads:
+            continue
+        there = [entry for entry in _read_entities(entity_reads, boxes, ends, name)
+                 if entry[0] == kind and entry[1] is not None
+                 and _inside(entry[1], low, high)]
+        asked_words = f"--entity-in asks one {kind} in the read {name}"
+        if len(there) != 1:
+            held = "none" if not there else f"{len(there)}"
+            faults.append(f"{shown}: {asked_words}, and the game's {name} entity read "
+                          f"holds {held} in the box")
+            continue
+        ((_, spot, tag, error, _),) = there
+        if tag is None:
+            why = (f"whose text does not read: {error}" if error is not None
+                   else "that the game would not save")
+            faults.append(f"{shown}: {asked_words}, and the game's {name} entity read "
+                          f"holds one at {spot} {why}")
     return faults
 
 
@@ -4876,6 +5167,16 @@ def _then_words(then) -> list:
         elif verb == "drop":
             cell, item, count = value
             words += ["--then", verb, *cell, item, count]
+        elif verb == "spawn":
+            cell, kind, text, free_will = value
+            words += ["--then", verb, *cell, kind]
+            if text is not None:
+                words.append(text)
+            if not free_will:
+                words.append(NO_FREE_WILL)
+        elif verb == "discard":
+            kind, low, high = value
+            words += ["--then", verb, kind, *low, *high]
         else:
             words += ["--then", verb, value]
     return words
@@ -8280,6 +8581,432 @@ def streams_command(directory, made, measures) -> str:
     return _seeded_command(directory, streams_boxes(made), *words)
 
 
+#: Where each machine of the floods' world stands, by label: its floor
+#: block, unturned, every box three cells or more from the next and 16 or
+#: more inside the padding, every one in the region ``r.-1.0``, the one file
+#: a run seeds, and none crossing a chunk border: the water harvest field in
+#: wheat, which holds dust, at interior hash class 12, and the bubble
+#: elevator of rise 3 and of rise 8, which hold neither dust nor a piston,
+#: so any site is covered. All three stand under open sky, in the padding's
+#: finished air chunks.
+FLOODS_AT = (("wheat field", (-508, 72, 4)),
+             ("elevator of rise 3", (-478, 72, 10)),
+             ("elevator of rise 8", (-470, 72, 10)))
+#: The rule each label writes, by its catalog name, and its size: the
+#: field's plant, an elevator's rise. The field in wheat and the elevator of
+#: rise 3 are catalog samples the game ran; the elevator of rise 8 the same
+#: rule at a rise the game did not run, which the writer writes at
+#: ``tiled``.
+FLOOD_RULES = {"wheat field": ("WaterHarvestField", "minecraft:wheat"),
+               "elevator of rise 3": ("BubbleElevator", 3),
+               "elevator of rise 8": ("BubbleElevator", 8)}
+#: The proof each machine is written at, by label: ``run`` where the game
+#: ran its layout, ``tiled`` where it ran the tiling (the elevator's at
+#: rises 3, 4 and 5).
+FLOODS_LEVELS = {"wheat field": "run", "elevator of rise 3": "run",
+                 "elevator of rise 8": "tiled"}
+#: The prefix of each machine's reads, by label: the field's
+#: ``field_harvested``, taken its scenario's wait after its lever's fourth
+#: use, and an elevator's ``<prefix>_risen`` and ``<prefix>_sunk``, each its
+#: rule's ``bound()`` after a rider is spawned.
+FLOODS_PREFIXES = {"wheat field": "field", "elevator of rise 3": "lift3",
+                   "elevator of rise 8": "lift8"}
+#: The finished air chunks the floods' world is padded with round the
+#: fixture's own: as the streams' world's.
+FLOODS_PADDING = ((-528, 0, -16), (-433, 0, 63))
+#: The SNBT an elevator's rider is spawned from, its type ``stock.RIDER``
+#: named by the step and never here: invulnerable, as the rule's scenario
+#: spawns it, since the one that rides down stands on the magma block.
+FLOODS_RIDER_NBT = "{Invulnerable:1b}"
+#: The uses of the field's lever its scenario makes, in order: pulled,
+#: pushed back, pulled, pushed back.
+FLOODS_USES = 4
+#: Where the floods' world's seeded run is vendored, from the repository's
+#: root.
+FLOODS_VENDOR = "fixtures/machines/seeded/floods.json"
+#: The measures of the field's own scenario its run is held to: each must
+#: fall within the wait the run gives it.
+_FIELD_MEASURES = ("flooded", "reached", "taken", "dry")
+
+
+def flood_rule(label: str) -> tuple:
+    """``(entry, rule)``: the catalog entry of the rule ``label`` writes
+    (:data:`FLOOD_RULES`), and the rule -- the catalog's field sample in
+    the plant it names, or a bubble elevator of the rise it names. Refused
+    (``NBTError``): a rule the catalog has no entry for, or a field with no
+    sample in that plant."""
+    rule_name, size = FLOOD_RULES[label]
+    entry = next((entry for entry in catalog.RULES if entry.rule == rule_name), None)
+    if entry is None:
+        raise NBTError(f"the catalog has no entry for {rule_name}, which the "
+                       f"floods' world writes as its {label}")
+    if rule_name == "BubbleElevator":
+        return entry, BubbleElevator(size)
+    sample = next((rule for rule in catalog.samples(entry)
+                   if getattr(rule, "plant", None) == size), None)
+    if sample is None:
+        raise NBTError(f"the catalog has no sample of {rule_name} in {size} the "
+                       f"floods' world could read the {label} off")
+    return entry, sample
+
+
+def _is_field(label: str) -> bool:
+    return FLOOD_RULES[label][0] == "WaterHarvestField"
+
+
+def _flood_cells(label: str, placed, rule) -> dict:
+    """The world cells of a placed machine of the floods' world its seeded
+    run names, by role. The field's: ``lever``, ``chest``, its eight
+    ``dispensers`` and ``hoppers``, its 64 ``crops`` and the 64 farmland
+    cells under them, ``bed``, each in its rule's order. An elevator's:
+    ``up``, where its rider up is spawned, the foot of the up shaft
+    (``BubbleElevator.UP_FOOT``); ``head``, the box of the two cells under
+    the up shaft's ceiling, where that rider rests; ``down``, the top cell
+    of the down shaft, where its rider down is spawned; and ``foot``, the
+    box of the down shaft's foot cell, over the magma block, where that
+    rider rests -- each as its rule's scenario spawns and counts them."""
+    if _is_field(label):
+        return {"lever": placed.world_cell(rule.LEVER),
+                "chest": placed.world_cell(rule.CHEST),
+                "dispensers": tuple(placed.world_cell(cell) for cell in rule.dispensers),
+                "hoppers": tuple(placed.world_cell(cell) for cell in rule.hoppers),
+                "crops": tuple(placed.world_cell(cell) for cell in rule.crops),
+                "bed": tuple(placed.world_cell(cell) for cell in rule.bed)}
+    rise = rule.rise
+    return {"up": placed.world_cell(rule.UP_FOOT),
+            "head": _box(placed.world_cell((0, rise, 0)),
+                         placed.world_cell((0, rise + 1, 0))),
+            "down": placed.world_cell((2, rise, 0)),
+            "foot": _box(placed.world_cell((2, 0, 0)), placed.world_cell((2, 0, 0)))}
+
+
+def floods_world(directory) -> dict:
+    """The floods' world, made in ``directory``, which must not be there or
+    must be an empty directory (``NBTError`` otherwise):
+    ``fixtures/v26_4_1/``'s ``level.dat`` and region, padded with finished
+    air chunks (:data:`FLOODS_PADDING`) and saved; then, loaded afresh, the
+    water harvest field in wheat and the bubble elevator of rise 3 and of
+    rise 8 -- each its rule of :func:`flood_rule` -- written by
+    ``Builder.machine`` at the default ``proof=`` on its floor block of
+    :data:`FLOODS_AT`, unturned, under its label (``name=``), its walk left
+    out (the field's way in over its step and the elevator's ride are the
+    hand test's); the session finished, and saved. The field is written
+    ripe, its dispensers each holding one water bucket and its chest empty,
+    under open sky -- every cell over each crop to the world's top empty,
+    the writer's light need -- and each elevator's columns at rest.
+
+    Gives ``{label: machine}`` in :data:`FLOODS_AT` order, each machine a
+    dict: ``label``, ``rule``, ``family`` its catalog family, ``placed``
+    the placed circuit, ``result`` the writer's result, ``box`` the placed
+    circuit's box, volume and all, which the run reads at every read,
+    ``cells`` the world cells its seeded run names (:func:`_flood_cells`),
+    ``positional`` whether it holds dust or a piston -- the field does, its
+    lever's line -- and ``site`` its site's hash class.
+
+    Refused as the writer refuses -- a machine the verdict table does not
+    hold at a level the default ``proof=`` takes, or a crop whose sky is
+    not open, is the writer's :class:`~heaton_voxel.craft.errors.Refused`
+    -- and, as an ``NBTError``, before any machine is written: the field at
+    a seamed site, which ``scenario.site_class`` names, with the shifts onto
+    an interior one, and any machine whose box overlaps another's, reaches
+    a chunk the copy does not store or holds anything but air there
+    (:func:`_check_sites`); then a machine written at another level than
+    :data:`FLOODS_LEVELS` names, naming the family to vendor; and anything
+    ``finish()`` found: a block the game will not keep, a machine fault,
+    one not at rest, and any finding it left not judged. A refusal leaves
+    what was made before it in ``directory``, and no machine saved."""
+    fault = _not_new(directory, "the floods' world")
+    if fault is not None:
+        raise NBTError(fault)
+    rules = {label: flood_rule(label) for label, _ in FLOODS_AT}
+    planned = [(label, at, rules[label][1].at(*at)) for label, at in FLOODS_AT]
+    for label, at, placed in planned:
+        # The field holds dust, so its verdicts name the hash classes they
+        # ran at: it stands at an interior one, asked before anything is
+        # written -- _check_sites asks it again of every positional machine.
+        if _is_field(label) and _site_of(placed)[1] is None:
+            cells_low, cells_high = placed.box(volume=False)
+            size = tuple(top - bottom + 1 for bottom, top in zip(cells_low, cells_high))
+            shifts = ", ".join(str(shift) for shift in
+                               sc.nearest_interior(placed.corner(), size)[:3])
+            raise NBTError(f"the {label} stands at {at}, a seamed site, and the "
+                           f"floods' world writes it at run at an interior hash "
+                           f"class: shift it by one of {shifts}")
+    region = os.path.join(directory, "dimensions", "minecraft", "overworld", "region")
+    os.makedirs(region)
+    shutil.copyfile(os.path.join(_MODERN, "level.dat"),
+                    os.path.join(directory, "level.dat"))
+    shutil.copyfile(os.path.join(_MODERN, "r.-1.0.mca"),
+                    os.path.join(region, "r.-1.0.mca"))
+    save = MinecraftSave.load(directory)
+    save.create_chunks(*FLOODS_PADDING, dimension=OVERWORLD)
+    save.save()
+    save = MinecraftSave.load(directory)
+    _check_sites(save, planned, "the floods' world")
+    b = Builder(save, dimension=OVERWORLD)
+    made = {}
+    for label, at, placed in planned:
+        entry, rule = rules[label]
+        result = b.machine(placed, walk=False, name=label)
+        wanted = FLOODS_LEVELS[label]
+        if result.proof.level != wanted:
+            raise NBTError(f"the {label} machine was written at {result.proof}, and the "
+                           f"floods' world's seeded run asks it of the game only "
+                           f"written at {wanted}: vendor its family first (python "
+                           f"tools/probe_machines.py --version {proven.GAME_VERSION} "
+                           f"--family {entry.family})")
+        positional, site = _site_of(placed)
+        made[label] = {"label": label, "rule": rule, "family": entry.family,
+                       "placed": placed, "result": result, "box": placed.box(),
+                       "cells": _flood_cells(label, placed, rule),
+                       "positional": positional, "site": site}
+    finished = b.finish()
+    found = [*(f"the game will not keep {fault}" for fault in finished.unsupported),
+             *(f"a machine fault: {fault}" for fault in finished.machines),
+             *(f"not at rest: {fault}" for fault in finished.machines_not_at_rest),
+             *(f"not judged: {fault}" for fault in finished.machines_unjudged)]
+    if found:
+        raise NBTError("finish() found what a floods' world must not hold: "
+                       + "; ".join(str(line) for line in found))
+    save.save()
+    return made
+
+
+def field_plan(rule) -> tuple:
+    """``(uses, waits, checks)`` of the field's own scenario ``harvest``,
+    read off its steps from its lever's first use, in its unturned cells:
+    ``uses`` the cells each use works, in order, :data:`FLOODS_USES` of
+    them, every one the rule's lever; ``waits`` the ticks the seeded run
+    waits after each use -- the explicit ``Wait``s before the next use (or,
+    after the last, before the chest is read), and beside them the longest
+    window of a check that waits on that use (an ``Expect``'s or a
+    ``Lying``'s ``within``, a ``Still``'s ``timeout``), which a seeded run,
+    with no window, waits out whole; and ``checks`` every check the
+    scenario makes after the last use at once: each ``Holds`` as ``(cell,
+    item, count, at_least, at_most)`` and each ``Expect`` as ``(cell,
+    state)``, ``state`` its block with the properties it names. Every
+    window is read as counted from the use before it, which is how
+    ``Expect``, ``Lying``, ``Holds`` and ``Still`` count by default
+    (``since="stimulus"``; a ``Still``'s ``timeout`` counts from the last
+    stimulus too). Refused (``NBTError``): a scenario that uses the lever
+    another number of times or somewhere else, a step whose window counts
+    from its own step (``since="step"``), which a wait from the use does
+    not cover, or a step this reading does not know."""
+    (scenario,) = (s for s in rule.scenarios() if s.name == "harvest")
+    steps = list(scenario.steps)
+    first = next((i for i, step in enumerate(steps) if isinstance(step, sc.Use)), None)
+    if first is None:
+        raise NBTError(f"the field's scenario {scenario.name} never uses its lever")
+    uses, waits, checks = [], [], []
+    explicit, window = 0, 0
+    for step in steps[first:]:
+        if getattr(step, "since", "stimulus") != "stimulus":
+            raise NBTError(f"the field's scenario {scenario.name} holds a "
+                           f"{type(step).__name__} counted from its own step "
+                           f"(since={step.since!r}), and the floods' run reads every "
+                           f"window as counted from the lever's use before it")
+        if isinstance(step, sc.Use):
+            if uses:
+                waits.append(explicit + window)
+            uses.append(tuple(step.at))
+            explicit, window = 0, 0
+        elif isinstance(step, Wait):
+            explicit += step.ticks
+        elif isinstance(step, (sc.Expect, sc.Lying)):
+            window = max(window, step.within)
+            if len(uses) == FLOODS_USES and step.within == 0 and isinstance(step, sc.Expect):
+                text = step.block
+                if step.props:
+                    text += "[" + ",".join(f"{k}={v}"
+                                           for k, v in sorted(step.props.items())) + "]"
+                checks.append((tuple(step.at), check_state(text)))
+        elif isinstance(step, sc.Still):
+            window = max(window, step.timeout)
+        elif isinstance(step, sc.Holds):
+            window = max(window, step.within)
+            if len(uses) == FLOODS_USES:
+                checks.append((tuple(step.at), step.item, step.count, step.at_least,
+                               step.at_most))
+        else:
+            raise NBTError(f"the field's scenario {scenario.name} holds a "
+                           f"{type(step).__name__} after its lever's first use, which "
+                           f"the floods' run does not read")
+    waits.append(explicit + window)
+    if len(uses) != FLOODS_USES or set(uses) != {tuple(rule.LEVER)}:
+        raise NBTError(f"the field's scenario {scenario.name} uses {uses}, and the "
+                       f"floods' run uses its lever {rule.LEVER} {FLOODS_USES} times")
+    return tuple(uses), tuple(waits), tuple(checks)
+
+
+def floods_measures(made) -> dict:
+    """``{label: {measure: ticks}}``: for the field ``waits``, the ticks its
+    run waits after each use of its lever (:func:`field_plan`), and, since
+    it is written at ``run``, each of :data:`_FIELD_MEASURES` as the
+    vendored record of its layout, at the turn and hand it stands at,
+    measured it of its scenario ``harvest`` -- ``flooded`` and ``reached``
+    within the wait after the first use, ``taken`` and ``dry`` within the
+    wait after the third; and for each elevator ``bound``, its rule's
+    ``bound()``, the ticks its run waits after each spawn, and, for each
+    written at ``run``, ``risen`` and ``sunk`` as its vendored record
+    measured them, each within ``bound``. The elevator of rise 8 stands
+    where no record holds it, so its two reads are what hold its rule's
+    bound in the game. Refused (``NBTError``): a family not vendored among
+    it, as :func:`machine_measures` refuses, and a vendored measure past
+    the wait the run gives it."""
+    found = {}
+    for label, _ in FLOODS_AT:
+        machine = made[label]
+        rule, placed, family = machine["rule"], machine["placed"], machine["family"]
+        if _is_field(label):
+            _, waits, _ = field_plan(rule)
+            measures = {"waits": waits}
+            if FLOODS_LEVELS[label] == "run":
+                (scenario,) = (s for s in rule.scenarios() if s.name == "harvest")
+                measured = _vendored_measures(label, placed, scenario, family,
+                                              _FIELD_MEASURES)
+                for measure, after in (("flooded", 0), ("reached", 0), ("taken", 2),
+                                       ("dry", 2)):
+                    if measured[measure] > waits[after]:
+                        raise NBTError(f"fixtures/machines/{family}.json measures "
+                                       f"{measure} of the {label} as "
+                                       f"{measured[measure]} ticks, past the "
+                                       f"{waits[after]} its run waits after that use")
+                measures.update(measured)
+        else:
+            bound = rule.bound()
+            measures = {"bound": bound}
+            if FLOODS_LEVELS[label] == "run":
+                (scenario,) = rule.scenarios()
+                measured = _vendored_measures(label, placed, scenario, family,
+                                              ("risen", "sunk"))
+                for measure, ticks in measured.items():
+                    if ticks > bound:
+                        raise NBTError(f"fixtures/machines/{family}.json measures "
+                                       f"{measure} of the {label} as {ticks} ticks, "
+                                       f"past the {bound} its read allows")
+                measures.update(measured)
+        found[label] = measures
+    return found
+
+
+def _field_steps(machine, measures, then, counts, ranges, expects) -> None:
+    """The field's steps, read off its scenario ``harvest``
+    (:func:`field_plan`): its lever used four times (``--then use``) --
+    pulled, so its dispensers lay their water and the flood breaks every
+    crop; pushed back; pulled, so they take it back; pushed back -- with
+    the scenario's wait after each, the last its wait before the chest is
+    read; then a read ``field_harvested``, in which the chest holds 64
+    wheat (``--holds-at``) and 64 to 256 seeds (``--holds-between``), each
+    dispenser one water bucket and each hopper nothing (``--holds-at``),
+    and the bed is as the scenario leaves it, every crop cell air and every
+    farmland cell farmland at ``moisture`` 7 (``--expect``, each property
+    named). No sameness is asked: its crops are broken and its chest fills.
+    Refused (``NBTError``): the field turned or mirrored."""
+    label, placed, rule = machine["label"], machine["placed"], machine["rule"]
+    _unturned(label, placed)
+    uses, _, checks = field_plan(rule)
+    read = f"{FLOODS_PREFIXES[label]}_harvested"
+    for cell, wait in zip(uses, measures["waits"]):
+        then += [("use", placed.world_cell(cell)), ("wait", wait)]
+    then.append(("read", read))
+    for check in checks:
+        cell = placed.world_cell(check[0])
+        if len(check) == 2:
+            expects.append((read, cell, check[1]))
+            continue
+        _, item, count, at_least, at_most = check
+        if count is None:
+            if at_most is None:
+                raise NBTError(f"the {label}'s scenario counts {item} at {check[0]} "
+                               f"from {at_least} with no most, and the floods' run "
+                               f"holds a count that is chance to a range")
+            ranges.append((read, cell, item, 0 if at_least is None else at_least,
+                           at_most))
+        else:
+            counts.append((read, cell, item, count))
+
+
+def _elevator_steps(machine, measures, then, entities_in, same_blocks) -> None:
+    """An elevator's steps, from its scenario ``ride``: a rider of
+    ``stock.RIDER`` spawned with no free will at the foot of the up shaft
+    from :data:`FLOODS_RIDER_NBT` (``--then spawn``), its rule's ``bound()``
+    waited and a read ``<prefix>_risen``, in which one rider rests in the
+    two cells under the up shaft's ceiling (``--entity-in``), and every
+    rider in the elevator's box taken away (``--then discard``); then a
+    rider spawned so in the top cell of the down shaft, the bound waited, a
+    read ``<prefix>_sunk``, one rider in the down shaft's foot cell, and the
+    rider taken away. The elevator's box at ``last`` as at ``first``, its
+    states and block entities (``--same-blocks``): its columns at rest, its
+    riders gone. Refused (``NBTError``): the elevator turned or mirrored."""
+    label, placed = machine["label"], machine["placed"]
+    _unturned(label, placed)
+    cells, (low, high) = machine["cells"], machine["box"]
+    prefix, bound = FLOODS_PREFIXES[label], measures["bound"]
+    for spawn, rest, word in (("up", "head", "risen"), ("down", "foot", "sunk")):
+        read = f"{prefix}_{word}"
+        then += [("spawn", (cells[spawn], stock.RIDER, FLOODS_RIDER_NBT, False)),
+                 ("wait", bound), ("read", read),
+                 ("discard", (stock.RIDER, low, high))]
+        entities_in.append((read, stock.RIDER, *cells[rest]))
+    same_blocks.append(("first", "last", machine["box"]))
+
+
+def floods_steps(made, measures) -> tuple:
+    """``(then, counts, ranges, expects, entities_in, same_blocks)`` of the
+    floods' run, in the forms the bench's readers give (:func:`_then`,
+    :func:`_holds_at`, :func:`_holds_between`, :func:`_expects`,
+    :func:`_entities_in`, :func:`_sames`): the field flooded, drained and
+    read (:func:`_field_steps`), then each elevator ridden up and down
+    (:func:`_elevator_steps`), in :data:`FLOODS_AT` order. Refused
+    (``NBTError``) as those refuse."""
+    then, counts, ranges, expects, entities_in, same_blocks = [], [], [], [], [], []
+    for label, _ in FLOODS_AT:
+        if _is_field(label):
+            _field_steps(made[label], measures[label], then, counts, ranges, expects)
+        else:
+            _elevator_steps(made[label], measures[label], then, entities_in,
+                            same_blocks)
+    return then, counts, ranges, expects, entities_in, same_blocks
+
+
+def floods_boxes(made) -> list:
+    """The boxes of the floods' run, each machine's whole box, read at every
+    read, in :data:`FLOODS_AT` order."""
+    return [made[label]["box"] for label, _ in FLOODS_AT]
+
+
+def floods_command(directory, made, measures) -> str:
+    """The ``--seeded`` command of the floods' run over the world in
+    ``directory`` (:func:`floods_world` gave ``made``;
+    :func:`floods_measures` ``measures``): the boxes of
+    :func:`floods_boxes`; the steps of :func:`floods_steps` -- the field's
+    lever used four times and its chest read, each elevator ridden by a
+    spawned rider read at its bound and taken away -- with their
+    ``--holds-at``s, ``--holds-between``, ``--expect``s, ``--entity-in``s
+    and ``--same-blocks``; a wait of :data:`SEEDED_WAIT`; vendored at
+    :data:`FLOODS_VENDOR`. Beside the verbs every seeded run uses it asks
+    ``--then spawn``, ``--then discard`` and ``--entity-in``, judged off
+    the events and the entity reads every run takes, the driver asked
+    nothing new."""
+    then, counts, ranges, expects, entities_in, same_blocks = floods_steps(made,
+                                                                           measures)
+    words = _then_words(then)
+    words += ["--wait", SEEDED_WAIT]
+    for name, cell, item, count in counts:
+        words += ["--holds-at", name, *cell, "any" if item is None else item, count]
+    for name, cell, item, low, high in ranges:
+        words += ["--holds-between", name, *cell, "any" if item is None else item,
+                  low, high]
+    for name, cell, state in expects:
+        words += ["--expect", name, *cell, str(state)]
+    for name, kind, low, high in entities_in:
+        words += ["--entity-in", name, kind, *low, *high]
+    for name, other, (low, high) in same_blocks:
+        words += ["--same-blocks", name, other, *low, *high]
+    words += ["--vendor", FLOODS_VENDOR]
+    return _seeded_command(directory, floods_boxes(made), *words)
+
+
 # --------------------------------------------------------------------------
 # The command line
 # --------------------------------------------------------------------------
@@ -8357,7 +9084,12 @@ def _parser() -> argparse.ArgumentParser:
                              "as it holds itself and let go, through a lever stood "
                              "in its place) or 'drop X Y Z ITEM COUNT' (one item "
                              "entity of COUNT of ITEM set at rest at the cell's "
-                             "floor center)")
+                             "floor center) or 'spawn X Y Z TYPE [NBT] "
+                             f"[{NO_FREE_WILL}]' (one entity of TYPE spawned at the "
+                             "cell's floor center, from NBT, with no free will "
+                             f"where {NO_FREE_WILL} is said) or 'discard TYPE X0 Y0 "
+                             "Z0 X1 Y1 Z1' (every entity of TYPE meeting the box "
+                             "taken out of the level)")
     parser.add_argument("--holds-at", nargs=6, action="append", default=[],
                         metavar=("NAME", "X", "Y", "Z", "ITEM", "COUNT"),
                         help="with --seeded: a container's count in the read NAME, "
@@ -8387,6 +9119,10 @@ def _parser() -> argparse.ArgumentParser:
                              "TYPE has its Pos in the cell, wherever in it, its "
                              "horizontal Motion none where 'resting' is said, and "
                              "each dotted NBT path holding its value")
+    parser.add_argument("--entity-in", nargs=8, action="append", default=[],
+                        metavar=("NAME", "TYPE", "X0", "Y0", "Z0", "X1", "Y1", "Z1"),
+                        help="with --seeded: in the read NAME exactly one entity of "
+                             "TYPE has its Pos in the box, wherever in it")
     parser.add_argument("--mover", nargs=7, action="append", default=[],
                         metavar=("TYPE", "X", "Y", "Z", "X2", "Y2", "Z2"),
                         help="with --seeded: the entity of TYPE the world stores in "
@@ -8466,6 +9202,12 @@ def _parser() -> argparse.ArgumentParser:
                              "print the --seeded command that feeds the two item "
                              "streams and the two bubble lifts a stack each and "
                              "counts what reaches each chest in place")
+    parser.add_argument("--make-floods", metavar="DIR",
+                        help="make the floods' world in DIR, a new directory, and "
+                             "print the --seeded command that floods and drains the "
+                             "water harvest field and counts its chest, and rides "
+                             "each of the two bubble elevators up and down with a "
+                             "spawned rider in place")
     parser.add_argument("--make-stalls", metavar="DIR",
                         help="make the stalls' world in DIR, a new directory, and "
                              "print the --seeded command that sends the two cart "
@@ -8556,8 +9298,13 @@ def _read_name(text: str) -> bool:
 def _then(values, parser) -> list:
     """``--then`` steps as :func:`seeded_steps` takes them, in the order
     given; a malformed one is a parser error, as is a read named as the
-    run's own first or last read, or twice, and a drop of an item the game
-    lacks or of more than a stack of it (:func:`drop_step`), each named."""
+    run's own first or last read, or twice, a drop of an item the game
+    lacks or of more than a stack of it (:func:`drop_step`), a spawn of a
+    type :func:`spawn_step` refuses or with NBT it refuses, and a discard
+    of a type :func:`discard_step` refuses, each named. A spawn's words are
+    ``X Y Z TYPE [NBT] [no-free-will]``, read from the end: the last word
+    :data:`NO_FREE_WILL` or not, then NBT where one word is left after
+    TYPE."""
     found = []
     named = set()
     for given in values:
@@ -8649,10 +9396,45 @@ def _then(values, parser) -> list:
             except NBTError as error:
                 parser.error(f"--then drop: {error}")
             found.append(("drop", (value[0], item, value[2])))
+        elif verb == "spawn":
+            free_will = not (rest and rest[-1] == NO_FREE_WILL)
+            words = rest if free_will else rest[:-1]
+            if len(words) not in (4, 5):
+                parser.error(f"--then spawn takes X Y Z TYPE [NBT] [{NO_FREE_WILL}], "
+                             f"the cell, the entity type, its SNBT and whether it "
+                             f"spawns with no free will, not {shown}")
+            try:
+                cell = tuple(int(v) for v in words[:3])
+            except ValueError:
+                parser.error(f"--then spawn takes whole numbers for its cell, not "
+                             f"{shown}")
+            text = words[4] if len(words) == 5 else None
+            try:
+                step = spawn_step((cell, words[3], text, free_will))
+            except NBTError as error:
+                parser.error(f"--then spawn: {error}")
+            found.append(("spawn", (cell, step["type"], text, free_will)))
+        elif verb == "discard":
+            if len(rest) != 7:
+                parser.error(f"--then discard takes TYPE X0 Y0 Z0 X1 Y1 Z1, the entity "
+                             f"type and the box, not {shown}")
+            try:
+                numbers = [int(v) for v in rest[1:]]
+            except ValueError:
+                parser.error(f"--then discard takes whole numbers for its box, not "
+                             f"{shown}")
+            try:
+                step = discard_step((rest[0], tuple(numbers[:3]), tuple(numbers[3:])))
+            except NBTError as error:
+                parser.error(f"--then discard: {error}")
+            found.append(("discard", (step["type"], tuple(step["from"]),
+                                      tuple(step["to"]))))
         else:
             parser.error(f"--then is 'use X Y Z', 'wait N', 'read NAME', 'time N', "
                          f"'grow X0 Y0 Z0 X1 Y1 Z1 TICKS [X Y Z BLOCK]', 'press X Y "
-                         f"Z' or 'drop X Y Z ITEM COUNT', not {shown}")
+                         f"Z', 'drop X Y Z ITEM COUNT', 'spawn X Y Z TYPE [NBT] "
+                         f"[{NO_FREE_WILL}]' or 'discard TYPE X0 Y0 Z0 X1 Y1 Z1', "
+                         f"not {shown}")
     return found
 
 
@@ -8763,6 +9545,22 @@ def _entities_at(values, names, parser) -> list:
                 parser.error(f"--entity-at names the path {path} twice: {shown}")
             paths.append((path, value))
         found.append((name, cell, kind, resting, tuple(paths)))
+    return found
+
+
+def _entities_in(values, names, parser) -> list:
+    """``--entity-in`` quadruples ``(name, kind, low, high)``, the box's
+    corners low and high. A read the run does not take is a parser error;
+    an entity type the game does not save is refused
+    (``iteminfo.check_entity``), and a box that is no six whole numbers."""
+    found = []
+    for name, kind, *corners in values:
+        if name not in names:
+            parser.error(f"--entity-in names the read {name!r}, which the run does "
+                         f"not take: its reads are {', '.join(names)}")
+        numbers = [_whole_number(v, "--entity-in's box") for v in corners]
+        low, high = _box(numbers[:3], numbers[3:])
+        found.append((name, iteminfo.check_entity(kind), low, high))
     return found
 
 
@@ -9744,6 +10542,67 @@ def run_make_streams(args, parser) -> int:
     return 0
 
 
+def run_make_floods(args, parser) -> int:
+    """``--make-floods DIR``: the floods' world made in ``DIR``
+    (:func:`floods_world`), each machine's box, the cells its run works,
+    its site and its ticks printed, and the ``--seeded`` command that
+    floods and drains the field and rides each elevator in place
+    (:func:`floods_command`), from the repository's root, its waits
+    :func:`floods_measures`'. It goes with no other mode or option."""
+    for action in parser._actions:
+        if action.dest in ("help", "make_floods"):
+            continue
+        if getattr(args, action.dest) != parser.get_default(action.dest):
+            given = (action.dest if not action.option_strings
+                     else action.option_strings[0])
+            parser.error(f"--make-floods makes a world and goes with nothing else, "
+                         f"not {given}")
+    directory = args.make_floods
+    fault = _not_new(directory, "the floods' world")
+    if fault is not None:
+        return _refused([fault])
+    try:
+        made = floods_world(directory)
+    except (NBTError, Refused) as error:
+        print(f"refused: {error}")
+        print(f"what was made before the refusal is in {directory}; nothing "
+              f"else written")
+        return 2
+    try:
+        measures = floods_measures(made)
+        command = floods_command(directory, made, measures)
+    except (NBTError, Refused) as error:
+        print(f"refused: {error}")
+        print(f"the floods' world is made and saved in {directory}, every machine "
+              f"in it; only the --seeded command, whose ticks are the machines' "
+              f"waits, is not printed")
+        return 2
+    levels = ", ".join(f"the {label} at {made[label]['result'].proof.level}"
+                       for label, _ in FLOODS_AT)
+    print(f"made the floods' world in {directory}: {levels}; finish() found "
+          f"nothing, and left nothing not judged")
+    for label, _ in FLOODS_AT:
+        machine = made[label]
+        low, high = machine["box"]
+        cells = machine["cells"]
+        box = f"--box {' '.join(str(v) for v in (*low, *high))}"
+        site = ("any site alike" if machine["site"] is None or not machine["positional"]
+                else f"hash class {machine['site']}")
+        if _is_field(label):
+            waits = ", ".join(str(wait) for wait in measures[label]["waits"])
+            print(f"  the {label}: {box}; its lever at {cells['lever']}, used "
+                  f"{FLOODS_USES} times, waited {waits} ticks after each; its chest "
+                  f"at {cells['chest']}; {site}")
+        else:
+            print(f"  the {label}: {box}; a rider of {stock.RIDER} spawned at "
+                  f"{cells['up']} and read in {cells['head'][0]}..{cells['head'][1]}, "
+                  f"another at {cells['down']} and read at {cells['foot'][0]}, each "
+                  f"{measures[label]['bound']} ticks on; {site}")
+    print("run it in the game's test server, from the repository's root:")
+    print(f"  {command}")
+    return 0
+
+
 def run_seeded(args, parser) -> int:
     """``--seeded``: the world's files seeded into the test world, every box
     read back in place (:func:`seeded_case`), and the result held by
@@ -9783,6 +10642,7 @@ def run_seeded(args, parser) -> int:
         ranges = _holds_between(args.holds_between, names, parser)
         same_blocks = _sames(args.same_blocks, names, parser, "--same-blocks")
         entities_at = _entities_at(args.entity_at, names, parser)
+        entities_in = _entities_in(args.entity_in, names, parser)
         movers = _movers(args.mover)
         emptied = _emptied(args.emptied)
     except (NBTError, Refused, ValueError) as error:
@@ -9803,6 +10663,17 @@ def run_seeded(args, parser) -> int:
             # An item set down where no read looks would ride, or lie, unseen.
             return _refused([f"--then drop of {value[2]} {value[1]} at {value[0]}: "
                              f"the cell lies in no box"])
+        if verb == "spawn" and _box_index(every, value[0]) is None:
+            # An entity spawned where no read looks would walk, or ride, unseen,
+            # and nothing would ask it back.
+            return _refused([f"--then spawn of {value[1]} at {value[0]}: the cell "
+                             f"lies in no box"])
+        if verb == "discard":
+            # A discard takes away only what the run's reads can show was there.
+            kind, low, high = value
+            if not any(_inside(low, *box) and _inside(high, *box) for box in every):
+                return _refused([f"--then discard of {kind} over {low}..{high}: the "
+                                 f"box lies inside no one --box"])
         if verb == "grow":
             # A growth ticks every cell of its box, so the whole box is one
             # the run reads: random ticks outside it would change what no
@@ -9852,6 +10723,15 @@ def run_seeded(args, parser) -> int:
                                  f"a --box-ends box, which the run reads only at "
                                  f"first and last"])
             return _refused([f"--entity-at {name} at {cell}: the cell lies in no box"])
+    for name, _, low, high in entities_in:
+        if not _in_read_box(boxes, ends, name, low, high):
+            if name not in SEEDED_READS and any(_inside(low, *box) and _inside(high, *box)
+                                                for box in ends):
+                return _refused([f"--entity-in {name} over {low}..{high}: the box lies "
+                                 f"only in a --box-ends box, which the run reads only "
+                                 f"at first and last"])
+            return _refused([f"--entity-in {name} over {low}..{high}: the box lies "
+                             f"inside no one box the read takes"])
     version_info = pm.read_version(args.version)
     game, data_version = str(version_info["id"]), int(version_info["world_version"])
     try:
@@ -9927,7 +10807,8 @@ def run_seeded(args, parser) -> int:
                                 dimension=dimension, then=then, expects=expects,
                                 same=same, counts=counts, ends=ends, ranges=ranges,
                                 entities_at=entities_at, movers=movers,
-                                same_blocks=same_blocks, emptied=emptied)
+                                same_blocks=same_blocks, emptied=emptied,
+                                entities_in=entities_in)
     if faults:
         for fault in faults:
             print(f"  found: {fault}")
@@ -9936,7 +10817,7 @@ def run_seeded(args, parser) -> int:
     print("every block entity and entity of each box stands as the world stores "
           "it, and every count, block and sameness asked is held"
           + (", and every entity asked where it stands" if entities_at or movers
-             or emptied else ""))
+             or emptied or entities_in else ""))
     if args.vendor:
         text = json.dumps(seeded_record(results[0]), indent=1, sort_keys=True) + "\n"
         pm.write_files([(args.vendor, text)])
@@ -9957,7 +10838,7 @@ def _check_arguments(args, parser) -> None:
     if args.mirrored and not args.frame:
         parser.error("--mirrored goes with --frame")
     for flag in ("put", "holds", "holds_at", "holds_between", "then", "expect", "same",
-                 "same_blocks", "entity_at", "mover", "emptied"):
+                 "same_blocks", "entity_at", "entity_in", "mover", "emptied"):
         if getattr(args, flag):
             parser.error(f"--{flag.replace('_', '-')} goes with --seeded")
     if args.wait is not None or args.vendor:
@@ -10067,6 +10948,8 @@ def main(argv=None) -> int:
         return run_make_cargo(args, parser)
     if args.make_streams is not None:
         return run_make_streams(args, parser)
+    if args.make_floods is not None:
+        return run_make_floods(args, parser)
     if args.seeded:
         return run_seeded(args, parser)
     _check_arguments(args, parser)

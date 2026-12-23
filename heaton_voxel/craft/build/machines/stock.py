@@ -1,9 +1,13 @@
-"""The items the machine rules and rigs carry, each named by what it is for.
+"""The items the machine rules and rigs carry, each named by what it is for,
+and the one entity a scenario of theirs spawns.
 
 Every item id a hand-written machine file or example names is named here,
 so one file holds the allowance to name items (``tests/test_block_ids.py``,
 whose scan holds each id below to the game's item registry): a rule, a rig,
 a sample or an example imports these names and spells no item id itself.
+It names one entity type as well, :data:`RIDER`, and the same scan lets it
+name entities for that one alone: a scenario composes its spawn's tag from
+the name, so no other file spells the id.
 
 * :data:`CARGO`, what HopperRun carries: an item that stacks to 64 and that
   no block shares its id with, so a count of it in a chest is items moved
@@ -57,14 +61,31 @@ a sample or an example imports these names and spells no item id itself.
   item a cut plant drops -- one stack a plant, 2 to 4 ripe and 1 young
   (``loot_table/blocks/nether_wart.json``, 26.4) -- which is also the
   plant's own block id, the crop :meth:`~.parts.Part.crop` lays.
+* :data:`WATER_BUCKET` and :data:`BUCKET`, what WaterHarvestField's
+  dispensers hold at rest and after they have fired: a water bucket fired
+  lays a source and leaves an empty bucket in its slot, and an empty bucket
+  fired takes the source back (``dispense_behavior/filled_bucket.json``
+  and ``empty_bucket.json``, 26.4).
+* :data:`WHEAT`, :data:`WHEAT_SEEDS`, :data:`CARROT`, :data:`POTATO` and
+  :data:`POISONOUS_POTATO`, what that field's chest gathers of its crops:
+  ripe wheat drops one wheat and 1 to 4 seeds, carrots and potatoes 2 to 5
+  of their item, and a potato plant one poisonous potato in fifty
+  (``loot_table/blocks/``, 26.4) -- the items, never the crops' own block
+  ids (``minecraft:carrots``, ``minecraft:potatoes``), wheat's excepted,
+  whose item and crop share their id.
+* :data:`RIDER`, the entity type BubbleElevator's scenario spawns and rides
+  up and down its two columns: a pig, which rides with no free will and
+  hangs where it has ``NoAI`` (the spike's X6).
 
 Imports nothing. Part of :mod:`heaton_voxel.craft.build.machines`.
 """
 
-__all__ = ["BAMBOO", "BOOK", "CARGO", "COUNTER", "DISPENSED", "FILTER",
-           "FRAMED", "FUEL", "HELD", "PAINTING", "ROCKET", "SMELTABLE",
+__all__ = ["BAMBOO", "BOOK", "BUCKET", "CARGO", "CARROT", "COUNTER",
+           "DISPENSED", "FILTER", "FRAMED", "FUEL", "HELD", "PAINTING",
+           "POISONOUS_POTATO", "POTATO", "RIDER", "ROCKET", "SMELTABLE",
            "SMELTED", "SMELTS", "SORTED_FIRST", "SORTED_SECOND",
-           "SORTED_THIRD", "STRAY", "STRAY_ELSE", "WART"]
+           "SORTED_THIRD", "STRAY", "STRAY_ELSE", "WART", "WATER_BUCKET",
+           "WHEAT", "WHEAT_SEEDS"]
 
 #: What HopperRun carries: stacks to 64, and no block shares its id.
 CARGO = "minecraft:iron_ingot"
@@ -135,3 +156,31 @@ BAMBOO = "minecraft:bamboo"
 #: What PistonHarvester's chest gathers: nether wart, the item a cut plant
 #: drops, which is also the plant's own block id.
 WART = "minecraft:nether_wart"
+
+#: What WaterHarvestField's dispensers hold at rest: a water bucket, which
+#: a dispenser fires as a source in front of it.
+WATER_BUCKET = "minecraft:water_bucket"
+
+#: What a dispenser holds once it has fired :data:`WATER_BUCKET`: an empty
+#: bucket, which fired again takes the source back.
+BUCKET = "minecraft:bucket"
+
+#: What ripe wheat drops one of: wheat, the item, which shares its id with
+#: the crop.
+WHEAT = "minecraft:wheat"
+
+#: What ripe wheat drops 1 to 4 of: its seeds.
+WHEAT_SEEDS = "minecraft:wheat_seeds"
+
+#: What a carrot crop drops 2 to 5 of: a carrot.
+CARROT = "minecraft:carrot"
+
+#: What a potato crop drops 2 to 5 of: a potato.
+POTATO = "minecraft:potato"
+
+#: What a ripe potato plant drops one of in fifty: a poisonous potato.
+POISONOUS_POTATO = "minecraft:poisonous_potato"
+
+#: The entity type BubbleElevator's scenario spawns and rides: a pig, the
+#: one entity id a machine scenario names.
+RIDER = "minecraft:pig"

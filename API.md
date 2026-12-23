@@ -4633,7 +4633,8 @@ them:
    this is a guard (`it holds a piston's arm -- <where> -- and a machine is
    written at rest, its pistons retracted`) -- and a machine that needs
    something of where it stands, but the sky over a daylight detector,
-   which check 5 judges -- one `Refused` naming each. A piston is
+   the light a farmland crop asks and the fall under a charge a flight
+   spends, which check 5 judges -- one `Refused` naming each. A piston is
    written, and its strokes judged at check 13; a machine that destroys what it
    reaches -- a circuit `destructive`, as one declaring a flight is (a
    flying machine moves itself, and with its far dock broken would fly on
@@ -4678,7 +4679,10 @@ them:
    (`world_needs()`): the dimension the overworld, and every cell over the
    detector to the world's top empty with the plan laid, else one fault
    naming the detector and the first block over it -- stricter than the
-   game, whose sky light passes glass, which the fault says;
+   game, whose sky light passes glass, which the fault says; and, by the
+   same column scan (`_over_column`), the light each farmland crop asks
+   (`("light", cell)`), in the crop's own words, with no not-judged line
+   and no clock made of it ("The light a farmland crop asks", below);
 6. versions, every fault in one refusal, in this order: every chunk its
    cells, its volume and its entities stand in, written or not, and every
    entity chunk it writes an entity into, no newer than `level.dat`, each
@@ -5004,7 +5008,7 @@ machine the session wrote again, and lists what a later write did to one.
 | `.flights` | where a flying machine's engine stood at the write (`standing.flight_poses`): `("rest", 0)`, or `(flight name, k)` for an engine found `k` cycles along a flight and left as it stands -- told apart by `k`, 0 only at rest, since a flight may be named `"rest"` -- and empty for a circuit declaring no flight; `describe()` says `flights: at rest` or `flights: the engine stands <k> blocks out along '<name>', left as it stands` |
 | `.carts` | where each track's cart stood at the write (`Circuit.tracks`), `((cell, how), ...)` in its tracks' order, `how` one of `"written"` (none was on the track, and the rule's was written at its stop, `cell`), `"left at its stop"` and `"left at its other stop"` (`cell` the stop it rests in), and empty for a circuit with no track; a cart mid-trip -- between its stops, moving, or carrying a passenger -- or two on one track refused the write |
 | `.grown` | how many cells it found holding what its rule lets grow there (`Circuit.grows`) and left as they stand: a cane over a farm's first, a fruit in a stem's sweep, an attached stem in its stem's cell; counted nowhere else, and 0 for a circuit that grows nothing |
-| `.unjudged` | `"<cell or aspect>: <why>"` for everything the static checks read and did not judge -- never empty: what a control powers inside the machine beyond its declared nets is not judged until phase 4; where it holds a hopper, a dropper or a dispenser, where items go outside its declared item nets and when a hopper moves them; where it holds an entity, what its entities do once the game loads them; where it holds a piston, what a stroke does to whatever stands in its way that is no block -- a player, a mob, a cart, an item -- and the order strokes fire in; where it holds a daylight detector, the detector's cell -- its power is the sky's -- and what the sky and the clock give it, rain and thunder reading as dusk; where it is a clock -- a loop the model finds among its cells, or a daylight detector -- each chunk border the box of its cells crosses (`it crosses the chunk border x=<16k>: ...`); where it flies, what starts each travel, each chunk border its cells and flight volume cross, and entities and a rider (check 13); each hand port nobody walks to (check 14); where it has a track, each chunk border its rails cross (`it crosses the chunk border x=<16k> along its track: ...`, opened as a clock's is, so `examples/lamp_switch.crossings` reads it) and a cart a player logged out riding, which the game saves with the player and the writer cannot see; where it has a stall, what each villager offers -- no trade is run -- and what comes for its villagers, a baby zombie through a gap a block high, a zombie siege and a raid; each of the last four whatever the proof and never a fault; where it holds a `Part.stream` or a `Part.bubbles`, below `run`, `equivalent` and `tiled`, the ride -- what its water carries from where an item is put in to the hopper, and when -- and at every proof, never a fault, each chunk border the box of its water cells and of the cell over each hopper an items net starts from crosses (`it crosses the chunk border x=<16k> in its water: ...`, opened as a clock's is, so `examples/lamp_switch.crossings` reads it), since an item stops where a chunk does not tick entities; and `declared nets: none` only for a circuit holding a signal source or a `power_in` port that declares no net, since one with nothing to drive a net has none to declare |
+| `.unjudged` | `"<cell or aspect>: <why>"` for everything the static checks read and did not judge -- never empty: what a control powers inside the machine beyond its declared nets is not judged until phase 4; where it holds a hopper, a dropper or a dispenser, where items go outside its declared item nets and when a hopper moves them; where it holds an entity, what its entities do once the game loads them; where it holds a piston, what a stroke does to whatever stands in its way that is no block -- a player, a mob, a cart, an item -- and the order strokes fire in; where it holds a daylight detector, the detector's cell -- its power is the sky's -- and what the sky and the clock give it, rain and thunder reading as dusk; where it is a clock -- a loop the model finds among its cells, or a daylight detector -- each chunk border the box of its cells crosses (`it crosses the chunk border x=<16k>: ...`); where it flies, what starts each travel, each chunk border its cells and flight volume cross, and entities and a rider (check 13); each hand port nobody walks to (check 14); where it has a track, each chunk border its rails cross (`it crosses the chunk border x=<16k> along its track: ...`, opened as a clock's is, so `examples/lamp_switch.crossings` reads it) and a cart a player logged out riding, which the game saves with the player and the writer cannot see; where it has a stall, what each villager offers -- no trade is run -- and what comes for its villagers, a baby zombie through a gap a block high, a zombie siege and a raid; each of the last four whatever the proof and never a fault; where it holds a `Part.stream` or a `Part.bubbles`, below `run`, `equivalent` and `tiled`, the ride -- what its water carries from where an item is put in to the hopper, and when -- and at every proof, never a fault, each chunk border the box of its water cells and of the cell over each hopper an items net starts from crosses (`it crosses the chunk border x=<16k> in its water: ...`, opened as a clock's is, so `examples/lamp_switch.crossings` reads it), since an item stops where a chunk does not tick entities -- and, since the later track's thirteenth group, where the ride is a body's, a circuit with an `entity_in` port and no items net, as `BubbleElevator` is, both in a body's words: `the ride: what its water carries from one opening to the other, and when -- nothing here follows a body in water, and the proof line says the game has not run this layout`, and each border's line, opened as before, saying `what rides it stops where a chunk nobody is near does not tick entities -- a player's own chunks tick -- so a ride across it by anything else is not judged`; where a dispenser holds a water bucket (`stock.WATER_BUCKET`), below `run`, `equivalent` and `tiled` and once, `the flood: where the water its dispensers lay runs, what it breaks and carries, and that they take it back -- nothing here fires a dispenser`; and `declared nets: none` only for a circuit holding a signal source or a `power_in` port that declares no net, since one with nothing to drive a net has none to declare |
 | `.reach` / `.pasted` | the walk to its controls and back (None where nothing was walked); the lower tier's result of each paste, in the order written |
 | `.describe()` | the result one fact a line: what was written, left and cleared, what was taken, what its blocks hold and what stands in it (`block entities written: N; entities written: M (K already standing)`, where it holds either, and a `kept as they stood: ...` line for each of `kept` and `unread` that counts any), for a circuit holding a piston how its strokes stood (`strokes: deck at rest`, `deck out, left as it stands`, or `none declared`), where it left any grown cell `grown, left as they stand: N cells holding what its rule lets grow there`, the proof and, where the Builder was handed any, the verdict files read for it (`verdicts: the shipped table and <file>`), and, for each chunk the machine's block entities stand in at another DataVersion than the verdicts' game, whether the newest game's own chunk fixer turned every case of their kinds read there into its own (`contents_facts.carried`), which says nothing of the chunk's blocks and leaves the proof as it is, the checks made, that the proof line says whether the game has run the machine, and what was not judged |
 
@@ -5611,7 +5615,7 @@ on `craft` too.
 | `parts` | `Part`, one cell named by what it does, and `PART_KINDS` |
 | `casing` | the roles a casing plays, and whether a block fits one: the one home of a casing's fitness |
 | `circuit` | `Circuit` and its `Port`, `Net` (`NET_KINDS`), `Stroke`, `Flight` and provenance values; `casing_class`, `casing_members` |
-| `stock` | the item ids the rules and rigs carry: the one hand-written machine file that names them |
+| `stock` | the item ids the rules and rigs carry, and one entity type, `RIDER`, the rider of BubbleElevator's scenario: the one hand-written machine file that names them |
 | `analog` | the comparator's arithmetic as a machine is built on it |
 | `catalog` | every machine the plan was asked for, and each written rule's entry |
 | `rigs` | each part's rig, and the twin built to fail beside it |
@@ -5720,12 +5724,12 @@ property keyword -- `facing=`, `face=`, `axis=`, `rotation=`,
 | `Part.bulb(at, block="minecraft:waxed_copper_bulb", *, lit=False)` | a waxed copper bulb, any of the four, its own class `CopperBulbBlock`, `lit` as declared and `powered=false`. There is no `powered=`: the game sets a bulb's `powered` to the signal that reaches it, in the same update that flips its light where the signal rises (`CopperBulbBlock.checkAndFlip`, javap 26.3), so `lit` is its rest value, the toggle's state, and the writer's rest check judges `powered`. A copper bulb that is not waxed is refused by its own class, `WeatheringCopperBulbBlock`, which no rest here judges and each stage of which but the oxidized one weathers into the next on a random tick, the refusal naming its waxed form |
 | `Part.painting(at, *, variant, on)` | a painting one block square, `variant` one of `contents.PAINTING_VARIANTS` by id or bare name, hanging in `at` on the block to its side `on`, one of the four sides, facing away from it: no block. It hangs where `HangingEntity.survives` keeps it -- nothing colliding in its cell, and the block behind it solid or a repeater or a comparator -- which the circuit holds as it holds a frame's, and the writer over the world |
 | `Part.note(at, *, pitch, instrument)` | `minecraft:note_block` holding `pitch`, 0 to 24, as its `note`, and `instrument`, one of the twenty instruments the block under a note block gives it, written `powered=false`. There is no `powered=`: the game sets a note block's `powered` to the signal that reaches it at its neighbor update, in that tick with no tick scheduled (`NoteBlock.neighborChanged`, javap 26.4), so a machine writes one unpowered and the writer's rest check judges it; and no `note=`, which is `pitch` (`TypeError` naming the one to use). A head's instrument is refused: a note block sounds one only with the head standing over it, a cell a rule keeps clear. A part knows one cell, so it cannot see the block under it: the rule lays the block that gives `instrument`, and a note block stored with another instrument is not at rest, which the writer refuses. It meets the game in `NoteSequencer`, no rig of its own |
-| `Part.crop(at, plant, *, age=None)` | one plant of `parts.CROPS` -- a plant the writer lays and the machine's own work removes -- at `age`, a whole number from 0 to its last age, or None, the default, for ripe, its last age: `minecraft:nether_wart`, ages 0 to 3, standing on soul sand (the game's `supports_nether_wart`), and, for tranche C's fields, `minecraft:wheat`, `minecraft:carrots` and `minecraft:potatoes`, 0 to 7, and `minecraft:beetroots`, 0 to 3, on farmland (`supports_crops`). `CROPS` maps each id to its `ripe` age and its `soil`. `plant` is the id, whole or bare, so a ripe plant named either way is one part; its state is complete (`minecraft:nether_wart[age=3]`), its intent the plant by its whole id and the age, and its words `ripe nether wart at (0, 1, 0)` or `nether wart at (0, 1, 0), age 1 of 3`. Refused: a plant that is no crop of the table -- the torchflower crop and the pitcher crop among them -- or one given with its properties, whose age is `age=`, and an age that is no whole number in its range (`NBTError`); any other keyword, `facing=` among them (`TypeError`). A part knows one cell, so the rule lays the crop's `soil` under it and the writer's footing audit judges it. A farmland crop is cut by nothing that stands over its farmland: an arm or a block left in its cell is solid and no block `maintains_farmland` names, so the game turns the farmland to dirt (read off the tag, not run), which neither the motion check nor a footing audit of the rest sees; nether wart on soul sand asks nothing of what stands in its cell. It meets the game in `PistonHarvester`, no rig of its own |
+| `Part.crop(at, plant, *, age=None)` | one plant of `parts.CROPS` -- a plant the writer lays and the machine's own work removes -- at `age`, a whole number from 0 to its last age, or None, the default, for ripe, its last age: `minecraft:nether_wart`, ages 0 to 3, standing on soul sand (the game's `supports_nether_wart`), and, for tranche C's fields, `minecraft:wheat`, `minecraft:carrots` and `minecraft:potatoes`, 0 to 7, and `minecraft:beetroots`, 0 to 3, on farmland (`supports_crops`). `CROPS` maps each id to its `ripe` age and its `soil`. `plant` is the id, whole or bare, so a ripe plant named either way is one part; its state is complete (`minecraft:nether_wart[age=3]`), its intent the plant by its whole id and the age, and its words `ripe nether wart at (0, 1, 0)` or `nether wart at (0, 1, 0), age 1 of 3`. Refused: a plant that is no crop of the table -- the torchflower crop and the pitcher crop among them -- or one given with its properties, whose age is `age=`, and an age that is no whole number in its range (`NBTError`); any other keyword, `facing=` among them (`TypeError`). A part knows one cell, so the rule lays the crop's `soil` under it and the writer's footing audit judges it. A farmland crop is cut by nothing that stands over its farmland: an arm or a block left in its cell is solid and no block `maintains_farmland` names, so the game turns the farmland to dirt (read off the tag, not run), which neither the motion check nor a footing audit of the rest sees; nether wart on soul sand asks nothing of what stands in its cell. A crop on farmland asks raw brightness 8 at its own cell before its soil (`CropBlock.canSurvive`), so a circuit holding one needs `("light", cell)` (`Circuit.needs`), which the writer judges by open sky over it; nether wart asks no light and needs nothing. It meets the game in `PistonHarvester`, and its farmland crops -- wheat, carrots and potatoes; beetroots never ran -- in `WaterHarvestField`, the later track's thirteenth group's, no rig of its own |
 | `Part.rail(at, joins, *, kind="plain", powered=False)` | a rail lying flat on the block below it, `joins` the two sides of its cell it joins, two of north, south, east and west in either order -- `("east", "west")` -- never a shape word; `kind` `"plain"`, `minecraft:rail`, which runs straight or turns a corner, or `"powered"`, `minecraft:powered_rail`, which runs straight alone, as the game's own shapes for it do. `powered` is a powered rail's rest value, what the rail chain gives it at rest (`redstone`'s rail families, below), and no plain rail's. Its state is complete -- `minecraft:rail[shape=east_west,waterlogged=false]` -- its intent the joins in the order its shape names them, its kind and `powered`, so two spellings of one rail are one part. It lies flat, since a slope's footing is unmodeled, and is written dry, always: a waterlogged rail's updates schedule the water, which nothing here follows, so it has no rest rule, and a circuit read back refuses one. A minecart may stand in its cell (`Part.cart`), which a circuit takes as a cart on a rail: the rail's footing is the cart's, and the cart is written 0.0625 over the rail (`Occupant.nbt(..., on_rail=True)`, below). Refused: joins that are no two different sides of the compass, `up` and `down` among them, or a shape word given for them; a powered rail turning a corner and `powered` on a plain rail; `kind` `"activator"` or `"detector"`, rails no rule here builds yet, and any other word; `powered` that is no bool (each an `NBTError`); and `waterlogged=`, `shape=` or any other keyword (`TypeError`). An activator or a detector rail handed to `Part.block` is refused, saying no rule here builds one yet and `Part.rail` lays a plain or a powered rail, and a plain or a powered one pointing at `Part.rail`. It meets the game in `CartStation`, no rig of its own |
 | `Part.villager(at, *, type="minecraft:plains")` | no block: a villager standing in `at`, of `type`, one of the seven the game gives a villager, by id or by bare name (`"taiga"`), kept in its intent as its whole id, written unemployed and holding nothing as `Occupant.villager` writes one (below), which takes the profession of the job site it reaches, which is play. A villager stands two cells tall, so a circuit keeps its cell and the cell over it clear, the second as `access`, and stands it on a block of its own whose top is full. A type the game lacks is the `NBTError` the contents value gives, since the game would read one as plains without a word; a type that is no string its `TypeError`; any other keyword, `facing=` among them, a `TypeError`. It meets the game in `TradingHall`, no rig of its own |
 | `Part.tnt(at)` | a charge, `minecraft:tnt[unstable=false]`, which has no side to aim and takes its cell alone, with no intent. A part a machine's own work takes away, as a crop is: set down beside a signal it is primed (`TntBlock.onPlace` and `neighborChanged` call `prime` and take the block away where it answered true, javap 26.4), and a primed charge is an entity, no block, so its cell found empty is the charge spent, which a flight that leaves it primed declares (`Flight.spends`, below). A circuit holding one is `destructive` whether it flies or not, and `Circuit.read` reads a TNT as this part. `unstable=` is a `TypeError` -- an unstable TNT primes when it is broken, which no rule here asks -- as is any other keyword, `facing=` among them; `Part.block` handed a TNT points here. New with the later track's eleventh group, whose `Bomber` hangs one under its engine |
 | `Part.stream(at, *, unit, cell)` | one cell of flowing water, its state the one the game settled at `cell`, an `(across, up, out)` of the captured unit `unit`, the 64-hex layout digest of a sources-only layout -- a rule's sources and walls, every flowing cell left air -- that the game was given to settle: `captured.UNITS[unit][3][cell]` (`machines.captured`, the captured table, written by `python tools/probe_machines.py --version 26.4.1 --family captures`), read when the part is made and never an argument, since a level alone does not say which layout of sources made it, so the level written is the game's and never worked out here. Its intent is the unit and the cell; water has no side to aim, so a stream turns and mirrors as it is, and a schematic carries its intent (`Streams`, below). Its words are `flowing water at <at>, level <n>` below level 8, `falling water at <at>` at 8 and `falling water at <at>, level <n>` above it, each with `, cell <cell> of capture <first twelve hex>`. Refused (`NBTError`): a unit that is no 64-hex digest, or one the table lacks, and a cell that is no three whole numbers, or one the unit lacks -- the last two naming the captures run -- a captured value that is no text, which only a damaged table holds, and a captured state that is a source, which is `Part.water`, a bubble column, which is `Part.bubbles`, or anything but flowing water; an argument left out, a raw property and any other keyword (`TypeError`). `Part.block` still refuses every wet state, flowing water naming this part. It meets the game in the later track's twelfth group's `ItemStream` and `BubbleLift`, no rig of its own |
-| `Part.bubbles(at, *, drag=False)` | a bubble column, `minecraft:bubble_column[drag=false]` pushing up, or `drag=true` with `drag`, dragging down, written itself, since a column's state is its floor's alone (`BubbleColumnBlock.getColumnState`, javap 26.4): soul sand under a column that pushes up, a magma block under one that drags down, or another column of its own drag. What it stands over is the rule's to lay; the part reads no floor. Read back, a column is this part by its class, `BubbleColumnBlock`, at the drag it stands at, and `Part.block` handed one points here. Refused: a `drag` that is not True or False (`NBTError`), a raw property and any other keyword (`TypeError`). It meets the game in `BubbleLift`, no rig of its own |
+| `Part.bubbles(at, *, drag=False)` | a bubble column, `minecraft:bubble_column[drag=false]` pushing up, or `drag=true` with `drag`, dragging down, written itself, since a column's state is its floor's alone (`BubbleColumnBlock.getColumnState`, javap 26.4): soul sand under a column that pushes up, a magma block under one that drags down, or another column of its own drag. What it stands over is the rule's to lay; the part reads no floor. Read back, a column is this part by its class, `BubbleColumnBlock`, at the drag it stands at, and `Part.block` handed one points here. Refused: a `drag` that is not True or False (`NBTError`), a raw property and any other keyword (`TypeError`). It meets the game in `BubbleLift`, and a column that drags, over magma, in `BubbleElevator`, which carries a body down one, no rig of its own |
 
 `on=` is the block a part stands or hangs on. `handle=` is which way a lever
 or button on a floor or ceiling lies, north when left out (its block's own
@@ -6202,11 +6206,17 @@ local box. `world_block_entities()` is `{world cell: Contents}`, each value
 rest of each as `occupants` holds it, each a fresh dict a call.
 `world_expects()` is empty yet, and `destructive` (`False`) is a property a
 later phase fills. `needs` is what the circuit needs of where it stands:
-`(("sky", cell), ...)`, one for each daylight detector, in cell order and
-local cells, then `("fall", cell)` for each cell a flight spends a charge
-in, and `()` for a circuit holding neither; `world_needs()` is the
-same in world cells, which the writer judges ("Lighting and clocks",
-below). A world answer of
+`(("sky", cell), ...)`, one for each daylight detector, `("fall", cell)`
+for each cell a flight spends a charge in, and, since the later track's
+thirteenth group, `("light", cell)` for each crop whose soil is farmland
+-- wheat, carrots, potatoes and beetroots -- which asks raw brightness 8 at
+its own cell before its soil (`CropBlock.canSurvive`), all in cell order,
+a cell's needs by kind, and local cells; `()` for a circuit holding no
+detector and no farmland crop and spending no charge. A light need is a
+kind of its own, never the detector's `sky`: nothing about it is the
+sky's or the clock's to give, and nether wart, on soul sand, asks no light
+and needs nothing. `world_needs()` is the same in world cells, which the
+writer judges ("Lighting and clocks", below). A world answer of
 an unplaced circuit is an `NBTError`; a state the turn cannot turn is
 `Refused`, in any frame that turns.
 
@@ -6693,7 +6703,7 @@ counts 1, 2 and 3 on `minecraft:stone`, at depth `F (tiled)`; and
 4),), (("rise", 5),)), "F (tiled)", ("water streams, item elevators",))`,
 with no casing ("Streams and bubble lifts", below). The family `captures`
 is no entry's: the probe reaches its rules by module, so no sample is a
-capture layout. `RULES` holds forty-three entries. `rule_class(entry)` and
+capture layout. `RULES` holds forty-five entries. `rule_class(entry)` and
 `samples(entry)` reach a rule's module only when asked. A value among a
 sample's keyword arguments may be an `Own(name)`, a value its rule holds
 as a class attribute -- `("tune", Own("SAMPLE"))` builds the sample with
@@ -6829,8 +6839,16 @@ and none sharing its id with a block, so a count of one in a chest is an item
 moved (`tests/test_machine_parts.py`'s `StockTests`). `WART` is what
 PistonHarvester's chest gathers, `minecraft:nether_wart`: the item a cut
 plant drops, which is also the plant's own block id, the crop `Part.crop`
-lays. The module holds item ids alone, one a name: the trio as a tuple is `ItemSorter.SAMPLE`, and the
-filter's custom name `ItemSorter.FILTER_NAME`.
+lays. `WATER_BUCKET` and `BUCKET` are what WaterHarvestField's
+dispensers hold at rest and once they have fired, and `WHEAT`,
+`WHEAT_SEEDS`, `CARROT`, `POTATO` and `POISONOUS_POTATO` what its chest
+gathers -- the items, never the crops' own block ids, wheat's excepted,
+whose item and crop share their id. The module holds item ids, one a
+name, and one entity type, `RIDER`, a pig, the one entity id a machine
+scenario names: BubbleElevator's `ride` composes its spawn's tag from it,
+and `tests/test_block_ids.py` lets `stock.py` alone name an entity for it.
+The trio as a tuple is `ItemSorter.SAMPLE`, and the filter's custom name
+`ItemSorter.FILTER_NAME`.
 
 ### Scenarios: what the game is asked
 
@@ -7373,9 +7391,11 @@ did not do the same thing: <what>`) -- and `TILINGS` (`{tiling digest:
 Tiling(counts, placed, fillings)}`, "The tiled path", below), written
 wherever a record carries a tiling. As it ships -- written on 2026-12-22
 by `python tools/probe_machines.py --version 26.4.1 --all --heap 24G`,
-which ran all forty families at 26.4.1, 1,340,041 bytes -- it names 26.4.1
-at DataVersion 5141 and holds 1,900 verdicts over 479 layouts, 26.4's
-verdicts over 26.4's layouts with every outcome and measure as it was:
+which ran all forty families at 26.4.1, 1,340,041 bytes, and recomposed
+that night by the later track's thirteenth group's runs to 1,385,896 bytes
+(below) -- it names 26.4.1 at DataVersion 5141 and holds 1,964 verdicts
+over 487 layouts. The `--all`'s 1,900 over 479 are 26.4's verdicts over
+26.4's layouts with every outcome and measure as it was:
 only the game, the seamed residues, which each run plans anew, and what is
 chance moved -- eleven NightLights twins' first failure at `midnight` and
 five their `deterministic` flag, wake changes and trace, the bench's spawn
@@ -7413,15 +7433,21 @@ moved under them; the tenth group's are `stations`' 40 over 5 and
 eleventh group's are `unloads`' 40 over 5, `stores`' 32 over 4 and
 `bombers`' 32 over 4, the bomber's pinned to its shelled layouts, and none
 of the 1,732 moved under them; and the twelfth group's are `streams`' 32
-over 4 and `bubbles`' 32 over 4, and none of the 1,836 moved under them.
+over 4 and `bubbles`' 32 over 4, and none of the 1,836 moved under them;
+and on 2026-12-22, at 26.4.1, by the thirteenth group's, `--family
+elevators` and `--family fields --heap 24G`, to 1,385,896 bytes and 1,964
+verdicts over 487 layouts: `elevators`' 32 over 4 and `fields`' 32 over 4,
+`TILINGS` twenty-six, the elevator's new, and none of the 1,900 moved
+under them.
 `PLAYED` holds twenty-two entries, a note
 block's `powered` and a dispenser's `triggered` the eighth group's, nether
 wart's `age` H1's, from `bench.grow_until_state`, and a powered rail's
 `powered` the tenth group's, `CLASSES` two classes and `TILINGS`
-twenty-five tilings, the elevator's, the bolt's, the bamboo farm's, the
+twenty-six tilings, the elevator's, the bolt's, the bamboo farm's, the
 lift's, the row's, the cart station's, the librarian row's, the unloading
-station's, the storage hall's, the bomber's, the item stream's and the
-bubble lift's the last. The runs of the fourth, fifth and sixth groups, at 26.3,
+station's, the storage hall's, the bomber's, the item stream's, the
+bubble lift's and the bubble elevator's the last. The runs of the fourth,
+fifth and sixth groups, at 26.3,
 are recorded under each rule below. As the core
 set's third group shipped it -- written on 2026-12-01 by `python
 tools/probe_machines.py --version 26.3 --all`, which ran the fourteen
@@ -8866,6 +8892,34 @@ dusk**: the game blends the sky light toward night in rain
 noon in rain, the night lights come on in a storm and the daylight clock
 blinks as one starts and as it ends. The bench pins the weather clear, so
 no run has made rain.
+
+**The light a farmland crop asks.** A crop on farmland -- wheat, carrots,
+potatoes, beetroots -- asks raw brightness 8 at its own cell before its
+soil (`CropBlock.canSurvive`, `hasSufficientLight`, `getRawBrightness(pos,
+0)`, javap 26.4.1): the larger of the sky light and the block light there,
+nothing taken off for the hour, so open sky counts at night, and so would
+a lamp under a roof. So a circuit holding one needs `("light", cell)`, a
+kind of its own and never the detector's `("sky", cell)`: the writer keys
+three things on a sky need -- the not-judged line about what the sky and
+the clock give "its daylight detector", a clock's chunk borders, and fault
+words that open "the daylight detector at ..." -- and a crop's need put in
+as `sky` drew a detector's line and a clock's at two borders from a dry
+lay of the field (the group 13 design's review). The writer judges it at
+check 5, and again where `finish()` checks each machine over the world as
+it then stands, **by the column scan a detector's sky has**
+(`_over_column`, shared, the detector's words byte for byte as they were):
+every cell over the crop to the world's top empty, in the overworld, else
+one fault, `the crop at <cell> needs light, raw brightness 8 at its own
+cell (CropBlock.canSurvive), which this writer gives it only by open sky,
+and <state> stands over it at <cell>: every cell over the crop to the
+world's top must be empty -- stricter than the game, which keeps a crop
+under glass, and one a lamp lights to 8, which this rule does not lay`,
+and, off the overworld, that the crop would stand in a dimension no light
+of which is read here. It says no not-judged line and makes no clock:
+open sky is raw brightness 15 at every hour and in rain, so nothing about
+it is left to the sky or the clock. No rule lays a lamp for a crop, so
+what a light need asks is open sky, by choice; nether wart asks no light
+and gains no need, so no committed record or schematic moved.
 
 **The chunk-border finding.** The game's test server force-loads every
 chunk a case stands in, while a world unloads a chunk nobody is near, so a
@@ -13104,6 +13158,479 @@ that error says why the steps after it left nothing. Its `--vendor` is
 `fixtures/machines/seeded/streams.json` (`tests/test_group12_seeded.py`
 holds the option, its faults, the world and its command with no game).
 
+### A water elevator and a field the water harvests: the later track's thirteenth group
+
+Two rules of tranche C, water, each exported from `machines` as well as
+its module: `BubbleElevator(rise)` (`machines/shafts.py`, family
+`elevators`, `fixtures/machines/elevators.json`), two glass shafts of
+bubble columns side by side, one over soul sand that carries a body up
+`rise` blocks and one over a magma block that takes it down again, rises
+3, 4 and 5 run and 6 to 32 `tiled`, with no casing; and
+`WaterHarvestField(plant="minecraft:wheat", casing="minecraft:stone")`
+(`machines/fields.py`, family `fields`, `fixtures/machines/fields.json`),
+an 8 by 8 bed of ripe crops on moist farmland between glass walls,
+harvested by the water eight dispensers lay at one floor lever's pull and
+take back at the next, the drops floated onto a row of hoppers into a
+chest, run in wheat, carrots and potatoes on stone and written at
+`proof="static"` in another casing or in beetroots. Each crop of the
+field needs `("light", cell)`, open sky over it to the world's top, which
+the writer judges, stricter than the game, which keeps a crop at raw
+brightness 8 (`CropBlock.hasSufficientLight`).
+
+Built on the driver H1 froze, used as frozen: nothing here asks it a new
+step, and nothing is queued for it. `--family elevators` and then
+`--family fields --heap 24G`, each run on 2026-12-22 by `python
+tools/probe_machines.py --version 26.4.1 --family <family>`, left the
+forty committed families byte for byte. Neither rule holds flowing water
+at rest -- the elevator's water is bubble columns alone, and the field is
+dry until its lever is pulled -- so nothing of either is captured, no
+`Part.stream` is laid, and `contained`, `starved`, `settled` and the
+writer's checks 9 and 11 are as the twelfth group left them. Each rule is
+a value in `ItemSorter`'s mold -- `circuit()`, `twin()`, `scenarios()`,
+`twin_scenarios()`, `cases()`, `measures()`, `at(x, y, z)` and
+`turned(frame)` -- immutable and hashable, with `describe()`, `use()` and
+`passage(placed, save, *, dimension=None)`.
+
+```python
+from heaton_voxel.craft.build.machines import BubbleElevator, WaterHarvestField
+
+BubbleElevator(3)                            # rises 3, 4, 5 run; 6 to 32 tiled
+BubbleElevator(2)                            # NBTError: a rise of 3 to 32
+BubbleElevator(33)                           # NBTError: the walk counts 40 cells
+WaterHarvestField()                          # wheat on stone, run
+WaterHarvestField("carrots")                 # carrots and potatoes run too
+WaterHarvestField("beetroots")               # written at proof="static"
+WaterHarvestField(casing="minecraft:andesite")  # written at proof="static"
+WaterHarvestField("nether_wart")             # NBTError: it stands on soul sand
+```
+
+The groundwork it stands on is three pieces, each under its own
+heading elsewhere in this file: a walk that rises in a bubble column over
+soul sand (`StepSpace.rises`, under "Can you walk it?"); a need of a kind
+of its own, `("light", cell)`, for each crop on farmland, which the writer
+judges by open sky (`Circuit.needs`, and "The light a farmland crop asks",
+under the lighting and clocks); and three lines the writer says, never a
+fault, of a body that rides water and of the water a dispenser lays (the
+`unjudged` row of `MachineResult`). Stock: `stock.WATER_BUCKET`,
+`BUCKET`, `WHEAT`, `WHEAT_SEEDS`, `CARROT`, `POTATO` and
+`POISONOUS_POTATO`, and `RIDER`, a pig, the one entity id a machine
+scenario names (under the parts' stock).
+
+#### `BubbleElevator`
+
+`BubbleElevator(rise)`, the catalog's "water elevator": two glass shafts
+one wide side by side, a glass wall between them, bubble columns over
+soul sand in the first, which carry a body up, and over a magma block in
+the second, which take it down, each shaft opening through two ladders
+hung on the jamb between the shafts. `rise` is how far the upper floor
+stands over the lower, 3 to 32 (`LEAST`, `MOST`, 32 a choice: the walk's
+fall scan is 40 cells; `UNITS`, `(3, 4, 5)`, what the game ran). No
+casing (`casing` is None): every block is the mechanism's. Local
+`(across, up, out)`, designed facing south, `up=-1` the floor course:
+
+| cells | part |
+| --- | --- |
+| `(0, -1, 0)`; `(2, -1, 0)` | soul sand; a magma block |
+| `(0, y, 0)`, `(2, y, 0)`, `y` 0 to `rise + 1` | `Part.bubbles`, pushing up; dragging down |
+| `(-1, y, 0)`, `(1, y, 0)`, `(3, y, 0)`, `(0..2, y, -1)` | glass: the walls, the wall between |
+| `(0, y, 1)`, `(2, y, 1)`, `y` in 0, 1, `rise`, `rise + 1` | a ladder, `facing=west` and `facing=east`: hung on `(1, y, 1)` |
+| `(0..2, y, 1)` otherwise | glass |
+| `(0, rise + 2, 0..1)`, `(2, rise + 2, 0..1)` | glass: the ceilings and lintels |
+| `(1, -1, 0)`, `(0..2, -1, 1)` | glass: the thresholds |
+| `(0..2, rise - 1, 2..3)` | glass: the landing |
+
+`11 rise + 38` blocks. **Why it works**: a column pushes up what is in it
+at up to 0.7 a block a tick over soul sand, and drags it down at up to 0.3
+over magma (`BubbleColumnBlock.entityInside`), and its water drowns
+nothing (`LivingEntity.baseTick` spends air only where the block at the
+eye is no bubble column). **A ladder keeps the water in**: a column's
+fluid is a source, a ladder a `SimpleWaterloggedBlock`, which takes a
+source alone, and a cell becomes a source only where two sources reach it
+over a solid block (`FlowingFluid.getNewLiquid`), so each ladder, touching
+one column cell, stays dry, while a body walks through it, 3/16 thick on
+the jamb. A body walked in at `(0, 0, 1)` is lifted to the glass ceiling,
+its feet at `rise` and a fifth, where the top opening is exactly its
+height, walks out over the sill onto the landing, two cells along it, in
+at `(2, rise, 1)`, and sinks to the magma block, which burns what stands
+on it unless it sneaks (`MagmaBlock.stepOn`): so the exit is the cell
+over the magma, and `use()` says to hold sneak as you land. **Volume**:
+`clear` the two cells over each landing cell and the two before each foot
+opening. **Ports**, each facing south: `up` `(0, 0, 1)` (`UP_ENTRY`) and
+`down` `(2, rise, 1)`, `entity_in`; `top` `(0, rise, 1)` and `out`
+`(2, 0, 1)` (`DOWN_EXIT`), `entity_out`. No hand port, no net, no stroke,
+no signal. **Tiles**: step `(0, 1, 0)` (`STEP`), `rise - 2` copies of the
+eleven cells of level 2 -- both columns, their walls, the wall between
+and the jamb row -- the head everything under level 2, the tail every
+cell from level `rise` up and the landing with its clear cells; rises 3,
+4 and 5 are counts 1, 2 and 3, and no item, so no filling class.
+
+**The landing is the stub of an upper floor.** It has no rail, and the
+outer side of each top opening is open air: where the elevator stands
+alone, the landing's edges -- beside each top opening on the side away
+from the other, and along its front -- are a drop of `rise` blocks. A rail
+would shut a rider in at the top, since the landing is where the owner's
+own floor joins, so none is laid, and `describe()` and `use()` say so,
+with the drop's height. **`passage(placed, save, *, dimension=None)`**,
+as a door's: every reason the rule's walk does not hold, `[]` where it
+does, `placed` a placed circuit of the rule or its twin laid over the
+world with its volume as air. One walk by `survey.reachable` with no
+jump, a column over soul sand a way up and never a way down, from
+`DOORSTEP`, `(0, -1, 2)`, **in the box of the rule's own columns alone**
+-- across 0 to 2, out 0 to 3, up -2 to `rise + 4`, turned with the frame
+(`_ride_faults`) -- since a walk that counts a fall of up to 40 cells as
+a move comes home off any open edge: walked over open ground, the way
+home from the landing is off its edge, whatever the down shaft does. In
+it, the landing `(0, rise - 1, 2)` must be reached, else `"nobody rises
+from <doorstep> to the landing at <cell>"`, and nothing reached may be
+stranded, else `"a rider reaches <cell> and has no way back down"` --
+which, held to the rule's own columns, fires too where the world cuts
+the foot of the down shaft off from the doorstep within them, a pillar
+two high in the two cells before the wall between the shafts, though a
+rider does come down. `NBTError` for anything but a placed circuit of
+the value, and for a box reaching a chunk not generated or not finished,
+naming every one.
+
+**The twin** (`twin()`, rise 3) stands its up shaft on a magma block, its
+columns written dragging, as their floor gives them: it wakes at rest and
+nothing rises. **Scenario `ride`** (format 5, a plan with entities, the
+bench's environment): `Snapshot("rest")`, `Wake()`, `Unchanged("rest",
+name="at_rest")`; a rider of `stock.RIDER` spawned invulnerable with no
+free will in the up shaft's foot cell, counted once in its top two cells
+within `bound()` (`risen`); a second spawned in the down shaft's top
+cell, counted once in its foot cell within `bound()` (`sunk`); a wait of
+200 ticks and both counted again where they were (`stays_up`,
+`stays_down`); and `Unchanged("rest", name="water_as_it_was")`. The tag
+is composed from `stock.RIDER`, so no id is spelled in the rule.
+`bound()` is `40 + 8 rise`, a bound and never a pinned tick.
+`arithmetic()`, `{rise: (risen, sunk)}`, is what the game gave: 9 and 12,
+11 and 15, 13 and 19 at rises 3, 4 and 5, in every copy of every frame of
+the vendoring run; the rise came to `2 rise + 3` at every rise the design
+rode, 67 at 32, and no formula is claimed for the fall, 29 at 8 and 110 at
+32. **Proof**: `run` at rises 3, 4 and 5, `tiled` at 6 to 32, and
+`proof="static"` writes it too, the ride named not judged. It holds no
+dust and no piston, so each case ran one copy an execution, 10 copies of
+10 at ten interior classes, and a verdict covers every site. No block
+entity is kept.
+
+#### `WaterHarvestField`
+
+`WaterHarvestField(plant="minecraft:wheat", casing="minecraft:stone")`,
+the catalog's "wheat, carrot, potato by water": an 8 by 8 bed of ripe
+crops on a raised bed of moist farmland between glass walls two high,
+eight dispensers behind its first row each holding a water bucket, one
+floor lever and one line of dust on the casing behind them, and a row of
+hoppers past its last row into a chest. Fixed size, no tiling. `plant` is
+a farmland crop of `parts.CROPS` by its id or its word -- wheat,
+carrots, potatoes or beetroots; `SAMPLES` the first three, which the game
+ran -- and `casing` plays role `line`. Local `(across, up, out)`,
+designed facing south, the frame's origin the floor block under the
+bed's first farmland:
+
+| cells | part |
+| --- | --- |
+| `(0..7, 0, 0..7)`; `(0..7, 1, 0..7)` | farmland, `moisture=7`; `Part.crop(plant)`, ripe |
+| `(-1, 0, 3)`, `(8, 0, 3)` (`SOURCES`) | `Part.water`: what keeps the bed moist, each under a cell of the side wall |
+| `(-1, -1, 3)`, `(8, -1, 3)`; `(-2, 0, 3)`, `(9, 0, 3)` | casing under each; glass beside each |
+| `(-1, 0, z)`, `(8, 0, z)`, `z` -2 to 9 otherwise | casing: the side strips, but for the chest |
+| `(0..7, 0, -1)`, `(0..7, 0, -2)`, `(0..7, 1, -2)`, `(-1, 1, -2)` | casing: under the dispensers, under and in the line, the lever's block |
+| `(0..7, 1, -1)` | `Part.dispenser`, firing south, one `stock.WATER_BUCKET` |
+| `(0..7, 2, -1)` | glass over each dispenser |
+| `(0..7, 2, -2)`; `(-1, 2, -2)` (`LEVER`) | `Part.dust`; a floor lever |
+| `(-1, 1..2, z)`, `(8, 1..2, z)`, `z` -1 to 8 | glass: the side walls, two high |
+| `(0..7, 0, 8)`; `(8, 0, 8)` (`CHEST`) | a hopper into east; a chest, its front east |
+| `(0..7, 0, 9)`, `(-1..8, 1, 9)`; `(3, 0, 10)` (`STEP`) | glass: the south wall, one high over the hoppers; the step |
+
+273 blocks and 17 block entities in a box `(-2, -1, -2)` to `(9, 2, 10)`,
+12 by 4 by 13. **Why it works**: the lever gives the dust 15 down to 8;
+each dust powers the casing under it, and that the dispenser beside it,
+so all eight fire in one tick, 4 after the pull
+(`DispenserBlock.neighborChanged`). A water bucket fired lays a source and
+breaks what stood there with its drops, and an empty bucket fired takes a
+source back (`dispense_behavior/filled_bucket.json`, `empty_bucket.json`).
+The sources land in row 0 and run 7 cells, a cell every 5 ticks, breaking
+every crop they enter with its drops (`washed_away_by_fluids` names the
+four crops and not farmland, a hopper, a dispenser or glass) and pushing
+what dropped onto the hoppers, which stand a sixteenth over the farmland,
+so a floating item clears their rim. Nothing in the bed has two sources
+beside it but a source, so with source conversion on or off it is one
+bed; the second firing takes all eight sources in one block-tick phase,
+before any fluid tick, so none is made again, and the bed is dry 44 ticks
+later. Farmland under water stays farmland, kept moist by the two sources
+in the side strips (`FarmlandBlock.isNearWater`), each under a cell of the
+side wall, so neither stands under the sky and freezes. **The walls are
+two high, the south wall one**: a drop is thrown (`Block.popResource`, and
+`ItemEntity`'s 0.2 up and up to 0.1 across) and rises in water, so beside
+a wall one high it can come down on it -- in the design's `field1`, 22 of
+32 fields between side walls one high lost an item over a wall -- while
+the south wall, 1.1 blocks from the nearest crop, is further than a thrown
+drop travels over a wall's top, and is the way in: the step, the wall,
+down onto the hoppers, onto the bed, never a drop onto farmland, which a
+landing body tramples (`FarmlandBlock.fallOn`).
+
+**Volume**: `clear` the cell over each crop, two over each hopper and two
+over each port's stand. **Ports**: `flood`, the lever, a hand port stood
+at `FLOOD_STAND`, `(-2, -1, -2)`; `out`, the chest, a hand port stood at
+`OUT_STAND`, `(9, -1, 8)`; `DOORSTEP` `(-3, -1, -2)`. **Nets**: `flood`,
+the lever to the eight dispensers, which the static checks judge and
+reach; `catch`, the hoppers to the chest, items. **Needs**: `("light",
+cell)` for each of its 64 crops -- open sky over the bed. **Block
+entities**: eight dispensers, each one water bucket; eight hoppers at
+`TransferCooldown` 0; the chest, empty. What the chest holds, and what a
+dispenser holds, is the writer's to keep (check 9), which is why the
+example reads the dispensers before it lays over a field.
+**`passage(placed, save, *, dimension=None)`**: one walk with a jump
+allowed -- the step is a whole block up -- from `GROUND`, `(3, -1, 11)`,
+the ground south of the step, **in the step's column alone**, across 3, up
+-1 to 3, out 0 to 11: a farmland cell must be reached and the walk come
+back, else `"nobody climbs in over the step from <ground> onto the bed and
+back"`. The column, since the rule answers for its own way in: the side
+strips and the lever's block stand a whole block over open ground too, so
+a walk with a jump round the field comes in over the north-west corner's
+wall two high and drops two onto farmland, and would pass with the step
+gone. The design said "a farmland cell is reached and the walk comes
+back" and named no box; the column is the build's.
+
+**Refused as made**, with nothing read: a plant that is no text
+(`TypeError`); nether wart, by name, which stands on soul sand and not the
+bed's farmland, PistonHarvester's; anything else that is no farmland crop;
+and a casing unfit as `line`, of either bubble column tag, or blue ice,
+each an `NBTError` naming why, in ItemStream's words. A casing of role
+`line` that carries no signal -- glass, glowstone -- is made, and the
+writer's net check refuses it, the `flood` net unreached, before anything
+is written.
+
+**The twin** (`twin()`) is every dispenser holding an empty bucket
+(`stock.BUCKET`): fired with no source before it, each drops its bucket on
+the crops and lays no water, so it fails at `flooded`. No static check
+refuses it, and only the wheat field's twin is run.
+
+**Scenario `harvest`**, and for wheat `unconverted`, the same steps under
+`Plan(environment="no_conversion")`: `SetTime(6000)` and
+`AwaitClock(6000, 0)`, met at once; `Snapshot("rest")`, `Wake()`,
+`Unchanged("rest", name="at_rest")`; the lever used, row 0's source within
+10 (`flooded`), the far row's flow of level 7 within 80 (`reached`) and
+nothing lying on the bed within 800 (`carried`); the lever used, a
+`Wait(10)` and the lever used again, row 0 air within 10 (`taken`), a
+`Still` within 600 (`dry`) and the lever used a fourth time; each
+dispenser holding one water bucket, each crop cell air and each farmland
+cell at `moisture` 7; then a `Wait(3200)`, 384 items at 8 ticks each at
+most, and the chest read once -- wheat 64 wheat and 64 to 256 seeds,
+carrots 128 to 320, potatoes 128 to 320 and at most 64 poisonous potatoes
+-- every hopper empty and nothing lying in the box. **Its cases take
+turns**: a case's five executions start in one batch, and 1,360 fields
+draining in one tick are 76,160 fluid ticks a step, past the 65,536 a
+level runs (`ServerLevel.MAX_SCHEDULED_TICKS_PER_TICK`), which the driver
+reports as overdue, a harness fault -- the design's `field2`, eleven
+cases in three batches, five to a batch, came back with 8 such faults in
+five of them. A scenario that sets the clock stands alone
+in its batch (`probe_machines._alone`) and one that awaits it has its
+executions take turns (H1's `Copies.TURNS`), so the two clock steps are
+there for that alone: 15,232 fluid ticks a step. Nothing of the field
+reads the hour. A range and a clock step make each case judged on its
+assertions, its trace free on a rerun. The game gave `flooded` 4,
+`reached` 39, `taken` 4 and `dry` 44 in every copy of every frame
+(`measures()`), and `carried` 59 to 78, which is no measure. **Proof**:
+`run` on stone in wheat, carrots and potatoes; at `proof="static"` in
+another casing of role `line` that carries a signal, or in beetroots --
+whose `scenarios()` and `cases()` the game does not run -- its `flood` net
+judged and reached and the flood named not judged, as SmelterArray is
+written in a casing the game did not run. It holds dust, so it ran at all
+256 hash classes and 16 seamed residues, 2,720 copies a frame, and a
+seamed site wants a shift.
+
+#### The runs
+
+Both families on 2026-12-22, through the game lock, at 26.4.1 on the
+frozen driver, the steward's digests of the tree before and after each
+finding only the files that run writes changed:
+
+* **`--family elevators`**, 58 s whole, at a load of 2.9 to 7.8 (the
+  run's own JVMs the last of it): two launches of 28.6 s and 27.0 s, 4
+  batches each, 390 and 301 chunks, no players. 32 cases, 10 copies of
+  10 each at ten interior classes, 0 seams: `ride` at rises 3, 4 and 5
+  passing in every copy of every frame, wake 0, one trace a case,
+  `risen` 9, 11 and 13 and `sunk` 12, 15 and 19, `stays_up` and
+  `stays_down` 0, and nothing played; the twin failing at `risen` in
+  every copy; `gate 9: 32 cases contained, 0 tripped as built`. Wrote
+  `fixtures/machines/elevators.json`, 518,391 bytes: 32 verdicts over 4
+  layouts, the tiling at counts 1, 2 and 3.
+* **`--family fields --heap 24G`**, 4,408 s whole, at a load of 3.0 at
+  its start and 1.9 at its end: two launches of 2,079.7 s and 2,102.7 s under bounds of 52,467 s
+  and 52,492 s, 40 batches each -- each case alone in its batch -- and
+  105,555 and 106,382 chunks, no players. 40 cases, 2,720 copies each at
+  all 256 classes and 16 seams: wheat `harvest` and `unconverted`,
+  carrots and potatoes passing in every copy of every frame, wake 0,
+  `flooded` 4, `reached` 39, `taken` 4 and `dry` 44, the only play the
+  lever's `powered`, which `PLAYED` held already, and no `overdue` fault;
+  the twin failing at `flooded` in every copy. Wrote
+  `fixtures/machines/fields.json`, 4,688,950 bytes, most of it its eight
+  twin records' traces, ten a record (`CHANCE_GROUPS`), since a failing
+  record whose trace is chance keeps them: 32 verdicts over 4 layouts,
+  wheat's carrying both scenarios.
+
+`proven.py` came out at 1,385,896 bytes: 1,964 verdicts over 487 layouts,
+the 1,900 before them each as it was, `PLAYED` twenty-two entries,
+`CLASSES` two classes and `TILINGS` twenty-six, the elevator's new. The
+field costs every `--all` after this about 70 minutes.
+
+#### The examples
+
+**`examples/bubble_elevator.py <world> --at X Z [--y Y] [--facing F]
+[--mirrored] [--rise R] [--name N] [--write]`** lays an elevator through
+`lamp_switch.lay`: `--at` the column of the up shaft, `--y` the floor
+course its soul sand is laid in, `--rise` 3 (3 to 32, 6 to 32 at
+`tiled`), `--name` `bubble-elevator`, no casing, no doorstep and no
+`--proof`. It walks the elevator's own passage over the world with the
+plan laid on it before anything is saved (`BubbleElevator.passage`), in
+the rule's own columns, and refuses a passage that does not hold in the
+walk's words. **It refuses a session with no `--y` whose ground at `--at`
+is glass**, before anything is opened, exit 2, nothing written: once an
+elevator stands, the column reader at `--at` stands on its glass ceiling,
+and a second laid there would stand its soul sand in the glass, where the
+writer's own refusal of that cell offers `overwrite=True`, which would cut
+the first one's ceiling out. So the session says its own, "the ground at
+--at is minecraft:glass at y <n>: an elevator laid before stands here,
+perhaps, its glass ceiling the ground there; name --y, the low corner of
+the box the first session's first line printed, under a --name no session
+over it has used" (`on_a_ceiling`). The design did not name this
+refusal; the build added it. Its line after the result names, by world
+cell, both foot openings, the landing and the way home, to hold sneak on
+the way down, that the landing has no rail and its edge is a drop of
+`rise` blocks, each chunk border the writer names, the `--y` a second
+session names -- the low corner of the box -- under another `--name`, and
+then `describe()`.
+
+**`examples/water_harvest_field.py <world> --at X Z [--y Y] [--facing F]
+[--mirrored] [--crop C] [--casing ID] [--name N] [--write]`** lays a
+field: `--at` the column of the bed's first farmland, beside the lever's
+row of dispensers, `--y` the ground block under it, `--crop` `wheat`,
+`carrots` or `potatoes`, `--casing` `minecraft:stone`, any other written
+at `proof="static"` and its first line saying so, `--name`
+`water-harvest-field`, no `--proof`. It walks the field's own way in,
+over the glass step and the south wall onto the bed and back
+(`WaterHarvestField.passage`), before anything is saved. **Before
+anything is opened it reads the world where the field would stand, as it
+stands before the session, and refuses four sites in its own words**,
+the first that holds, each exit 2 and nothing written (`read_site`):
+
+* *a session with no `--y` where a field laid before stands under the
+  plan* -- farmland in any of the 64 cells under the bed, or a dispenser
+  in any of the 8 under the dispensers, so a corner trampled to dirt does
+  not hide it, every one of those 72 cells read: "a field laid before
+  stands at --at, farmland at <cell>, its farmland at y <n>; name --y
+  <n - 1>, the floor it stands on", with "a dispenser at <cell>" where a
+  dispenser is what it found, where the writer's own refusal would be of
+  cells holding water and say nothing of the floor;
+* *a site in a biome that freezes*, a crop cell or a source of the field
+  in a biome `craft.biomes.freezes` names, by the biome's name, which is
+  all that table knows: a bed left flooded there freezes, and a dispenser
+  cannot take ice back;
+* *a bed found flooded*, a crop cell holding water: "the bed is flooded,
+  <n> of its cells holding water, the first at <cell>: push the lever at
+  <cell> back and pull it once more, and the dispensers take their water
+  back; the bed is dry two seconds later; push back, then run this
+  again", since the writer's own refusal of those cells offers
+  `grade(drain=True)`, earthwork, which is wrong of a machine whose lever
+  drains it;
+* *over a dry bed, a dispenser holding anything but one water bucket*,
+  read with `Contents.read` at its chunk's DataVersion and named with
+  what it holds, since the writer keeps a dispenser as it stands, in
+  three wordings: one holding exactly one empty bucket -- the rule's own
+  twin -- "holds <it>, where the rule keeps one water bucket: its water
+  went some way but back into it; put a water bucket back in each such
+  dispenser"; one holding anything else, a dispenser stored with no block
+  entity among them, "holds <it>, where the rule keeps one water bucket;
+  leave exactly one water bucket in it"; and one whose contents do not
+  read here, "what the dispenser at <cell> holds does not read here,
+  where the rule keeps one water bucket; empty it, leave exactly one water
+  bucket in it", each ending "and run this again".
+
+Its line after the result names, by world cell, the lever and its stand,
+the dispensers, the hoppers, the chest and the step; the four throws of
+the lever -- pull, wait until nothing floats, push back, pull, push back;
+that the chest fills over about two minutes; not to jump on the bed; and
+never to leave the bed flooded, and why where it is cold: the freeze
+check is by the biome's name alone, while the game freezes by the
+temperature at the cell's height, so high in a cold biome the table does
+not name the eight sources of a bed left flooded can freeze, and **a
+block light of 10 or more in row 0's own cells** (y 65 at `--y 63`),
+named by world cell, where the sources stand and the game reads it
+(`Biome.shouldFreeze` freezes a source only at a block light under 10),
+stops it. Then each chunk border the writer names,
+the second session -- `--y` the low corner of the box and `--name`
+`water-harvest-field-again`, which replants what a harvest cut and keeps
+the chest, since a second session under the first one's name finds its
+own saved build as drift -- and `describe()`. `tests/test_group13_examples.py`
+lays each at `--at 8 8` over the 26.4.1 stone scene, the elevator at
+class 15 and the field at 13, writes each again over itself with `--y 63`
+under another name, and holds each refusal above to its words.
+
+#### In place: the floods' world
+
+`tools/bench_machine.py --make-floods DIR` (`floods_world`) makes a copy of
+`fixtures/v26_4_1/` padded with finished air chunks as the streams' world
+is (`FLOODS_PADDING`), holding a water harvest field in wheat at `run`,
+at an interior hash class -- asked of `scenario.site_class` before
+anything is written -- under open sky, and the bubble elevator of rise 3
+at `run` and of rise 8 at `tiled`, each written by `Builder.machine` at
+the default `proof=`, unturned and apart (`FLOODS_AT`); a machine written
+at another level than `FLOODS_LEVELS` names is refused naming the family
+to vendor, and so is anything `finish()` finds. The command it prints
+(`floods_command`, `floods_steps`) uses the field's lever four times, as
+`harvest` does, waiting after each what that scenario waits or allows,
+800, 10, 600 and 3,200 ticks (`field_plan`, which refuses a step after the
+lever's first use whose window is not counted from the stimulus), and
+reads its chest holding 64 wheat (`--holds-at`) and 64 to 256 seeds
+(`--holds-between`), each dispenser one water bucket, each hopper empty,
+and every crop cell air and every farmland cell at `moisture` 7
+(`--expect`). Each elevator is ridden by three options new with it, each
+judged in Python off the events and the entity reads every seeded run
+takes, the driver asked nothing new:
+
+* **`--then spawn X Y Z TYPE [NBT] [no-free-will]`**: one entity of `TYPE`
+  made from `NBT` at the floor center of the cell, which lies in a
+  `--box`, with no free will where `no-free-will` is said, through
+  protocol 1's `spawn_abs`, which takes `free_will` (`spawn_step`), as a
+  scenario's `Spawn` makes one;
+* **`--then discard TYPE X0 Y0 Z0 X1 Y1 Z1`**: every entity of `TYPE`
+  whose box meets the box, which lies inside one `--box`, taken out of the
+  level through `discard_abs` (`discard_step`);
+* **`--entity-in NAME TYPE X0 Y0 Z0 X1 Y1 Z1`**: the read `NAME` holds
+  exactly one entity of `TYPE` whose `Pos` lies in the box, wherever in
+  it -- a rider resting somewhere in two cells; it goes with `--seeded`
+  alone, and without it is a parser error.
+
+A spawn that made other than its one entity of its type, or one with
+another free will than it was asked with, and a discard that took none of
+its type away, are faults, and so is each that left no event, unless the
+driver stopped on an error first, which says why. An entity spawned and
+taken away between the first read and the last stands in neither, which
+is what lets the standing rule -- every stored entity in its own cell at
+`first` and `last`, and none extra -- hold over a run that rides one. A
+spawn at a cell in no box, a discard over a box inside no one `--box` and
+an `--entity-in` over a box inside no one box its read takes are refused
+before anything is seeded. Each elevator's rider, of `stock.RIDER`, is
+spawned with no free will at the foot of its up shaft, read its rule's
+`bound()` on resting under the ceiling, taken away, and a second spawned
+at the top of its down shaft, read on the magma block and taken away;
+the lift of rise 8 stands where no record holds it, so its two reads are
+what hold its rule's bound in the game. `--same-blocks` holds each
+elevator's box at `first` and `last`. Its `--vendor` is
+`fixtures/machines/seeded/floods.json`, written by that command on
+2026-12-22 over a world made in 0.54 s, the field at hash class 12 and
+the elevators at any site alike: one launch through the game lock, the
+server 5.4 s and 5.99 s for the whole command, 3 boxes over the one region
+file it seeded, 25 steps after no puts and a wait of 20 ticks, its 17
+`--holds-at`, 1 `--holds-between`, 128 `--expect`, 4 `--entity-in` and 2
+`--same-blocks` holding -- the chest 64 wheat and 172 seeds -- 84,092
+bytes, 40 events and 21 snapshots, `first`, `field_harvested`,
+`lift3_risen`, `lift3_sunk`, `lift8_risen`, `lift8_sunk` and `last` over
+the 3 boxes. `tests/test_group13_seeded.py` holds the three options, their
+faults, the world and its command with no game, and
+`tests/test_group13_runs.py`'s `SeededFloodsTests` judges the vendored
+file again, each box at every read `first`'s but for the field's 64 crop
+cells, which are air.
+
 ## `heaton_voxel.craft.contents` — items, and what a block or an entity holds
 
 ```python
@@ -14559,6 +15086,30 @@ jumps from a ladder, so that is as far as it reaches. A rung is a cell like a
 floor's, the block under your feet, which may be air, so `walk.footing(y)`
 counts the rungs of that level and a floor is asked after with
 `walk.missing(columns, y)`. `StepSpace.climbable(x, y, z)` says which cells hold.
+
+**A bubble column over soul sand is a way up, and never a way down**
+(since the later track's thirteenth group). `step_kind` reads water and a
+bubble column as `air`, which once let a walker fall through a column that
+pushes as it falls through one that drags. `StepSpace.rises(x, y, z)` says
+which cells push: a `minecraft:bubble_column` with `drag=false` (an
+omitted `drag` the game's default, `true`). A rising cell under a rising
+cell is a footing, as the cell under a rung is (`stand_top`); a walker
+whose feet are in a rising cell under another is carried a row up, never a
+jump, **whatever it stands on** -- the soul sand at a shaft's foot as much
+as the column -- as a rung is held by the cell at the feet and never the
+block stood on; it has no row down, since nothing sinks there
+(`BubbleColumnBlock.entityInside`); and a step into the top of an up shaft
+is caught at your own height or below, as a rung is, and steps back out.
+A column that drags is a fall onto its floor, which is what it does to a
+body. A rising footing takes the sideways moves any footing has, so a walk
+credits a way out of an opening half way up a shaft, which a body passes
+in a tick or two; no rule here has one. The walk's fall scan is 40 cells,
+so a shaft walked whole is at most 32 high, `BubbleElevator.MOST`. And
+**a walk that counts a fall comes home off any open edge**: a fall of up
+to 40 cells is a move, so a walk over open ground from a landing with no
+rail finds its way home off the edge whatever the shaft does. A passage
+that means its own way down is walked in its own box, as
+`BubbleElevator.passage` walks the rule's three columns.
 
 **The round trip is not optional.** Getting somewhere and getting home are
 two questions, and the move relation is not symmetric: a slab overhanging

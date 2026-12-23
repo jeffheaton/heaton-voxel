@@ -955,8 +955,8 @@ class EarlierTests(unittest.TestCase):
     def test_the_thirty_five_families_before_stand_as_they_were(self):
         """The thirty-five families named before the group are the
         committed families but the group's two, the later track's group
-        11's three and its group 12's two, each fixture there and naming
-        26.4; their verdicts are the 1,636 over 446 the table held
+        11's three, its group 12's two and its group 13's two, each fixture
+        there and naming 26.4; their verdicts are the 1,636 over 446 the table held
         after group 9, each group's families adding what its own pins count,
         no layout of theirs pinned by a family of the group; and each of
         their verdicts is one its own family's fixture still records."""
@@ -964,7 +964,8 @@ class EarlierTests(unittest.TestCase):
         self.assertEqual(len(before), 35)
         self.assertEqual(before, set(probe_tests.FAMILIES) - set(FAMILIES)
                          - set(probe_tests.GROUP11_FAMILIES)
-                         - set(probe_tests.GROUP12_FAMILIES))
+                         - set(probe_tests.GROUP12_FAMILIES)
+                         - set(probe_tests.GROUP13_FAMILIES))
         families = probe_tests.shipped_families()
         self.assertLessEqual(set(probe_tests.FAMILIES), set(families))
         counted: dict = {}

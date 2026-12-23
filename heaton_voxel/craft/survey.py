@@ -1033,7 +1033,8 @@ class StepSpace:
     a rollback.
     """
 
-    __slots__ = ("save", "overlay", "dimension", "_cache", "_doors", "_holds")
+    __slots__ = ("save", "overlay", "dimension", "_cache", "_doors", "_holds",
+                 "_rises")
 
     def __init__(self, save, *, overlay=None, dimension: str | None = None):
         self.save = save
@@ -1042,6 +1043,7 @@ class StepSpace:
         self._cache: dict[tuple[int, int, int], str] = {}
         self._doors: dict[tuple, bool] = {}
         self._holds: set[tuple[int, int, int]] = set()
+        self._rises: set[tuple[int, int, int]] = set()
 
     def block(self, x: int, y: int, z: int):
         """The block at one cell, the plan's if it has one."""
@@ -1081,14 +1083,18 @@ class StepSpace:
         if key in self.overlay:
             state = self.overlay[key]
             name = state.name
-            out = step_kind(name, state.properties)
+            properties = state.properties
+            out = step_kind(name, properties)
         else:
             block = self.save.get_block(x, y, z, dimension=self.dimension)
             name = None if block is None else block.name
-            out = ("air" if block is None
-                   else step_kind(name, dict(block.properties)))
+            properties = {} if block is None else dict(block.properties)
+            out = "air" if block is None else step_kind(name, properties)
         if name is not None and _bare(name) in _CLIMBABLE:
             self._holds.add(key)
+        if (name is not None and _bare(name) == "bubble_column"
+                and properties.get("drag", "true") == "false"):
+            self._rises.add(key)
         self._cache[key] = out
         return out
 
@@ -1098,6 +1104,24 @@ class StepSpace:
         self.kind(x, y, z)
         return (x, y, z) in self._holds
 
+    def rises(self, x: int, y: int, z: int) -> bool:
+        """Whether this cell is a bubble column that pushes up: a
+        ``minecraft:bubble_column`` with ``drag=false``, over soul sand.
+
+        A body in one goes up and nothing sinks there
+        (``BubbleColumnBlock.entityInside``), and its water drowns nothing
+        (``LivingEntity.baseTick``). A column that drags, over magma, is
+        not one: it stays a fall onto its floor, which is what it does to
+        a body. An omitted ``drag`` is the game's default, ``true``.
+        """
+        self.kind(x, y, z)
+        return (x, y, z) in self._rises
+
+    def _lifted(self, x: int, y: int, z: int) -> bool:
+        """A rising cell under a rising cell: a footing, as the cell under a
+        rung is."""
+        return self.rises(x, y, z) and self.rises(x, y + 1, z)
+
     def stand_top(self, x: int, y: int, z: int) -> float | None:
         """The height you stand at having landed on the block in cell ``y``,
         or ``None`` if you cannot stand there at all.
@@ -1106,12 +1130,15 @@ class StepSpace:
         half high, so nothing beside it at the same level can climb onto
         it, and treating it as a step is how a walk check lets you jump out
         of a pen. A rung is somewhere you hold, whatever stands under it:
-        cell ``y`` may be air where ``y + 1`` is a ladder.
+        cell ``y`` may be air where ``y + 1`` is a ladder. A bubble column
+        that pushes up is somewhere you are carried: cell ``y`` rising
+        under a cell ``y + 1`` that rises is a footing too (:meth:`rises`).
         """
         if self.kind(x, y + 1, z) != "air" or self.kind(x, y + 2, z) != "air":
             return None                      # no room for a body above it
         if (self.kind(x, y, z) in ("air", "tall")
-                and not self.climbable(x, y + 1, z)):
+                and not self.climbable(x, y + 1, z)
+                and not self._lifted(x, y, z)):
             return None
         return y + 1.0
 
@@ -1134,6 +1161,17 @@ class StepSpace:
         from a ladder, so that is as far as it reaches. A step into a
         ladder's column catches the rung at your own height or below rather
         than falling to its foot.
+
+        A body whose feet are in a bubble column that pushes up, under
+        another cell of it, is carried a row up, never a jump, whatever it
+        stands on -- the soul sand at a shaft's foot as much as the column
+        -- as a rung is held by the cell at the feet and never the block
+        stood on; and it has no row down, since nothing sinks there. A
+        rising footing takes the sideways moves any footing has, so a walk
+        credits a way out of an opening half way up a shaft, which a body
+        passes in a tick or two. A step into the top of an up shaft is
+        caught at your own height or below, as a rung is, and steps back
+        out. A column that drags is a fall onto its floor.
         """
         (x0, y0, z0), (x1, y1, z1) = box
         cx, cy, cz = cell
@@ -1148,6 +1186,10 @@ class StepSpace:
             if (y0 <= cy - 1 and self.climbable(cx, cy, cz)
                     and self.stand_top(cx, cy - 1, cz) is not None):
                 yield (cx, cy - 1, cz), False
+        if (cy + 1 <= y1 and self.rises(cx, cy + 1, cz)
+                and self.rises(cx, cy + 2, cz)
+                and self.stand_top(cx, cy + 1, cz) is not None):
+            yield (cx, cy + 1, cz), False    # carried up a bubble column
         feet = here + 1.0 if held and self.kind(cx, cy + 3, cz) == "air" else here
         for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1)):
             nx, nz = cx + dx, cz + dz
@@ -1155,7 +1197,8 @@ class StepSpace:
                 if not (x0 <= nx <= x1 and y0 <= ny <= y1 and z0 <= nz <= z1):
                     continue
                 if (self.kind(nx, ny, nz) == "air"
-                        and (ny > cy or not self.climbable(nx, ny + 1, nz))):
+                        and (ny > cy or not (self.climbable(nx, ny + 1, nz)
+                                             or self._lifted(nx, ny, nz)))):
                     continue
                 if self.stand_top(nx, ny, nz) is None:
                     break                    # solid but no head room: blocked
@@ -1273,7 +1316,8 @@ def reachable(space, start, corner1, corner2, *, overlay=None,
     on one is a cell too, the block under its feet, which may be air, so
     :meth:`ReachMap.footing` counts the rungs of the level it is asked
     about; to ask after a floor, ask :meth:`ReachMap.missing` for its
-    columns.
+    columns. A bubble column over soul sand is a way up too, and never a
+    way down (:meth:`StepSpace.rises`); one over magma is a fall.
     """
     if not isinstance(space, StepSpace):
         space = StepSpace(space, overlay=overlay, dimension=dimension)

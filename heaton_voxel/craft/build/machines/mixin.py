@@ -108,6 +108,7 @@ from .circuit import (_PLACEHOLDER, HAND, Circuit, _holds_frame, _meets_frame,
 from .parts import _CAPTURES_RUN as _PARTS_CAPTURES_RUN, _cell, _flag
 from .proof import (PROOF_LEVELS, proof_of, proof_subject, refuse_proof,
                     unit_fillings)
+from .stock import WATER_BUCKET
 from .standing import _NEAR as _WITHIN_TWO
 from .standing import (_FRAMES, _TRAVELS, _TRIP_WORDS, _as_ruled, _at,
                        _beings, _called, _conserved, _crops, _delivery_sinks,
@@ -375,6 +376,36 @@ _WATER_BORDER_ASPECT = ("it crosses the chunk border {axis}={at} in its "
                         "not tick entities, so a ride across it is not "
                         "judged")
 
+#: What a machine result names in :data:`_RIDE_ASPECT`'s place where the
+#: ride is a body's, not an item's -- a circuit holding a stream or a bubble
+#: column with an ``entity_in`` port and no items net, as BubbleElevator is
+#: -- below ``run``, ``equivalent`` and ``tiled`` and never a fault.
+_BODY_RIDE_ASPECT = ("the ride: what its water carries from one opening to "
+                     "the other, and when -- nothing here follows a body in "
+                     "water, and the proof line says the game has not run "
+                     "this layout")
+
+#: What a machine result names in :data:`_WATER_BORDER_ASPECT`'s place for
+#: the same circuits, once a border, opened as it is so that
+#: ``examples/lamp_switch.crossings`` reads it: what rides stops where a
+#: chunk does not tick entities, and a player's own chunks tick.
+_BODY_BORDER_ASPECT = ("it crosses the chunk border {axis}={at} in its "
+                       "water: the game's test server force-loads chunks, "
+                       "and what rides it stops where a chunk nobody is "
+                       "near does not tick entities -- a player's own "
+                       "chunks tick -- so a ride across it by anything else "
+                       "is not judged")
+
+#: What a machine result names, once, for a circuit whose dispenser holds
+#: a water bucket (``stock.WATER_BUCKET``), below ``run``, ``equivalent``
+#: and ``tiled`` and never a fault: a dispenser fired lays a source that
+#: runs and breaks what it enters, and fired again takes it back
+#: (``dispense_behavior/filled_bucket.json``, ``empty_bucket.json``, 26.4),
+#: and the static checks fire none.
+_FLOOD_ASPECT = ("the flood: where the water its dispensers lay runs, what "
+                 "it breaks and carries, and that they take it back -- "
+                 "nothing here fires a dispenser")
+
 #: The part kinds whose water :meth:`MachineMixin.machine`'s check 11 asks
 #: ``survey.settled`` of: a stream the game settled and a bubble column.
 _SETTLED_KINDS = ("stream", "bubbles")
@@ -492,6 +523,40 @@ def _sky_need(need) -> bool:
             and need[0] == "sky")
 
 
+def _light_need(need) -> bool:
+    """Whether ``need``, an entry of ``Circuit.needs`` or ``world_needs``,
+    is the light a farmland crop asks at its own cell, ``("light", cell)``,
+    which the writer judges by open sky over it (:func:`_light_faults`) --
+    a kind of its own, so nothing said of a daylight detector or a clock is
+    said of it."""
+    return (isinstance(need, tuple) and len(need) == 2
+            and need[0] == "light")
+
+
+def _over_column(view, cell):
+    """The first thing in the way of open sky over ``cell``, read over
+    ``view`` -- the world with the plan laid, or as it stands -- from the
+    cell over it up to the world's top (``view.y_range``): None where every
+    cell is empty (``_empty``); ``("top", why)`` where the world's top over
+    it cannot be read; ``("unread", over, why)`` for the first cell that
+    cannot be read; ``("stands", over, state)`` for the first that is not
+    empty, the machine's own blocks among them. The one column scan the
+    sky over a daylight detector and the light over a farmland crop are
+    judged by (:func:`_sky_faults`, :func:`_light_faults`)."""
+    heights = view.y_range(cell)
+    if heights is None:
+        return ("top", view.y_range_why(cell))
+    x, y, z = cell
+    for above in range(y + 1, heights[1] + 1):
+        over = (x, above, z)
+        state = view.state(over)
+        if state is None:
+            return ("unread", over, view.why(over))
+        if not _empty(state):
+            return ("stands", over, state)
+    return None
+
+
 def _sky_faults(view, needs, dimension: str) -> list:
     """What the sky over each daylight detector of a machine lacks: one
     fault a need of ``needs`` (``world_needs()``, ``("sky", world cell)``
@@ -502,9 +567,9 @@ def _sky_faults(view, needs, dimension: str) -> list:
     (:data:`_SKY_DIMENSION`). In the overworld, the first cell
     over the detector, up to the world's top (``view.y_range``), that is
     not empty (``_empty``) -- the machine's own blocks among them -- or
-    that cannot be read. Stricter than the game, whose sky light passes
-    glass, and comes through leaves and water dimmed, by rules nothing
-    here follows; the fault says so."""
+    that cannot be read (:func:`_over_column`). Stricter than the game,
+    whose sky light passes glass, and comes through leaves and water
+    dimmed, by rules nothing here follows; the fault says so."""
     faults = []
     for need in needs:
         if not _sky_need(need):
@@ -518,30 +583,79 @@ def _sky_faults(view, needs, dimension: str) -> list:
                 f"time to say, and no dimension type but {_SKY_DIMENSION}'s "
                 f"is read here -- stricter than the game")
             continue
-        heights = view.y_range(cell)
-        if heights is None:
+        found = _over_column(view, cell)
+        if found is None:
+            continue
+        if found[0] == "top":
             faults.append(f"the daylight detector at {cell} needs the sky "
                           f"over it, and the world's top over it cannot be "
-                          f"read: {view.y_range_why(cell)}")
+                          f"read: {found[1]}")
+        elif found[0] == "unread":
+            faults.append(f"the daylight detector at {cell} needs the "
+                          f"sky over it, and nothing could be read at "
+                          f"{found[1]}: {found[2]}")
+        else:
+            faults.append(
+                f"the daylight detector at {cell} needs open sky over "
+                f"it, and {found[2]} stands over it at {found[1]}: every "
+                f"cell over a detector to the world's top must be empty -- "
+                f"stricter than the game, whose sky light passes glass "
+                f"and comes through leaves and water dimmed, which "
+                f"nothing here follows")
+    return faults
+
+
+#: How a fault of :func:`_light_faults` opens: what a farmland crop asks,
+#: by the game's own rule (``CropBlock.canSurvive``, ``hasSufficientLight``,
+#: ``getRawBrightness(pos, 0)`` against 8, javap 26.4), and how the writer
+#: gives it.
+_LIGHT_NEED = ("the crop at {cell} needs light, raw brightness 8 at its own "
+               "cell (CropBlock.canSurvive), which this writer gives it only "
+               "by open sky")
+
+
+def _light_faults(view, needs, dimension: str) -> list:
+    """What the light at each farmland crop of a machine lacks: one fault a
+    need of ``needs`` (``world_needs()``, ``("light", world cell)`` pairs;
+    any other need is passed over) that ``view`` -- the world with the plan
+    laid, or as it stands -- does not give it, by the column scan a
+    detector's sky is judged by (:func:`_over_column`): every cell over the
+    crop to the world's top empty, in the overworld. Open sky is raw
+    brightness 15 at every hour and in rain, since the game takes nothing
+    off a crop's raw brightness for the hour, so nothing about it is left
+    to the sky or the clock, and a light need is never a not-judged line
+    or a clock. Stricter than the game, which keeps a crop under glass, and
+    one a lamp lights to 8, which no rule here lays; the fault says so. In
+    any dimension but the overworld every need is a fault, since no light
+    of another dimension is read here."""
+    faults = []
+    for need in needs:
+        if not _light_need(need):
             continue
-        x, y, z = cell
-        for above in range(y + 1, heights[1] + 1):
-            over = (x, above, z)
-            state = view.state(over)
-            if state is None:
-                faults.append(f"the daylight detector at {cell} needs the "
-                              f"sky over it, and nothing could be read at "
-                              f"{over}: {view.why(over)}")
-                break
-            if not _empty(state):
-                faults.append(
-                    f"the daylight detector at {cell} needs open sky over "
-                    f"it, and {state} stands over it at {over}: every cell "
-                    f"over a detector to the world's top must be empty -- "
-                    f"stricter than the game, whose sky light passes glass "
-                    f"and comes through leaves and water dimmed, which "
-                    f"nothing here follows")
-                break
+        cell = need[1]
+        opening = _LIGHT_NEED.format(cell=cell)
+        if dimension != _SKY_DIMENSION:
+            faults.append(
+                f"{opening}, and it would stand in {dimension}, a dimension "
+                f"no light of which is read here: no dimension but "
+                f"{_SKY_DIMENSION} is -- stricter than the game")
+            continue
+        found = _over_column(view, cell)
+        if found is None:
+            continue
+        if found[0] == "top":
+            faults.append(f"{opening}, and the world's top over it cannot "
+                          f"be read: {found[1]}")
+        elif found[0] == "unread":
+            faults.append(f"{opening}, and nothing could be read at "
+                          f"{found[1]}: {found[2]}")
+        else:
+            faults.append(
+                f"{opening}, and {found[2]} stands over it at {found[1]}: "
+                f"every cell over the crop to the world's top must be "
+                f"empty -- stricter than the game, which keeps a crop under "
+                f"glass, and one a lamp lights to 8, which this rule does "
+                f"not lay")
     return faults
 
 
@@ -1700,7 +1814,10 @@ class MachineMixin:
            judged -- and every cell over the detector to the world's top
            empty with the plan laid, its own blocks among them, one fault a
            detector naming the first block over it, stricter than the
-           game, which lets sky light through glass; and the fall under
+           game, which lets sky light through glass; the light each
+           farmland crop asks (``("light", cell)``, :func:`_light_faults`),
+           by the same column scan, in the crop's own words, with no
+           not-judged line and no clock made of it; and the fall under
            each charge a flight spends (``("fall", cell)`` among
            ``placed.world_needs()``, :func:`_fall_faults`), rule S: in the
            nine columns round the cell the 9 cells under its level empty
@@ -2098,6 +2215,20 @@ class MachineMixin:
                 raise Refused(f"{what} cannot be written where it stands: "
                               f"{_first(faults)}. Nothing was written",
                               faults=faults)
+        # The light each farmland crop asks, by open sky over it, read as
+        # the sky over a detector is: no not-judged line and no clock.
+        lit = tuple(need for need in placed.world_needs()
+                    if _light_need(need))
+        if lit:
+            laid = {**{cell: _AIR for cell in volume}, **cells}
+            dim_name = self.save.dimension(self.dimension).name
+            faults = _light_faults(
+                PlanView.over(self.save, overlay=laid,
+                              dimension=self.dimension), lit, dim_name)
+            if faults:
+                raise Refused(f"{what} cannot be written where it stands: "
+                              f"{_first(faults)}. Nothing was written",
+                              faults=faults)
         # The fall under each charge a flight spends, rule S, with the plan
         # laid as the sky is read.
         falls = tuple(need for need in placed.world_needs()
@@ -2379,6 +2510,7 @@ class MachineMixin:
         unjudged += clocked
         unjudged += _track_aspects(placed)
         unjudged += _water_aspects(placed, found)
+        unjudged += _flood_aspects(placed, found)
         return MachineResult(
             label, placed, written=len(occupied.written),
             already=len(occupied.already), cleared=len(occupied.cleared),
@@ -2443,9 +2575,10 @@ class MachineMixin:
         whose rails are written -- a piston's arm or a
         moving piston -- no part writes either, and a machine is written at
         rest, its pistons retracted, so this is a guard -- and what it needs
-        of where it stands, but the sky over a daylight detector and the
-        fall under a charge a flight spends, which check 5 judges
-        (:func:`_sky_faults`, :func:`_fall_faults`). A piston is written, and its
+        of where it stands, but the sky over a daylight detector, the light
+        a farmland crop asks and the fall under a charge a flight spends,
+        which check 5 judges (:func:`_sky_faults`, :func:`_light_faults`,
+        :func:`_fall_faults`). A piston is written, and its
         strokes judged at
         check 13. A block that keeps a block entity is
         written with it -- every one a circuit holds carries its part's
@@ -2495,11 +2628,13 @@ class MachineMixin:
             faults.append(f"it holds a moving piston -- {_where(moving)} -- "
                           f"a travel in progress, and a machine is written at "
                           f"rest, its pistons retracted")
-        # The sky over a daylight detector (_sky_faults) and the fall under
-        # a charge a flight spends (_fall_faults, rule S) are judged at
-        # check 5, with the chunks read; any other need is not judged yet.
+        # The sky over a daylight detector (_sky_faults), the light a
+        # farmland crop asks (_light_faults) and the fall under a charge a
+        # flight spends (_fall_faults, rule S) are judged at check 5, with
+        # the chunks read; any other need is not judged yet.
         needs = tuple(need for need in placed.needs
-                      if not _sky_need(need) and not _fall_need(need))
+                      if not _sky_need(need) and not _light_need(need)
+                      and not _fall_need(need))
         if needs:
             faults.append(f"it needs {', '.join(str(need) for need in needs)} "
                           f"where it stands, which nothing here judges yet")
@@ -3496,10 +3631,11 @@ class MachineMixin:
         the world's hung
         beside the claim meeting it, the game dropping whichever fails first
         (:func:`_crowded`), and no world border whose collision meets it
-        (:meth:`_border_met`); the sky over each daylight detector and the
-        fall under each charge a flight spends, and fire and lava within
-        reach of every cell a charge stands in, as :meth:`machine`'s check
-        5 asks them (:func:`_sky_faults`, :func:`_fall_faults`,
+        (:meth:`_border_met`); the sky over each daylight detector, the
+        light each farmland crop asks and the fall under each charge a
+        flight spends, and fire and lava within reach of every cell a
+        charge stands in, as :meth:`machine`'s check 5 asks them
+        (:func:`_sky_faults`, :func:`_light_faults`, :func:`_fall_faults`,
         :func:`_burn_faults`); no entity
         standing in its claim that its rule does not hold; its signals by
         ``standing.signal_check`` with the cells the write excused (the
@@ -3655,6 +3791,9 @@ class MachineMixin:
         needs = placed.world_needs()
         if any(_sky_need(need) for need in needs):
             faults += _sky_faults(
+                view, needs, self.save.dimension(self.dimension).name)
+        if any(_light_need(need) for need in needs):
+            faults += _light_faults(
                 view, needs, self.save.dimension(self.dimension).name)
         faults += _fall_faults(view, needs)
         faults += _burn_faults(view, _charge_cells(placed))
@@ -4274,18 +4413,44 @@ def _water_aspects(placed, found) -> list:
     items net starts from, where the ride ends whether or not that cell
     holds water (a bubble lift's is a dry cell over its hopper) -- once a
     border and in order, ``x`` before ``z`` (:data:`_WATER_BORDER_ASPECT`).
-    Empty for any other circuit. Reads only the circuit."""
+    Where the ride is a body's -- an ``entity_in`` port and no items net
+    -- both say what rides instead of an item (:data:`_BODY_RIDE_ASPECT`,
+    :data:`_BODY_BORDER_ASPECT`). Empty for any other circuit. Reads only
+    the circuit."""
     if not any(part.kind in _SETTLED_KINDS for part in placed.parts):
         return []
-    said = [] if found.level in _TRUSTED else [_RIDE_ASPECT]
+    body = (any(port.kind == "entity_in"
+                for port in placed.ports.values())
+            and not any(net.kind == "items" for net in placed.nets))
+    ride_words = _BODY_RIDE_ASPECT if body else _RIDE_ASPECT
+    border_words = _BODY_BORDER_ASPECT if body else _WATER_BORDER_ASPECT
+    said = [] if found.level in _TRUSTED else [ride_words]
     ride = [placed.world_cell(part.at) for part in placed.parts
             if part.kind in _WATER_KINDS]
     hoppers = {part.at for part in placed.parts if part.kind == "hopper"}
     ride += [placed.world_cell((x, y + 1, z)) for net in placed.nets
              if net.kind == "items" for x, y, z in net.sources
              if (x, y, z) in hoppers]
-    return said + [_WATER_BORDER_ASPECT.format(axis=axis, at=at)
+    return said + [border_words.format(axis=axis, at=at)
                    for axis, at in _chunk_borders(ride)]
+
+
+def _flood_aspects(placed, found) -> list:
+    """What :meth:`MachineMixin.machine` names as not judged of the water
+    the placed circuit's dispensers lay, never a fault: the flood
+    (:data:`_FLOOD_ASPECT`), once, for a circuit with a dispenser holding
+    a water bucket, below ``run``, ``equivalent`` and ``tiled`` --
+    ``found`` is the :class:`~.proof.Proof` it was written at -- where the
+    game has run the layout and its scenario's flood is the proof. Empty
+    for any other circuit. Reads only the circuit."""
+    if found.level in _TRUSTED:
+        return []
+    for part in placed.parts:
+        if (part.kind == "dispenser" and part.contents is not None
+                and any(stack.item == WATER_BUCKET
+                        for _, stack in part.contents.items)):
+            return [_FLOOD_ASPECT]
+    return []
 
 
 def _track_aspects(placed) -> list:
