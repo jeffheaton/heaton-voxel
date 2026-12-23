@@ -126,6 +126,29 @@ NAMES_ITEMS = {
     # The generated verdict table, which prints what the game's verdicts
     # say, a stack a container held among it.
     "heaton_voxel/craft/build/machines/proven.py": frozenset(item_registry.KINDS),
+    # The lower tier's block details: the sign block entities a sign or a
+    # hanging sign holds.
+    "heaton_voxel/world/block_details.py": frozenset({"block_entity"}),
+    # Its block extras: the items a decorated pot, a jukebox and a lectern
+    # hold (a brick, the music discs, the books) and the bee a beehive's
+    # occupant is.
+    "heaton_voxel/world/block_extras.py": frozenset({"item", "entity"}),
+    # Nested inventories: the bundle's contents component.
+    "heaton_voxel/world/nested.py": frozenset({"component"}),
+    # The player's inventory: the stack size component it reads a stack by.
+    "heaton_voxel/world/inventory.py": frozenset({"component"}),
+    # A mob's inventory: the saddle a mount wears.
+    "heaton_voxel/world/entity_inventory.py": frozenset({"item"}),
+}
+
+#: Ids of the game's other registries that no game the item registry was
+#: read at holds, named where the library reads or writes a save that old,
+#: each with the files allowed it and why. Like :data:`READS_OLD_NAMES`,
+#: but for an entity type the game retired: anywhere else it is a fault.
+OLD_IDS = {
+    # The one entity id every chest boat had before BoatSplitFix (DataVersion
+    # 4067), which a save that old still holds.
+    "minecraft:chest_boat": {"heaton_voxel/world/nested.py"},
 }
 
 #: Ids the generated verdict table prints that are no block and no id of
@@ -207,7 +230,7 @@ class BlockIdTests(unittest.TestCase):
         for name, where in sorted(self.named.items()):
             if not self._needs_allowance(name):
                 continue
-            old = READS_OLD_NAMES.get(name, set())
+            old = READS_OLD_NAMES.get(name, set()) | OLD_IDS.get(name, set())
             kinds = _kinds(name)
             for path, line in sorted(where.items()):
                 if path in old or kinds & NAMES_ITEMS.get(path, frozenset()):
@@ -331,6 +354,17 @@ class BlockIdTests(unittest.TestCase):
     def test_every_other_id_listed_is_still_named(self):
         stale = sorted(name for name in OTHER_IDS if name not in self.named)
         self.assertEqual(stale, [], "an exception that excuses nothing is stale")
+
+    def test_a_retired_id_is_one_no_game_read_holds_and_is_still_named(self):
+        """Each of :data:`OLD_IDS` is no block and no id of any game the
+        item registry was read at -- once one is, its own allowance takes
+        over -- and is named in exactly the files listed for it."""
+        for name, paths in sorted(OLD_IDS.items()):
+            with self.subTest(name=name):
+                self.assertNotIn(name, self.blocks)
+                self.assertEqual(_kinds(name), frozenset())
+                self.assertEqual(set(self.named.get(name, {})), paths,
+                                 "an allowance names where the id is named")
 
 
 if __name__ == "__main__":
