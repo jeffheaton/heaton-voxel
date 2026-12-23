@@ -44,8 +44,9 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from typing import Any, Iterator, Mapping
+from typing import Any, Iterator, Mapping, NamedTuple
 
+from . import compatibility
 from .block_defaults import BLOCK_DEFAULTS, default_properties
 from .heightmap_blocks import FLUIDS, LEAVES, NOT_IN_HEIGHTMAP
 from .legacy_biomes import LEGACY_BIOMES
@@ -79,6 +80,7 @@ __all__ = [
     "AIR_BLOCKS",
     "BlockState",
     "Blocks",
+    "ChunkMetadata",
     "ReadOnlyChunk",
     "Section",
     "PalettedContainer",
@@ -95,7 +97,7 @@ __all__ = [
 # 21w39a (1.18), where sections moved out of the "Level" compound to the chunk
 # root and the world grew its current height range. Everything here that
 # writes assumes that layout.
-MIN_DATA_VERSION = 2825
+MIN_DATA_VERSION = compatibility.MIN_TERRAIN_VERSION
 
 # Minecraft 1.13 (1519) through 1.17.1 (2730): the formats of palettes and
 # ``Level``, read but never written. Chunks between this range and 1.18 were
@@ -176,7 +178,7 @@ def _unpack_run_on(longs, count: int, bits: int) -> list[int]:
 # Chunks at or past this are written in that form; older ones keep the form
 # they were read in, so a world half-visited since an update stays readable
 # by the game in both halves.
-MODERN_STATE_DATA_VERSION = 5006
+MODERN_STATE_DATA_VERSION = compatibility.MODERN_STATE_VERSION
 
 # 26.4, whose MoveNoiseBiomesFix targets schema 5116: from here a section's
 # ``biomes`` hold one entry a block, 4096 of them in the order its blocks
@@ -187,7 +189,7 @@ MODERN_STATE_DATA_VERSION = 5006
 # renamed the chunk's ``Status`` to ``status``. Decided per chunk by its
 # DataVersion, as the state codec is: a world played across the update holds
 # both kinds of chunk side by side.
-BLOCK_BIOMES_DATA_VERSION = 5116
+BLOCK_BIOMES_DATA_VERSION = compatibility.BLOCK_BIOMES_VERSION
 
 # The statuses a 26.4 chunk has no biomes a block at, the ones before the
 # game's biomes step: MoveNoiseBiomesFix's STATUSES_WITHOUT_BIOMES (javap,
@@ -210,10 +212,8 @@ _BIOMELESS_STATUSES = frozenset(
 #: 26.4's order. ``create_chunks`` stamps a world's new chunks with the
 #: newest of them not newer than the world: its own where it is one of
 #: them, and otherwise one the game upgrades on load as it upgrades every
-#: older chunk -- 26.4.1's for a world newer than 26.4.1. A world older
-#: than the first is refused, since its chunks may carry fields these do
-#: not.
-EMPTY_CHUNK_DATA_VERSIONS = (4903, 5023, 5136, 5141)
+#: older chunk. Creation requires a version in the tested range.
+EMPTY_CHUNK_DATA_VERSIONS = tuple(v for _, v in compatibility.TESTED_RELEASES)
 EMPTY_CHUNK_MIN_DATA_VERSION = EMPTY_CHUNK_DATA_VERSIONS[0]
 EMPTY_CHUNK_MAX_DATA_VERSION = EMPTY_CHUNK_DATA_VERSIONS[-1]
 
@@ -239,7 +239,8 @@ _SIGN_BIT = 0x8000000000000000
 class ReadOnlyChunk(NBTError):
     """A write to a chunk this library reads but never writes: one saved by
     Minecraft 1.13 to 1.17 (:data:`LEGACY_MIN_DATA_VERSION` ..
-    :data:`LEGACY_MAX_DATA_VERSION`) -- or to the one part of a current
+    :data:`LEGACY_MAX_DATA_VERSION`), one newer than the tested limit, or
+    one in a read-only world. Also raised for the one part of a current
     chunk it reads and never writes, a section's ``noise_biomes``
     (:attr:`Section.noise_biomes`). An :class:`NBTError`, so every writer
     that already reports or refuses a chunk it cannot use does the same
@@ -543,11 +544,82 @@ def heightmap_mask(state: BlockState) -> int:
 def chunk_finished(status) -> bool:
     """Whether a chunk's status says the game finished generating it:
     ``minecraft:full``, or the bare ``full`` of a 1.17 chunk or a hand-made
-    one. Anything else is a chunk the generator set aside part-way, and the
-    game generates over whatever is written into it. The value as stored,
-    under ``Status`` before 26.4 and ``status`` from it
-    (:attr:`Blocks.status` reads the right one)."""
+    one. A false answer includes missing and unfamiliar stages. Use
+    :meth:`ChunkMetadata.read` when deciding whether a chunk is unfinished."""
     return status is not None and str(status).removeprefix("minecraft:") == "full"
+
+
+def _chunk_status(holder: TagCompound, version: int) -> str | None:
+    key = "status" if version >= BLOCK_BIOMES_DATA_VERSION else "Status"
+    tag = holder.get(key)
+    return str(tag) if isinstance(tag, TagString) else None
+
+
+def _finished_at(status: str | None, version: int) -> bool:
+    if LEGACY_MIN_DATA_VERSION <= version <= LEGACY_MAX_DATA_VERSION:
+        return _legacy_finished(status, version)
+    return chunk_finished(status)
+
+
+def _known_unfinished(status: str, version: int) -> bool:
+    """Only a stage the game used on the way to full is positive evidence."""
+    name = status.removeprefix("minecraft:")
+    # ChunkStatusFix2 renamed the stages leading up to full.
+    if version < 1911:
+        return name in ("empty", "structure_references", "biomes", "base",
+                        "carved", "liquid_carved", "decorated", "lighted",
+                        "mobs_spawned", "finalized")
+    if name in ("empty", "structure_starts", "structure_references",
+                "biomes", "features", "light", "spawn"):
+        return True
+    # RemapChunkStatusFix removed two stages, MergeTerrainChunkStatusFix
+    # merged three, and MoveNoiseBiomesFix added noise_biomes.
+    if name in ("liquid_carvers", "heightmaps"):
+        return version < 3450
+    if name == "initialize_light":
+        return version >= 3450
+    if name in ("noise", "surface", "carvers"):
+        return version < 5013
+    if name == "terrain":
+        return version >= 5013
+    return name == "noise_biomes" and version >= BLOCK_BIOMES_DATA_VERSION
+
+
+class ChunkMetadata(NamedTuple):
+    """Generation and visitation evidence without decoding any sections.
+
+    ``finished`` is True for a completed chunk, False for a recognized earlier
+    stage, and None when the stage cannot be established. Only an explicit
+    nonnegative long supplies ``inhabited_time`` in ticks. A missing or
+    malformed DataVersion gives zero. An unsupported version or layout
+    leaves both answers unknown.
+    """
+
+    data_version: int
+    status: str | None
+    finished: bool | None
+    inhabited_time: int | None
+
+    @classmethod
+    def read(cls, data: TagCompound) -> ChunkMetadata:
+        """Read the root compound of a terrain chunk, including legacy Level."""
+        stamp = data.get("DataVersion")
+        version = int(stamp) if isinstance(stamp, TagInt) else 0
+        legacy = LEGACY_MIN_DATA_VERSION <= version <= LEGACY_MAX_DATA_VERSION
+        if not legacy and not compatibility.can_edit_terrain(version):
+            return cls(version, None, None, None)
+        holder = data.get("Level") if legacy else data
+        if not isinstance(holder, TagCompound):
+            return cls(version, None, None, None)
+        status = _chunk_status(holder, version)
+        finished = None
+        if _finished_at(status, version):
+            finished = True
+        elif status is not None and _known_unfinished(status, version):
+            finished = False
+        ticks = holder.get("InhabitedTime")
+        inhabited = int(ticks) if isinstance(ticks, TagLong) and ticks >= 0 else None
+        return cls(version, status, finished, inhabited)
 
 
 def empty_chunk_stamp(data_version: int) -> int:
@@ -555,11 +627,9 @@ def empty_chunk_stamp(data_version: int) -> int:
     chunks stamped with: the newest of :data:`EMPTY_CHUNK_DATA_VERSIONS`
     not newer than it -- the world's own where a finished chunk of its
     version has been read off the game, and otherwise the one before it,
-    which the game upgrades on load as it upgrades every older chunk. A
-    world newer than 26.4.1 takes 26.4.1's, so its chunks pass through the
-    game's own fixers from there, never through a guess at a format no
-    chunk of has been read. Raises :class:`NBTError` for a world older than
-    26.2's, whose chunks may carry fields these do not."""
+    which the game upgrades on load. This helper rounds a later stamp
+    down to the last tested release. The save itself refuses chunk creation
+    in newer worlds. Raises :class:`NBTError` for a stamp before 26.2."""
     version = int(data_version)
     known = [v for v in EMPTY_CHUNK_DATA_VERSIONS if v <= version]
     if not known:
@@ -1105,7 +1175,7 @@ class Section:
     """
 
     __slots__ = ("y", "_tag", "_blocks", "_biomes", "_noise_biomes",
-                 "_block_light", "_sky_light", "_modern", "_read_only",
+                 "_block_light", "_sky_light", "_modern", "_read_only", "_legacy",
                  "_legacy_biomes", "_run_on", "_block_biomes",
                  "_biomes_pending")
 
@@ -1119,6 +1189,7 @@ class Section:
         run_on: bool = False,
         block_biomes: bool = False,
         biomes_pending: str | None = None,
+        read_only: str | None = None,
     ):
         self._tag = tag
         self.y = int(tag["Y"])
@@ -1126,8 +1197,8 @@ class Section:
         self._block_biomes = bool(block_biomes)
         self._biomes_pending = biomes_pending
         self._noise_biomes: PalettedContainer | None = None
-        # An old section's refusal, which is also what marks it as one.
-        self._read_only = legacy
+        self._legacy = legacy is not None
+        self._read_only = legacy or read_only
         self._legacy_biomes = legacy_biomes
         # Before 1.16 a section's indices run on across longs.
         self._run_on = run_on
@@ -1140,7 +1211,7 @@ class Section:
     def blocks(self) -> PalettedContainer | None:
         """Block container, or ``None`` for a section with no block data."""
         if self._blocks is None:
-            if self._read_only is not None:
+            if self._legacy:
                 tag = self._legacy_block_tag()
             else:
                 tag = self._tag.get("block_states")
@@ -1220,7 +1291,7 @@ class Section:
             return None
         if self._biomes is None:
             tag: TagCompound | None
-            if self._read_only is not None:
+            if self._legacy:
                 if self._legacy_biomes is None:
                     return None
                 tag = _legacy_biome_tag(self._legacy_biomes)
@@ -1249,7 +1320,7 @@ class Section:
         write raises :class:`ReadOnlyChunk`. An old chunk stores none.
         """
         if self._noise_biomes is None:
-            if self._read_only is not None:
+            if self._legacy:
                 return None
             tag = self._tag.get("noise_biomes")
             if tag is None:
@@ -1311,13 +1382,14 @@ class Blocks:
     ``x`` and ``z`` are chunk-local (0-15); ``y`` is a world coordinate.
     """
 
-    def __init__(self, chunk: Chunk | TagCompound):
+    def __init__(self, chunk: Chunk | TagCompound, *, read_only: str | None = None):
         data = chunk.data if isinstance(chunk, Chunk) else chunk
         if data is None:
             raise NBTError("chunk has no readable NBT")
         self._data = data
+        self._world_read_only = read_only
 
-        version = int(data.get("DataVersion", TagInt(0)))
+        version = compatibility.record_version(data, "Chunk")
         self.data_version = version
         #: Whether this chunk's palettes use the 26.3 state codec; see
         #: :data:`MODERN_STATE_DATA_VERSION`. Decided once per chunk, by the
@@ -1359,10 +1431,12 @@ class Blocks:
             )
         self.sections: dict[int, Section] = {}
         pending = self._biomes_pending()
+        refusal = (compatibility.newer_reason(version)
+                   if compatibility.is_newer(version) else read_only)
         for tag in raw:
             section = Section(tag, modern_states=self.modern_states,
                               block_biomes=self.block_biomes,
-                              biomes_pending=pending)
+                              biomes_pending=pending, read_only=refusal)
             self.sections[section.y] = section
         self._heightmaps: dict[str, list[int] | None] = {}
 
@@ -1476,6 +1550,18 @@ class Blocks:
             f"Minecraft to upgrade the chunk first"
         )
 
+    @property
+    def read_only(self) -> bool:
+        """True for legacy and unverified chunk formats."""
+        return self._world_read_only is not None or self.legacy or compatibility.is_newer(self.data_version)
+
+    def require_writable(self, doing: str = "write") -> None:
+        """Guard writes to both legacy and unverified terrain."""
+        self.refuse_legacy(doing)
+        if self._world_read_only is not None:
+            raise ReadOnlyChunk(self._world_read_only)
+        compatibility.check_version(self.data_version, "Chunk")
+
     def refuse_legacy(self, doing: str = "write") -> None:
         """Raise :class:`ReadOnlyChunk` if this is an old chunk, saying it
         will not ``doing`` it; nothing otherwise. What every writer above
@@ -1500,9 +1586,7 @@ class Blocks:
         is read by the chunk's DataVersion: a 26.4 chunk's ``Status``, were
         one there, is no key the game reads.
         """
-        key = "status" if self.data_version >= BLOCK_BIOMES_DATA_VERSION else "Status"
-        found = self._data.get(key)
-        return str(found) if found is not None else None
+        return _chunk_status(self._data, self.data_version)
 
     def _biomes_pending(self) -> str | None:
         """Why a 26.4 chunk has no biomes a block yet, or ``None``: its
@@ -1526,9 +1610,7 @@ class Blocks:
         """Whether the game finished generating this chunk; see
         :func:`chunk_finished`, and for a chunk before 1.14 the names its
         version gave finished (:func:`_legacy_finished`)."""
-        if self.legacy:
-            return _legacy_finished(self.status, self.data_version)
-        return chunk_finished(self.status)
+        return _finished_at(self.status, self.data_version)
 
     @property
     def world_x(self) -> int:
@@ -1604,7 +1686,7 @@ class Blocks:
         return container.get(index)
 
     def set(self, x: int, y: int, z: int, state: BlockState | str) -> None:
-        self.refuse_legacy()
+        self.require_writable()
         section, index = self._locate(x, y, z)
         container = section.blocks
         if container is None:
@@ -1673,7 +1755,7 @@ class Blocks:
         whole 4x4x4 cell holding it before 26.4, the one block from it
         (:attr:`block_biomes`). :meth:`set_biome_cell` sets the cell in
         either. Raises :class:`NBTError` where :meth:`get_biome` would."""
-        self.refuse_legacy()
+        self.require_writable()
         container, index = self._biome_slot(x, y, z)
         container.set(index, biome)
 
@@ -1682,7 +1764,7 @@ class Blocks:
         either kind of chunk: its one entry before 26.4, its 64 blocks'
         from it. Returns how many entries it wrote, 1 or 64. Raises
         :class:`NBTError` where :meth:`get_biome` would."""
-        self.refuse_legacy()
+        self.require_writable()
         container, index = self._biome_slot(x, y, z)
         if not self.block_biomes:
             container.set(index, biome)
@@ -1764,7 +1846,7 @@ class Blocks:
         tables behind it are the current game's, and it stores names and
         rules of its own.
         """
-        self.refuse_legacy("derive heightmaps for")
+        self.require_writable("derive heightmaps for")
         heights = {name: [0] * COLUMNS_PER_CHUNK for name in HEIGHTMAP_NAMES}
         found = [0] * COLUMNS_PER_CHUNK
         every_map = (1 << len(HEIGHTMAP_NAMES)) - 1
@@ -1795,7 +1877,7 @@ class Blocks:
         """Rewrite the chunk's four stored maps from its blocks, in the
         order the game writes them, so a map that was right comes back the
         same bytes. Refuses an old chunk."""
-        self.refuse_legacy("rebuild heightmaps in")
+        self.require_writable("rebuild heightmaps in")
         bits = heightmap_bits(self.min_y, self.max_y)
         derived = self.derive_heightmaps()
         self._data["Heightmaps"] = TagCompound(
@@ -1877,7 +1959,7 @@ class Blocks:
         byte in the game's own encoding, so a reset chunk still re-encodes
         in the format Minecraft wrote it in.
         """
-        self.refuse_legacy()
+        self.require_writable()
         self._data["isLightOn"] = TagByte(0)
         removed = 0
         for tag in self._data.get("sections") or []:
@@ -1907,7 +1989,7 @@ class Blocks:
         palettes are independent, so a caller that needs them apart should
         prune ``section.blocks`` and ``section.biomes`` itself.
         """
-        self.refuse_legacy()
+        self.require_writable()
         removed = 0
         for section in self.sections.values():
             for container in (section.blocks, section.biomes):

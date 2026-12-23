@@ -28,6 +28,34 @@ namespace HeatonVoxel.World
             foreach (var dim in Dimensions.Values) dim.ClearBlockAccessors();
         }
 
+        internal static void CheckChange(NbtFile? before, NbtFile after, string path)
+        {
+            if (after.Kind == NbtKind.Region)
+            {
+                MinecraftCompatibility.CheckRegionChanges(before, after);
+                return;
+            }
+            foreach (var file in new[] { before, after })
+            {
+                MinecraftCompatibility.CheckRecord(file?.Root, path);
+                if (System.IO.Path.GetFileName(path) == "level.dat")
+                    MinecraftCompatibility.CheckRecord(file?.Root?.Get("Data") as TagCompound, path);
+            }
+        }
+
+        // Validate all candidates before offering the first file for backup,
+        // including raw NBT edits that never passed through a typed writer.
+        private void CheckPendingFiles()
+        {
+            foreach (var pair in HistoryFiles())
+            {
+                var file = pair.Value;
+                if (file.Kind != NbtKind.Region && !file.IsModified()) continue;
+                var original = File.Exists(pair.Key) ? NbtFile.Load(pair.Key) : null;
+                CheckChange(original, file, pair.Key);
+            }
+        }
+
         internal SortedDictionary<string, NbtFile> HistoryFiles()
         {
             var result = new SortedDictionary<string, NbtFile>(StringComparer.Ordinal);
@@ -127,6 +155,20 @@ namespace HeatonVoxel.World
                 _before.Remove(path);
             _complete = true;
             _save.ActiveEdit = null;
+            try
+            {
+                foreach (var pair in _after)
+                    MinecraftSave.CheckChange(_before[pair.Key], pair.Value, pair.Key);
+            }
+            catch (NbtException)
+            {
+                // Reject the entire operation, including supported neighbors.
+                Undo();
+                _targets.Clear();
+                _before.Clear();
+                _after.Clear();
+                throw;
+            }
         }
 
         private void CheckRestore()

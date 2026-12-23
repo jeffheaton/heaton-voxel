@@ -2,6 +2,60 @@
 
 Two kinds of script live here.
 
+## Checking a Minecraft release
+
+From the library checkout, inspect the installed Java Edition client by
+its launcher ID. Use the candidate's ID in place of `26.4.1`. These commands
+use the same local macOS launcher installation and Java runtime as the
+registry generators. They never download a game or edit a personal save.
+
+```bash
+python3 tools/check_minecraft_version.py --version 26.4.1
+python3 tools/check_minecraft_version.py --version 26.4.1 --json > report.json
+python3 tools/verify_minecraft_saves.py --version 26.4.1
+```
+
+The report compares the selected game's own data generator output and
+client resources with the library's tested target. Added and removed IDs
+are relative to that target. JSON includes every difference, including
+before and after values. Check the sections for shared terrain and Unity
+changes, then the separate Python construction findings. A static model
+audit checks referenced definitions, parents, sprites and textures. Unity
+tests exercise actual mesh and map generation.
+
+A completed report exits 0 by default. With `--strict`, a different target,
+an untested build or editor drift exits 1. Python construction findings
+alone leave this gate open. Missing clients and incomplete reports exit 2.
+No report changes the library's editing limit. A registry match alone
+cannot establish that a new save format is safe.
+
+The save verifier edits private fixture copies and invokes the selected
+client's Java reader. It compares every block and biome of every finished
+chunk before and after the edits, including upgrades from earlier releases,
+and decodes player inventory and ender chest stacks. The player is synthetic.
+Use `--unity ../heaton-voxel-unity` after Unity's `AllChecks` to include the
+editor's actual edits from the temporary backups. A successful run with
+an unfamiliar client only demonstrates that it can read these older saves.
+
+### Adding a release
+
+1. Assess the candidate and inspect a save written by that version. Update
+   the relevant codecs and regenerate the affected library tables using
+   the tools below. Include new biome colors and freezing rules.
+2. Vendor a small representative `level.dat` and `r.-1.0.mca` under
+   `fixtures/v<version with dots replaced by underscores>/`. The two oldest
+   samples retain their original paths. Use the fixture coordinates in
+   `tools/verify_minecraft_saves.py` and Unity's `CurrentWorldCheck`, or
+   update the expected edits to suit the sample. Keep players synthetic.
+3. Once verified, update both compatibility tables together. Keep the
+   registry versions, game-written fixtures and conformance cases aligned.
+   Retest the first unsupported stamp as well as the latest supported one.
+4. In the sibling Unity checkout, close the Unity project and run
+   `.venv/bin/python tools/sync_minecraft.py`. This stages the embedded
+   library, generated registries, palettes and test fixtures, verifies the
+   expanded release matrix and asks the game to read both sets of edits.
+   Add `--check` to detect stale outputs without replacing project files.
+
 ## Library tooling
 
 These write or check files this repo commits. Most of them ask the game

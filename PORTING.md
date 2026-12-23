@@ -305,11 +305,18 @@ map** — see the first trap below; `Dictionary<K,V>` does not qualify.
   -- and a section of one biome is its palette alone at either resolution.
   `CreateChunks` stamps with `EmptyChunkStamp`, the newest of
   `EmptyChunkDataVersions` (4903, 5023, 5136, 5141, the fixtures' own) not
-  newer than `level.dat`'s: a world between two of them takes the older,
-  and one newer than 26.4.1 takes 26.4.1's, which the game upgrades on
-  load; one older than 26.2 is refused. 26.4.1 changed no chunk field, so
+  newer than `level.dat`'s. A world between two of them takes the older.
+  Creation refuses versions before 26.2 or beyond the tested ceiling.
+  26.4.1 changed no chunk field, so
   its chunk is 26.4's form. `chunk_creation.json` names the list
   (`empty_chunk_data_versions`) and runs it over all four fixture worlds.
+- **Keep the editing limit independent of the registry.** Update
+  `heaton_voxel.compatibility` and `MinecraftCompatibility` together after
+  verifying a game-written save. Check both the last supported stamp and
+  the next stamp, including a mixed region. Run the conformance corpus
+  and refresh Unity's embedded library. Read each chunk's own version.
+  `ChunkMetadata` keeps unknown generation status and visitation distinct
+  from unfinished terrain and zero inhabited time.
 - **All string comparison and sorting is ordinal.** `BlockState` sorts
   property keys to build its identity and its string form; C#'s
   culture-aware `string.CompareTo` will disagree with the corpus in some
@@ -543,6 +550,13 @@ new region file, a dimension never visited, a world stamped newer and one
 older), a build over what it made -- and check each step's report, the blocks
 and surfaces read back, and the status and uncompressed digest of every chunk
 built and of the unfinished one beside them.
+
+For `chunk_metadata.json`, parse each `snbt` root and check
+`ChunkMetadata.Read` (Python `ChunkMetadata.read`) against its version,
+status, nullable completion flag and tick count. A null flag is unknown,
+and only an explicit false means the chunk is known to be unfinished.
+The tick count uses a decimal string to preserve all 64 bits. Missing,
+negative or malformed ticks are null.
 
 `world_edits.json` is the artifact that catches what the read samples
 cannot: a fill that packs bits differently, a placement that lays a bed's

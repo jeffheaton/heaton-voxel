@@ -15,6 +15,10 @@ biome gives, held to the jar by the test suite.
 
 from __future__ import annotations
 
+import json
+import zipfile
+from pathlib import Path
+
 from .colors import (  # noqa: F401 -- the older names, kept answering
     BIOME_COLORS,
     BIOME_UNKNOWN as UNKNOWN,
@@ -22,6 +26,30 @@ from .colors import (  # noqa: F401 -- the older names, kept answering
     biome_heuristics as heuristics,
     biome_palette as build_palette,
 )
+
+
+def client_biomes(jar: str | Path) -> dict[str, bool]:
+    """Read vanilla biome IDs and ground-level freezing from a client JAR.
+
+    Both the release report and Unity's palette audit use this reading.
+    A missing temperature cannot be treated as a warm biome.
+    """
+    prefix = "data/minecraft/worldgen/biome/"
+    found = {}
+    with zipfile.ZipFile(jar) as archive:
+        for path in archive.namelist():
+            if not (path.startswith(prefix) and path.endswith(".json")):
+                continue
+            name = "minecraft:" + path[len(prefix):-5]
+            data = json.loads(archive.read(path))
+            temperature = data.get("temperature")
+            modifier = data.get("temperature_modifier", "none")
+            if type(temperature) not in (int, float) or modifier not in ("none", "frozen"):
+                raise ValueError(f"{name} has an unknown temperature or modifier")
+            found[name] = modifier == "frozen" or temperature < 0.15
+    if not found:
+        raise ValueError(f"{jar} contains no vanilla biome definitions")
+    return found
 
 
 def pretty(name: str) -> str:

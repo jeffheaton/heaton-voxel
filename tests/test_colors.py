@@ -185,6 +185,16 @@ class ColorTableTests(unittest.TestCase):
         self.assertEqual(colors.biome_color("modded:nowhere"),
                          colors.BIOME_UNKNOWN)
 
+    def test_dappled_forest_has_its_own_map_color(self):
+        name = "minecraft:dappled_forest"
+        table = colors.biome_palette()
+        self.assertEqual(colors.biome_color(name), table[name])
+        self.assertNotEqual(table[name], table["minecraft:forest"])
+        self.assertEqual(colors.biome_color("modded:dappled_forest"),
+                         table["minecraft:forest"])
+        self.assertEqual(biomes.pretty(name), "Dappled Forest")
+        self.assertFalse(biomes.freezes(name))
+
     def test_what_a_tower_holds_has_a_color_of_its_own(self):
         """The hotel drew its ladders, rails, iron doors, sponges and wall
         banners gray, all five unmapped."""
@@ -245,7 +255,7 @@ class BiomeCompatTests(unittest.TestCase):
         for name in (*sorted(colors.BIOME_COLORS), *_MODDED_BIOMES):
             with self.subTest(name=name):
                 self.assertEqual(biomes.color_for(name), colors.biome_color(name))
-        self.assertEqual(len(colors.BIOME_COLORS), 67)
+        self.assertEqual(len(colors.BIOME_COLORS), 68)
 
 
 if __name__ == "__main__":

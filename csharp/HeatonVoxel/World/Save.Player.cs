@@ -162,7 +162,9 @@ namespace HeatonVoxel.World
         public bool SetPlayerInventory(PlayerInventory before, PlayerInventory after)
         {
             RefuseReadOnly("edit the player inventory of");
-            return before.Apply(LoadPlayer(), after);
+            var player = LoadPlayer();
+            MinecraftCompatibility.CheckRecord(player, "Player data");
+            return before.Apply(player, after);
         }
 
         /// <summary>The player's exact position in global coordinates: the
@@ -200,6 +202,7 @@ namespace HeatonVoxel.World
         {
             RefuseReadOnly("move the player of");
             var root = LoadPlayer();
+            MinecraftCompatibility.CheckRecord(root, "Player data");
             if (root.Get("Pos") is not TagList pos || pos.Count != 3)
                 throw new NbtException("player data has no Pos to move");
             pos[0] = new TagDouble(x);

@@ -146,6 +146,9 @@ class AftercareOps(SaveState):
         dim.refuse_read_only("drop points of interest from")
         x0, x1 = sorted((int(corner1[0]), int(corner2[0])))
         z0, z1 = sorted((int(corner1[2]), int(corner2[2])))
+        for cx in range(x0 >> 4, (x1 >> 4) + 1):
+            for cz in range(z0 >> 4, (z1 >> 4) + 1):
+                dim.check_poi_deletion(cx, cz)
         removed = 0
         for chunk_x in range(x0 >> 4, (x1 >> 4) + 1):
             for chunk_z in range(z0 >> 4, (z1 >> 4) + 1):

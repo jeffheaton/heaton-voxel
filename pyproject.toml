@@ -81,6 +81,7 @@ files = [
     "heaton_voxel/nbt.py",
     "heaton_voxel/snbt.py",
     "heaton_voxel/blocks.py",
+    "heaton_voxel/compatibility.py",
     "heaton_voxel/block_defaults.py",
     "heaton_voxel/heightmap_blocks.py",
     "heaton_voxel/legacy_biomes.py",

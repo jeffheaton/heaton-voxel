@@ -9,7 +9,7 @@ of one biome tag for tag. Then ``create_chunks`` over a copy of each: it
 builds only where the world has no chunk, names what it leaves, makes the
 region files and the dimension it needs, stamps the newest DataVersion read
 off the game not newer than the world's (its own for each of the four,
-26.4.1's for a newer world), and what it builds saves, reloads and takes a
+a refusal for a newer world), and what it builds saves, reloads and takes a
 build like any chunk the game made.
 """
 
@@ -36,7 +36,7 @@ from heaton_voxel.blocks import (  # noqa: E402
     empty_chunk_stamp,
 )
 from heaton_voxel.nbt import NBT, NBTError, TagCompound, TagInt, TagList  # noqa: E402
-from heaton_voxel.world import END, NETHER, OVERWORLD, MinecraftSave  # noqa: E402
+from heaton_voxel.world import END, NETHER, OVERWORLD, MinecraftSave, ReadOnlySave  # noqa: E402
 
 FIXTURES = os.path.join(_ROOT, "fixtures")
 #: (region file, level.dat) of each fixture world, and the DataVersion its
@@ -307,9 +307,8 @@ class CreateChunksTests(unittest.TestCase):
     def test_the_stamp_is_the_newest_read_not_newer_than_the_world(self):
         result = self.save.create_chunks((640, 0, 640), (640, 0, 640))
         self.assertEqual(result.data_version, 4903)
-        # a world between two games read, or past the last, takes the one
-        # before it, which the game upgrades on load: never a version no
-        # finished chunk of has been read
+        # The stamp helper still rounds down. A world past the last
+        # verified release opens read-only before any chunks can be made.
         for world, stamped in ((4950, 4903), (5100, 5023), (5116, 5023),
                                (5137, 5136), (5200, EMPTY_CHUNK_MAX_DATA_VERSION)):
             with self.subTest(world=world):
@@ -317,7 +316,12 @@ class CreateChunksTests(unittest.TestCase):
                 newer = _world(4903)
                 self.addCleanup(shutil.rmtree, newer, ignore_errors=True)
                 _restamp(newer, world)
-                built = MinecraftSave.load(newer).create_chunks((640, 0, 640), (640, 0, 640))
+                save = MinecraftSave.load(newer)
+                if world > EMPTY_CHUNK_MAX_DATA_VERSION:
+                    with self.assertRaises(ReadOnlySave):
+                        save.create_chunks((640, 0, 640), (640, 0, 640))
+                    continue
+                built = save.create_chunks((640, 0, 640), (640, 0, 640))
                 self.assertEqual(built.data_version, stamped)
         for version in EMPTY_CHUNK_DATA_VERSIONS:
             self.assertEqual(empty_chunk_stamp(version), version)

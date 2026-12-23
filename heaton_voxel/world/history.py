@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 
+from .. import compatibility
 from ..nbt import NBT, NBTError, encode
 from ._state import SaveState
 
@@ -42,6 +43,28 @@ def _signature(handle: NBT) -> tuple:
                 encode(handle.root, handle.root_name) if handle.root is not None else None)
     return tuple((key, chunk.timestamp, chunk.compression, chunk.payload())
                  for key, chunk in sorted(handle.chunks.items()))
+
+
+def _check_change(before: NBT | None, after: NBT, subject: str) -> None:
+    """Guard typed edits and direct changes to raw NBT alike."""
+    if after.kind == "region":
+        compatibility.check_region_changes(before, after)
+        return
+    for file in (before, after):
+        if file is None or file.root is None:
+            continue
+        compatibility.check_record(file.root, subject)
+        if os.path.basename(subject) == "level.dat":
+            compatibility.check_record(file.root.get("Data"), subject)
+
+
+def check_pending_files(save: SaveState) -> None:
+    """Preflight every candidate before offering the first file for backup."""
+    for path, file in _files(save).items():
+        if file.kind != "region" and not file.is_modified():
+            continue
+        original = NBT.load(path) if os.path.isfile(path) else None
+        _check_change(original, file, path)
 
 
 class SaveEdit:
@@ -96,6 +119,16 @@ class SaveEdit:
         self._before = {path: self._before[path] for path in self._targets}
         self._complete = True
         self._save._active_edit = None
+        try:
+            for path, after in self._after.items():
+                _check_change(self._before[path], after, path)
+        except NBTError:
+            # Reject the entire operation, including supported neighbors.
+            self.undo()
+            self._targets.clear()
+            self._before.clear()
+            self._after.clear()
+            raise
 
     def _check_restore(self) -> None:
         if not self._complete:

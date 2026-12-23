@@ -7,6 +7,7 @@ import os
 import re
 from typing import Iterator
 
+from .. import compatibility
 from ..blocks import Blocks, ReadOnlyChunk, empty_chunk
 from ..nbt import (
     NBT,
@@ -53,13 +54,12 @@ _OLD_DIMENSION_DIRS = {
 #: The first DataVersion whose saves keep each dimension under
 #: ``dimensions/minecraft/<dim>/`` (26.1's ``DimensionStorageFileFix``,
 #: beside ``PlayerStorageFileFix`` and ``LevelDatToSavedDataFileFix``).
-DIMENSION_STORAGE_DATA_VERSION = 4772
+DIMENSION_STORAGE_DATA_VERSION = compatibility.DIMENSION_STORAGE_VERSION
 
 
 class ReadOnlySave(ReadOnlyChunk):
-    """A write to a save this library reads but never writes: one in the
-    layout before Minecraft 26.1, which the game moves into the current one
-    the first time it opens it. A :class:`ReadOnlyChunk`, so every writer
+    """A write to a save in the layout before Minecraft 26.1 or newer
+    than the last tested release. A :class:`ReadOnlyChunk`, so every writer
     that refuses or reports a chunk it will not write does the same with
     every chunk of such a save."""
 
@@ -139,7 +139,7 @@ class Dimension:
 
     def refuse_read_only(self, doing: str = "write") -> None:
         """Raise :class:`ReadOnlySave` if this dimension's save is in the
-        old layout, saying it will not ``doing`` it; nothing otherwise.
+        old layout or newer than the last tested release.
         Every write path asks before it changes anything: :meth:`writable_blocks`,
         and anything that makes a file or a chunk, or drops one."""
         if self.read_only is not None:
@@ -207,24 +207,38 @@ class Dimension:
                 f"chunk ({chunk_x}, {chunk_z}) exists but could not be decoded: "
                 f"{chunk.parse_error}"
             )
-        accessor = Blocks(chunk)  # raises for a chunk older than 1.13
+        accessor = Blocks(chunk, read_only=self.read_only)
         self._blocks_cache[key] = accessor
         return accessor
 
     def writable_blocks(self, chunk_x: int, chunk_z: int) -> Blocks | None:
-        """:meth:`blocks`, for a caller about to write: a chunk Minecraft
-        1.13 to 1.17 saved, which reads like any other, raises
-        :class:`~heaton_voxel.blocks.ReadOnlyChunk` here instead, and so
-        does every chunk of a save in the layout before 26.1
-        (:class:`ReadOnlySave`). It is an
+        """Like :meth:`blocks`, but raises :class:`~heaton_voxel.blocks.ReadOnlyChunk`
+        for legacy or newer terrain and :class:`ReadOnlySave` for a
+        read-only save. Each is an
         :class:`~heaton_voxel.nbt.NBTError`, so every writer that skips and
         reports, or refuses, a chunk it cannot read does the same with one
         it will not write -- before it writes anything there."""
         self.refuse_read_only()
         accessor = self.blocks(chunk_x, chunk_z)
         if accessor is not None:
-            accessor.refuse_legacy()
+            accessor.require_writable()
         return accessor
+
+    def check_chunk_deletion(self, chunk_x: int, chunk_z: int) -> None:
+        """Check terrain and both companion records before dropping any."""
+        self.refuse_read_only("delete chunks from")
+        where = f"({chunk_x}, {chunk_z})"
+        compatibility.check_chunk(self.chunk(chunk_x, chunk_z), f"Terrain chunk {where}",
+                                  deleting_terrain=True)
+        compatibility.check_chunk(self.entity_chunk(chunk_x, chunk_z), f"Entity chunk {where}")
+        self.check_poi_deletion(chunk_x, chunk_z)
+
+    def check_poi_deletion(self, chunk_x: int, chunk_z: int) -> None:
+        self.refuse_read_only("drop points of interest from")
+        region = self.poi_region(chunk_x >> 5, chunk_z >> 5)
+        if region is not None:
+            compatibility.check_chunk(region.chunk(chunk_x & 31, chunk_z & 31),
+                                      f"Point of interest chunk ({chunk_x}, {chunk_z})")
 
     def chunk_status(self, chunk_x: int, chunk_z: int) -> str | None:
         """The chunk's generation stage, or ``None`` if never generated.
@@ -262,7 +276,7 @@ class Dimension:
                     accessor = Blocks(chunk)
                 except NBTError:
                     continue
-                if accessor.legacy or not accessor.finished:
+                if accessor.read_only or not accessor.finished:
                     continue
                 return accessor.min_y >> 4, accessor.max_y >> 4
         known = _VANILLA_SECTIONS.get(self.name)
@@ -367,10 +381,15 @@ class Dimension:
         """
         if create:
             self.refuse_read_only("add an entity to")
+            compatibility.check_version(data_version or 0, "Entity storage")
+            compatibility.check_chunk(self.chunk(chunk_x, chunk_z),
+                                      f"Terrain chunk ({chunk_x}, {chunk_z})")
         region = self.entity_region(chunk_x >> 5, chunk_z >> 5, create=create)
         if region is None:
             return None
         chunk = region.chunks.get((chunk_x & 31, chunk_z & 31))
+        if create:
+            compatibility.check_chunk(chunk, f"Entity chunk ({chunk_x}, {chunk_z})")
         if chunk is None and create:
             if data_version is None:
                 raise NBTError(

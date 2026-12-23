@@ -11,12 +11,14 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using HeatonVoxel.Nbt;
+using HeatonVoxel.World;
 
 namespace HeatonVoxel.Blocks
 {
     /// <summary>A write to a chunk this library reads but never writes: one
     /// saved by Minecraft 1.13 to 1.17 (ChunkBlocks.LegacyMinDataVersion ..
-    /// LegacyMaxDataVersion) -- or to the one part of a current chunk it
+    /// LegacyMaxDataVersion), one newer than the tested limit, or one in
+    /// a read-only world. Also raised for the part of a current chunk it
     /// reads and never writes, a section's noise_biomes
     /// (Section.NoiseBiomes). An NbtException, so every writer that already
     /// reports or refuses a chunk it cannot use does the same with this
@@ -30,7 +32,7 @@ namespace HeatonVoxel.Blocks
     {
         // 21w39a (1.18): sections at the chunk root, no-straddle packing.
         // Everything here that writes assumes that layout.
-        public const int MinDataVersion = 2825;
+        public const int MinDataVersion = MinecraftCompatibility.MinTerrainVersion;
 
         // Minecraft 1.13 (1519) through 1.17.1 (2730): the formats of
         // palettes and Level, read but never written. Chunks between this
@@ -105,7 +107,7 @@ namespace HeatonVoxel.Blocks
         // type. Chunks at or past this are written in that form; older ones
         // keep the form they were read in, so a world half-visited since an
         // update stays readable by the game in both halves.
-        public const int ModernStateDataVersion = 5006;
+        public const int ModernStateDataVersion = MinecraftCompatibility.ModernStateVersion;
 
         // 26.4, whose MoveNoiseBiomesFix targets schema 5116: from here a
         // section's biomes hold one entry a block, 4096 of them in the order
@@ -117,7 +119,7 @@ namespace HeatonVoxel.Blocks
         // to status. Decided per chunk by its DataVersion, as the state codec
         // is: a world played across the update holds both kinds of chunk
         // side by side.
-        public const int BlockBiomesDataVersion = 5116;
+        public const int BlockBiomesDataVersion = MinecraftCompatibility.BlockBiomesVersion;
 
         // The statuses a 26.4 chunk has no biomes a block at, the ones
         // before the game's biomes step: MoveNoiseBiomesFix's
@@ -143,18 +145,18 @@ namespace HeatonVoxel.Blocks
         /// chunks with the newest of them not newer than the world
         /// (EmptyChunkStamp).</summary>
         public static IReadOnlyList<int> EmptyChunkDataVersions { get; } =
-            Array.AsReadOnly(new[] { 4903, 5023, 5136, 5141 });
+            Array.AsReadOnly(MinecraftCompatibility.TestedReleases.Select(r => r.DataVersion).ToArray());
 
         public const int EmptyChunkMinDataVersion = 4903;
-        public const int EmptyChunkMaxDataVersion = 5141;
+        public const int EmptyChunkMaxDataVersion = MinecraftCompatibility.LatestDataVersion;
 
         /// <summary>The DataVersion a world last saved at dataVersion has
         /// its new chunks stamped with: the newest of EmptyChunkDataVersions
         /// not newer than it -- the world's own where a finished chunk of its
         /// version has been read off the game, and otherwise the one before
-        /// it, which the game upgrades on load as it upgrades every older
-        /// chunk; 26.4.1's for a world newer than 26.4.1. Throws for a world
-        /// older than 26.2's, whose chunks may carry fields these do not.
+        /// it, which the game upgrades on load. This helper rounds a later
+        /// stamp down to the last tested release. The save itself refuses
+        /// creation in newer worlds. Throws for a stamp before 26.2.
         /// The twin of empty_chunk_stamp.</summary>
         public static int EmptyChunkStamp(int dataVersion)
         {
@@ -290,9 +292,9 @@ namespace HeatonVoxel.Blocks
 
         /// <summary>Whether a chunk's Status says the game finished
         /// generating it: minecraft:full, or the bare full of a 1.17 chunk
-        /// or a hand-made one. Anything else is a chunk the generator set
-        /// aside part-way, and the game generates over whatever is written
-        /// into it.</summary>
+        /// or a hand-made one. A false answer includes missing and unfamiliar
+        /// stages. Use <see cref="ChunkMetadata.Read"/> when deciding whether
+        /// a chunk is unfinished.</summary>
         public static bool ChunkFinished(string? status) =>
             status == "minecraft:full" || status == "full";
 
@@ -339,10 +341,15 @@ namespace HeatonVoxel.Blocks
         public ChunkBlocks(Chunk chunk)
             : this(chunk.Data ?? throw new NbtException("chunk has no readable NBT")) { }
 
-        public ChunkBlocks(TagCompound data)
+        public ChunkBlocks(TagCompound data) : this(data, null) { }
+
+        private readonly string? _worldReadOnly;
+
+        internal ChunkBlocks(TagCompound data, string? readOnly)
         {
+            _worldReadOnly = readOnly;
             _data = data;
-            DataVersion = data.Get("DataVersion") is Tag version ? Tag.AsInt(version) : 0;
+            DataVersion = MinecraftCompatibility.RecordVersion(data, "Chunk");
             ModernStates = DataVersion >= ModernStateDataVersion;
             BlockBiomes = DataVersion >= BlockBiomesDataVersion;
             Legacy = DataVersion >= LegacyMinDataVersion && DataVersion <= LegacyMaxDataVersion;
@@ -373,11 +380,14 @@ namespace HeatonVoxel.Blocks
                     "chunk has no 'sections' list"
                     + (DataVersion == 0 ? " (is this a pre-1.18 chunk?)" : ""));
             string? pending = PendingBiomes();
+            string? refusal = MinecraftCompatibility.IsNewer(DataVersion)
+                ? MinecraftCompatibility.NewerReason(DataVersion) : readOnly;
             foreach (var tag in raw)
             {
                 var section = new Section((TagCompound)tag, ModernStates,
-                                          blockBiomes: BlockBiomes,
-                                          biomesPending: pending);
+                                          legacy: null, legacyBiomes: null, runOn: false,
+                                          blockBiomes: BlockBiomes, biomesPending: pending,
+                                          readOnly: refusal);
                 Sections[section.Y] = section;
             }
 
@@ -517,6 +527,16 @@ namespace HeatonVoxel.Blocks
                 throw new ReadOnlyChunkException(Refusal(doing));
         }
 
+        public bool ReadOnly => _worldReadOnly != null || Legacy || MinecraftCompatibility.IsNewer(DataVersion);
+
+        /// <summary>Guard writes to both legacy and unverified terrain.</summary>
+        public void RequireWritable(string doing = "write")
+        {
+            RefuseLegacy(doing);
+            if (_worldReadOnly != null) throw new ReadOnlyChunkException(_worldReadOnly);
+            MinecraftCompatibility.CheckVersion(DataVersion, "Chunk");
+        }
+
         internal TagCompound RawData => _data;
 
         // -- geometry ------------------------------------------------------
@@ -528,9 +548,7 @@ namespace HeatonVoxel.Blocks
         /// MoveNoiseBiomesFix renamed (<see cref="BlockBiomesDataVersion"/>),
         /// and is read by the chunk's DataVersion: a 26.4 chunk's Status,
         /// were one there, is no key the game reads.</summary>
-        public string? Status =>
-            _data.Get(DataVersion >= BlockBiomesDataVersion ? "status" : "Status") is Tag status
-                ? Tag.AsString(status) : null;
+        public string? Status => ChunkMetadata.StatusOf(_data, DataVersion);
 
         /// <summary>Why a 26.4 chunk has no biomes a block yet, or null: its
         /// status is before the game's biomes step.</summary>
@@ -556,7 +574,7 @@ namespace HeatonVoxel.Blocks
         /// <summary>Whether the game finished generating this chunk; see
         /// <see cref="ChunkFinished"/>, and for a chunk before 1.14 the
         /// names its version gave finished (<see cref="LegacyFinished"/>).</summary>
-        public bool Finished => Legacy ? LegacyFinished(Status, DataVersion) : ChunkFinished(Status);
+        public bool Finished => ChunkMetadata.FinishedAt(Status, DataVersion);
 
         public int WorldX => Tag.AsInt(_data.Get("xPos")!) * 16;
         public int WorldZ => Tag.AsInt(_data.Get("zPos")!) * 16;
@@ -619,7 +637,7 @@ namespace HeatonVoxel.Blocks
 
         public void Set(int x, int y, int z, BlockState state)
         {
-            RefuseLegacy();
+            RequireWritable();
             var (section, index) = Locate(x, y, z);
             var container = section.Blocks
                 ?? throw new NbtException(
@@ -712,7 +730,7 @@ namespace HeatonVoxel.Blocks
         /// <see cref="GetBiome"/> would.</summary>
         public void SetBiome(int x, int y, int z, string biome)
         {
-            RefuseLegacy();
+            RequireWritable();
             var (container, index) = BiomeSlot(x, y, z);
             container.Set(index, biome);
         }
@@ -723,7 +741,7 @@ namespace HeatonVoxel.Blocks
         /// Throws where <see cref="GetBiome"/> would.</summary>
         public int SetBiomeCell(int x, int y, int z, string biome)
         {
-            RefuseLegacy();
+            RequireWritable();
             var (container, index) = BiomeSlot(x, y, z);
             if (!BlockBiomes)
             {
@@ -784,7 +802,7 @@ namespace HeatonVoxel.Blocks
         /// own.</summary>
         public Dictionary<string, int[]> DeriveHeightmaps()
         {
-            RefuseLegacy("derive heightmaps for");
+            RequireWritable("derive heightmaps for");
             var heights = new Dictionary<string, int[]>();
             foreach (string name in HeightmapNames)
                 heights[name] = new int[Packing.ColumnsPerChunk];
@@ -832,7 +850,7 @@ namespace HeatonVoxel.Blocks
         /// the same bytes. Refuses an old chunk.</summary>
         public void RebuildHeightmaps()
         {
-            RefuseLegacy("rebuild heightmaps in");
+            RequireWritable("rebuild heightmaps in");
             int bits = Packing.HeightmapBits(MinY, MaxY);
             var derived = DeriveHeightmaps();
             var maps = new TagCompound();
@@ -903,7 +921,7 @@ namespace HeatonVoxel.Blocks
         /// removed.</summary>
         public int ResetLighting()
         {
-            RefuseLegacy();
+            RequireWritable();
             _data["isLightOn"] = new TagByte(0);
             int removed = 0;
             if (_data.Get("sections") is TagList sections)
@@ -940,7 +958,7 @@ namespace HeatonVoxel.Blocks
         /// blocks and biomes both. Returns entries removed.</summary>
         public int Prune()
         {
-            RefuseLegacy();
+            RequireWritable();
             int removed = 0;
             foreach (var section in Sections.Values)
             {

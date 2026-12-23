@@ -49,7 +49,10 @@ namespace HeatonVoxel.World
             StorageId = Tag.AsString(entity["id"]);
             Original = (TagCompound)Support.CopyTag(entity);
             ReadOnlyReason = dim.ReadOnly;
-            if (terrain == null || terrain.Legacy || !terrain.Finished)
+            int newest = Math.Max(DataVersion ?? 0, terrain?.DataVersion ?? 0);
+            if (MinecraftCompatibility.IsNewer(newest))
+                ReadOnlyReason = MinecraftCompatibility.NewerReason(newest);
+            else if (terrain == null || terrain.Legacy || !terrain.Finished)
                 ReadOnlyReason = "This entity is in an older, missing or unfinished chunk.";
         }
 

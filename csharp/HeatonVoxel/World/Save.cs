@@ -29,6 +29,10 @@ namespace HeatonVoxel.World
         /// <summary>Why every write to this save is refused, or null.</summary>
         public string? ReadOnly { get; private set; }
 
+        /// <summary>The level.dat stamp, or zero when none is stored.</summary>
+        public int DataVersion => MinecraftCompatibility.RecordVersion(
+            Level?.Root?.Get("Data") as TagCompound, "level.dat");
+
         private MinecraftSave(string path)
         {
             Path = System.IO.Path.GetFullPath(ExpandUser(path));
@@ -50,7 +54,8 @@ namespace HeatonVoxel.World
         /// inside it. Pass eager to read everything up front. A save in the
         /// layout before Minecraft 26.1 opens where it stands, read-only;
         /// one holding region directories in both layouts is refused, as is
-        /// one whose level.dat is newer than the old layout.</summary>
+        /// one whose level.dat is newer than the old layout. Current-layout
+        /// saves beyond the tested limit open read-only.</summary>
         public static MinecraftSave Load(string path,
                                          IEnumerable<string>? dimensions = null,
                                          bool eager = false)
@@ -92,6 +97,9 @@ namespace HeatonVoxel.World
                     + "it opens it";
             }
 
+            else if (MinecraftCompatibility.IsNewer(save.DataVersion))
+                save.ReadOnly = MinecraftCompatibility.NewerReason(save.DataVersion);
+
             var wanted = dimensions?.ToList() ?? table.Keys.ToList();
             foreach (string name in wanted)
             {
@@ -121,13 +129,15 @@ namespace HeatonVoxel.World
         }
 
         /// <summary>Throw ReadOnlySaveException if this save is in the
-        /// layout before 26.1, saying it will not <paramref name="doing"/>
-        /// it.</summary>
+        /// old layout or newer than the last tested release.</summary>
         internal void RefuseReadOnly(string doing = "write")
         {
-            if (ReadOnly != null)
+            string? reason = ReadOnly;
+            if (reason == null && MinecraftCompatibility.IsNewer(DataVersion))
+                reason = MinecraftCompatibility.NewerReason(DataVersion);
+            if (reason != null)
                 throw new ReadOnlySaveException(
-                    $"{ReadOnly}; the library reads it but will not {doing} it");
+                    $"{reason}; the library reads it but will not {doing} it");
         }
 
         /// <summary>A loaded dimension. With no name, prefers the one the
@@ -185,6 +195,7 @@ namespace HeatonVoxel.World
             RefuseReadOnly("save");
             if (ActiveEdit != null)
                 throw new NbtException("complete or roll back the active edit before saving");
+            CheckPendingFiles();
             int written = 0;
             foreach (var dim in Dimensions.Values)
             {

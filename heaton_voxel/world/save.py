@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 from typing import Callable, Iterable
 
+from .. import compatibility
 from ..nbt import NBT, NBTError, TagCompound
 from .aftercare import AftercareOps
 from .containers import ContainerOps
@@ -26,7 +27,7 @@ from .entities import EntityOps
 from .interchange import InterchangeOps
 from .player import PlayerOps
 from .settings import SettingsOps
-from .history import HistoryOps
+from .history import HistoryOps, check_pending_files
 
 class MinecraftSave(PlayerOps, ContainerOps, EditingOps, EntityOps, AftercareOps, InterchangeOps,
                     SettingsOps, HistoryOps):
@@ -61,6 +62,13 @@ class MinecraftSave(PlayerOps, ContainerOps, EditingOps, EntityOps, AftercareOps
         # far, keyed by stem; loaded by SettingsOps, written back by save().
         self._settings_files: dict[str, NBT] = {}
         self._active_edit = None
+
+    @property
+    def data_version(self) -> int:
+        """The level.dat stamp, or zero when none is stored."""
+        root = self.level.root if self.level is not None else None
+        data = root.get("Data") if root is not None else None
+        return compatibility.record_version(data, "level.dat") if isinstance(data, TagCompound) else 0
 
     def _loaded_level(self) -> NBT:
         """The loaded level.dat, or a refusal naming the actual mistake.
@@ -110,7 +118,8 @@ class MinecraftSave(PlayerOps, ContainerOps, EditingOps, EntityOps, AftercareOps
         game moves its files and rewrites its ``level.dat`` the first time
         it opens one, and nothing here can do that for it. One holding
         region directories in both layouts is refused, as is one whose
-        ``level.dat`` is newer than the old layout.
+        ``level.dat`` is newer than the old layout. A current-layout world
+        beyond the last tested release opens read-only for exploration.
 
         Args:
             path: The save directory, the one containing ``level.dat``.
@@ -153,6 +162,9 @@ class MinecraftSave(PlayerOps, ContainerOps, EditingOps, EntityOps, AftercareOps
                 f"which a current Minecraft moves into the new one the first time "
                 f"it opens it")
 
+        elif compatibility.is_newer(save.data_version):
+            save.read_only = compatibility.newer_reason(save.data_version)
+
         wanted = list(dimensions) if dimensions is not None else list(table)
         for name in wanted:
             relative = table.get(name)
@@ -178,9 +190,12 @@ class MinecraftSave(PlayerOps, ContainerOps, EditingOps, EntityOps, AftercareOps
 
     def _refuse_read_only(self, doing: str = "write") -> None:
         """Raise :class:`~heaton_voxel.world.ReadOnlySave` if this save is
-        in the layout before 26.1, saying it will not ``doing`` it."""
-        if self.read_only is not None:
-            raise ReadOnlySave(f"{self.read_only}; the library reads it but will "
+        in the old layout or newer than the last tested release."""
+        reason = self.read_only
+        if reason is None and compatibility.is_newer(self.data_version):
+            reason = compatibility.newer_reason(self.data_version)
+        if reason is not None:
+            raise ReadOnlySave(f"{reason}; the library reads it but will "
                                f"not {doing} it")
 
     def dimension(self, name: str | None = None) -> Dimension:
@@ -239,8 +254,8 @@ class MinecraftSave(PlayerOps, ContainerOps, EditingOps, EntityOps, AftercareOps
         ``chunk.data``.
 
         Refuses by default if the world is open in Minecraft; see
-        :func:`nbt.world_is_open`. Refuses a save in the layout before 26.1
-        always (:attr:`read_only`), whatever it holds.
+        :func:`nbt.world_is_open`. A read-only save is always refused,
+        including when forced (:attr:`read_only`).
 
         ``before_write`` is called with the absolute path of every file the
         save is about to replace, create or remove, before it is touched
@@ -251,6 +266,7 @@ class MinecraftSave(PlayerOps, ContainerOps, EditingOps, EntityOps, AftercareOps
         self._refuse_read_only("save")
         if self._active_edit is not None:
             raise NBTError("complete or roll back the active edit before saving")
+        check_pending_files(self)
         written = 0
         for dim in self.dimensions.values():
             for region in dim.loaded_regions():

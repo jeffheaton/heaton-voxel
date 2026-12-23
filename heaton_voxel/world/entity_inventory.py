@@ -6,6 +6,7 @@ import math
 from copy import copy
 from typing import TypeVar
 
+from .. import compatibility
 from ..nbt import (
     NBTError, TAG_COMPOUND, TAG_END, TagByte, TagCompound, TagDouble, TagInt,
     TagList, TagString, encode,
@@ -48,7 +49,10 @@ class EntityInventory(StorageInventory):
         super().__init__(version, entity["id"], 0)
         self._entity = _copy_tag(entity)
         self.read_only_reason = dim.read_only
-        if terrain is None or terrain.legacy or not terrain.finished:
+        newest = max(int(version or 0), terrain.data_version if terrain is not None else 0)
+        if compatibility.is_newer(newest):
+            self.read_only_reason = compatibility.newer_reason(newest)
+        elif terrain is None or terrain.legacy or not terrain.finished:
             self.read_only_reason = "This entity is in an older, missing or unfinished chunk."
 
     def copy(self: _Snapshot) -> _Snapshot:

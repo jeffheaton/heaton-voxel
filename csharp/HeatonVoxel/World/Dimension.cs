@@ -61,12 +61,11 @@ namespace HeatonVoxel.World
         /// under dimensions/minecraft/&lt;dim&gt;/ (26.1's
         /// DimensionStorageFileFix). Python's
         /// DIMENSION_STORAGE_DATA_VERSION.</summary>
-        public const int StorageDataVersion = 4772;
+        public const int StorageDataVersion = MinecraftCompatibility.DimensionStorageVersion;
     }
 
-    /// <summary>A write to a save this library reads but never writes: one
-    /// in the layout before Minecraft 26.1, which the game moves into the
-    /// current one the first time it opens it. A ReadOnlyChunkException, so
+    /// <summary>A write to a save in the layout before Minecraft 26.1 or
+    /// newer than the last tested release. A ReadOnlyChunkException, so
     /// every writer that refuses or reports a chunk it will not write does
     /// the same with every chunk of such a save. Python's
     /// ReadOnlySave.</summary>
@@ -159,14 +158,32 @@ namespace HeatonVoxel.World
         }
 
         /// <summary>Throw ReadOnlySaveException if this dimension's save is
-        /// in the old layout, saying it will not <paramref name="doing"/>
-        /// it; nothing otherwise. Every write path asks before it changes
+        /// in the old layout or newer than the tested limit.
+        /// Every write path asks before it changes
         /// anything.</summary>
         public void RefuseReadOnly(string doing = "write")
         {
             if (ReadOnly != null)
                 throw new ReadOnlySaveException(
                     $"{ReadOnly}; the library reads it but will not {doing} it");
+        }
+
+        /// <summary>Check terrain and both companion records before dropping any.</summary>
+        public void CheckChunkDeletion(int chunkX, int chunkZ)
+        {
+            RefuseReadOnly("delete chunks from");
+            string where = $"({chunkX}, {chunkZ})";
+            MinecraftCompatibility.CheckChunk(Chunk(chunkX, chunkZ), $"Terrain chunk {where}", deletingTerrain: true);
+            MinecraftCompatibility.CheckChunk(EntityChunk(chunkX, chunkZ), $"Entity chunk {where}");
+            CheckPoiDeletion(chunkX, chunkZ);
+        }
+
+        public void CheckPoiDeletion(int chunkX, int chunkZ)
+        {
+            RefuseReadOnly("drop points of interest from");
+            var region = PoiRegion(chunkX >> 5, chunkZ >> 5);
+            MinecraftCompatibility.CheckChunk(region?.Chunk(chunkX, chunkZ),
+                $"Point of interest chunk ({chunkX}, {chunkZ})");
         }
 
         // -- lookup --------------------------------------------------------
@@ -227,15 +244,14 @@ namespace HeatonVoxel.World
                 throw new NbtException(
                     $"chunk ({chunkX}, {chunkZ}) exists but could not be "
                     + $"decoded: {chunk.ParseError}");
-            var accessor = new ChunkBlocks(chunk);  // refuses older than 1.13
+            var accessor = new ChunkBlocks(chunk.Data, ReadOnly);
             _blocksCache[key] = accessor;
             return accessor;
         }
 
-        /// <summary>Blocks, for a caller about to write: a chunk Minecraft
-        /// 1.13 to 1.17 saved, which reads like any other, throws
-        /// ReadOnlyChunkException here instead, and so does every chunk of
-        /// a save in the layout before 26.1 (ReadOnlySaveException). It is an NbtException, so
+        /// <summary>Like Blocks, but throws ReadOnlyChunkException for
+        /// legacy or newer terrain and ReadOnlySaveException for a
+        /// read-only save. Each is an NbtException, so
         /// every writer that skips and reports, or refuses, a chunk it
         /// cannot read does the same with one it will not write — before it
         /// writes anything there.</summary>
@@ -243,7 +259,7 @@ namespace HeatonVoxel.World
         {
             RefuseReadOnly();
             var accessor = Blocks(chunkX, chunkZ);
-            accessor?.RefuseLegacy();
+            accessor?.RequireWritable();
             return accessor;
         }
 
@@ -292,7 +308,7 @@ namespace HeatonVoxel.World
                     {
                         continue;
                     }
-                    if (accessor.Legacy || !accessor.Finished)
+                    if (accessor.ReadOnly || !accessor.Finished)
                         continue;
                     return (accessor.MinY >> 4, accessor.MaxY >> 4);
                 }
@@ -360,11 +376,17 @@ namespace HeatonVoxel.World
                                   int? dataVersion = null)
         {
             if (create)
+            {
                 RefuseReadOnly("add an entity to");
+                MinecraftCompatibility.CheckVersion(dataVersion ?? 0, "Entity storage");
+                MinecraftCompatibility.CheckChunk(Chunk(chunkX, chunkZ), $"Terrain chunk ({chunkX}, {chunkZ})");
+            }
             var region = EntityRegion(chunkX >> 5, chunkZ >> 5, create);
             if (region == null)
                 return null;
             var chunk = region.Chunk(chunkX & 31, chunkZ & 31);
+            if (create)
+                MinecraftCompatibility.CheckChunk(chunk, $"Entity chunk ({chunkX}, {chunkZ})");
             if (chunk == null && create)
             {
                 if (dataVersion == null)

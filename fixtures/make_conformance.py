@@ -56,6 +56,7 @@ from heaton_voxel.blocks import (
     BLOCKS_PER_SECTION,
     BlockState,
     Blocks,
+    ChunkMetadata,
     pack_indices,
     unpack_nibbles,
 )
@@ -2179,6 +2180,37 @@ def _real_world_cases(fixture: str, digest_chunks, before_edits=None) -> dict:
         })
     finally:
         shutil.rmtree(directory, ignore_errors=True)
+
+
+def chunk_metadata_cases():
+    """Lightweight scan of a chunk without any block or biome palettes."""
+    rows = []
+    for snbt in (
+        '{DataVersion:1631,Level:{Status:"postprocessed",InhabitedTime:8L}}',
+        '{DataVersion:1631,Level:{Status:"lighted",InhabitedTime:7L}}',
+        '{DataVersion:1908,Level:{Status:"fullchunk"}}',
+        '{DataVersion:2586,Level:{Status:"full",InhabitedTime:0L}}',
+        '{DataVersion:2586,Status:"full"}',
+        '{DataVersion:2800,Status:"features",InhabitedTime:0L}',
+        '{DataVersion:4903,Status:"minecraft:carvers",InhabitedTime:25L}',
+        '{DataVersion:5023,Status:"terrain",InhabitedTime:9007199254740993L}',
+        '{DataVersion:5136,status:"minecraft:noise_biomes"}',
+        '{DataVersion:5141,status:"full",InhabitedTime:0L}',
+        '{DataVersion:5141,status:"minecraft:features",InhabitedTime:-1L}',
+        '{DataVersion:5141,Status:"full",InhabitedTime:0}',
+        '{DataVersion:5141,status:"other:features",InhabitedTime:1.0d}',
+        '{DataVersion:5141,status:"unrecognized",InhabitedTime:1L}',
+        '{DataVersion:5141,status:7}',
+        '{DataVersion:5141L,status:"full",InhabitedTime:0L}',
+        '{DataVersion:2147483647,status:"features",InhabitedTime:0L}',
+        '{}',
+    ):
+        facts = ChunkMetadata.read(parse_snbt(snbt))
+        rows.append({"snbt": snbt, "data_version": facts.data_version,
+                     "status": facts.status, "finished": facts.finished,
+                     "inhabited_time": (None if facts.inhabited_time is None
+                                        else str(facts.inhabited_time))})
+    return rows
 
 
 # 26.4 (DataVersion 5136): the game's own chunks in fixtures/v26_4/, the
@@ -4330,12 +4362,11 @@ def chunk_creation_cases():
             {"op": "fill", "from": [-410, 70, 2], "to": [-390, 70, 4],
              "block": "minecraft:oak_stairs[facing=east]"},
             {"op": "rebuild_heightmaps", "from": [-416, 0, 0], "to": [-385, 0, 15]},
-            {"op": "stamp_level", "why": "a world newer than any chunk read: "
-                                         "26.4.1's, which the game upgrades on load",
+            {"op": "stamp_level", "why": "newer than the verified release, read-only",
              "data_version": 5200},
-            {"op": "create_chunks", "from": [704, 0, 640], "to": [704, 0, 640]},
-        ], [[-26, 0, "minecraft:overworld"], [-25, 0, "minecraft:overworld"],
-            [44, 40, "minecraft:overworld"]],
+            {"op": "create_chunks", "from": [704, 0, 640], "to": [704, 0, 640],
+             "refused": True},
+        ], [[-26, 0, "minecraft:overworld"], [-25, 0, "minecraft:overworld"]],
          [[-400, 70, 3, "minecraft:overworld"], [-400, 71, 3, "minecraft:overworld"],
           [704, 70, 640, "minecraft:overworld"], [-13 * 16 + 4, 67, 19 * 16 + 10,
                                                    "minecraft:overworld"]]),
@@ -4348,8 +4379,9 @@ def chunk_creation_cases():
             shutil.copyfile(os.path.join(_HERE, region), os.path.join(region_dir, "r.-1.0.mca"))
             shutil.copyfile(os.path.join(_HERE, level), os.path.join(directory, "level.dat"))
             save, steps = _run_creation(directory, script)
-            blocks = [[x, y, z, name, str(save.get_block(x, y, z, dimension=name))]
-                      for x, y, z, name in samples]
+            blocks = [[x, y, z, name, str(state) if state is not None else None]
+                      for x, y, z, name in samples
+                      for state in [save.get_block(x, y, z, dimension=name)]]
             surfaces = [[x, z, name, save.surface_y(x, z, dimension=name)]
                         for x, _, z, name in samples]
             digests = []
@@ -5202,6 +5234,7 @@ def build_corpus():
             "container_inventory.json": dump_json(container_inventory_cases()),
             "cargo.json": dump_json(cargo_cases()),
             "modern.json": dump_json(modern_cases()),
+            "chunk_metadata.json": dump_json(chunk_metadata_cases()),
             "v26_4.json": dump_json(v26_4_cases()),
             "legacy.json": dump_json(legacy_cases()),
             "older_chunks.json": dump_json(older_chunk_cases()),

@@ -221,7 +221,7 @@ class DownstreamApiTests(unittest.TestCase):
             "block_palette", "block_heuristics", "WOOD_SPECIES",
             "WOOD_FALLBACK", "BLOCK_UNKNOWN", "biome_palette",
             "biome_heuristics", "BIOME_UNKNOWN", "BIOME_COLORS"),
-        "heaton_voxel.craft.biomes": ("FREEZING_BIOMES", "color_for"),
+        "heaton_voxel.craft.biomes": ("FREEZING_BIOMES", "client_biomes", "color_for"),
         "heaton_voxel.craft.blockinfo": ("cut_shapes",),
         "heaton_voxel.craft.block_registry": (
             "BLOCK_IDS", "properties_of", "GAME_VERSION", "DATA_VERSION"),

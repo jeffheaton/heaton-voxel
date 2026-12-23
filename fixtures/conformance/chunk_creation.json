@@ -1018,7 +1018,7 @@
      70,
      640,
      "minecraft:overworld",
-     "minecraft:air"
+     null
     ],
     [
      -204,
@@ -1045,15 +1045,6 @@
      ],
      "dimension": "minecraft:overworld",
      "payload_sha256": "b820e1dcefca21d662cd1e12e84623f865b2fabf62a99cc056f8dc666a5490bb",
-     "status": "minecraft:full"
-    },
-    {
-     "chunk": [
-      44,
-      40
-     ],
-     "dimension": "minecraft:overworld",
-     "payload_sha256": "19f5eff4f6ee2e2fc8680d16a4dc597dfb7cffd1a5a7d860c72c9ca718dd3757",
      "status": "minecraft:full"
     }
    ],
@@ -1135,7 +1126,7 @@
      "data_version": 5200,
      "op": "stamp_level",
      "result": {},
-     "why": "a world newer than any chunk read: 26.4.1's, which the game upgrades on load"
+     "why": "newer than the verified release, read-only"
     },
     {
      "from": [
@@ -1144,23 +1135,9 @@
       640
      ],
      "op": "create_chunks",
+     "refused": true,
      "result": {
-      "biome": "minecraft:plains",
-      "chunks_created": 1,
-      "complete": true,
-      "created_chunks": [
-       [
-        44,
-        40
-       ]
-      ],
-      "data_version": 5141,
-      "existing_chunks": [],
-      "max_y": 319,
-      "min_y": -64,
-      "regions_created": 1,
-      "unfinished_chunks": [],
-      "unreadable_chunks": 0
+      "refused": true
      },
      "to": [
       704,

@@ -28,6 +28,7 @@ BYTE_COMPARED = {
     "empty/r.0.0.mca", "nbt_cases.json", "packing.json", "varints.json",
     "nibbles.json", "region.json", "world.json", "world_edits.json",
     "modern.json", "v26_4.json", "legacy.json", "older_chunks.json",
+    "chunk_metadata.json",
     "old_layout.json", "player_equipment.json", "player_inventory.json", "container_inventory.json", "cargo.json",
     "block_defaults.json", "wall_cover.json",
     "heightmaps.json",

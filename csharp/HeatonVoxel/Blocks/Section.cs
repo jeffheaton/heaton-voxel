@@ -23,6 +23,7 @@ namespace HeatonVoxel.Blocks
         private readonly bool _modern;
         // An old section's refusal, which is also what marks it as one.
         private readonly string? _readOnly;
+        private readonly bool _legacy;
         private readonly string[]? _legacyBiomes;
         // Before 1.16 a section's indices run on across longs.
         private readonly bool _runOn;
@@ -39,12 +40,17 @@ namespace HeatonVoxel.Blocks
                        string? legacy = null, string[]? legacyBiomes = null,
                        bool runOn = false, bool blockBiomes = false,
                        string? biomesPending = null)
+            : this(tag, modernStates, legacy, legacyBiomes, runOn, blockBiomes, biomesPending, null) { }
+
+        internal Section(TagCompound tag, bool modernStates, string? legacy, string[]? legacyBiomes,
+                         bool runOn, bool blockBiomes, string? biomesPending, string? readOnly)
         {
             _tag = tag;
             Y = Tag.AsInt(tag.Get("Y")
                 ?? throw new NbtException("section has no Y"));
             _modern = modernStates;
-            _readOnly = legacy;
+            _legacy = legacy != null;
+            _readOnly = legacy ?? readOnly;
             _legacyBiomes = legacyBiomes;
             _runOn = runOn;
             BlockBiomes = blockBiomes;
@@ -79,7 +85,7 @@ namespace HeatonVoxel.Blocks
             {
                 if (_blocks == null)
                 {
-                    var tag = _readOnly != null
+                    var tag = _legacy
                         ? LegacyBlockTag()
                         : _tag.Get("block_states") as TagCompound;
                     if (tag == null)
@@ -108,7 +114,7 @@ namespace HeatonVoxel.Blocks
                 if (_biomes == null)
                 {
                     TagCompound? tag;
-                    if (_readOnly != null)
+                    if (_legacy)
                         tag = _legacyBiomes == null ? null : LegacyBiomeTag(_legacyBiomes);
                     else
                         tag = _tag.Get("biomes") as TagCompound;
@@ -136,7 +142,7 @@ namespace HeatonVoxel.Blocks
             {
                 if (_noiseBiomes == null)
                 {
-                    if (_readOnly != null)
+                    if (_legacy)
                         return null;
                     if (_tag.Get("noise_biomes") is not TagCompound tag)
                         return null;

@@ -86,16 +86,15 @@ class TerrainTests(DeleteBase):
         for chunk_x, chunk_z in CHUNKS[1:]:
             self.assertIsNotNone(dim.chunk(chunk_x, chunk_z))
 
-    def test_a_chunk_too_old_to_read_is_still_deletable(self):
-        """Deleting never decodes a chunk, which is just as well: an
-        unreadable one is usually why somebody is deleting."""
+    def test_a_chunk_too_old_to_read_is_protected(self):
+        """A version we cannot interpret is insufficient evidence for deletion."""
         self.save.dimension().chunk(0, 0).data["DataVersion"] = TagInt(100)
         with self.assertRaises(NBTError):
             self.save.dimension().blocks(0, 0)
 
-        result = self.save.delete_chunks((0, 0, 0), (15, 0, 15))
-        self.assertEqual(result.chunks_deleted, 1)
-        self.assertIsNone(self.save.dimension().chunk(0, 0))
+        with self.assertRaisesRegex(NBTError, "unknown"):
+            self.save.delete_chunks((0, 0, 0), (15, 0, 15))
+        self.assertIsNotNone(self.save.dimension().chunk(0, 0))
 
 
 class BoxTests(DeleteBase):

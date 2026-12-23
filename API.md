@@ -92,6 +92,19 @@ not write, the way they report a chunk Minecraft 1.17 saved. A save holding
 region directories in both layouts is refused, as is one whose `level.dat`
 is newer than the old layout. Open it in a current Minecraft to move it.
 
+For current-layout worlds, `save.data_version` reports the stamp from
+`level.dat`. The latest tested release is Minecraft Java 26.4.1 (5141).
+Newer worlds open read-only for best-effort viewing. Check `save.read_only`
+for the reason. Neither `force` nor `force_all` overrides this protection.
+In an otherwise supported world, an independently newer chunk, player file
+or settings file is protected too. You can still edit supported chunks in
+the same region. The save checks changed records before the first write,
+including direct NBT changes and removals.
+
+`heaton_voxel.compatibility` lists `TESTED_RELEASES`, the format cutoffs
+and the separate registry version. Installing newer textures or refreshing
+the block registry does not raise the editing limit.
+
 | method | returns | notes |
 | --- | --- | --- |
 | `player_position()` | `(float, float, float)` | exact entity position; `y` is the feet |
@@ -618,10 +631,8 @@ off the game -- 26.2's (4903), 26.3's (5023), 26.4's (5136) or 26.4.1's
 (5141),
 `blocks.EMPTY_CHUNK_DATA_VERSIONS` -- not newer than level.dat's
 (`blocks.empty_chunk_stamp`): the world's own where it is one of those, and
-otherwise the one before it, 26.4.1's for a world newer than 26.4.1, which the
-game upgrades on load as it upgrades every older chunk; a world last saved
-before 26.2 (4903) is refused, since its chunks may carry fields these do
-not. Build on them with
+otherwise the one before it. Creation requires a world saved between
+26.2 (4903) and the last tested release, inclusive. Build on them with
 `fill`, `set_block` and `place_block`, then `rebuild_heightmaps`, as after
 any edit.
 
@@ -647,10 +658,9 @@ and armor stands reappear floating in fresh terrain; `PoiSection.refresh`
 returns early on a persisted `Valid: true`, so stale points of interest are
 never rescanned and villagers keep claims on beds that no longer exist.
 
-Deleting never decodes a chunk, so one too damaged to read deletes like any
-other — usually the reason for reaching for this. An emptied region file is
-left in place: a file with holes in it is exactly what the game writes for
-ground nobody has visited.
+The whole area is checked before the first deletion. Unreadable records,
+newer data, and terrain with an unsupported version or unknown generation
+status stop the operation. Empty region files stay in place.
 
 **This is not an undo.** Regeneration runs the *current* version's generator,
 so what comes back is new terrain, not what was there before. Take a
@@ -1377,6 +1387,14 @@ disagree with its blocks, `{}` for a chunk whose maps are right; a map it does
 not store is not stale, since the game derives a missing one when it loads
 the chunk. All three refuse a 1.17 chunk. `finished` is whether the game
 finished generating the chunk, by `chunk_finished(status)`.
+
+**Checking generation and visitation before pruning.** Call
+`ChunkMetadata.read(chunk.data)` on a decoded terrain compound to read
+`data_version`, `status`, `finished` and `inhabited_time` without decoding
+section palettes. Require `finished is False` to identify a known unfinished
+stage. Missing or unfamiliar stages give `None`. The tick count also gives
+`None` when missing, malformed or negative. An unsupported chunk version
+leaves both answers unknown. Keep the chunk when evidence is missing.
 
 **Heightmaps are wrapped**: `surface_y(x, z, heightmap=...)` on `Blocks`
 (chunk-local), `Dimension` and `MinecraftSave` (global). This used to be a
@@ -14817,7 +14835,7 @@ The module is a leaf of literals that imports nothing from the package.
 | `block_heuristics()` | the ordered `(needle, rgb)` substring rules; the first needle in a name wins |
 | `WOOD_SPECIES` / `WOOD_FALLBACK` | the tree names that catch a wooden thing no rule names, and its color |
 | `BLOCK_UNKNOWN` | the gray for everything else |
-| `BIOME_COLORS` / `biome_palette()` | the 66 vanilla biomes of 26.2 and 26.4's `ice_caves` — chosen to be told apart, deliberately not the game's own greens. One behind 26.4: `dappled_forest`, new in 26.3, takes the plain forest's color until one is chosen, so the generator's audit against the 26.3 and 26.4 jars refuses |
+| `BIOME_COLORS` / `biome_palette()` | distinct map colors for all 68 vanilla biomes in 26.4.1, including `dappled_forest` and `ice_caves` |
 | `biome_heuristics()` / `biome_color(name)` / `BIOME_UNKNOWN` | the biome fallbacks and the resolver over all three |
 
 `ColorMap` resolves a block in the order the generated C# does — the

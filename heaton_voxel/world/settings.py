@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import os
 
+from .. import compatibility
 from ..nbt import (
     NBT,
     NBTError,
@@ -94,9 +95,11 @@ class SettingsOps(SaveState):
                 f"unknown game mode {mode!r}; expected one of "
                 f"{', '.join(GAME_MODES)}"
             )
+        player = self._load_player() if include_player else None
+        compatibility.check_record(player, "Player data")
         self._level_data()["GameType"] = TagInt(GAME_MODES.index(mode))
-        if include_player:
-            self._load_player()["playerGameType"] = TagInt(
+        if player is not None:
+            player["playerGameType"] = TagInt(
                 GAME_MODES.index(mode))
 
     def allow_commands(self) -> bool:
@@ -273,7 +276,9 @@ class SettingsOps(SaveState):
         if duration is not None and duration < 0:
             raise NBTError(f"weather duration must be >= 0, got {duration}")
         ticks = duration or 0
-        data = self._settings_data(self._settings_file("weather"), "weather")
+        weather = self._settings_file("weather")
+        compatibility.check_record(weather.root, "Weather")
+        data = self._settings_data(weather, "weather")
         data["raining"] = TagByte(1 if kind != "clear" else 0)
         data["thundering"] = TagByte(1 if kind == "thunder" else 0)
         data["clear_weather_time"] = TagInt(ticks if kind == "clear" else 0)
@@ -424,6 +429,7 @@ class SettingsOps(SaveState):
         and every day-counting mechanic stay consistent.
         """
         self._refuse_read_only("change the clock of")
+        compatibility.check_record(self._settings_file("world_clocks").root, "World clocks")
         clock, _ = self._clock(dimension)
         if isinstance(time, str):
             if time not in DAY_TIMES:

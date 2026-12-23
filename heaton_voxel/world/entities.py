@@ -5,6 +5,7 @@ history record or releasing a chunk can invalidate that tag.
 
 from __future__ import annotations
 
+from .. import compatibility
 from ..blocks import Blocks
 from ..nbt import (
     NBTError, TagCompound, TagIntArray, TagList, TagString, encode,
@@ -94,6 +95,7 @@ def _locate(dim: Dimension, before: TagCompound, *, writing: bool) -> tuple[TagL
     cx, cz = x >> 4, z >> 4
     if writing:
         _ground(dim, cx, cz)
+        compatibility.check_chunk(dim.entity_chunk(cx, cz), f"Entity chunk ({cx}, {cz})")
     stored = _storage(dim, cx, cz)
     expected = encode(before)
     index = -1

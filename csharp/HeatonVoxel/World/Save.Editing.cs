@@ -1485,8 +1485,8 @@ namespace HeatonVoxel.World
         /// is made; the chunks are stamped with the newest DataVersion of a
         /// finished chunk the library has read off the game -- 26.2's, 26.3's,
         /// 26.4's or 26.4.1's -- not newer than the world's
-        /// (ChunkBlocks.EmptyChunkStamp), 26.4.1's for a newer world, and a
-        /// world older than 26.2 is refused.</summary>
+        /// (ChunkBlocks.EmptyChunkStamp). Creation refuses worlds older
+        /// than 26.2 or newer than the tested limit.</summary>
         public ChunkCreateResult CreateChunks(
             (int X, int Y, int Z) corner1, (int X, int Y, int Z) corner2,
             string? dimension = null, string? biome = null)
@@ -1589,9 +1589,9 @@ namespace HeatonVoxel.World
         /// Valid: true, so stale points of interest are never rescanned and
         /// villagers keep claims on beds that no longer exist.
         ///
-        /// Deleting never decodes a chunk, so a chunk too damaged to read is
-        /// deleted like any other — which is usually why one is being
-        /// deleted. The change reaches disk with <c>Save</c>, and an emptied
+        /// Check the entire area first. Unreadable records, newer data, and
+        /// terrain with an unsupported version or unknown status stop deletion.
+        /// The change reaches disk with <c>Save</c>, and an emptied
         /// region file is left in place: a region with a hole in it is
         /// exactly what Minecraft writes when a chunk has never been visited.
         ///
@@ -1611,6 +1611,11 @@ namespace HeatonVoxel.World
             int z0 = Math.Min(corner1.Z, corner2.Z), z1 = Math.Max(corner1.Z, corner2.Z);
             int cx0 = x0 >> 4, cx1 = x1 >> 4;
             int cz0 = z0 >> 4, cz1 = z1 >> 4;
+
+            // Validate the entire footprint before removing even the first slot.
+            for (int cx = cx0; cx <= cx1; cx++)
+                for (int cz = cz0; cz <= cz1; cz++)
+                    dim.CheckChunkDeletion(cx, cz);
 
             var result = new ChunkDeleteResult
             {
@@ -1703,7 +1708,7 @@ namespace HeatonVoxel.World
                 terrain = null;  // unreadable ground: entities keep their own file
             }
             // Over an old chunk, which the library reads and never writes.
-            terrain?.RefuseLegacy("add an entity to");
+            terrain?.RequireWritable("add an entity to");
 
             int stamp;
             var levelData = Level?.Root?.Get("Data") as TagCompound;

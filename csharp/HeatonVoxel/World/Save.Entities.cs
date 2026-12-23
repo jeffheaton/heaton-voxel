@@ -106,7 +106,11 @@ namespace HeatonVoxel.World
             CheckEntity(before);
             var (x, _, z) = EntityCell(before);
             int cx = x >> 4, cz = z >> 4;
-            if (writing) EntityGround(dim, cx, cz);
+            if (writing)
+            {
+                EntityGround(dim, cx, cz);
+                MinecraftCompatibility.CheckChunk(dim.EntityChunk(cx, cz), $"Entity chunk ({cx}, {cz})");
+            }
             var stored = EntityStorage(dim, cx, cz);
             var expected = Codec.Encode(before);
             int index = -1;

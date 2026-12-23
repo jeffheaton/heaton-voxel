@@ -1419,10 +1419,8 @@ class EditingOps(SaveState):
         chunk this library has read off the game -- 26.2's, 26.3's, 26.4's
         or 26.4.1's -- not newer than the one the world was last saved by
         (:func:`~heaton_voxel.blocks.empty_chunk_stamp`): the world's own
-        where it is one of those, and otherwise the one before it, 26.4.1's
-        for a world newer than 26.4.1, which the game upgrades on load as it
-        upgrades every older chunk. A world last saved before 26.2 is
-        refused, since its chunks may carry fields these do not. Build on
+        where it is one of those, and otherwise the one before it. Creation
+        refuses worlds older than 26.2 or newer than the tested limit. Build on
         them with :meth:`fill`, :meth:`set_block` and :meth:`place_block`,
         then :meth:`rebuild_heightmaps` as after any edit, and :meth:`save`.
         """
@@ -1508,8 +1506,8 @@ class EditingOps(SaveState):
         ``Valid: true``, so stale points of interest are never rescanned and
         villagers keep claims on beds that no longer exist.
 
-        Deleting never decodes a chunk, so a chunk too damaged to read is
-        deleted like any other -- which is usually why one is being deleted.
+        Check the entire area first. Unreadable records, newer data, and
+        terrain with an unsupported version or unknown status stop deletion.
         The change reaches disk with :meth:`save`, and an emptied region
         file is left in place: a region with a hole in it is exactly what
         Minecraft writes when a chunk has never been visited.
@@ -1527,6 +1525,11 @@ class EditingOps(SaveState):
         z0, z1 = sorted((int(corner1[2]), int(corner2[2])))
         cx0, cx1 = x0 >> 4, x1 >> 4
         cz0, cz1 = z0 >> 4, z1 >> 4
+
+        # Validate the entire footprint before removing even the first slot.
+        for cx in range(cx0, cx1 + 1):
+            for cz in range(cz0, cz1 + 1):
+                dim.check_chunk_deletion(cx, cz)
 
         result = ChunkDeleteResult()
         result.deleted_box = (
@@ -1617,7 +1620,7 @@ class EditingOps(SaveState):
             terrain = None  # unreadable ground: entities keep their own file
         if terrain is not None:
             # Over an old chunk, which the library reads and never writes.
-            terrain.refuse_legacy("add an entity to")
+            terrain.require_writable("add an entity to")
 
         stamp = self._level_data().get("DataVersion") if self.level is not None else None
         if stamp is None:

@@ -28,14 +28,10 @@ reordering any of it recolors worlds. Air is
 not in the table, because air is not a color: render draws it as the
 background, and the app's mesher skips it before any color is asked for.
 
-**Biomes.** These are deliberately not the game's own colors. Minecraft
-ships a ``grass_color`` for only 6 of its 66 biomes; every other one derives
-its grass from a colormap sampled by temperature and rainfall, and the
-result is a set of near-identical greens across plains, forest, meadow,
-jungle and savanna -- precisely the biomes a map most needs to separate. Sky
-colors are worse: 17 distinct values across 66 biomes, all but one within a
-few units of #78a7ff. Faithful colors would make a beautiful picture and a
-useless legend.
+**Biomes.** Minecraft derives most grass colors from a colormap sampled
+by temperature and rainfall. That leaves plains, forest, meadow, jungle
+and savanna in near-identical greens, precisely the biomes a map most
+needs to separate. The game's sky colors are even harder to tell apart.
 
 So the biome palette is built for discrimination instead. Families take a
 hue (ocean blue, forest green, dry sand, snow white) and members are
@@ -247,12 +243,7 @@ def block_heuristics() -> list[tuple[str, RGB]]:
 #: reads as "no answer" rather than as a plausible wrong one.
 BIOME_UNKNOWN: RGB = (150, 150, 150)
 
-#: The 66 vanilla biomes of Minecraft 26.2 and 26.4's ``ice_caves``,
-#: keyed as the save stores them. This table trails 26.4 by one:
-#: ``dappled_forest``, new in 26.3, has no color of its own yet -- the
-#: heuristics give it the plain forest's -- so the Unity app's biome palette
-#: generator refuses its own audit against the 26.3 and 26.4 jars until
-#: somebody chooses one.
+#: All 68 vanilla biomes of Minecraft 26.4.1, keyed as the save stores them.
 BIOME_COLORS: dict[str, RGB] = {
     # -- ocean: blue, darker with depth, cyan-ward with warmth ------------
     "minecraft:ocean": (59, 110, 165),
@@ -279,6 +270,7 @@ BIOME_COLORS: dict[str, RGB] = {
 
     # -- forest: true greens, separated by lightness -----------------------
     "minecraft:forest": (62, 122, 52),
+    "minecraft:dappled_forest": (166, 218, 128),
     "minecraft:flower_forest": (126, 196, 107),
     "minecraft:birch_forest": (108, 156, 92),
     "minecraft:old_growth_birch_forest": (88, 134, 76),

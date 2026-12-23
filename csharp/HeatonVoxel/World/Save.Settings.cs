@@ -98,9 +98,11 @@ namespace HeatonVoxel.World
                 throw new NbtException(
                     $"unknown game mode '{mode}'; expected one of "
                     + string.Join(", ", GameModes));
+            var player = includePlayer ? LoadPlayer() : null;
+            MinecraftCompatibility.CheckRecord(player, "Player data");
             LevelData()["GameType"] = new TagInt(index);
-            if (includePlayer)
-                LoadPlayer()["playerGameType"] = new TagInt(index);
+            if (player != null)
+                player["playerGameType"] = new TagInt(index);
         }
 
         /// <summary>Whether cheats are allowed in this world.</summary>
@@ -285,7 +287,9 @@ namespace HeatonVoxel.World
                 throw new NbtException(
                     $"weather duration must be >= 0, got {duration}");
             int ticks = duration ?? 0;
-            var data = SettingsData(SettingsFile("weather"), "weather");
+            var weather = SettingsFile("weather");
+            MinecraftCompatibility.CheckRecord(weather.Root, "Weather");
+            var data = SettingsData(weather, "weather");
             data["raining"] = new TagByte((sbyte)(kind != "clear" ? 1 : 0));
             data["thundering"] = new TagByte((sbyte)(kind == "thunder" ? 1 : 0));
             data["clear_weather_time"] = new TagInt(kind == "clear" ? ticks : 0);
@@ -454,6 +458,7 @@ namespace HeatonVoxel.World
             RefuseReadOnly("change the clock of");
             if (ticks < 0)
                 throw new NbtException($"day time must be >= 0, got {ticks}");
+            MinecraftCompatibility.CheckRecord(SettingsFile("world_clocks").Root, "World clocks");
             var clock = Clock(dimension);
             clock["total_ticks"] = new TagLong(ticks);
             return ticks;
@@ -472,6 +477,7 @@ namespace HeatonVoxel.World
                     $"unknown time of day '{time}'; expected one of "
                     + string.Join(", ", DayTimes.Keys.OrderBy(k => k, StringComparer.Ordinal))
                     + " or an absolute tick count");
+            MinecraftCompatibility.CheckRecord(SettingsFile("world_clocks").Root, "World clocks");
             var clock = Clock(dimension);
             long current = Tag.AsLong(clock["total_ticks"]);
             long target = current / TicksPerDay * TicksPerDay + past;

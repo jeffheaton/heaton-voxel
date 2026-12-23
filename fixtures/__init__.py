@@ -165,6 +165,7 @@ import os
 import shutil
 import tempfile
 import unittest
+from pathlib import Path
 from typing import Iterator, NamedTuple
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -207,6 +208,18 @@ V26_4_LEVEL_DAT = os.path.join(_HERE, "v26_4", "level.dat")
 #: The 26.4.1 sample: the same four chunks as 26.4.1 saved them.
 V26_4_1_REGION = os.path.join(_HERE, "v26_4_1", "r.-1.0.mca")
 V26_4_1_LEVEL_DAT = os.path.join(_HERE, "v26_4_1", "level.dat")
+
+
+def release_directory(game: str) -> Path:
+    """Location of a tested Java release's level.dat and r.-1.0.mca."""
+    if game == "26.2":
+        return Path(_HERE)
+    if game == "26.3":
+        return Path(MODERN_REGION).parent
+    if not all(part.isdecimal() for part in game.split(".")):
+        raise ValueError(f"Expected a release number, got {game!r}")
+    return Path(_HERE) / ("v" + game.replace(".", "_"))
+
 
 #: The 1.17 sample, read-only, and the game's upgrade of it.
 LEGACY_REGION = os.path.join(_HERE, "legacy", "r.5.-1.mca")

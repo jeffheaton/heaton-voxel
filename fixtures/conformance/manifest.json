@@ -13,8 +13,8 @@
    "sha256": "098d3f83045f85af68e70e8e624211dbe8aeb69762355a9fdba387879f6c8066"
   },
   "chunk_creation.json": {
-   "bytes": 20940,
-   "sha256": "466c0dd6196a34ebd5c866b0e70753cbe92a71787fc1b6c37f1d57fde8dc79e4"
+   "bytes": 20372,
+   "sha256": "8bdb0679854a23d40696b78000b751feba0f12b823415abc03596b4c03f8b651"
   },
   "chunk_deletes.json": {
    "bytes": 18778,
@@ -31,6 +31,10 @@
   "chunk_deletes/poi/r.-1.0.mca": {
    "bytes": 20480,
    "sha256": "25d3d21b7ee156454ab3cec392e813687a4aa6250d66ec3983226a4183b8aeb4"
+  },
+  "chunk_metadata.json": {
+   "bytes": 3008,
+   "sha256": "e63ec5b9e20d6abb55b9a956ce620bc681b09efdabe5e0f79557018500c3ec50"
   },
   "container_inventory.json": {
    "bytes": 5021,

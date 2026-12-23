@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 
+from .. import compatibility
 from ..nbt import (
     NBT,
     NBTError,
@@ -158,7 +159,9 @@ class PlayerOps(SaveState):
     def set_player_inventory(self, before: PlayerInventory, after: PlayerInventory) -> bool:
         """Stage an inventory edit if before is still current. Return whether it changed."""
         self._refuse_read_only("edit the player inventory of")
-        return before._apply(self._load_player(), after)
+        player = self._load_player()
+        compatibility.check_record(player, "Player data")
+        return before._apply(player, after)
 
     def player_position(self) -> tuple[float, float, float]:
         """The player's exact position in global coordinates.
@@ -198,6 +201,7 @@ class PlayerOps(SaveState):
         """
         self._refuse_read_only("move the player of")
         root = self._load_player()
+        compatibility.check_record(root, "Player data")
         pos = root.get("Pos")
         if pos is None or len(pos) != 3:
             raise NBTError("player data has no Pos to move")

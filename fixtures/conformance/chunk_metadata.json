@@ -1,0 +1,128 @@
+[
+ {
+  "data_version": 1631,
+  "finished": true,
+  "inhabited_time": "8",
+  "snbt": "{DataVersion:1631,Level:{Status:\"postprocessed\",InhabitedTime:8L}}",
+  "status": "postprocessed"
+ },
+ {
+  "data_version": 1631,
+  "finished": false,
+  "inhabited_time": "7",
+  "snbt": "{DataVersion:1631,Level:{Status:\"lighted\",InhabitedTime:7L}}",
+  "status": "lighted"
+ },
+ {
+  "data_version": 1908,
+  "finished": true,
+  "inhabited_time": null,
+  "snbt": "{DataVersion:1908,Level:{Status:\"fullchunk\"}}",
+  "status": "fullchunk"
+ },
+ {
+  "data_version": 2586,
+  "finished": true,
+  "inhabited_time": "0",
+  "snbt": "{DataVersion:2586,Level:{Status:\"full\",InhabitedTime:0L}}",
+  "status": "full"
+ },
+ {
+  "data_version": 2586,
+  "finished": null,
+  "inhabited_time": null,
+  "snbt": "{DataVersion:2586,Status:\"full\"}",
+  "status": null
+ },
+ {
+  "data_version": 2800,
+  "finished": null,
+  "inhabited_time": null,
+  "snbt": "{DataVersion:2800,Status:\"features\",InhabitedTime:0L}",
+  "status": null
+ },
+ {
+  "data_version": 4903,
+  "finished": false,
+  "inhabited_time": "25",
+  "snbt": "{DataVersion:4903,Status:\"minecraft:carvers\",InhabitedTime:25L}",
+  "status": "minecraft:carvers"
+ },
+ {
+  "data_version": 5023,
+  "finished": false,
+  "inhabited_time": "9007199254740993",
+  "snbt": "{DataVersion:5023,Status:\"terrain\",InhabitedTime:9007199254740993L}",
+  "status": "terrain"
+ },
+ {
+  "data_version": 5136,
+  "finished": false,
+  "inhabited_time": null,
+  "snbt": "{DataVersion:5136,status:\"minecraft:noise_biomes\"}",
+  "status": "minecraft:noise_biomes"
+ },
+ {
+  "data_version": 5141,
+  "finished": true,
+  "inhabited_time": "0",
+  "snbt": "{DataVersion:5141,status:\"full\",InhabitedTime:0L}",
+  "status": "full"
+ },
+ {
+  "data_version": 5141,
+  "finished": false,
+  "inhabited_time": null,
+  "snbt": "{DataVersion:5141,status:\"minecraft:features\",InhabitedTime:-1L}",
+  "status": "minecraft:features"
+ },
+ {
+  "data_version": 5141,
+  "finished": null,
+  "inhabited_time": null,
+  "snbt": "{DataVersion:5141,Status:\"full\",InhabitedTime:0}",
+  "status": null
+ },
+ {
+  "data_version": 5141,
+  "finished": null,
+  "inhabited_time": null,
+  "snbt": "{DataVersion:5141,status:\"other:features\",InhabitedTime:1.0d}",
+  "status": "other:features"
+ },
+ {
+  "data_version": 5141,
+  "finished": null,
+  "inhabited_time": "1",
+  "snbt": "{DataVersion:5141,status:\"unrecognized\",InhabitedTime:1L}",
+  "status": "unrecognized"
+ },
+ {
+  "data_version": 5141,
+  "finished": null,
+  "inhabited_time": null,
+  "snbt": "{DataVersion:5141,status:7}",
+  "status": null
+ },
+ {
+  "data_version": 0,
+  "finished": null,
+  "inhabited_time": null,
+  "snbt": "{DataVersion:5141L,status:\"full\",InhabitedTime:0L}",
+  "status": null
+ },
+ {
+  "data_version": 2147483647,
+  "finished": null,
+  "inhabited_time": null,
+  "snbt": "{DataVersion:2147483647,status:\"features\",InhabitedTime:0L}",
+  "status": null
+ },
+ {
+  "data_version": 0,
+  "finished": null,
+  "inhabited_time": null,
+  "snbt": "{}",
+  "status": null
+ }
+]

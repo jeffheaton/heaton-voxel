@@ -39,6 +39,7 @@ from .blocks import (
     HEIGHTMAP_NAMES,
     BlockState,
     Blocks,
+    ChunkMetadata,
     PalettedContainer,
     ReadOnlyChunk,
     Section,
@@ -140,6 +141,7 @@ __all__ = [
     # blocks — one chunk
     "BlockState",
     "Blocks",
+    "ChunkMetadata",
     "ReadOnlyChunk",
     "Section",
     "PalettedContainer",

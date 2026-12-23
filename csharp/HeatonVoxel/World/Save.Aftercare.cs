@@ -132,6 +132,9 @@ namespace HeatonVoxel.World
             dim.RefuseReadOnly("drop points of interest from");
             int x0 = Math.Min(corner1.X, corner2.X), x1 = Math.Max(corner1.X, corner2.X);
             int z0 = Math.Min(corner1.Z, corner2.Z), z1 = Math.Max(corner1.Z, corner2.Z);
+            for (int cx = x0 >> 4; cx <= (x1 >> 4); cx++)
+                for (int cz = z0 >> 4; cz <= (z1 >> 4); cz++)
+                    dim.CheckPoiDeletion(cx, cz);
             int removed = 0;
             for (int chunkX = x0 >> 4; chunkX <= (x1 >> 4); chunkX++)
             {

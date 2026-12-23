@@ -7,6 +7,7 @@ from copy import copy
 from dataclasses import dataclass
 
 from ..blocks import BlockState, Blocks
+from .. import compatibility
 from ..nbt import (
     NBTError, TAG_COMPOUND, TAG_END, TagCompound, TagInt, TagIntArray,
     TagList, TagShort, TagString, encode,
@@ -177,7 +178,9 @@ class ContainerInventory(StorageInventory):
         self._identity = tuple((p.state, p.blocks.data_version, encode(p.tag) if p.tag is not None else None)
                                for p in parts)
         for i, part in enumerate(parts):
-            if part.blocks.legacy or not part.blocks.finished:
+            if compatibility.is_newer(part.blocks.data_version):
+                self.read_only_reason = compatibility.newer_reason(part.blocks.data_version)
+            elif part.blocks.legacy or not part.blocks.finished:
                 self.read_only_reason = "Containers in older or unfinished chunks are read-only."
             if self.legacy_counts != (part.blocks.data_version < 3818):
                 self.read_only_reason = "Open both halves in Minecraft to upgrade their item formats."

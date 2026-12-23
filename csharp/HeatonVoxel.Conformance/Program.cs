@@ -46,6 +46,7 @@ internal static class Program
         Run("wall_cover", () => VerifyWallCover(corpus));
         Run("heightmaps", () => VerifyHeightmaps(corpus));
         Run("modern", () => VerifyModern(corpus));
+        Run("chunk_metadata", () => VerifyChunkMetadata(corpus));
         Run("v26_4", () => VerifyV26_4(corpus));
         Run("block_biomes", () => VerifyBlockBiomes(corpus));
         Run("legacy", () => VerifyLegacy(corpus));
@@ -2480,6 +2481,24 @@ internal static class Program
             Check(noise == wantNoise,
                   $"{prefix}noise biome ({x}, {y}, {z}): got {noise ?? "null"}, "
                   + $"want {wantNoise ?? "null"}");
+        }
+    }
+
+    private static void VerifyChunkMetadata(string corpus)
+    {
+        using var doc = Load(corpus, "chunk_metadata.json");
+        foreach (var row in doc.RootElement.EnumerateArray())
+        {
+            string input = row.GetProperty("snbt").GetString()!;
+            var facts = ChunkMetadata.Read((TagCompound)Snbt.ParseSnbt(input));
+            var stage = row.GetProperty("finished");
+            bool? finished = stage.ValueKind == JsonValueKind.Null ? null : stage.GetBoolean();
+            string? ticks = row.GetProperty("inhabited_time").GetString();
+            Check(facts.DataVersion == row.GetProperty("data_version").GetInt32(), $"{input}: version");
+            Check(facts.Status == row.GetProperty("status").GetString(), $"{input}: status");
+            Check(facts.Finished == finished, $"{input}: finished");
+            Check(facts.InhabitedTime?.ToString(System.Globalization.CultureInfo.InvariantCulture) == ticks,
+                  $"{input}: inhabited time");
         }
     }
 

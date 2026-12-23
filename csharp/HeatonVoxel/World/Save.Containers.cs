@@ -203,7 +203,9 @@ namespace HeatonVoxel.World
             for (int i = 0; i < parts.Length; i++)
             {
                 var part = parts[i];
-                if (part.Blocks.Legacy || !part.Blocks.Finished)
+                if (MinecraftCompatibility.IsNewer(part.Blocks.DataVersion))
+                    ReadOnlyReason = MinecraftCompatibility.NewerReason(part.Blocks.DataVersion);
+                else if (part.Blocks.Legacy || !part.Blocks.Finished)
                     ReadOnlyReason = "Containers in older or unfinished chunks are read-only.";
                 if (LegacyCounts != (part.Blocks.DataVersion < 3818))
                     ReadOnlyReason = "Open both halves in Minecraft to upgrade their item formats.";
