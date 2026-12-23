@@ -665,6 +665,20 @@ def every_bubbles_part(at=AT):
     yield Part.bubbles(at, drag=True), "minecraft:bubble_column[drag=true]"
 
 
+def every_lava_part(at=AT):
+    """The one part :meth:`Part.lava` makes, which takes no intent, with
+    the state the parts module's docstring says it writes: still lava, a
+    source."""
+    yield Part.lava(at), "minecraft:lava[level=0]"
+
+
+def every_turf_part(at=AT):
+    """The one part :meth:`Part.turf` makes, which takes no intent, with
+    the state the parts module's docstring says it writes: a grass block
+    with no snow on it."""
+    yield Part.turf(at), "minecraft:grass_block[snowy=false]"
+
+
 def every_entity_part(at=AT):
     """One part for every value of every intent argument of the two
     entity parts, with the occupant it puts in its cell, built here from
@@ -827,6 +841,16 @@ class ConstructorTests(unittest.TestCase):
                 self.assertEqual(list(part.cells), [AT])
                 self.assertEqual(str(part.cells[AT]), state)
                 self.assertIs(part.cells[AT].canonical(), part.cells[AT])
+                self.assertIsNone(part.contents)
+                self.assertIsNone(part.occupant)
+                self.assertFalse(part.casing)
+        for part, state in (*every_lava_part(), *every_turf_part()):
+            with self.subTest(part=part):
+                seen.add(part.kind)
+                self.assertEqual(list(part.cells), [AT])
+                self.assertEqual(str(part.cells[AT]), state)
+                self.assertIs(part.cells[AT].canonical(), part.cells[AT])
+                self.assertEqual(dict(part.intent), {})
                 self.assertIsNone(part.contents)
                 self.assertIsNone(part.occupant)
                 self.assertFalse(part.casing)
@@ -1013,27 +1037,30 @@ class ConstructorTests(unittest.TestCase):
             "crop",
             "rail", "villager",
             "tnt",
-            "stream", "bubbles"))
-        self.assertEqual(PART_KINDS[-17:-14], ("piston", "slime", "honey"),
+            "stream", "bubbles",
+            "lava", "turf"))
+        self.assertEqual(PART_KINDS[-19:-16], ("piston", "slime", "honey"),
                          "phase 3's three, appended")
-        self.assertEqual(PART_KINDS[-14:-12], ("observer", "detector"),
+        self.assertEqual(PART_KINDS[-16:-14], ("observer", "detector"),
                          "group 1's two, appended after them")
-        self.assertEqual(PART_KINDS[-12:-11], ("trapdoor",),
+        self.assertEqual(PART_KINDS[-14:-13], ("trapdoor",),
                          "group 2's one, appended after those")
-        self.assertEqual(PART_KINDS[-11:-10], ("water",),
+        self.assertEqual(PART_KINDS[-13:-12], ("water",),
                          "group 3's one, appended after that")
-        self.assertEqual(PART_KINDS[-10:-7], ("lectern", "bulb", "painting"),
+        self.assertEqual(PART_KINDS[-12:-9], ("lectern", "bulb", "painting"),
                          "group 5's three, appended after that")
-        self.assertEqual(PART_KINDS[-7:-6], ("note",),
+        self.assertEqual(PART_KINDS[-9:-8], ("note",),
                          "group 8's one, appended after those")
-        self.assertEqual(PART_KINDS[-6:-5], ("crop",),
+        self.assertEqual(PART_KINDS[-8:-7], ("crop",),
                          "group 9's one, appended after that")
-        self.assertEqual(PART_KINDS[-5:-3], ("rail", "villager"),
+        self.assertEqual(PART_KINDS[-7:-5], ("rail", "villager"),
                          "group 10's two, appended after that")
-        self.assertEqual(PART_KINDS[-3:-2], ("tnt",),
+        self.assertEqual(PART_KINDS[-5:-4], ("tnt",),
                          "group 11's one, appended after those")
-        self.assertEqual(PART_KINDS[-2:], ("stream", "bubbles"),
+        self.assertEqual(PART_KINDS[-4:-2], ("stream", "bubbles"),
                          "group 12's two, appended after that")
+        self.assertEqual(PART_KINDS[-2:], ("lava", "turf"),
+                         "group 14's two, appended after those")
         self.assertEqual(PHASE1_KINDS,
                          PART_KINDS[:PART_KINDS.index("found") + 1])
 
@@ -1537,6 +1564,8 @@ class RefusalTests(unittest.TestCase):
             "stream": lambda **k: Part.stream(AT, unit=UNIT, cell=(0, 1, 0),
                                               **k),
             "bubbles": lambda **k: Part.bubbles(AT, **k),
+            "lava": lambda **k: Part.lava(AT, **k),
+            "turf": lambda **k: Part.turf(AT, **k),
         }
         intent = {"block": "casing=", "dust": "dot=", "repeater": "toward=",
                   "torch": "on=", "lever": "on=", "button": "on=",
@@ -1552,7 +1581,8 @@ class RefusalTests(unittest.TestCase):
                   "painting": "variant=", "note": "pitch=",
                   "crop": "age=", "rail": "kind=", "villager": "type=",
                   "tnt": "its cell alone", "stream": "unit=",
-                  "bubbles": "drag="}
+                  "bubbles": "drag=", "lava": "its cell alone",
+                  "turf": "its cell alone"}
         self.assertEqual(set(calls), set(PART_KINDS) - {"found"})
         for kind, call in calls.items():
             for raw in ("facing", "face", "axis", "rotation", "orientation",
@@ -1572,7 +1602,8 @@ class RefusalTests(unittest.TestCase):
             self.assertRefused(TypeError, lambda: call(delays=2),
                                f"Part.{kind} takes", "no delays=",
                                f"Part.{kind}'s one argument is its cell"
-                               if kind in ("slime", "honey", "water", "tnt")
+                               if kind in ("slime", "honey", "water", "tnt",
+                                           "lava", "turf")
                                else f"Part.{kind}'s arguments are")
 
     def test_a_repeaters_raw_facing_is_named_for_what_it_is(self):
@@ -2587,7 +2618,8 @@ class PlainTests(unittest.TestCase):
                          sorted(set(PART_KINDS)
                                 - {"block", "found", "frame", "cart",
                                    "painting", "water", "crop", "rail",
-                                   "villager", "stream", "bubbles"}),
+                                   "villager", "stream", "bubbles", "lava",
+                                   "turf"}),
                          "every part that writes a block is sent a block "
                          "by its class: still water is sent to Part.water "
                          "by its state, a source, which no class names, "
@@ -2597,9 +2629,11 @@ class PlainTests(unittest.TestCase):
                          "stream's capture, "
                          "a crop to Part.crop by its id, since "
                          "CropBlock is the torchflower crop's class too, "
-                         "and a rail to Part.rail by its id, since "
+                         "a rail to Part.rail by its id, since "
                          "PoweredRailBlock is the activator rail's class "
-                         "too")
+                         "too, lava to no part, Part.block refusing it and "
+                         "naming Part.lava, and turf to no part, since a "
+                         "grass block laid plain is a plain block")
 
     def test_a_contents_part_writes_exactly_the_blocks_sent_to_it(self):
         """Every block whose own class sends it to a contents part is a
@@ -3041,6 +3075,8 @@ def _commuting_parts():
     for part, _ in every_tnt_part():
         yield part
     for part, _ in (*every_stream_part(), *every_bubbles_part()):
+        yield part
+    for part, _ in (*every_lava_part(), *every_turf_part()):
         yield part
     for block in TURNING:
         for casing in FLAGS:
@@ -3495,6 +3531,10 @@ ONE_OF_EACH = (
     (lambda: Part.bubbles((5, 1, 2), drag=True),
      "Part.bubbles((5, 1, 2), drag=True)",
      "bubble column at (5, 1, 2), dragging down"),
+    (lambda: Part.lava((6, 0, 1)), "Part.lava((6, 0, 1))",
+     "lava source at (6, 0, 1)"),
+    (lambda: Part.turf((6, 0, 2)), "Part.turf((6, 0, 2))",
+     "turf at (6, 0, 2)"),
 )
 
 
@@ -5192,16 +5232,18 @@ class RigTests(unittest.TestCase):
         # these 146 stand as the game ran them.
         # The observer, the daylight detector, the trapdoor, still water,
         # the lectern, the waxed copper bulb, the painting, the note block,
-        # the crop, the rail, the villager, TNT, the stream and the bubble
-        # column have no rig at all: they meet the game in the catalog rules
-        # SLICE_MET names, so that no rig sends these 146 to the game again
-        # (core set, groups 1 to 3, and groups 5, 8, 9, 10, 11 and 12).
+        # the crop, the rail, the villager, TNT, the stream, the bubble
+        # column, lava and turf have no rig at all: they meet the game in
+        # the catalog rules SLICE_MET names, so that no rig sends these 146
+        # to the game again (core set, groups 1 to 3, and groups 5, 8, 9,
+        # 10, 11, 12 and 14).
         motion = {"piston", "slime", "honey"}
         sliced = set(SLICE_MET)
         self.assertEqual(sliced, {"observer", "detector", "trapdoor",
                                   "water", "lectern", "bulb", "painting",
                                   "note", "crop", "rail", "villager",
-                                  "tnt", "stream", "bubbles"})
+                                  "tnt", "stream", "bubbles", "lava",
+                                  "turf"})
         self.assertEqual({case.part for case in self.cases},
                          set(PART_KINDS) - {"found"} - motion - sliced)
         self.assertEqual({case.part for case in self.cases
@@ -6018,16 +6060,23 @@ class StockTests(unittest.TestCase):
     entity type one the game saves at each of them, what each is for held to
     the registry's own facts, and a file that imports nothing."""
 
-    NAMES = ("BAMBOO", "BOOK", "BUCKET", "CARGO", "CARROT", "COUNTER",
-             "DISPENSED", "FILTER", "FRAMED", "FUEL", "HELD", "PAINTING",
-             "POISONOUS_POTATO", "POTATO", "ROCKET", "SMELTABLE", "SMELTED",
-             "SMELTS", "SORTED_FIRST", "SORTED_SECOND", "SORTED_THIRD",
-             "STRAY", "STRAY_ELSE", "WART", "WATER_BUCKET", "WHEAT",
-             "WHEAT_SEEDS")
+    NAMES = ("BAMBOO", "BEEF", "BOOK", "BUCKET", "CARGO", "CARROT",
+             "COOKED_CHICKEN", "COUNTER", "DISPENSED", "EGG", "FEATHER",
+             "FILTER", "FRAMED", "FUEL", "HELD", "LEATHER", "PAINTING",
+             "POISONOUS_POTATO", "POTATO", "ROCKET", "SHEARS", "SMELTABLE",
+             "SMELTED", "SMELTS", "SORTED_FIRST", "SORTED_SECOND",
+             "SORTED_THIRD", "STRAY", "STRAY_ELSE", "WART", "WATER_BUCKET",
+             "WHEAT", "WHEAT_SEEDS", "WOOL")
 
     #: The names that are entity types, not items: held by
     #: :func:`check_entity`, never through the item registry.
-    ENTITIES = ("RIDER",)
+    ENTITIES = ("COW", "HEN", "RIDER", "SHEEP")
+
+    #: The entity names whose id an item shares: a hen is
+    #: ``minecraft:chicken``, which is raw chicken's item id too. Each is
+    #: held as an entity all the same, and no other entity name may be an
+    #: item's.
+    ITEM_TOO = ("HEN",)
 
     def test_it_names_these_items_and_nothing_else(self):
         named = sorted(self.NAMES + self.ENTITIES)
@@ -6041,7 +6090,10 @@ class StockTests(unittest.TestCase):
             with self.subTest(name=name, entity=value):
                 self.assertIsInstance(value, str)
                 self.assertTrue(value.startswith("minecraft:"))
-                self.assertNotIn(value, item_registry.ITEM_IDS)
+                if name in self.ITEM_TOO:
+                    self.assertIn(value, item_registry.ITEM_IDS)
+                else:
+                    self.assertNotIn(value, item_registry.ITEM_IDS)
                 self.assertEqual(check_entity(value), value)
                 for version in item_registry.VERSIONS:
                     self.assertEqual(check_entity(value,

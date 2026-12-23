@@ -4658,7 +4658,11 @@ them:
    flying machine moves itself, and with its far dock broken would fly on
    through the world) -- an `NBTError` without `allow_destruction=True` and
    refused from a Builder no worksite made; and lava or flowing water among its cells,
-   an `NBTError` -- but, since the later track's twelfth group, a
+   an `NBTError` -- but, since the later track's fourteenth group, a
+   `Part.lava` the circuit's own cells wall in on its four sides and under
+   it (`ecology.unwalled`), whose `("box", cell)` need check 11 judges,
+   and refused naming the first open side otherwise; and, since the later
+   track's twelfth group, a
    `Part.stream`'s cell standing as the captured table, looked up again
    then, gives it for the part's unit and cell, which is written; a unit or
    cell the table no longer holds, or a text there that does not read, is
@@ -4689,7 +4693,19 @@ them:
    enables the minecart_improvements experiment, under which a minecart
    moves by other rules (AbstractMinecart.useExperimentalMovement), and
    the game's test server runs every verdict with it off
-   (proven.DISABLED)"`. A machine standing no cart is not refused for it;
+   (proven.DISABLED)"`. A machine standing no cart is not refused for it.
+   And, since the later track's fourteenth group, the world's game rules a
+   herd asks, read from `data/minecraft/game_rules.dat` with the lower
+   tier's NBT reader as `tnt_explodes` is, each as the tag type the game
+   stores it in: for a circuit that pens cows, `max_entity_cramming`, an
+   int (CastleWorld's is 24), refused at 0 or below, since no mob is then
+   ever crammed (`LivingEntity.pushEntities` asks it above 0); and for one
+   holding turf, `mob_griefing`, a byte, refused off, since a sheep's bite
+   then never turns its turf to dirt (`EatBlockGoal` skips the block write
+   alone, and the sheep still eats and regrows its wool), so its observer
+   never fires. Each absent is the game's default, 24 and on; each read is
+   named in `unjudged`; a file, a `data` or a rule that does not read is
+   refused naming the cause, a damaged world never taken for the default;
 5. states, chunks and heights, as `_commit` refuses them: every state one
    the game has, every chunk the cells, the volume and its entities' cells
    reach generated and finished, every height inside the world; and, with
@@ -4780,7 +4796,13 @@ them:
    machine to write round. In no pose with none of its engine out of
    place, a site it has never stood on, it is written at rest, cell by
    cell. A block left in its corridor is refused so, and
-   `FlyingMachine.describe()` says why (below);
+   `FlyingMachine.describe()` says why (below). **An animal in a pen**
+   (`Circuit.pens`, the later track's fourteenth group) of the pen's kind
+   is the owner's stock: left as it stands and counted in
+   `MachineResult.livestock`, never refused as an entity the rule does not
+   hold and never held to anything; any other entity there is refused as
+   before. And a turf's cell (`Part.turf`) found dirt is at rest and laid
+   again as grass;
 10. what the plan would leave that the game will not keep (`_audit_plan`);
 11. water the plan would let out (`_contain_plan`), but into the cells
     `spill=` names and the volume the circuit keeps for a `flow`; and,
@@ -4799,7 +4821,23 @@ them:
     read; all in one `Refused`. This half reads the whole plan, the cells
     written and the cells already standing as the rule lays them alike, so
     a rerun over a machine that stands, which writes nothing, is held to
-    it as the first write is;
+    it as the first write is. And, only where the circuit holds a
+    `Part.lava`, **the lava's box** (`ecology.lava_faults`), over the whole
+    plan laid with its volume emptied -- a cell check 9 left as it stands,
+    holding what its rule lets grow there, read as the world holds it --
+    whatever the proof, since what lava does is no signal a verdict reads:
+    each of its four sides and the cell under it a block lava cannot enter
+    (`block_facts`' `enters`, a container taking water alone), no water
+    over, beside or under it, no blue ice over or beside it where it stands
+    on soul soil, which turns it to basalt (`LiquidBlock.shouldSpreadLiquid`,
+    javap 26.4.1), and, three across each way and three up, no air cell
+    fire could reach with a neighbor lava lights (`LavaFluid.randomTick`;
+    every cell one up within one across and two up within two taken as
+    reached, whatever stands between); each fault in one `Refused` naming
+    the cell and the block, `its lava would not stay in its box`, and a
+    cell that cannot be read a fault, never air or a wall. `finish()` asks
+    it again over the world as it then stands, and `unjudged` names what a
+    later hand does to the box;
 12. its signals, over the world with the plan laid, each block entity and
     entity it writes laid as it will be stored
     (`machines.standing.signal_check`): the surroundings rule, below; then
@@ -5026,6 +5064,7 @@ machine the session wrote again, and lists what a later write did to one.
 | `.flights` | where a flying machine's engine stood at the write (`standing.flight_poses`): `("rest", 0)`, or `(flight name, k)` for an engine found `k` cycles along a flight and left as it stands -- told apart by `k`, 0 only at rest, since a flight may be named `"rest"` -- and empty for a circuit declaring no flight; `describe()` says `flights: at rest` or `flights: the engine stands <k> blocks out along '<name>', left as it stands` |
 | `.carts` | where each track's cart stood at the write (`Circuit.tracks`), `((cell, how), ...)` in its tracks' order, `how` one of `"written"` (none was on the track, and the rule's was written at its stop, `cell`), `"left at its stop"` and `"left at its other stop"` (`cell` the stop it rests in), and empty for a circuit with no track; a cart mid-trip -- between its stops, moving, or carrying a passenger -- or two on one track refused the write |
 | `.grown` | how many cells it found holding what its rule lets grow there (`Circuit.grows`) and left as they stand: a cane over a farm's first, a fruit in a stem's sweep, an attached stem in its stem's cell; counted nowhere else, and 0 for a circuit that grows nothing |
+| `.livestock` | how many animals it found standing in its pens (`Circuit.pens`) of the kind each holds -- the owner's stock, each left as it stands and never held to anything -- and 0 for a circuit with none; `describe()` says `livestock, left as they stand: <n> animals in its pens` where there are any. For a circuit with pens `unjudged` names what its animals do, and for one holding lava what a later hand does to its box, whatever the proof and never a fault |
 | `.unjudged` | `"<cell or aspect>: <why>"` for everything the static checks read and did not judge -- never empty: what a control powers inside the machine beyond its declared nets is not judged until phase 4; where it holds a hopper, a dropper or a dispenser, where items go outside its declared item nets and when a hopper moves them; where it holds an entity, what its entities do once the game loads them; where it holds a piston, what a stroke does to whatever stands in its way that is no block -- a player, a mob, a cart, an item -- and the order strokes fire in; where it holds a daylight detector, the detector's cell -- its power is the sky's -- and what the sky and the clock give it, rain and thunder reading as dusk; where it is a clock -- a loop the model finds among its cells, or a daylight detector -- each chunk border the box of its cells crosses (`it crosses the chunk border x=<16k>: ...`); where it flies, what starts each travel, each chunk border its cells and flight volume cross, and entities and a rider (check 13); each hand port nobody walks to (check 14); where it has a track, each chunk border its rails cross (`it crosses the chunk border x=<16k> along its track: ...`, opened as a clock's is, so `examples/lamp_switch.crossings` reads it) and a cart a player logged out riding, which the game saves with the player and the writer cannot see; where it has a stall, what each villager offers -- no trade is run -- and what comes for its villagers, a baby zombie through a gap a block high, a zombie siege and a raid; each of the last four whatever the proof and never a fault; where it holds a `Part.stream` or a `Part.bubbles`, below `run`, `equivalent` and `tiled`, the ride -- what its water carries from where an item is put in to the hopper, and when -- and at every proof, never a fault, each chunk border the box of its water cells and of the cell over each hopper an items net starts from crosses (`it crosses the chunk border x=<16k> in its water: ...`, opened as a clock's is, so `examples/lamp_switch.crossings` reads it), since an item stops where a chunk does not tick entities -- and, since the later track's thirteenth group, where the ride is a body's, a circuit with an `entity_in` port and no items net, as `BubbleElevator` is, both in a body's words: `the ride: what its water carries from one opening to the other, and when -- nothing here follows a body in water, and the proof line says the game has not run this layout`, and each border's line, opened as before, saying `what rides it stops where a chunk nobody is near does not tick entities -- a player's own chunks tick -- so a ride across it by anything else is not judged`; where a dispenser holds a water bucket (`stock.WATER_BUCKET`), below `run`, `equivalent` and `tiled` and once, `the flood: where the water its dispensers lay runs, what it breaks and carries, and that they take it back -- nothing here fires a dispenser`; and `declared nets: none` only for a circuit holding a signal source or a `power_in` port that declares no net, since one with nothing to drive a net has none to declare |
 | `.reach` / `.pasted` | the walk to its controls and back (None where nothing was walked); the lower tier's result of each paste, in the order written |
 | `.describe()` | the result one fact a line: what was written, left and cleared, what was taken, what its blocks hold and what stands in it (`block entities written: N; entities written: M (K already standing)`, where it holds either, and a `kept as they stood: ...` line for each of `kept` and `unread` that counts any), for a circuit holding a piston how its strokes stood (`strokes: deck at rest`, `deck out, left as it stands`, or `none declared`), where it left any grown cell `grown, left as they stand: N cells holding what its rule lets grow there`, the proof and, where the Builder was handed any, the verdict files read for it (`verdicts: the shipped table and <file>`), and, for each chunk the machine's block entities stand in at another DataVersion than the verdicts' game, whether the newest game's own chunk fixer turned every case of their kinds read there into its own (`contents_facts.carried`), which says nothing of the chunk's blocks and leaves the proof as it is, the checks made, that the proof line says whether the game has run the machine, and what was not judged |
@@ -5757,6 +5796,8 @@ property keyword -- `facing=`, `face=`, `axis=`, `rotation=`,
 | `Part.tnt(at)` | a charge, `minecraft:tnt[unstable=false]`, which has no side to aim and takes its cell alone, with no intent. A part a machine's own work takes away, as a crop is: set down beside a signal it is primed (`TntBlock.onPlace` and `neighborChanged` call `prime` and take the block away where it answered true, javap 26.4), and a primed charge is an entity, no block, so its cell found empty is the charge spent, which a flight that leaves it primed declares (`Flight.spends`, below). A circuit holding one is `destructive` whether it flies or not, and `Circuit.read` reads a TNT as this part. `unstable=` is a `TypeError` -- an unstable TNT primes when it is broken, which no rule here asks -- as is any other keyword, `facing=` among them; `Part.block` handed a TNT points here. New with the later track's eleventh group, whose `Bomber` hangs one under its engine |
 | `Part.stream(at, *, unit, cell)` | one cell of flowing water, its state the one the game settled at `cell`, an `(across, up, out)` of the captured unit `unit`, the 64-hex layout digest of a sources-only layout -- a rule's sources and walls, every flowing cell left air -- that the game was given to settle: `captured.UNITS[unit][3][cell]` (`machines.captured`, the captured table, written by `python tools/probe_machines.py --version 26.4.1 --family captures`), read when the part is made and never an argument, since a level alone does not say which layout of sources made it, so the level written is the game's and never worked out here. Its intent is the unit and the cell; water has no side to aim, so a stream turns and mirrors as it is, and a schematic carries its intent (`Streams`, below). Its words are `flowing water at <at>, level <n>` below level 8, `falling water at <at>` at 8 and `falling water at <at>, level <n>` above it, each with `, cell <cell> of capture <first twelve hex>`. Refused (`NBTError`): a unit that is no 64-hex digest, or one the table lacks, and a cell that is no three whole numbers, or one the unit lacks -- the last two naming the captures run -- a captured value that is no text, which only a damaged table holds, and a captured state that is a source, which is `Part.water`, a bubble column, which is `Part.bubbles`, or anything but flowing water; an argument left out, a raw property and any other keyword (`TypeError`). `Part.block` still refuses every wet state, flowing water naming this part. It meets the game in the later track's twelfth group's `ItemStream` and `BubbleLift`, no rig of its own |
 | `Part.bubbles(at, *, drag=False)` | a bubble column, `minecraft:bubble_column[drag=false]` pushing up, or `drag=true` with `drag`, dragging down, written itself, since a column's state is its floor's alone (`BubbleColumnBlock.getColumnState`, javap 26.4): soul sand under a column that pushes up, a magma block under one that drags down, or another column of its own drag. What it stands over is the rule's to lay; the part reads no floor. Read back, a column is this part by its class, `BubbleColumnBlock`, at the drag it stands at, and `Part.block` handed one points here. Refused: a `drag` that is not True or False (`NBTError`), a raw property and any other keyword (`TypeError`). It meets the game in `BubbleLift`, and a column that drags, over magma, in `BubbleElevator`, which carries a body down one, no rig of its own |
+| `Part.lava(at)` | still lava, one source, `minecraft:lava[level=0]`, in a cell of its own -- a cooker's blade, which burns what stands in it -- with no side to aim and no intent; since the later track's fourteenth group, the only way a circuit holds lava: `Part.block` refuses lava naming this part, and `Circuit.read` and `from_schematic` read a source as this part and refuse flowing lava, which runs. A circuit holding one needs `("box", cell)` where it stands (`Circuit.needs`): lava runs where a side lets it and sets fire to what it reaches at its random tick (`LavaFluid.randomTick`), so the writer passes its cell at check 2 only where the circuit's own cells wall it in on its four sides and under it (`ecology.unwalled`), and judges its box over the plan laid over the world at check 11 (`ecology.lava_faults`), whatever the proof. Refused: `level=` and any other keyword, `facing=` among them (`TypeError`). It meets the game in `ChickenCooker`, no rig of its own |
+| `Part.turf(at)` | turf, `minecraft:grass_block[snowy=false]`, the grass a sheep bites, with no side to aim and no intent. A sheep's bite turns it to the other block of its pair, `minecraft:dirt` (`EatBlockGoal`, javap 26.4.1), and the grass round it grows it back (`SpreadingSnowyBlock.randomTick`), so its cell found as dirt is the turf bitten, at rest -- as a crop's cell found empty is the plant cut -- which `verify(at_rest=True)` and `finish()`'s `machines_not_at_rest` say in one line, `bitten: <cell> is dirt, where its rule lays grass`, and the writer lays again as grass. A part knows one cell: the light that regrows it and what stands round it are the rule's to lay. A grass block laid by `Part.block` is bitten all the same, since the game asks the block alone, but the circuit does not know it as turf, so its cell found dirt is no rest. A schematic names turf as `Turf` (below); a circuit holding turf reads the world's `mob_griefing` at the writer's check 4. Refused: `snowy=` and any other keyword, `facing=` among them (`TypeError`). It meets the game in `ShearStation`, no rig of its own |
 
 `on=` is the block a part stands or hangs on. `handle=` is which way a lever
 or button on a floor or ceiling lies, north when left out (its block's own
@@ -6122,6 +6163,32 @@ so its box must reach the cell over every rail a cart runs on and over
 every villager: a box stopping at a rail or at a villager's feet is
 refused, saying to read one a row taller (below).
 
+**A bin, and pens** (the later track's fourteenth group). A track of one
+rail whose cart is a hopper cart is a **bin** (`.bins`, its carts' cells
+in cell order, `()` where it has none): nothing travels on it, so it
+claims no cell over its rail, and a slab or turf may stand there, which
+the cart takes what lies on through -- it acts every tick and, not grid
+aligned, is not asked whether the block over it is full
+(`HopperBlockEntity.suckInItems`, javap 26.4.1) -- and what its cart holds
+is play, the harvest it gathers. A chest cart on one rail, and a hopper
+cart on a track of two rails or more, is a track as any is, claiming the
+cell over every rail. A circuit's **pens**, `Circuit(..., pens={cell:
+entity type})`, are the cells where the owner's own animals of a kind may
+stand -- a mob no layout holds -- each a cell the circuit puts a block in
+or keeps clear, its kind an entity type by its id and no kind a part puts
+in a circuit; `.pens` gives them read-only in cell order. Pens are
+intent, as growth is: no digest reads them, and a schematic carries them
+as `Pens` only where a circuit declares some. The writer leaves an animal
+of its pen's kind standing in its pen as it stands and counts it
+(`MachineResult.livestock`), and `verify(at_rest=True)` and `finish()`
+never hold it to anything. Where the animals stand among what the static
+check reads and the proof found is below `run`, `equivalent` and `tiled`,
+the writer's check 12 refuses the write, saying that a pen laid again over
+its stock is written on the game's verdict alone, at the default `proof=`
+and never `proof="static"`. Refused (`NBTError`): pens that are no
+mapping, a cell that is none of the circuit's, a kind that is no entity
+id or one a part puts, and a cell named twice.
+
 **Tiles: the copies of one unit a rule is made of.** `tiles=Tiles(count,
 step, unit, tail=(), items=())` declares a rule a row of `count` copies of
 one unit, 1 or more: `unit` the cells of copy 0 -- each a cell a part of
@@ -6234,7 +6301,9 @@ rest of each as `occupants` holds it, each a fresh dict a call.
 `world_expects()` is empty yet, and `destructive` (`False`) is a property a
 later phase fills. `needs` is what the circuit needs of where it stands:
 `(("sky", cell), ...)`, one for each daylight detector, `("fall", cell)`
-for each cell a flight spends a charge in, and, since the later track's
+for each cell a flight spends a charge in, since the later track's
+fourteenth group `("box", cell)` for each `Part.lava`, the box the
+writer judges round it (check 11), and, since the later track's
 thirteenth group, `("light", cell)` for each crop whose soil is farmland
 -- wheat, carrots, potatoes and beetroots -- which asks raw brightness 8 at
 its own cell before its soil (`CropBlock.canSurvive`), all in cell order,
@@ -6437,7 +6506,8 @@ one, a port's `Walked` (`0b`) only where nobody walks to it, and
 terms, its captured unit's digest and the captured cell, in the `(y, z,
 x)` order of its cell) only where the circuit holds a `Part.stream`, and
 `Turf` (its cells in the schematic's own terms, three-int arrays in `(y,
-z, x)` order) only where the circuit holds a `Part.turf`, so
+z, x)` order) only where the circuit holds a `Part.turf`, and `Pens`
+(`{Pos, Kind}` a pen) only where it declares some, so
 the schematic of a circuit with none of them is the NBT it always was --
 payload digests in `tests/test_circuit.py` hold it so, each a sha256 of
 the uncompressed NBT, since the gzip around it moves with the Python
@@ -6903,6 +6973,16 @@ whose item and crop share their id. The module holds item ids, one a
 name, and one entity type, `RIDER`, a pig, the one entity id a machine
 scenario names: BubbleElevator's `ride` composes its spawn's tag from it,
 and `tests/test_block_ids.py` lets `stock.py` alone name an entity for it.
+Since the later track's fourteenth group it names three more, `HEN`,
+`COW` and `SHEEP`, the livestock by entity type (`contents.LIVESTOCK`),
+which a scenario spawns from an occupant's `summon()` and the owner
+brings, since no part lays one; and the items `EGG`, what a hen lays and
+a dispenser throws; `COOKED_CHICKEN` and `FEATHER`, what a grown chicken
+drops where it dies burning (`entities/chicken.json`, 26.4.1); `BEEF`
+and `LEATHER`, a cow's, 1 to 3 and 0 to 2 (`entities/cow.json`); `WOOL`,
+`minecraft:white_wool`, a white sheep's shearing, 1 to 3
+(`shearing/sheep/white.json`); and `SHEARS` -- the items, never the
+entities' own ids, which a chicken's shares with its raw meat.
 The trio as a tuple is `ItemSorter.SAMPLE`, and the filter's custom name
 `ItemSorter.FILTER_NAME`.
 
@@ -7186,6 +7266,41 @@ scenario moves. Outside the bench a case refuses a stimulus before a
 stage and works no part of the machine -- a `SetTime` anywhere else, an
 `expect` other than pass or fail, and a `Wake(changes=None)`: a machine is
 written at rest, and a case says so first.
+
+**A stage is declared, never derived** (the later track's fourteenth
+group, staged proof; "Proof", below). A rule whose mobs no copy stood
+sixteen a row at every hash class could carry declares **stages**, its
+`stages()`: `{stage scenario name: (the steps its mobs stand for,
+...)}`, every stage a key, `()` where it stands for nothing. The probe
+reads it off each catalog sample (`catalog_cases`) and marks those cases
+(`compile_circuit_cases(..., stages=)`); nothing is derived from a
+scenario's steps, and no committed rule declares one, so no committed
+case can become a stage -- ten committed positional cases plan entities,
+the bombers' and the stores' among them, and a rule widened to "plans
+entities" would have moved their verdicts. `STAGE_ONLY`, `(Spawn, Stand,
+Raid, Structure)`, are the steps a scenario of a positional layout holds
+only where its rule declares it a stage. `STAND_INS`, `(Put, Place, Use,
+Press, Pulse)`, are what a stage's stimuli are matched by
+(`stand_in_key`): a `Put` by its cell and item, a `Place` by its cell and
+its state made canonical -- its block's defaults filled in, its
+properties in name order, so `minecraft:grass_block` and
+`minecraft:grass_block[snowy=false]` are one -- and the rest by their
+cell, a port's name matching only the same name. **Count and slot are
+ignored**, and that is what the match does not hold: that nine full
+slots behave at every class as the one stack that ran there.
+`unmet_stand_ins(stage, declared, signals)` is each declared step, and
+each stand-in of the stage's own, that no step of its layout's signal
+scenarios matches, in words. Before any launch the probe refuses, by
+name (`stage_faults`): a declared stage that is no scenario of its
+instance or plans no entities; `stages()` on a layout that is not
+positional, which runs one copy an execution already; a scenario of a
+positional layout that is no stage and holds a step of `STAGE_ONLY`; a
+stage whose stand-ins are unmet; and a positional layout whose passing
+cases are all stages. A stage is planned one copy an execution at ten
+interior classes, as a layout with no dust is, never through the sweep
+that refuses a positional case's player or reach, and its record says
+`"stage": true`, a key written only where true, so no committed
+record's bytes moved.
 
 ### Hash classes, and what a verdict covers
 
@@ -7855,6 +7970,30 @@ unshelled, since it declares no fall cell; its failing verdicts are
 pinned to its rule's shell, so a Builder writing it finds no verdict of
 its own layout and refuses it as not run, and `proof='static'` writes no
 flyer. `NBTError` for a circuit not placed, and for one shelled already.
+
+**A staged proof** (the later track's fourteenth group). A rule that
+declares stages ("Scenarios", above) is proven by its signal scenarios
+at every class and residue and by its stages at ten copies a frame, each
+stage's stimuli met by a signal scenario's. It is still the level `run`:
+`PROOF_LEVELS` and `_TRUSTED` are as they were, so the default `proof=`
+takes a staged machine (the design's owner question 3). `proof_of` takes
+`staged=`, a table of `proven.STAGED`'s shape, `{layout digest:
+((facing, mirrored, (stage names, ...)), ...)}`, by default
+`getattr(proven, "STAGED", {})`, read when it is called; where its eight
+steps give `run` and the table names this digest at this turn and hand,
+the proof is `run` with `Proof.staged` the stage names, sorted, a tuple
+placed before `shell`, which stays last, and `str(proof)` begins `run,
+staged, <game>: ...`. No other answer reads the table. The probe composes
+`STAGED` into `proven.py` only where a record says `"stage": true`,
+read as `CLASSES` and `TILINGS` are, so the generated `Verdict` and
+every committed verdict stand as they were; a frame's classes and
+residues are taken from its records that are no stage; and gate 11
+(`tools/README.md`) refuses to vendor a staged frame unless every stage
+passed and every signal scenario of it passed leaving one trace, since a
+stage's stimuli are held met by one trace. A bench file holds no stage
+record. `NBTError` for a table that is no mapping and for an entry that
+is no tuple of `(facing, mirrored, names)`. The shipped table names two
+pins of eight frames each, `ChickenCooker`'s and `ShearStation`'s.
 
 ### `Circuit.verify`
 
@@ -13687,6 +13826,389 @@ faults, the world and its command with no game, and
 file again, each box at every read `first`'s but for the field's 64 crop
 cells, which are air.
 
+### Chickens, cows and sheep: the later track's fourteenth group
+
+Three rules, the first of tranche D, animals and mobs -- mobs brought into
+a case by a spawn, no player and no spawning -- each exported from
+`machines` as well as its module: `ChickenCooker(casing="minecraft:stone")`
+(`machines/cooker.py`, family `cookers`, `fixtures/machines/cookers.json`),
+hens over a hopper whose eggs a dispenser throws down into a run of water,
+which carries what hatches onto a slab under lava, a hopper cart under the
+slab gathering the meat into a chest, the catalog's "chicken cooker";
+`CrammingPen()` (`machines/pens.py`, family `pens`,
+`fixtures/machines/pens.json`), a glass cell one wide over a hopper into a
+chest where the game culls a 25th cow; and `ShearStation(casing=
+"minecraft:stone", shears=1)` (`machines/shears.py`, family `shears`,
+`fixtures/machines/shears.json`), a sheep on turf ringed by grass, an
+observer watching the turf and a dispenser of shears that fires each time
+the sheep eats. The pen and the station answer "cow and sheep farms"
+together, breeding by hand (decided 2026-11-22). Each is fixed in size,
+with no tiling.
+
+Built on the driver H1 froze, used as frozen: nothing here asks it a new
+step, and nothing is queued for it. Each rule is a value in `ItemSorter`'s
+mold -- `circuit()`, `twin()`, `scenarios()`, `twin_scenarios()`,
+`cases()`, `at(x, y, z)` and `turned(frame)` -- immutable and hashable,
+with `describe()` and `use()`; the cooker and the station also give
+`stages()` (staged proof, below), `measures()` and `arithmetic()`, and the
+cooker `sources()`, `captures()`, `capture_scenario()` and `unit()`, its
+trough and the captured unit its flow names.
+
+```python
+from heaton_voxel.craft.build.machines import (
+    ChickenCooker, CrammingPen, ShearStation)
+
+ChickenCooker()                              # on stone: run, staged
+ChickenCooker("minecraft:mud")               # NBTError: its collision does not close every face
+CrammingPen()                                # no parameter: run, and proof="static" too
+ShearStation(shears=9)                       # 1 to 9 pairs, one a slot
+ShearStation("minecraft:dirt")               # NBTError: the ring's grass grows over it
+```
+
+**A layout holds no mob.** Each machine is written empty, and the owner
+brings the animals (the design's owner question 1): a mob reaches a case
+only by a scenario's `Spawn` with `free_will=False`, in a stage. An animal
+the owner keeps stands in a **pen** of the circuit, and the writer leaves
+it as it stands and counts it. The groundwork it stands on, each under its
+own heading elsewhere in this file: the livestock occupants,
+`Occupant.chicken`, `cow` and `sheep` with `summon()` (under "Item frames,
+paintings, minecarts and villagers"); `Part.lava` and `Part.turf` (under
+"Parts"); a **bin**, a hopper cart on a track of one rail, and **pens**
+(under `Circuit`); the lava's box, `ecology.lava_faults`, and the two game
+rules a herd asks of the world (the writer's checks 2, 4 and 11); and
+**staged proof**, a rule's declared stages, `proven.STAGED` and
+`Proof.staged` (under "Scenarios" and "Proof"). Stock: `stock.HEN`,
+`COW` and `SHEEP`, the livestock by entity type, and the items `EGG`,
+`COOKED_CHICKEN`, `FEATHER`, `BEEF`, `LEATHER`, `WOOL` (white) and
+`SHEARS` (under the parts' stock).
+
+#### `ChickenCooker`
+
+`ChickenCooker(casing="minecraft:stone")`: 42 blocks and the cart in a box
+4 by 6 by 5, `(0, 0, -1)` to `(3, 5, 3)`, local `(across, up, out)`
+designed facing south, nothing written at `up=-1`. Every casing cell plays
+role `line`; the glass, the slab, the water, the lava, the dispenser, the
+hoppers, the rail, the cart and the chest are the mechanism's.
+
+| cells | part |
+| --- | --- |
+| `(2, 0, 2)`; `(3, 0, 2)` (`HOPPER`, `CHEST`) | a hopper into east; the chest, its front south |
+| `(2, 1, 2)` (`BIN`) | a rail north and south and a hopper cart on it: a bin |
+| `(2, 2, 0)`; `(2, 2, 1)`; `(2, 2, 2)` (`SOURCE`, `FLOW`, `SLAB`) | the source; the flow, `Part.stream` of the cooker's captured unit; a bottom smooth stone slab |
+| `(2, 3, 1)` (`DISPENSER`) | the dispenser, firing down |
+| `(2, 3, 2)` (`LAVA`) | `Part.lava`: the dispenser to its north, glass on its three other sides and over it, the slab under it |
+| `(2, 4, 1)`; `(2, 5, 1)` (`HEN_HOPPER`, `HEN_CELL`) | the hen hopper, into down; the hen cell over it, glass round it, open above |
+| `(1, 3, 1)`; `(0, 3, 0)`, `(1, 3, 0)` (`COMPARATOR`, `R1`, `RS`) | the comparator toward west, subtracting; R1 toward north, Rs toward south into the comparator's side |
+| `(0, 3, 1)`, `(2, 3, 0)` (`X`, `B`) | casing: X, which the comparator feeds and R1 reads; B, over the source, which powers the dispenser |
+| `(0..2, 3, -1)`, `(2, 4, 0)` (`DUST`) | dust, its last cell on B pointing into the hen hopper |
+| the rest | casing under the source, the flow and the dust and round the rail; glass round the water, the slab and the lava and over the chest |
+
+**Why it works.** Hens stand in the hen hopper's bowl and an egg a hen lays
+goes down into the dispenser. The comparator reads the dispenser and feeds
+X, R1 reads X and feeds the dust, and Rs reads the dust back into the
+comparator's side, so the ring beats while the dispenser holds anything,
+an egg each 12 ticks (a plain loop would stay on and jam at two eggs); the
+dust on B fires the dispenser and locks the hen hopper while it is on. The
+egg breaks on the casing under the flow, and a chick it hatches, one throw
+in eight (`ThrownEgg.onHit`), is pushed by the source and its one flow
+south onto the slab, dry, under the lava. A chick grows up in 24,000 ticks,
+meets the lava and burns; the cart, which acts every tick and is not grid
+aligned, takes the drops through the slab (`MinecartHopper`), and the
+hopper under its rail empties it into the chest. The dispenser is the
+flow's ceiling and the lava's north wall; B is the source's ceiling, so it
+never freezes; the lava is diagonal to the flow, never beside it.
+
+**Why it is not the classic cell** (CLAUDE.md, "The classic chicken cooker
+fails twice"). Under a plain hopper the second stack a burning hen drops is
+lost -- the meat reached the chest in 18 of 40 copies in the design's
+`farm1` -- while the hopper cart took both in 40 of 40; and an egg thrown
+across the slab lifts the chick it hits into the lava (`farm5`: 32 of 32),
+so the eggs are thrown **down** into the run. A chick with no goals set in
+the flow was on the slab 9 ticks later and cooked 401 ticks after its
+spawn, one cooked chicken in the chest, in every copy (`farm6`, and the
+family's `cooks`).
+
+**Its water is the game's**: the flow is a `Part.stream` of the captured
+unit `3de37f6e9d37`, the **trough** (`sources()`): the cooker's water and
+what bounds it, in its own cells and states, and no redstone and no lava --
+the source, the flow's cell left air, the slab, the glass round them, the
+casing under the water, and over it B and the dispenser. A unit is keyed by
+the layout digest of its sources circuit, so a trough leaves the clock free
+to change without another capture, runs ten copies an execution where a
+layout holding dust would run 272, and leaves no lava's tick pending. The
+game settled it to one cell, `water[level=1]` at `(2, 2, 1)`, in every copy
+of every frame. Its one case, `chicken_cooker_capture` (`captures()`), is
+asked `Wake(settle=40, changes=1)`, `Snapshot("settled")`, `Wake(settle=40)`
+and `Unchanged("settled")`. Until the table held the unit,
+`circuit()` was refused by `Part.stream` naming the captures run, while
+`sources()` and `captures()` built from nothing captured. `survey.settled`
+over the whole cooker names nothing, which the rule's test asks, the
+writer's check 11 asks again of every plan, and every cooker scenario's
+`Unchanged("rest")` holds in the game.
+
+**Every wake over the cooker settles 40 ticks**: a neighbor update makes
+lava schedule its fluid tick 30 ticks on in the overworld and 10 in the
+nether, whether or not it moves, and a wake that ends with a tick pending
+fails, so every scenario opens `Snapshot("rest")`, `Wake(settle=40)`,
+`Unchanged("rest", name="at_rest")`, and `tests/test_chicken_cooker.py`
+holds every `Wake` of the cooker's scenarios and its capture to 40 or more.
+
+**Ports**: `hens`, `entity_in`, on the hen hopper's cell, met from above
+through the hen cell, since a port names a cell that holds a block of its
+circuit; `chest`, by hand from its stand `(3, -1, 3)`. **Pens**: chickens,
+in the hen cell and its hopper's cell, the two water cells and the slab's.
+**Nets**: `clock`, the comparator to the dispenser, a signal through a
+comparator reading a container, which the static checks do not judge;
+`eggs`, items, the hen hopper to the dispenser; `drops`, items, the hopper
+under the rail to the chest, the cart that feeds it play. **Needs**:
+`("box", (2, 3, 2))`, the lava's. Kept `clear`: the hen cell, and the two
+cells over the chest's stand. **Block entities**: the dispenser, both
+hoppers, the chest and the cart empty, the comparator at 0.
+
+**Refused as made**, with nothing read: a casing that is no block, does not
+parse or names what the game lacks, as every casing is; and, as an
+`NBTError` naming why, one unfit as `line` or no plain block, one that
+carries no signal (the comparator powers X, which R1 reads, and the dust
+on B powers it), one of either bubble column tag (the source stands on the
+casing), one whose collision does not close every face -- mud among them,
+14/16 high, from which the step onto the slab is more than the 0.6 a mob
+steps up unasked -- and blue ice, kept out as `ItemStream` keeps it.
+
+**The twin** (`twin()`) is R1 turned round, toward south: the ring never
+closes and nothing is thrown. No static check refuses it; it fails `fires`
+at `first_fire` in every copy. Its water is the rule's, so it names the
+rule's captured unit.
+
+| scenario | kind | after the opening | the game gave, in every copy of every frame |
+| --- | --- | --- | --- |
+| `fires` | signal | `Put(HEN_HOPPER, EGG, 16)`; the dispenser `triggered` within 60 (`first_fire`); the hen hopper empty within 400 (`fed`), then the dispenser (`thrown`); `Wait(60)`; the dispenser and the comparator off and both containers empty; `Unchanged("rest")` | `first_fire` 5, `fed` 179, `thrown` 189, one trace a frame |
+| `loaded` | signal | `Put(DISPENSER, EGG, 16)`; `first_fire` within 60; the dispenser empty within 400 (`thrown`); `Wait(60)`; off and empty; `Unchanged("rest")` | `first_fire` 4, `thrown` 188, one trace a frame |
+| `lays` | stage | `Spawn` `Occupant.chicken(lays_in=1).summon()` in the hen cell, no free will; the dispenser `triggered` within 200 (`fired`); 100 on, nothing in the dispenser or the hopper and the dispenser off; the hen `Present` with `EggLayTime` 5,000 to 12,000 (`laid_again`) | `fired` 13 |
+| `cooks` | stage | `Spawn` `Occupant.chicken(age=-400).summon()` in the flow, no free will; it `Present` on the slab within 300 (`on_slab`); no chicken anywhere in the box within 500 (`gone`); 100 on, one cooked chicken and 0 to 2 feathers in the chest | `on_slab` 9, `gone` 392 after it, 401 from the spawn |
+| `brood` | stage | nine stacks of 16 eggs put in the dispenser, one a slot; `Wait(2000)`; the dispenser empty within 4,000 (`thrown`); a baby on the slab, at least one (`hatched`); `Wait(24200)`; no chicken anywhere in the box; `Wait(400)`; at least one cooked chicken in the chest | passing in every copy: no copy without a cooked chicken (the design's owner question 5) |
+| `boxed` | stage | `Stand` a player in the hen cell before the opening; `Grow` over the lava's cell, 600 random ticks; `Wait(600)`; `Unchanged("rest", name="held")` | nothing changed |
+
+Each `within` of an `Expect` or a `Holds` counts from the stimulus, a
+`Present`'s from its own step (CLAUDE.md, "A window counts from the
+stimulus"), so `fed` and `thrown` share one window, and `thrown`,
+written second, is met only once the hen hopper has run dry: the dispenser
+is empty between two hopper beats, and asked first it was met 9 ticks in.
+`stages()` is `{"lays": (Put(HEN_HOPPER, EGG),), "cooks": (), "brood": (),
+"boxed": ()}`: `lays`' hen stands for `fires`' put, by cell and item, and
+`brood`'s puts are `loaded`'s, which is why `loaded` exists. `lays`,
+`cooks` and `brood` plan `leaves` of a chicken, an egg and an item; `fires`
+and `loaded`, which hold no entity step, run unplanned, and the chicks their
+eggs hatch, about two a copy, change no block and are read by no step.
+`measures()` and `arithmetic()` are `fires`' and `loaded`'s ticks above.
+**Proof**: it holds dust, so its signal scenarios ran at all 256 hash
+classes and 16 seamed residues, 2,720 copies a frame, and its four stages
+at ten copies a frame: `run, staged` on stone alone; `proof="static"`
+writes none, and with no cross-run no other casing is `equivalent`.
+
+`describe()` and `use()` say: bring hens in from above, or drop
+eggs into the hen cell, which the dispenser throws as it throws a laid one;
+a brown or blue egg works the same; breed by hand with seeds; a chick takes
+twenty minutes to grow; the lava is real, boxed in glass, and breaking a
+wall of its box lets it out; and stand nothing lava lights within three
+blocks of it.
+
+#### `CrammingPen`
+
+`CrammingPen()`: a cell one wide and two high of glass, open above, over a
+hopper into a chest -- ten blocks in thirteen cells, no redstone, no dust
+and no casing -- where the owner keeps cows. A cow is 0.9 wide, so the
+boxes of every cow in the cell meet; while more than the world's
+`max_entity_cramming` less one other mobs meet a cow's box, it takes 6.0
+of cramming damage at a chance of one in four a tick
+(`LivingEntity.pushEntities`), a cow of 10 health hurt twice dies, and a
+dead mob is pushed no more, so exactly one of 25 dies at the game's
+default of 24. Its 1 to 3 beef and 0 to 2 leather fall into the hopper and
+on into the chest. The count is the world's rule, which the writer reads
+(check 4), never a parameter.
+
+| cells | part |
+| --- | --- |
+| `(0, 0, 0)` (`HOPPER`); `(1, 0, 0)` (`CHEST`) | a hopper into east; the chest, its front south |
+| `(-1, u, 0)`, `(1, u, 0)`, `(0, u, -1)`, `(0, u, 1)`, `u` 1 and 2 | glass: the cell's walls, `(1, 1, 0)` over the chest |
+
+Kept `clear`: the cell, `(0, 1, 0)` and `(0, 2, 0)`, and the cell over it,
+`(0, 3, 0)` (`OVER`), so the pen stays open above, the way its cows come
+in. **Ports**: `herd`, `entity_in`, the hopper met from above; `chest`, by
+hand from its stand `(1, -1, 1)`. **Net**: `drops`, items, the hopper to
+the chest, which `item_routes` judges at `proof="static"`. **Pens**: cows,
+in the cell's two cells and the hopper's. **The twin** sends its hopper
+west, away from the chest: `item_routes` names the chest `unreached`, and
+the game fails it at the beef. The plan's twin, a cell two wide, cannot
+fail, since cows with no goals set at one point never part (`Entity.push`
+does nothing under 0.01 apart), so it would pass as the rule does (the
+design's owner question 4).
+
+**Scenario `crammed`** (a plan leaving items): `Snapshot("rest")`,
+`Wake()`, `Unchanged("rest")`; 24 cows of `Occupant.cow().summon()`
+spawned in the cell with no free will; 200 on, 24 present and no beef
+(`herd_lives`, `none_yet`); one more spawned; 24 present within 600
+(`culled`); 200 on, still 24 (`stays`), 1 to 3 beef and 0 to 2 leather. The
+game culled one in 11 to 13 ticks over the copies, a chance tick and no
+measure. **Proof**: a verdict covers every site, ten copies a frame; `run`,
+and `proof="static"` writes it too, the cull named not judged -- but a
+pen laid again over its own stock is refused at any proof below the
+game's (`proof="static"`, or `static` in a world a newer game saved): its
+cows stand over the hopper the item routes read, which the static check
+does not judge, so the refusal says it is written on the game's verdict
+alone, at the default `proof=`. No
+`stages()`: the layout is not positional. `describe()` says that which cow
+dies is chance, many of the herd are hurt before one dies, a calf counts toward the
+24 and drops nothing, and to breed two of them by hand with wheat from
+above, the game then culling one of the herd.
+
+#### `ShearStation`
+
+`ShearStation(casing="minecraft:stone", shears=1)`: 26 blocks and the cart
+in a box 3 by 5 by 4, `(0, 0, 0)` to `(2, 4, 3)`, designed facing south.
+Every casing cell plays role `line`; `shears` is how many pairs the
+dispenser holds, 1 to 9, one a slot, one pair being 238 fleeces.
+
+| cells | part |
+| --- | --- |
+| `(1, 0, 2)`; `(2, 0, 2)` (`HOPPER`, `CHEST`) | a hopper into east; the chest, its front south |
+| `(1, 1, 2)` (`BIN`) | a rail north and south and a hopper cart on it: a bin |
+| `(0, 1, 2)`, `(1, 1, 1)`, `(1, 1, 3)` (`BIN_WALLS`); `(2, 1, 2)` | casing round the rail; glass over the chest |
+| `(1, 2, 2)` (`TURF`) | `Part.turf` |
+| `(0, 2, 1..3)`, `(2, 2, 1..3)`, `(1, 2, 3)` (`RING`) | seven grass blocks round it |
+| `(1, 2, 1)` (`OBSERVER`); `(1, 2, 0)`, `(1, 3, 0)` (`B`, `DUST`) | the observer, watching south; casing B; dust on it |
+| `(1, 3, 1)` (`DISPENSER`); `(1, 4, 1)` (`GLOWSTONE`) | the dispenser, firing south, holding the shears; glowstone over it |
+| `(0, 3..4, 2)`, `(2, 3..4, 2)`, `(1, 3..4, 3)` | glass round the sheep cell `(1, 3..4, 2)`, open above |
+
+**Why it works.** The sheep stands on the turf. Its bite turns the turf to
+dirt and regrows its wool (`EatBlockGoal`); the observer sees the turf
+change and pulses B; the dust on B powers the dispenser, which shears the
+sheep 6 ticks after the bite (`ShearDispenseBehavior`), and the wool lies
+on the turf for the cart under it to take. The ring of grass regrows the
+turf (`SpreadingSnowyBlock.randomTick`: raw brightness 9 over a grass
+block), the glowstone keeping it lit by night, and the observer then fires
+again at a shorn sheep, which costs the shears nothing. Turf found dirt is
+at rest, and a session laying the station again writes it back as grass,
+the one block such a session writes over a working station. Kept `clear`:
+the sheep cell's two cells, the two over the chest's stand, and the four
+over the ring's corners (`OVER_RING`), since a block there that shuts out
+light turns that grass to dirt (`SpreadingSnowyBlock.canBeGrass`).
+**Ports**: `sheep`, `entity_in`, on the turf's cell, met from above;
+`chest`, by hand from `(2, -1, 3)`; `shears`, by hand at the dispenser's
+east side, three over the floor beside the ring, so nobody walks to it
+(`walked=False`). **Pens**: sheep, in the sheep cell's two cells. **Nets**:
+`shear`, the observer to the dispenser, the observer's pulse, which is play
+and the static checks do not judge; `wool`, items, the hopper to the
+chest. **Refused as made**: as the cooker's casing, but for the bubble
+column tags, mud and blue ice, a casing that carries no signal, and plain
+dirt, which the ring's grass grows over; for `shears`, anything that is no
+whole number (`TypeError`) and a number outside 1 to 9 (`NBTError`).
+
+**The twin** (`twin()`) is the observer turned away, watching north: the
+turf's change reaches nothing, and it fails `fires` at `armed` in every
+copy. Every scenario opens `Snapshot("rest")`, `Wake()`,
+`Unchanged("rest")`: the station holds no lava.
+
+| scenario | kind | after the opening | the game gave, in every copy of every frame |
+| --- | --- | --- | --- |
+| `fires` | signal | `Place(TURF, dirt)`; the dispenser `triggered` within 20 (`armed`); `Wait(20)`, off; `Place(TURF, grass)`; `armed_again` within 20; `Wait(20)`, off; the shears kept; `Unchanged("rest")` | `armed` 2, `armed_again` 2, one trace a frame |
+| `shears` | stage | `Spawn` `Occupant.sheep().summon()` in the sheep cell, no free will; `Place(TURF, dirt)`; the sheep `Present` shorn within 40 (`shorn`); 200 on, 1 to 3 white wool in the chest; `Place(TURF, grass)`; 40 on, the sheep still there | `shorn` 6 |
+| `grazes` | stage | `Spawn` `Occupant.sheep(sheared=True).summon()` with its goals; the turf dirt within 20,000 (`bitten`); 20 on, the sheep shorn; 200 on, wool 1 to 3; `Grow` over the ring until the turf is grass again (`regrown`, within 2,000) | `bitten` 39 to 5,322 ticks over the copies and `regrown` 1 to 15, a goal and a growth, never a trace |
+
+`stages()` is `{"shears": (), "grazes": (Place(TURF, dirt), Place(TURF,
+grass))}`: `shears`' own two `Place`s and `grazes`' stand-ins are `fires`'
+two, by cell and state, the state canonical. `grazes` waits on a goal on
+purpose: it is the one case that shows the game's own bite fires the
+observer. **Proof**: `fires` at all 256 classes and 16 seamed residues,
+2,720 copies a frame, its two stages at ten: `run, staged` on stone with
+one pair alone; `proof="static"` writes none. `describe()` and `use()` say:
+one sheep a station, since a firing shears one; take the lead off once the
+sheep is in, since a firing at a leashed sheep cuts it loose, costs a use
+and shears nothing; white by default, a dyed sheep giving its color; and
+with `mob_griefing` off the sheep still eats and regrows its wool, but the
+turf never changes, so nothing is shorn, which is why the writer refuses
+such a world.
+
+#### The runs
+
+On 2026-12-23, through the game lock, at 26.4.1 on the frozen driver
+(`65a6f7373fb8`), the steward's digests of the tree before and after each
+run finding only the files that run writes changed; the development runs
+wrote nothing (`tools/README.md` has each, with its time):
+
+* **`python tools/probe_contents.py --version 26.4.1 --version 26.4
+  --version 26.3 --version 26.2`**, its `--check` first finding the two
+  files it would change differ, nothing written: the games answered in 16 s, 87 entity cases
+  -- the livestock's 27 new -- and 15 witnesses, `w.chicken_variant` new,
+  every committed answer as it stood; it wrote `fixtures/contents.json`,
+  307,318 bytes, and `contents_facts.py`, 21,402.
+* **`--family captures`**, run again for the trough: two launches of 61.2 s
+  and 58.1 s, 122 s whole, 72 cases, the four committed units byte for byte
+  and a fifth, the trough, one flow cell in every copy; `gate 10: 72
+  captures, 5 units`; it wrote `fixtures/machines/captured/captures.json`,
+  893,302 bytes, and `captured.py`, 2,745, `proven.py` and 44 family
+  fixtures standing as they were.
+* **`--family pens`**, 50 s: 16 cases, 10 copies each at ten interior
+  classes, `crammed` passing in every copy of every frame and its twin
+  failing in every copy; `gate 9: 16 cases contained, 0 tripped as built`;
+  `fixtures/machines/pens.json`, 639,424 bytes.
+* **`--family shears --heap 24G`**, 385 s: 32 cases, `fires` at 2,720
+  copies a frame, the stages at 10; `gate 9: 16 cases contained, 0 tripped
+  as built` and `gate 11: 8 staged frames, 16 stages`;
+  `fixtures/machines/shears.json`, 249,698 bytes.
+* **`--family cookers --heap 24G`**, 1,003 s: 56 cases, `fires` and
+  `loaded` at 2,720 copies a frame, the four stages at 10; `gate 9: 32
+  cases contained, 0 tripped as built` and `gate 11: 8 staged frames, 32
+  stages`; `fixtures/machines/cookers.json`, 707,397 bytes.
+
+Every case gave its expected verdict, the only play a dispenser's
+`triggered`, which `PLAYED` held already. `proven.py` came out at
+1,426,446 bytes: 2,012 verdicts over 493 layouts, the 1,964 before them
+each as it was, `PLAYED` twenty-two entries, `CLASSES` two classes,
+`TILINGS` twenty-six, and `STAGED`, new, two pins of eight frames each:
+the station's naming `("grazes", "shears")` and the cooker's `("boxed",
+"brood", "cooks", "lays")` at every frame.
+
+#### The examples
+
+**`examples/chicken_cooker.py <world> --at X Z [--y Y] [--facing F]
+[--mirrored] [--name N] [--write]`**, **`examples/cramming_pen.py`** with
+the same arguments, and **`examples/shear_station.py`** with them and
+`--shears`, each lay their machine through `lamp_switch.lay`, worksites
+`chicken-cooker`, `cramming-pen` and `shear-station`, no `--proof` and no
+`--casing`, since the game ran each on stone alone. `--at` is the column
+of the cooker's local `(0, 0, 0)`, under its first repeater, of the pen's
+cell and its hopper, and of the station's north-west corner; `--y` the
+floor block under it. The station's `--shears` is 1 by default and the only
+count written, since with more the layout is one no run has made: any
+other is refused in the session's words, naming the way to more, by hand,
+up to nine. **Each first line ends saying the machine is laid empty** and
+how the animals come in -- the cooker's hens from above into the glass cell
+over its top hopper, by lead, or eggs dropped in there, and that its lava
+is real; the pen's cows let down from above, by lead or by breeding; the
+station's one sheep led in from above, and to take the lead off -- and an
+animal found standing in a pen when the machine is laid again is the
+owner's, left and counted. The cooker and the station print `proof: run,
+staged, 26.4.1`, the pen `proof: run, 26.4.1`. **A second session names
+`--y`**, one under the low corner of the box the first session's first
+line printed, under another `--name`; a session with no `--y` that finds a
+machine laid before at `--at` -- the cooker's dispenser, hen hopper and
+comparator, the pen's hopper, chest and lower glass, the station's
+observer, dispenser and glowstone, where a machine in the session's frame
+on a floor at or under the ground there would have them -- is refused in
+the session's own words before anything is opened, naming that floor as
+the `--y` (`laid_before`), exit 2 and nothing written. Its line after the
+result names, by world cell, where the animals come in and stand, the
+cooker's dispenser, water, slab, lava and cart, the pen's cell over it to
+keep open, the station's turf, dispenser and the cell more shears are given
+from, each chest and the floor it is opened from, each chunk border the
+writer names, the `--y` a second session names, and then `describe()`.
+`tests/test_group14_examples.py` lays each at `--at 8 8` over the 26.4.1
+stone scene -- the cooker at hash class 15, the station at 0, the pen at
+14 -- writes each again with `--y` under another name, which writes
+nothing, refuses each with none, and refuses the cooker and the station at
+a seamed site, the first line naming the shifts, the pen written there as
+anywhere.
+
 #### In place: the herds' world
 
 `tools/bench_machine.py --make-herds DIR` (`herds_world`) makes a copy of
@@ -13734,8 +14256,9 @@ case of the machine's layout, frame and scenario in its family's fixture
 copy gave alike, and waits on the latest, or refuses a record whose latest
 outruns the wait. The chick is read on the slab `HERDS_ON_SLAB_READ`, 200
 ticks after its spawn, `HERDS_SETTLE`, 40, or more past the latest
-`on_slab`, 9, and short of the earliest time it is gone, 401, and the chest
-at the latest `cooked` or gone and 40 after, 541; the sheep is read shorn
+`on_slab`, 9, and short of the earliest time it is gone, 401 from the spawn
+(its `gone`, 392, is counted from the `on_slab` step it follows), and the
+chest at the latest `cooked` or gone and 40 after, 541; the sheep is read shorn
 `HERDS_SHORN_WAIT`, 40 ticks, after its turf is placed dirt, which the
 latest `shorn`, 6, must not pass. Every wait that leaves the cooker's box
 to come to rest lasts `HERDS_SETTLE` or more, the run's last among them,
@@ -13752,7 +14275,20 @@ record's `culled` is a fixed measure: the seeded run waits a constant,
 scenario's 600 for the cull and its 200 after -- and `herds_measures`
 refuses a record whose latest cull, 13 in the slowest copy, would leave
 less than those 200. Its
-`--vendor` is `fixtures/machines/seeded/herds.json`.
+`--vendor` is `fixtures/machines/seeded/herds.json`, written by that
+command on 2026-12-23 over a world made in 0.40 s, the cooker at hash
+class 14 and the station at 3, `finish()` finding nothing and leaving 8
+nets not judged, which the run asks of the game: one launch through the
+game lock, the server 5.8 s and 6.55 s for the whole command, 3 boxes over
+the 2 files it seeded, 1 put and 44 steps after it and a wait of 40
+ticks, its 6 `--holds-at`, 4 `--holds-between`, 3 `--expect`, 2
+`--entity-at`, 1 `--entity-in` and 1 `--entities-in` holding -- 73,948
+bytes, 63 events and 24 snapshots, `first`, `cooker_fed`,
+`cooker_on_slab`, `cooker_cooked`, `pen_culled`, `station_shorn`,
+`station_wool` and `last` over the 3 boxes. `tests/test_group14_seeded.py`
+holds the two options, their faults, the world and its command with no
+game, and `tests/test_group14_runs.py`'s `SeededHerdsTests` judges the
+vendored file again over the world `herds_world` makes now.
 
 ## `heaton_voxel.craft.contents` — items, and what a block or an entity holds
 
@@ -13992,6 +14528,49 @@ picks nothing up, a baby (`Age` below 0), one dying (`Health` at 0 or
 another type than the game's reads raw, and a zombie villager is another
 kind. Refused: a type that is no text (`TypeError`) or none the game gives
 a villager (`NBTError`).
+
+**Livestock**, with the later track's fourteenth group:
+`Occupant.chicken(age=0, lays_in=6000, variant="temperate")`,
+`Occupant.cow(age=0, variant="temperate")` and
+`Occupant.sheep(color="white", sheared=False, age=0)`, kinds of
+`LIVESTOCK`, `("minecraft:chicken", "minecraft:cow",
+"minecraft:sheep")`. `age` is ticks as the game counts it, 0 grown and
+below 0 a baby that many ticks from grown, -24000 the chick a hatched egg
+makes, and above 0 a grown one that many ticks from breeding again; `lays_in`, 1 or more, a chicken's wait to lay (a baby never lays);
+`variant` one of `ANIMAL_VARIANTS` (`minecraft:cold`, `temperate` and
+`warm`) by id or bare name; `color` one of `SHEEP_COLORS`, the sixteen
+dyes. Each is written at its cell's center on its floor, looking south,
+always with its `Age`, a chicken's `EggLayTime`, a chicken's and a cow's
+`variant` and a sheep's `Color` and `Sheared`, and `CanPickUpLoot:0b`, as
+the game makes each, so a written one is a fixed point: the game draws
+`EggLayTime` afresh, 6000 to 11999, in `Chicken`'s constructor and takes
+a stored one only where present, and sets a chicken or a cow stored with
+no `variant` to the temperate (the witness `w.chicken_variant`). The
+`EggLayTime` draw is no witness, since a witness's effect is one exact
+value and the game's is a different one each run. `describe()` says
+`"chicken of variant minecraft:temperate, grown, laying in 6000 ticks"`,
+`"cow of variant minecraft:warm, a baby 24000 ticks from grown"` and
+`"sheep of color red, grown, shorn"`, and `canonical()`
+`{Age:0,CanPickUpLoot:0b,EggLayTime:6000,variant:"minecraft:temperate"}`.
+**`summon()`** is the SNBT a scenario's `Spawn` or a seeded run's `--then
+spawn` makes the entity from, its `id` and its intent with no place,
+keys in the order `to_snbt` writes them, so no rule file spells a save
+key; a frame, a painting and a raw occupant are refused (`NBTError`).
+Read back, an animal's kind, variant and color are compared, and so is
+all else its kind's own empty entity holds -- its `CanPickUpLoot`, a
+chicken's `IsChickenJockey` -- while its place in its cell, motion,
+rotation, `Age`, `EggLayTime`, health, fire, love, a sheep's `Sheared`
+and the game's `sound_variant` are play; one dying, or holding any of
+these in another type than the game's, reads raw, and so does one the
+bench spawns with no free will, which the driver stores
+`Invulnerable:1b`, so a seeded or standing check finds such an animal by
+its id (`--entity-in`, `--entity-at`), never as a typed occupant. Each
+is written at 26.4.1 alone (`contents_facts.ENTITY_VERSIONS`), its 27
+cases -- adult and baby, each variant, sixteen colors, shorn and not --
+among the contents probe's 87 entity cases. No `Part` lays one: a
+machine is written empty, and an animal a rule pens is the owner's
+(`Circuit.pens`). Refused: an age, a wait, a variant or a color the game
+does not take (`NBTError`), and one of another type (`TypeError`).
 
 `placement(cell, *, uuid=None)` is the keys that place it at `cell`, as the
 game computes them: for a frame or a painting `block_pos` the cell, `Pos` 0.46875 from

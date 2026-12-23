@@ -1054,8 +1054,9 @@ class EarlierTests(unittest.TestCase):
     def test_the_thirty_families_before_stand_as_they_were(self):
         """The thirty families named before the group are the committed
         families but the group's three, the later track's group 9's two,
-        its group 10's two, its group 11's three, its group 12's two and
-        its group 13's two, each fixture there and naming 26.4;
+        its group 10's two, its group 11's three, its group 12's two, its
+        group 13's two and its group 14's three, each fixture there and
+        naming 26.4;
         their verdicts are the 1,421 over 357 the table held after group 7,
         each group's families adding what its own pins count, no layout of
         theirs pinned by a family of the group; and each of their verdicts
@@ -1067,7 +1068,8 @@ class EarlierTests(unittest.TestCase):
                          - set(probe_tests.GROUP10_FAMILIES)
                          - set(probe_tests.GROUP11_FAMILIES)
                          - set(probe_tests.GROUP12_FAMILIES)
-                         - set(probe_tests.GROUP13_FAMILIES))
+                         - set(probe_tests.GROUP13_FAMILIES)
+                         - set(probe_tests.GROUP14_FAMILIES))
         families = probe_tests.shipped_families()
         self.assertEqual(set(families), set(probe_tests.FAMILIES))
         counted: dict = {}
@@ -1084,6 +1086,8 @@ class EarlierTests(unittest.TestCase):
                 continue  # group 12's families, which came after the group
             if not probe_tests.before_group13(found):
                 continue  # group 13's families, which came after the group
+            if not probe_tests.before_group14(found):
+                continue  # group 14's families, which came after the group
             names = {verdict.family for verdict in found}
             if names <= before:
                 for verdict in found:

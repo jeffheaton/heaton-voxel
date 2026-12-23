@@ -84,7 +84,9 @@ cell it stands, which way it faces and whether the game has turned it
 round are play state, held to their types and not compared, and so is what
 a furnace, a smoker or a blast furnace keeps of what it has burned, which
 its ticker never sets back (``AbstractFurnaceBlockEntity.serverTick``,
-javap, 26.3 and 26.2). Any other difference from what the value would
+javap, 26.3 and 26.2), and the wear of the shears in a dispenser, which
+each sheep it shears adds to (``ShearDispenseBehavior``, javap, 26.4.1).
+Any other difference from what the value would
 write reads raw: kept as stored with its DataVersion, never refused, never
 dropped and never converted.
 
@@ -507,6 +509,23 @@ _INTENT_KEYS = MappingProxyType({
 #: reads raw.
 _BURN_RECORD = ("RecipesUsed", "cooking_total_time", "lit_total_time",
                 "speed_multiplier")
+
+_DISPENSER = "minecraft:dispenser"
+
+#: The tools a dispenser wears as it works, each with the uses it takes
+#: before it breaks: shears, which ``ShearDispenseBehavior`` damages by 1 at
+#: each sheep it shears (``hurtAndBreak(1, ...)``) and which take 238
+#: (``Items``: ``durability(238)``; javap, 26.4.1). The wear is stored as
+#: the stack's ``minecraft:damage``, an int, as the game read back a shear
+#: station's dispenser in ``fixtures/machines/seeded/herds.json``
+#: (``{Slot:0b,components:{"minecraft:damage":1},count:1,
+#: id:"minecraft:shears"}``). It is play state: a stack of one of these in
+#: a dispenser carrying ``minecraft:damage`` alone, an int from 1 to one
+#: under its uses, reads as the tool it is, its wear never compared, and
+#: any other stack carrying it -- in a dispenser or anywhere else -- reads
+#: raw, as before.
+_DISPENSER_WEARS = MappingProxyType({"minecraft:shears": 238})
+_DAMAGE = "minecraft:damage"
 
 def _villager_data(villager_type: str) -> TagCompound:
     """A villager's ``VillagerData`` as it is written: level 1, profession
@@ -2066,6 +2085,8 @@ def _typed_contents(stored: TagCompound, kind: str, data_version: int,
     and never compared."""
     if kind not in KINDS or data_version not in facts.PROBED_VERSIONS:
         return None
+    if kind == _DISPENSER:
+        stored = _unworn(stored)
     keys = _INTENT_KEYS[kind]
     try:
         if kind == _LECTERN and "Book" in stored:
@@ -2100,6 +2121,35 @@ def _typed_contents(stored: TagCompound, kind: str, data_version: int,
                                                                written[key]):
                 written[key] = stored[key]
     return made if to_snbt(written) == to_snbt(stored) else None
+
+
+def _unworn(stored: TagCompound) -> TagCompound:
+    """``stored``, a dispenser's block entity, with the wear of each tool it
+    wears as it works (:data:`_DISPENSER_WEARS`) set aside: a stack of one
+    whose ``components`` hold ``minecraft:damage`` alone, an int from 1 to
+    one under the tool's uses, given back without them. Anything else is
+    left as stored, to read typed or raw as it reads."""
+    items = stored.get("Items")
+    if not isinstance(items, TagList):
+        return stored
+    entries = []
+    changed = False
+    for entry in items:
+        if isinstance(entry, TagCompound):
+            uses = _DISPENSER_WEARS.get(str(entry.get("id", "")))
+            components = entry.get("components")
+            if (uses is not None and isinstance(components, TagCompound)
+                    and list(components) == [_DAMAGE]
+                    and type(components[_DAMAGE]) is TagInt
+                    and 1 <= int(components[_DAMAGE]) < uses):
+                entry = TagCompound((key, value) for key, value
+                                    in entry.items() if key != "components")
+                changed = True
+        entries.append(entry)
+    if not changed:
+        return stored
+    return TagCompound((key, TagList(entries) if key == "Items" else value)
+                       for key, value in stored.items())
 
 
 class Contents:
@@ -2560,6 +2610,14 @@ class Contents:
         furnace the game has played and left at rest reads as what it
         holds. What it has left to count down is compared: one still
         burning or cooking reads raw.
+
+        And but for the wear of a tool a dispenser wears as it works, which
+        its work sets and nothing sets back: shears it has sheared with
+        carry ``minecraft:damage`` (``ShearDispenseBehavior``, javap,
+        26.4.1), which reads as play, never compared, so a shear station's
+        dispenser holding a worn pair reads as holding the shears it was
+        laid with (:data:`_DISPENSER_WEARS`). The same stack anywhere else,
+        or carrying anything beside its damage, reads raw.
 
         Refused: a tag that is no compound, or that names no type in
         ``id``; a DataVersion that is no whole number (``TypeError``)."""
@@ -3251,7 +3309,9 @@ class Occupant:
         bare name. Written always with its ``Age``, ``EggLayTime`` and
         ``variant``, which the game would otherwise draw or default as it
         loads one, and ``CanPickUpLoot:0b``, as the game makes one; at its
-        cell's center on its floor, looking south."""
+        cell's center on its floor, looking south; a chicken and a cow are
+        written with their variant, which the game sets to the temperate as
+        it loads one stored with none (the witness ``w.chicken_variant``)."""
         return _made_occupant(_CHICKEN, mob=(_age_of(age, "a chicken"),
                                              _lays_in_of(lays_in),
                                              _animal_variant(variant, "a chicken"),
@@ -3262,7 +3322,10 @@ class Occupant:
         """A cow standing in its cell, ``age`` ticks old as the game counts
         it (as :meth:`chicken`'s), of ``variant``, one of
         :data:`ANIMAL_VARIANTS` by id or by bare name, written always with
-        its ``Age`` and ``variant`` and ``CanPickUpLoot:0b``."""
+        its ``Age`` and ``variant`` and ``CanPickUpLoot:0b``, since a chicken
+        and a cow are written with their variant, which the game sets to the
+        temperate as it loads one stored with none (the witness
+        ``w.chicken_variant``)."""
         return _made_occupant(_COW, mob=(_age_of(age, "a cow"), None,
                                          _animal_variant(variant, "a cow"),
                                          None, None))

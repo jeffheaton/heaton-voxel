@@ -155,10 +155,10 @@ class CrammingPen:
     tiles, no stage: the layout is not positional.
 
     **The twin** (:meth:`twin`) sends its hopper west, away from the
-    chest: ``item_routes`` names the chest ``unreached``, and the game is
-    expected to fail it at the beef, since the hopper faces an empty cell
-    and what the cull drops stays in it -- expected until the family's
-    run asks it; ``farm1`` ran a pen with no hopper, never this twin.
+    chest: ``item_routes`` names the chest ``unreached``, and the game
+    fails it at the beef in every copy of all eight frames, the chest
+    holding no beef (``fixtures/machines/pens.json``), since the hopper
+    faces an empty cell and what the cull drops stays in it.
     The plan's twin, a cell two wide, cannot fail: cows with no goals set
     at one point never part, so it passes as the rule does (the design's
     owner question 4).

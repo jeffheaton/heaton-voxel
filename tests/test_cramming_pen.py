@@ -247,23 +247,28 @@ class RuleTests(unittest.TestCase):
     def test_the_cull_is_read_by_its_spread_and_window_never_a_measure(self):
         # The cull's tick is chance, so the family's run records it as a
         # measure only where a frame's copies happened to agree; what is
-        # held is each record's spread inside the scenario's window.
+        # held is each record's spread inside the scenario's window, and
+        # CULLED is the spread over every record of the rule. The fixture
+        # is vendored, so a missing one fails here rather than skipping.
         import json
         path = os.path.join(_ROOT, "fixtures", "machines", "pens.json")
-        if not os.path.exists(path):
-            self.skipTest("fixtures/machines/pens.json is not vendored")
         with open(path, encoding="utf-8") as f:
             records = json.load(f)["cases"]
         (crammed,) = CrammingPen().scenarios()
         window = {step.name: step for step in crammed.steps
                   if isinstance(step, Present)}["culled"].within
         rules = [r for r in records if r.get("rule") == "cramming_pen"]
-        self.assertTrue(rules)
+        self.assertEqual(len(rules), 8)
+        spreads = []
         for record in rules:
             low, high = record["spread"]["culled"]
             self.assertLessEqual(1, low)
             self.assertLessEqual(low, high)
             self.assertLessEqual(high, window)
+            spreads.append((low, high))
+        self.assertEqual((min(low for low, _ in spreads),
+                          max(high for _, high in spreads)),
+                         CrammingPen.CULLED)
         low, high = CrammingPen.CULLED
         self.assertLessEqual(1, low)
         self.assertLessEqual(low, high)

@@ -726,7 +726,15 @@ class CommittedPinTests(unittest.TestCase):
         shipped = {(pin, verdict.facing, verdict.mirrored, verdict.placed)
                    for pin, verdicts in proven.VERDICTS.items()
                    for verdict in verdicts}
-        self.assertEqual(len(shipped), 1964)
+        # The families before the group, as the thirteenth left them, and
+        # the group's own 48, 16 each of its three families, counted apart.
+        group = {"cookers", "pens", "shears"}
+        families = [verdict.family for verdicts in proven.VERDICTS.values()
+                    for verdict in verdicts]
+        self.assertEqual(sum(f not in group for f in families), 1964)
+        self.assertEqual({f: families.count(f) for f in sorted(group)},
+                         {"cookers": 16, "pens": 16, "shears": 16})
+        self.assertEqual(len(shipped), 1964 + 48)
         self.assertEqual(sorted(shipped - compiled), [])
         self.assertEqual(sorted(set(proven.VERDICTS)
                                 - {case.pin for case in self.cases}), [])

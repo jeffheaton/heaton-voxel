@@ -13,7 +13,11 @@ time it eats, a hopper cart under the turf gathering the wool into a chest.
 * standing in the stone scene, nothing written: nothing beside the turf
   acts on the neighbor update a ``Place`` gives it, block light 9 or more
   over every ring block and the turf, ``survey.spawnable`` listing no cell
-  of its claim, and nothing it lays unsupported.
+  of its claim, and nothing it lays unsupported;
+* written and worn: a dispenser holding shears that have sheared, as the
+  game read one back in ``fixtures/machines/seeded/herds.json``, reads as
+  the rule's shears, so the station verifies at rest and a session over it
+  writes none of its shears, while a pair that has broken is named.
 
 Nothing here starts the game.
 """
@@ -31,6 +35,7 @@ _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, _ROOT)
 
 from heaton_voxel.blocks import BlockState  # noqa: E402
+from heaton_voxel.craft import Builder  # noqa: E402
 from heaton_voxel.craft import redstone  # noqa: E402
 from heaton_voxel.craft._plan import PlanView  # noqa: E402
 from heaton_voxel.craft.build.machines import shears as shears_module  # noqa: E402
@@ -39,10 +44,13 @@ from heaton_voxel.craft.build.machines.scenario import (  # noqa: E402
     FRAMES, STAND_INS, Grow, Place, Spawn, Wake, unmet_stand_ins)
 from heaton_voxel.craft.build.machines.shears import ShearStation  # noqa: E402
 from heaton_voxel.craft.build.machines.stock import SHEARS, SHEEP  # noqa: E402
+from heaton_voxel.craft.contents import Contents, Stack  # noqa: E402
 from heaton_voxel.craft.geometry import Frame  # noqa: E402
 from heaton_voxel.craft.light import simulate_block_light  # noqa: E402
 from heaton_voxel.craft.survey import spawnable, unsupported  # noqa: E402
-from heaton_voxel.nbt import NBTError  # noqa: E402
+from heaton_voxel.nbt import NBTError, TagCompound, TagInt, TagString  # noqa: E402
+from heaton_voxel.snbt import parse_snbt  # noqa: E402
+from heaton_voxel.world import MinecraftSave  # noqa: E402
 from tests.machine_scene import FLOOR, MachineSceneCase  # noqa: E402
 
 _TOOLS = os.path.join(_ROOT, "tools")
@@ -474,6 +482,120 @@ class StandingTests(MachineSceneCase):
             with self.subTest(frame=frame):
                 self.assertEqual(unsupported(save, low, high,
                                              overlay=station.world_cells()), [])
+
+
+#: The dispenser of a shear station that has shorn once, as the game's test
+#: server read it back in the seeded run of ``fixtures/machines/seeded/
+#: herds.json`` (its ``last_2`` snapshot), at DataVersion 5141.
+WORN = ('{Items:[{Slot:0b,components:{"minecraft:damage":1},count:1,'
+        'id:"minecraft:shears"}],components:{}}')
+
+#: The DataVersion that read it.
+DV = 5141
+
+
+def dispenser_tag(text: str, kind: str = "minecraft:dispenser") -> TagCompound:
+    """A block entity of ``kind`` holding what ``text`` holds."""
+    tag = parse_snbt(text)
+    return TagCompound([("id", TagString(kind)),
+                        *((key, value) for key, value in tag.items()
+                          if key != "id")])
+
+
+def worn(damage, *, kind: str = "minecraft:dispenser", extra=()) -> TagCompound:
+    """:data:`WORN` at ``damage``, its stack carrying ``extra`` beside it."""
+    components = ",".join([f'"minecraft:damage":{damage}', *extra])
+    return dispenser_tag(WORN.replace('"minecraft:damage":1', components), kind)
+
+
+class WornShearsTests(MachineSceneCase):
+    """Each shearing wears the pair by 1 (``ShearDispenseBehavior``'s
+    ``hurtAndBreak(1, ...)``, javap 26.4.1), stored as its
+    ``minecraft:damage``: in a dispenser that wear is play, so a station
+    that has shorn is still at rest."""
+
+    RULE = Contents.dispenser({0: Stack(SHEARS, 1)})
+
+    def test_the_games_worn_pair_reads_as_the_rules_shears(self):
+        found = Contents.read(dispenser_tag(WORN), DV)
+        self.assertFalse(found.raw)
+        self.assertEqual(found, self.RULE)
+        self.assertEqual(found.describe(), "1 shears in slot 0")
+
+    def test_every_wear_short_of_breaking_is_play_and_nothing_else(self):
+        """Damage 1 to 237 reads as the rule's shears: shears take 238 uses
+        (``Items``: ``durability(238)``). Damage 0, which the game never
+        stores, 238, a byte, anything beside the damage, and worn shears in
+        any other block entity read raw, as before."""
+        for damage in (1, 100, 237):
+            with self.subTest(damage=damage):
+                self.assertEqual(Contents.read(worn(damage), DV), self.RULE)
+        for tag in (worn(0), worn(238), worn("1b"),
+                    worn(1, extra=('"minecraft:custom_name":"Clip"',)),
+                    worn(1, kind="minecraft:dropper"),
+                    worn(1, kind="minecraft:chest")):
+            with self.subTest(tag=tag):
+                self.assertTrue(Contents.read(tag, DV).raw)
+        for slots in ({0: 1, 4: 7}, {8: 200}):
+            items = ",".join(
+                f'{{Slot:{slot}b,components:{{"minecraft:damage":{damage}}},'
+                f'count:1,id:"minecraft:shears"}}'
+                for slot, damage in slots.items())
+            with self.subTest(slots=slots):
+                self.assertEqual(
+                    Contents.read(dispenser_tag(f"{{Items:[{items}],"
+                                                f"components:{{}}}}"), DV),
+                    Contents.dispenser({slot: Stack(SHEARS, 1)
+                                        for slot in slots}))
+
+    def written(self, damage=None):
+        """The station written in the stone scene, its dispenser's pair
+        worn ``damage`` uses (none: left out), saved and loaded again."""
+        directory, save = self.scene()
+        station = placed()
+        doorstep = station.world_cell(ShearStation.CHEST_STAND)
+        b = Builder(save)
+        b.machine(station, doorstep=doorstep, dig=True)
+        b.finish()
+        save.save()
+        save = MinecraftSave.load(directory)
+        dispenser = station.world_cell(ShearStation.DISPENSER)
+        held = save.container_inventory(*dispenser)
+        after = held.copy()
+        after.slots = {} if damage is None else {0: TagCompound([
+            ("id", TagString(SHEARS)), ("count", TagInt(1)),
+            ("components", TagCompound([("minecraft:damage",
+                                         TagInt(damage))]))])}
+        save.set_container_inventory(held, after)
+        save.save()
+        return directory, MinecraftSave.load(directory), station, doorstep
+
+    def test_a_station_that_has_shorn_is_at_rest_and_laid_again_as_it_is(self):
+        directory, save, station, doorstep = self.written(damage=5)
+        self.assertEqual(station.verify(save, at_rest=True), [])
+        b = Builder(save)
+        result = b.machine(station, doorstep=doorstep, dig=True)
+        lines = result.describe().splitlines()
+        self.assertIn("0 written", lines[0])
+        self.assertIn("block entities written: 0; entities written: 0 "
+                      "(1 already standing)", lines)
+        self.assertFalse([line for line in lines
+                          if "does not read" in line], lines)
+        done = b.finish()
+        self.assertEqual((done.machines, done.machines_not_at_rest), ([], []))
+        tile = PlanView.over(save).block_entity(
+            station.world_cell(ShearStation.DISPENSER))
+        self.assertEqual(tile["Items"][0]["components"]["minecraft:damage"], 5)
+
+    def test_a_pair_that_has_broken_is_named(self):
+        """The last use of a pair breaks it and leaves its slot empty:
+        that is other contents than the rule's, which a check at rest
+        names."""
+        directory, save, station, doorstep = self.written(damage=None)
+        cell = station.world_cell(ShearStation.DISPENSER)
+        self.assertEqual(station.verify(save, at_rest=True),
+                         [f"{cell}: its minecraft:dispenser holds empty, "
+                          f"where the rule has 1 shears in slot 0"])
 
 
 if __name__ == "__main__":

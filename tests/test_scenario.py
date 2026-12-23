@@ -3803,8 +3803,9 @@ class VerdictTests(unittest.TestCase):
         DropperElevator, PistonHarvester, CartStation, TradingHall,
         UnloadStation, StorageHall, Bomber, ItemStream, BubbleLift,
         BubbleElevator, WaterHarvestField, ChickenCooker, CrammingPen and
-        ShearStation -- so a fixture lost, or the whole directory, fails here rather than reading as nothing to hold:
-        silence is never approval. A phase that vendors a family adds it
+        ShearStation -- so a fixture lost, or the whole directory, fails
+        here rather than reading as nothing to hold: silence is never
+        approval. A phase that vendors a family adds it
         to the list. The capture fixture under ``captured/`` is none of
         them, and no capture layout is a verdict here."""
         self.assertEqual(sc.verdicts("0" * 64), tuple(proven.VERDICTS.get("0" * 64, ())))

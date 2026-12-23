@@ -4775,7 +4775,8 @@ def _track_aspects(placed) -> list:
     chunk border the rails of one of its tracks cross, once a border and
     in order, ``x`` before ``z`` (:data:`_TRACK_BORDER_ASPECT`), and a
     cart a player logged out riding (:data:`_LOGGED_OUT_ASPECT`), for a
-    machine with a track; what its
+    machine with a track that is no bin -- a bin's hopper cart
+    (``placed.world_bins()``) is ridden by nobody; what its
     villagers offer and what comes for them (:data:`_OFFERS_ASPECT`,
     :data:`_COMERS_ASPECT`), for one with a stall. Reads only the
     circuit."""
@@ -4786,7 +4787,9 @@ def _track_aspects(placed) -> list:
                           for border in _chunk_borders(track.rails)})
         found += [_TRACK_BORDER_ASPECT.format(axis=axis, at=at)
                   for axis, at in borders]
-        found.append(_LOGGED_OUT_ASPECT)
+        bins = set(placed.world_bins())
+        if any(track.cart not in bins for track in tracks):
+            found.append(_LOGGED_OUT_ASPECT)
     if placed.world_stalls():
         found += [_OFFERS_ASPECT, _COMERS_ASPECT]
     return found

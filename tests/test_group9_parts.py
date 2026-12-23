@@ -173,9 +173,10 @@ class CropPartTests(unittest.TestCase):
         self.assertEqual(PART_KINDS[crop - 1], "note",
                          "group 9's crop, appended after group 8's note")
         self.assertEqual(PART_KINDS[crop + 1:],
-                         ("rail", "villager", "tnt", "stream", "bubbles"),
-                         "and group 10's two, group 11's one and group "
-                         "12's two after it")
+                         ("rail", "villager", "tnt", "stream", "bubbles",
+                          "lava", "turf"),
+                         "and group 10's two, group 11's one, group 12's "
+                         "two and group 14's two after it")
 
     def refused(self, kind, make, words):
         with self.assertRaises(kind) as caught:

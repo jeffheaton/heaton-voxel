@@ -313,7 +313,16 @@ STAYS_PRESSED = 20
 #: passing records keep no trace -- what its drops count and where they
 #: lie is chance -- so they are let by, judged of nothing; what its records
 #: say played is a lever's ``powered``, which the table already held
-#: (``tests/test_group13_runs.py``).
+#: (``tests/test_group13_runs.py``). The fourteenth group's, ``cookers``,
+#: ``pens`` and ``shears``, are walked too and show none of the three: the
+#: cooker's hen hopper feeds a dispenser, never a dropper, and nothing locks
+#: it, nor the hoppers of the pen and the shear station, and none of the
+#: three holds a dropper or a button; what the cooker's and the station's
+#: traces show played is a dispenser's ``triggered``, which the table
+#: already held, and the passing records of the pen, of the station's two
+#: stages and of the cooker's ``cooks`` and ``brood`` keep no trace -- what
+#: their mobs do and drop is chance -- so they are let by, judged of
+#: nothing (``tests/test_group14_runs.py``).
 TAUGHT = {
     ("minecraft:hopper", "enabled"): frozenset(
         {("part_hopper_locked", "south", False)}

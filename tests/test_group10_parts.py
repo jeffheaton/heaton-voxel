@@ -315,10 +315,12 @@ class RailPartTests(unittest.TestCase):
                          "the rails' part has come")
         self.assertEqual(dict(circuit_module._ENTITIES_PLANNED), {},
                          "the villager's part has come")
-        self.assertEqual(PART_KINDS[-5:-3], ("rail", "villager"))
-        self.assertEqual(PART_KINDS[-3], "tnt", "group 11's, after them")
-        self.assertEqual(PART_KINDS[-2:], ("stream", "bubbles"),
+        self.assertEqual(PART_KINDS[-7:-5], ("rail", "villager"))
+        self.assertEqual(PART_KINDS[-5], "tnt", "group 11's, after them")
+        self.assertEqual(PART_KINDS[-4:-2], ("stream", "bubbles"),
                          "group 12's, after that")
+        self.assertEqual(PART_KINDS[-2:], ("lava", "turf"),
+                         "group 14's, after those")
 
     def test_a_rail_reads_back_as_its_part(self):
         for block, shapes in ((RAIL, PLAIN_SHAPES),

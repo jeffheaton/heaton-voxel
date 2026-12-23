@@ -152,7 +152,8 @@ _CHICK_AGE = -400
 #: empty. ``fires``' three are the review's ``rv3`` (32 copies a frame,
 #: ``--quick``), and both scenarios' are the design's run G-D3 (one launch,
 #: one repeat, 272 copies a frame at every class and residue, 2026-12-23),
-#: development runs both; the family's run repeats them.
+#: development runs both, and the family's run (``fixtures/machines/
+#: cookers.json``, 2,720 copies a frame) gave the same in every copy.
 _MEASURED = {"fires": {"first_fire": 5, "fed": 179, "thrown": 189},
              "loaded": {"first_fire": 4, "thrown": 188}}
 

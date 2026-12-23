@@ -507,6 +507,25 @@ def _stages_at(entries, facing: str, mirrored: bool) -> tuple:
     return ()
 
 
+def _staged_why(turn: str, where: str, scenarios, stages) -> str:
+    """Step 8's sentence for a staged run: the signal scenarios -- the
+    verdict's scenarios that are no stage -- at ``where``, which is all
+    the classes and residues the verdict ran at, and the stages
+    ``stages`` apart, since each ran one copy an execution at ten
+    interior classes, ten copies a frame, its stimuli held met by a
+    signal scenario's (``tools/probe_machines.py``'s gate 11)."""
+    signals = [name for name in scenarios if name not in stages]
+    said = (f"its signal scenario {signals[0]}" if len(signals) == 1 else
+            f"its signal scenarios {_listed(signals)}")
+    kind = "stage" if len(stages) == 1 else "stages"
+    return (f"the game ran this exact layout {turn}, {where}, and {said} "
+            f"came out as the rule says; its {kind} {_listed(list(stages))} "
+            f"ran apart, one copy an execution at ten interior classes, ten "
+            f"copies a frame, and came out as the rule says, each of "
+            f"{'its' if len(stages) == 1 else 'their'} stimuli met by a "
+            f"signal scenario's")
+
+
 def _bench_held(found: Proof, verdicts=None) -> bool:
     """Whether the verdict a table holds for the layout and frame ``found``
     was looked up at is a bench file's (family ``"local"``), which
@@ -707,8 +726,11 @@ def proof_of(digest, *, facing, mirrored, placed, reference, size,
     generated before any rule declared a stage stages nothing. Where the
     eight steps give ``run`` and the table names this digest at this turn
     and hand, the proof is still ``run``, its :attr:`Proof.staged` the
-    stage names, and ``str(proof)`` begins ``run, staged, <game>``: the
-    default ``proof=`` takes it as it takes any ``run``. No other answer
+    stage names, and ``str(proof)`` begins ``run, staged, <game>``, its
+    why naming the split: the signal scenarios where the verdict ran, and
+    the stages apart, one copy an execution at ten interior classes, their
+    stimuli met by a signal scenario's. The default ``proof=`` takes it as
+    it takes any ``run``. No other answer
     reads the table. ``NBTError`` for a table that is no mapping, and for
     an entry asked that is no tuple of ``(facing, mirrored, names)``."""
     digest = _text(digest, "digest=")
@@ -824,6 +846,11 @@ def proof_of(digest, *, facing, mirrored, placed, reference, size,
             return proof("static", why, reason, verdict)
         where = _where(verdict.positional, verdict.classes, verdict.seams,
                        site)
+        stages = _stages_at(stages_table.get(digest), facing, mirrored)
+        if stages:
+            return proof("run", _staged_why(turn, where, verdict.scenarios,
+                                            stages), "",
+                         verdict)._replace(staged=stages)
         return proof("run", (f"the game ran this exact layout {turn}, "
                              f"{where}, and {_scenarios(verdict.scenarios)} "
                              f"came out as the rule says"), "", verdict)
@@ -1030,8 +1057,7 @@ def proof_of(digest, *, facing, mirrored, placed, reference, size,
 
     found = exact()
     if found.level == "run":
-        names = _stages_at(stages_table.get(digest), facing, mirrored)
-        return found._replace(staged=names) if names else found
+        return found
     if (found.level != "static" or found.reason not in ("unknown", "frame",
                                                         "site")):
         return found

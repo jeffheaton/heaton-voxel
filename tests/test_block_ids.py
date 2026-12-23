@@ -72,6 +72,10 @@ OTHER_IDS = {
     "minecraft:carvers": "a chunk status",
     "minecraft:freeze_top_layer": "a placed feature",
     "minecraft:vanilla": "a feature flag",
+    # The game saves a chicken's and a cow's sound_variant, its default
+    # this, in every one it makes, so the generated empty entities in
+    # contents_facts.py carry it; no registry the scan reads holds it.
+    "minecraft:classic": "a chicken's and a cow's sound variant",
 }
 
 #: Where each retired name (``RENAMED``) may still be named. Chunks saved

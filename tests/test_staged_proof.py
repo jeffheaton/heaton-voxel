@@ -552,7 +552,29 @@ class ProofTests(unittest.TestCase):
         self.assertEqual(str(proof._replace(shell=True)),
                          f"run, staged, {GAME}: {proof.why}, in an obsidian shell")
         plain = self.look(staged={})
-        self.assertEqual(proof._replace(staged=()), plain)
+        self.assertEqual(proof._replace(staged=(), why=plain.why), plain)
+
+    def test_a_staged_why_names_the_signal_scenarios_and_the_stages_apart(self):
+        proof = self.look(staged=self.STAGED)
+        self.assertEqual(proof.why, (
+            "the game ran this exact layout facing south, at all 256 hash "
+            "classes (this site's is 137), and its signal scenario on_off "
+            "came out as the rule says; its stages boxed and hens ran apart, "
+            "one copy an execution at ten interior classes, ten copies a "
+            "frame, and came out as the rule says, each of their stimuli "
+            "met by a signal scenario's"))
+        self.assertNotIn("its scenarios", proof.why)
+        plain = self.look(staged={})
+        self.assertEqual(plain.why, (
+            "the game ran this exact layout facing south, at all 256 hash "
+            "classes (this site's is 137), and its scenarios hens and on_off "
+            "came out as the rule says"))
+        one = self.look(staged={DIGEST: (("south", False, ("hens",)),)})
+        self.assertIn("its signal scenario on_off came out", one.why)
+        self.assertIn("; its stage hens ran apart, one copy an execution at ten "
+                      "interior classes", one.why)
+        self.assertTrue(one.why.endswith("each of its stimuli met by a signal "
+                                         "scenario's"))
 
     def test_another_frame_and_a_static_answer_are_not_staged(self):
         self.assertEqual(self.look("west", staged=self.STAGED).staged, ())

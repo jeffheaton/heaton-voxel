@@ -168,8 +168,10 @@ class Words:
 
 class KindTests(unittest.TestCase):
     def test_the_two_kinds_are_appended(self):
-        self.assertEqual(PART_KINDS[-2:], ("stream", "bubbles"))
-        self.assertEqual(PART_KINDS[-3], "tnt", "group 11's, before them")
+        self.assertEqual(PART_KINDS[-4:-2], ("stream", "bubbles"))
+        self.assertEqual(PART_KINDS[-5], "tnt", "group 11's, before them")
+        self.assertEqual(PART_KINDS[-2:], ("lava", "turf"),
+                         "group 14's, after them")
 
     def test_the_empty_table_ships(self):
         """The table the library ships before the capture run: data alone,

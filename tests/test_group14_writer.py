@@ -41,6 +41,7 @@ from heaton_voxel.craft.build.machines.circuit import Circuit  # noqa: E402
 from heaton_voxel.craft.build.machines.mixin import (  # noqa: E402
     _BOX_CHECK,
     _LAVA_ASPECT,
+    _LOGGED_OUT_ASPECT,
     _PENS_ASPECT,
     _box_need,
     _herd_rules,
@@ -465,10 +466,16 @@ class PenTests(WriterCase):
         # The cramming pen's cows stand over its hopper, which its items
         # net's routes read as a container entity they cannot judge: at
         # proof="static" a pen laid again over its stock is refused, and
-        # the refusal says it goes on the game's verdict.
+        # the refusal says it goes on the game's verdict. The pen holds no
+        # dust, so its verdict covers every site, and proof="static" is a
+        # floor, not a level: in a 26.4.1 world the pen is found at `run`
+        # whatever proof= says. A world 26.4 last saved is older than the
+        # verdicts, so the proof found there is static (reason
+        # older_world), which is what the refusal is asked of.
         placed = CrammingPen().at(*AT)
-        directory, save, b = self.session()
-        self.write(b, placed)
+        directory, save = self.scene(5136)
+        b = Builder(save)
+        self.assertEqual(self.write(b, placed).proof.level, "static")
         for cell in sorted(placed.world_pens())[1:]:
             self.stand(save, COW, cell)
         self.refused(directory, save, Builder(save), placed, Refused,
@@ -603,6 +610,16 @@ class BinTests(WriterCase):
                           result.entities_already), (0, 0, 1))
         done = b.finish()
         self.assertEqual((done.machines, done.machines_not_at_rest), ([], []))
+
+    def test_a_bin_names_no_cart_a_player_rode(self):
+        # A bin's cart is a hopper cart, which nobody rides, so the line
+        # about a cart a player logged out riding is not said of it.
+        made = bin_circuit(hopper=True)
+        placed = made.at(*AT)
+        directory, save, b = self.session()
+        result = self.write(b, placed, dig=True)
+        self.assertEqual(len(placed.world_tracks()), 1)
+        self.assertNotIn(_LOGGED_OUT_ASPECT, result.unjudged)
 
     def test_a_chest_cart_on_one_rail_is_still_compared(self):
         made = bin_circuit("chest", over=None)

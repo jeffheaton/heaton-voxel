@@ -34,7 +34,11 @@ the hopper cart under the turf.
 to dirt with flag 2 and regrows its wool (``EatBlockGoal``, ``Sheep.ate``);
 the observer answers the turf's change; the dispenser shears **one**
 shearable sheep in the cell before it and returns (``ShearDispenseBehavior.
-tryShearEntity``), so a station keeps one sheep. A firing first cuts loose
+tryShearEntity``), so a station keeps one sheep. Each shearing wears the
+pair it used by 1 (``hurtAndBreak``), which the game stores as the stack's
+damage component and :meth:`~heaton_voxel.craft.contents.Contents.read`
+reads as play in a dispenser, so a station that has shorn is still at rest
+and laid again over itself writes none of its shears. A firing first cuts loose
 any leashed entity in that cell (``shearOffAllLeashConnections``), which
 costs the shears a use and shears nothing. And where the world's
 ``mob_griefing`` is off the bite still runs ``ate()`` -- the sheep eats and
@@ -118,7 +122,8 @@ _REGROWN_WITHIN = 2000
 #: What the game gave, game ticks after each ``Place``, in every copy of
 #: every frame of the review's ``rv4`` (32 copies a frame, ``--quick``, a
 #: development run): the dispenser armed after the turf is made dirt, and
-#: again after it is made grass. The family's run repeats them.
+#: again after it is made grass. The family's run (``fixtures/machines/
+#: shears.json``, 2,720 copies a frame) gave the same in every copy.
 _MEASURED = {"fires": {"armed": 2, "armed_again": 2}}
 
 #: Why a casing that carries no signal is refused.
@@ -521,8 +526,13 @@ class ShearStation:
             "the lead off: a firing at a leashed sheep cuts it loose, costs "
             "the shears a use and shears nothing.",
             "One pair of shears is 238 fleeces; put more in the dispenser, "
-            "up to nine pairs. A white sheep gives white wool, and a dyed "
-            "sheep gives wool of its color.",
+            "up to nine pairs. A worn pair is still the station's shears: "
+            "a check of it at rest says nothing of the wear, and a session "
+            "that lays it again keeps them as they are; a pair that breaks "
+            "leaves the dispenser short, which that check names and a "
+            "session leaves as it stands, so put a fresh pair in. A white "
+            "sheep gives white wool, and a dyed sheep gives wool of its "
+            "color.",
             "The ring of grass grows the bitten block back, and the "
             "glowstone keeps it lit by night; the observer fires again then "
             "at a shorn sheep, which costs the shears nothing; a session "

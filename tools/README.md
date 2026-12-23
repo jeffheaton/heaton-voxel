@@ -629,7 +629,7 @@ of, and answers 0 there (javap 26.4; the pilot's P-bench, below).
 ### `probe_machines.py`
 
 The steward's tool: it compiles the cases, plans where every copy stands,
-runs the harness, judges every copy, holds the whole run to ten gates, and
+runs the harness, judges every copy, holds the whole run to eleven gates, and
 only then writes. A fault anywhere stops the run with every other fault
 listed, and nothing is written.
 
@@ -744,8 +744,9 @@ narrowing its frames; `--family` of a catalog family runs that family
 `jebs`, `lifts`, `lights`, `locks`, `memories`, `notes`, `paintings`,
 `pistons`, `rams`, `sensors`, `shows`, `smelters`, `sorters`, `stations`,
 `vaults`, and the later track's eleventh and twelfth groups' `bombers`,
-`bubbles`, `stores`, `streams` and `unloads`, and its thirteenth's
-`elevators` and `fields`), vendoring it alone where it
+`bubbles`, `stores`, `streams` and `unloads`, its thirteenth's
+`elevators` and `fields`, and its fourteenth's `cookers`, `pens` and
+`shears`), vendoring it alone where it
 is not a development run: it composes `proven.py` from every committed
 fixture with the family it ran, and gate 5 meets no committed record for a
 new family, so `--family doors` and `--family sorters` each wrote their
@@ -789,7 +790,12 @@ streams`, theirs, leaving the forty before them byte for byte, since the
 eleventh and the twelfth groups used the driver as frozen too, and on
 2026-12-22, after the 26.4.1 rerun, `--family elevators` and `--family
 fields --heap 24G`, in that order, theirs, leaving the forty before them
-byte for byte, since the thirteenth group used it as frozen too. **A driver
+byte for byte, since the thirteenth group used it as frozen too, and on
+2026-12-23 `--family captures` again, for the cooker's trough, then
+`--family pens`, `--family shears --heap 24G` and `--family cookers --heap
+24G`, in that order, theirs, each leaving every other family fixture
+byte for byte, the forty-four committed before them among them, since
+the fourteenth group used the driver as frozen too. **A driver
 change is vendored in that order**: `--family` cannot vendor until every
 other fixture names the driver it runs (`prelaunch_faults`), so after a
 change to `Bench.java` the committed families go first, together, by
@@ -1124,16 +1130,58 @@ every property a passing case changed after its wake, less the build's own
    10: <n> captures, <u> units`, a unit each tiling's least count or each
    case with no tiles, and composes the table of them (below).
 
+11. staged (the later track's fourteenth group; `gate11_faults`), on
+   every pin and frame a case of which is a declared stage: every stage
+   case passed, and every signal case of that layout and frame -- each of
+   its scenarios that is no stage -- passed **leaving one trace**, since a
+   stage's stimuli are held met by the signal scenario that ran them at
+   every class, one trace standing for every copy; a signal case that left
+   two refuses to vendor, naming the case (`fires, a signal scenario of a
+   staged frame, passed leaving 2 traces`), where running each stage in
+   each trace group waits for a rule that needs it (the design's owner
+   question 11). A run that judged one ends `gate 11: <n> staged frames,
+   <s> stages`, and composes `proven.STAGED` (below).
+
+**Staged proof** (the later track's fourteenth group). A catalog rule
+whose mobs no copy stood sixteen a row at every class could carry
+declares stages, `stages()`, `{scenario name: (the steps its mobs stand
+for, ...)}`, which `catalog_cases` reads off each sample and
+`compile_circuit_cases(..., stages=)` marks (`is_stage`); nothing is
+derived from a scenario's steps, and no committed rule declares one.
+Before any launch `stage_faults` refuses, by name, a stage that plans no
+entities or is no scenario of its instance, a stage of a layout that is
+not positional, a scenario of a positional layout that is no stage and
+holds a `Spawn`, a `Stand`, a `Raid` or a `Structure` (no committed case
+does), a stage whose stand-ins no signal scenario of its layout holds --
+a `Put` by its cell and item, a `Place` by its cell and canonical state,
+a `Use`, a `Press` and a `Pulse` by their cell, count and slot ignored
+(`scenario.unmet_stand_ins`) -- and a positional layout whose passing
+cases are all stages. A stage is planned one copy an execution at ten
+interior classes (`plan_staged`), never through `plan_sweep`, and the
+dry run's plan says `a stage` beside it; its record says `"stage":
+true`, a key written only where true, so no committed record's bytes
+move; `scenario.fixture_verdicts` takes a frame's classes and residues from its
+records that are no stage; and `staged_table` composes `STAGED = {pin:
+((facing, mirrored, (stage names, ...)), ...)}` into `proven.py`, sorted,
+only where a record is a stage, so the generated `Verdict` and every
+committed verdict stand as they were and the table's first entry came
+with `--family shears`. `scenario.read_local_verdicts` refuses a bench file's
+record marked a stage.
+
 **The family `captures`** (`capture_cases`, `CAPTURE_RULES`) is each
 rule of `CAPTURE_RULES`, `(("streams", "ItemStream"), ("bubbles",
-"BubbleLift"))`, reached by module and never through the catalog, laid as
+"BubbleLift"), ("cooker", "ChickenCooker"))`, the third since the
+later track's fourteenth group, reached by module and never through the catalog, laid as
 its sources -- every `Part.stream` left out and every `Part.bubbles` a
 plain source, what a player lays -- by its classmethod `captures()`, each
 case asked `capture` (a `Wake` that settles and must change exactly the
 cells of water the game makes, `Snapshot("settled")`, a second `Wake` and
 `Unchanged("settled", name="rewoken")`), each to pass, in eight frames:
 the stream's sources at 1, 2 and 3 units and its twin's, and the lift's at
-rises 3, 4 and 5 and its twin's, 64 cases. It runs alone: `family_cases`
+rises 3, 4 and 5 and its twin's, and since the later track's
+fourteenth group the cooker's trough (`ChickenCooker.captures()`, its
+water and what bounds it, no redstone and no lava, asked with wakes that
+settle 40), 72 cases and 5 units. It runs alone: `family_cases`
 knows the name, `--all` does not run it, and `prelaunch_faults` does not
 ask it the family fixtures' game and driver, since it composes none of
 them. It writes `fixtures/machines/captured/captures.json` (`capture_fixture_path`),
@@ -1146,7 +1194,8 @@ digests `proven.py` and every family fixture before and after, saying
 they stood as they were. A vendoring capture run is refused before its
 launch where a rule of `CAPTURE_RULES` has no module
 (`capture_missing_faults`). Every run that compiles a rule of
-`CAPTURE_RULES` -- `--all`, `--family streams`, `--family bubbles`, their
+`CAPTURE_RULES` -- `--all`, `--family streams`, `--family bubbles`,
+`--family cookers`, their
 `--rule`s -- is refused before any launch unless the capture fixture names
 its game, driver and protocol and `captured.GAME` its game, saying to run
 `--family captures` first (`capture_reader_faults`); gate 6 counts the
@@ -1181,6 +1230,20 @@ nothing else would keep 1,360 fields draining in one tick under the
 field adds about 70 minutes to every `--all`. Its range and its clock steps
 make each field case judged on its assertions, its trace free on a rerun,
 and its failing twin records keep up to `CHANCE_GROUPS` traces.
+**The families `pens`, `shears` and `cookers`**, the later track's
+fourteenth group's, are CrammingPen and its twin, asked `crammed`, 16
+cases, not positional, one copy an execution, 25 cows spawned with no
+free will; ShearStation on stone with one pair and its twin, asked
+`fires` at all 256 classes and 16 seamed residues an execution and the
+stages `shears` and `grazes` at one copy an execution, 32 cases; and
+ChickenCooker on stone and its twin, asked `fires` and `loaded` at every
+class and residue and the stages `lays`, `cooks`, `brood` and `boxed` at
+one copy, 56 cases, `boxed` standing a player. The two staged families
+are held by gate 11. The cooker's circuit does not build until the
+captured table holds its trough's unit (`Part.stream` refuses its flow
+naming the captures run), and its family is refused before its launch
+unless the capture fixture names the run's game and driver
+(`capture_reader_faults`), so `--family captures` runs first.
 
 Before any launch it refuses a case the protocol cannot run -- a layout
 brought in at another DataVersion than the running game's; a layout holding
@@ -1710,6 +1773,30 @@ nothing.
 | `--family elevators` | 58 s | two launches of 28.6 s and 27.0 s under bounds of 1,832 s and 1,830 s, 4 batches each, 390 and 301 chunks, no players: 32 cases, 10 copies each at ten interior classes, one copy an execution, the elevator of rise 3, 4 and 5 10 of 10 in every frame, one trace a case, `risen` 9, 11 and 13, `sunk` 12, 15 and 19, `stays_up` and `stays_down` 0, every wake 0, nothing played, and its twin at 3 0, failing at `risen`; `gate 9: 32 cases contained, 0 tripped as built`; wrote `fixtures/machines/elevators.json` (518,391 bytes) and `proven.py` |
 | `--family fields --heap 24G` | 4,408 s | two launches of 2,079.7 s and 2,102.7 s under bounds of 52,467 s and 52,492 s, 40 batches each, one case a batch, 105,555 and 106,382 chunks, no players: 40 cases, 2,720 copies each at all 256 classes and 16 seams, wheat `harvest` and `unconverted`, carrots and potatoes 2,720 of 2,720 in every frame, traces differing by chance, `flooded` 4, `reached` 39, `taken` 4 and `dry` 44, every wake 0, no `overdue` fault, and its twin 0, failing at `flooded`; wrote `fixtures/machines/fields.json` (4,688,950 bytes) and `proven.py`, then 1,385,896 bytes: 1,964 verdicts over 487 layouts, the 1,900 before the group each as it was, `PLAYED` twenty-two entries, `CLASSES` two classes and `TILINGS` twenty-six |
 | `bench_machine.py --make-floods`, then its `--seeded` with `--vendor` | 0.54 s and 5.99 s | the world made, `finish()` finding nothing and leaving nothing not judged, the field at hash class 12; then one launch, the server 5.4 s, 3 boxes over 1 region file, 25 steps after no puts and a wait of 20 ticks, its 17 `--holds-at`, 1 `--holds-between`, 128 `--expect`, 4 `--entity-in` and 2 `--same-blocks` holding, the chest 64 wheat and 172 seeds; wrote `fixtures/machines/seeded/floods.json`, 84,092 bytes, 40 events and 21 snapshots |
+
+The later track's fourteenth group's runs, on 2026-12-23, each through the
+game lock at `--version 26.4.1` on the frozen driver (`65a6f7373fb8`),
+used as frozen and nothing queued for it: `probe_contents.py`, for the
+livestock's entity cases, then `--family captures` again, for the
+cooker's trough, then `--family pens`, `--family shears --heap 24G` and
+`--family cookers --heap 24G`, each family vendored by its own run, and
+the herds' seeded run; the steward's digests of the tree before and after
+each finding only the files that run writes changed, at loads of about 2
+to 12 from other agents' work through them; the development runs wrote
+nothing.
+
+| run | took | what ran |
+| --- | --- | --- |
+| `probe_contents.py ... --check`, then the write | 17 s and 16 s | the check finding `2 of 2 files differ from their composition; nothing written`, every committed answer as it stood; the write, 18 kinds, 82 block-entity cases at each game, the plain sweep 1,536, 1,657, 1,685 and 1,685 items, 354 signal rows, 15 witnesses and 87 entity cases at 5141 through `Bench.java` `65a6f7373fb8`, `contents.json` 307,318 bytes and `contents_facts.py` 21,402 ("The contents probe", below) |
+| `--family captures --quick` | 18.69 s | one launch of 17.1 s, 2 batches, 314 chunks: 72 cases, one copy each, the trough's first wake changing its one cell; `gate 10: 72 captures, 5 units`; `proven.py` and 44 family fixtures standing as they were; nothing written |
+| `--family captures` | 122.11 s | two launches of 61.2 s and 58.1 s under bounds of 1,869 s and 1,864 s, 8 batches each, 947 and 768 chunks, no players: 72 cases, 10 copies of 10 each at ten interior classes, the four committed units' 64 cases byte for byte and the trough's 8 passing in every copy, wake 1, its one cell `water[level=1]` at `(2, 2, 1)`; `gate 10: 72 captures, 5 units`; wrote `fixtures/machines/captured/captures.json` (893,302 bytes) and `captured.py` (2,745 bytes), `proven.py` and 44 family fixtures standing as they were |
+| `--family pens --quick` | 16.28 s | one launch of 14.1 s, 1 batch, 56 chunks: 16 cases, one copy each, `crammed` passing in every frame, `culled` 11, and its twin failing at the beef; `gate 9: 16 cases contained, 0 tripped as built`; nothing written |
+| `--family shears --quick` | 31.74 s | one launch of 29.7 s, 1 batch, 662 chunks: 32 cases, `fires` at 16 classes and 16 residues, 32 copies, `armed` 2 and `armed_again` 2, the stages one copy each, `shorn` 6, and its twin failing at `armed`; `gate 9: 16 cases contained, 0 tripped as built`, `gate 11: 8 staged frames, 16 stages`; nothing written |
+| `--family cookers --launches 1 --repeats 1 --heap 24G` | 103.23 s | one launch of 97.1 s, 2 batches, 5,041 chunks: 56 cases, `fires` and `loaded` at every class and residue, 272 copies, `first_fire` 5 and 4, `fed` 179, `thrown` 189 and 188, the stages one copy each, `fired` 13, `on_slab` 9, `gone` 392, and its twin failing at `first_fire`; `gate 9: 32 cases contained, 0 tripped as built`, `gate 11: 8 staged frames, 32 stages`; nothing written |
+| `--family pens` | 49.51 s | two launches of 22.4 s and 25.7 s under bounds of 1,816 s and 1,815 s, 2 batches each, 174 and 138 chunks, no players: 16 cases, 10 copies each at ten interior classes, `crammed` 10 of 10 in every frame, traces differing by chance, `culled` 11 to 13 over the copies, every wake 0, nothing played, and its twin 0, failing at `beef`; `gate 9: 16 cases contained, 0 tripped as built`; wrote `fixtures/machines/pens.json` (639,424 bytes) and `proven.py` |
+| `--family shears --heap 24G` | 385.13 s | two launches of 173.9 s and 180.0 s under bounds of 2,241 s and 2,240 s, 4 batches each, 14,011 and 13,982 chunks, no players: 32 cases, `fires` 2,720 of 2,720 in every frame, one trace a frame, `armed` 2 and `armed_again` 2, `shears` and `grazes` 10 of 10, `shorn` 6, `bitten` 39 to 5,322 and `regrown` 1 to 15 over the copies, every wake 0, the only play a dispenser's `triggered`, and its twin 0, failing at `armed`; `gate 9: 16 cases contained, 0 tripped as built`, `gate 11: 8 staged frames, 16 stages`; wrote `fixtures/machines/shears.json` (249,698 bytes) and `proven.py`, `STAGED` new |
+| `--family cookers --heap 24G` | 1,002.73 s | two launches of 485.4 s and 471.1 s under bounds of 2,588 s and 2,586 s, 9 batches each, 24,741 and 24,673 chunks: 56 cases, `fires` and `loaded` 2,720 of 2,720 in every frame, one trace a frame, `first_fire` 5 and 4, `fed` 179 and `thrown` 189 and 188, `lays`, `cooks`, `brood` and `boxed` 10 of 10, `fired` 13, `on_slab` 9 and `gone` 392 after it, `brood` leaving a cooked chicken in every copy, every wake 0, the only play a dispenser's `triggered`, and its twin 0, failing at `first_fire`; `gate 9: 32 cases contained, 0 tripped as built`, `gate 11: 8 staged frames, 32 stages`; wrote `fixtures/machines/cookers.json` (707,397 bytes) and `proven.py`, then 1,426,446 bytes: 2,012 verdicts over 493 layouts, the 1,964 before the group each as it was, `PLAYED` twenty-two entries, `CLASSES` two classes, `TILINGS` twenty-six and `STAGED` two pins of eight frames each |
+| `bench_machine.py --make-herds`, then its `--seeded` with `--vendor` | 0.40 s and 6.55 s | the world made, `finish()` finding nothing and leaving 8 nets not judged, the cooker at hash class 14 and the station at 3; then one launch, the server 5.8 s, 3 boxes over 2 seeded files, 1 put and 44 steps after it and a wait of 40 ticks, its 6 `--holds-at`, 4 `--holds-between`, 3 `--expect`, 2 `--entity-at`, 1 `--entity-in` and 1 `--entities-in` holding; wrote `fixtures/machines/seeded/herds.json`, 73,948 bytes, 63 events and 24 snapshots |
 
 ### `bench_machine.py`
 
@@ -2925,7 +3012,8 @@ pen scenario's window of 600 for the cull and its 200 after -- and
 copy, would leave less than those 200. The cooker's chick is read on the
 slab at `HERDS_ON_SLAB_READ`, 200 ticks after its spawn, which must stand
 `HERDS_SETTLE` past the latest `on_slab`, 9, and short of the earliest
-time it is gone, 401, and its chest at the latest `cooked` or gone and
+time it is gone, 401 from the spawn (its `gone`, 392, is counted from the
+`on_slab` step it follows), and its chest at the latest `cooked` or gone and
 `HERDS_SETTLE` after, 541; the sheep is read shorn `HERDS_SHORN_WAIT`, 40
 ticks, after the turf is placed dirt, which the latest `shorn`, 6, must
 not pass (every copy of `fixtures/machines/cookers.json`'s `cooks` and
@@ -3895,7 +3983,18 @@ at 5141 alone: `PROBED_VERSIONS` `(4903, 5023, 5136, 5141)` and
 `ENTITY_VERSIONS` `(5141,)`, so from then on an entity is written only at
 26.4.1's DataVersion, and refused at 26.4's. It wrote
 `fixtures/contents.json`, 282,230 bytes, and `contents_facts.py`,
-20,008.
+20,008. On 2026-12-23, for the later track's fourteenth group, its 27
+livestock cases joined the entity sweep -- a chicken, a cow and a sheep,
+adult and baby, each variant, the sixteen colors, shorn and not -- and one
+witness, a chicken stored with no `variant`, which the game sets to the
+temperate as it loads it (`w.chicken_variant`), with no witness of
+`EggLayTime`, which the game draws at random each run. The same four
+games, its `--check` first exiting 1 on the two files it would change (17
+s), took 16 s: 18 kinds, 82 block-entity cases at each game, every one
+carried, 354 signal rows, 15 witnesses and 87 entity cases at 5141, each
+kind's empty entity read, a chicken's and a cow's holding the game's
+`sound_variant`, every committed answer as it stood. It wrote
+`fixtures/contents.json`, 307,318 bytes, and `contents_facts.py`, 21,402.
 
 ## Reference builds
 
