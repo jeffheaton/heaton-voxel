@@ -1,5 +1,11 @@
 {
- "note": "stamp_level sets level.dat's Data.DataVersion in memory; a step marked refused must raise the port's NBT error and build nothing. Digests are of the UNCOMPRESSED chunk NBT.",
+ "empty_chunk_data_versions": [
+  4903,
+  5023,
+  5136,
+  5141
+ ],
+ "note": "stamp_level sets level.dat's Data.DataVersion in memory; a step marked refused must raise the port's NBT error and build nothing. Digests are of the UNCOMPRESSED chunk NBT. empty_chunk_data_versions are the DataVersions of the finished chunks read off the game, oldest first, whose ends bound the empty chunks a port builds.",
  "runs": [
   {
    "assembly": "copy ../r.-1.0.mca to dimensions/minecraft/overworld/region/r.-1.0.mca and ../level.dat to level.dat, load every dimension, then run the steps in order",
@@ -862,10 +868,10 @@
      ]
     },
     {
-     "data_version": 5200,
+     "data_version": 5137,
      "op": "stamp_level",
      "result": {},
-     "why": "a world newer than any chunk read: 26.4's, which the game upgrades on load"
+     "why": "between 26.4 and 26.4.1: 26.4's, which the game upgrades on load"
     },
     {
      "from": [
@@ -954,7 +960,7 @@
       47,
       40
      ],
-     "data_version": 5137,
+     "data_version": 5142,
      "op": "create_chunk",
      "result": {
       "refused": true
@@ -989,6 +995,207 @@
     ]
    ],
    "world": "26.4"
+  },
+  {
+   "assembly": "copy ../v26_4_1/r.-1.0.mca to dimensions/minecraft/overworld/region/r.-1.0.mca and ../v26_4_1/level.dat to level.dat, load every dimension, then run the steps in order",
+   "blocks_after": [
+    [
+     -400,
+     70,
+     3,
+     "minecraft:overworld",
+     "minecraft:oak_stairs[facing=east,half=bottom,shape=straight,waterlogged=false]"
+    ],
+    [
+     -400,
+     71,
+     3,
+     "minecraft:overworld",
+     "minecraft:air"
+    ],
+    [
+     704,
+     70,
+     640,
+     "minecraft:overworld",
+     "minecraft:air"
+    ],
+    [
+     -204,
+     67,
+     314,
+     "minecraft:overworld",
+     "minecraft:glowstone"
+    ]
+   ],
+   "chunk_payload_sha256": [
+    {
+     "chunk": [
+      -26,
+      0
+     ],
+     "dimension": "minecraft:overworld",
+     "payload_sha256": "e45cb86326beb74aa9fd40357aa719eed8cb9b532d1c19cb67feb791c5b11f4b",
+     "status": "minecraft:full"
+    },
+    {
+     "chunk": [
+      -25,
+      0
+     ],
+     "dimension": "minecraft:overworld",
+     "payload_sha256": "b820e1dcefca21d662cd1e12e84623f865b2fabf62a99cc056f8dc666a5490bb",
+     "status": "minecraft:full"
+    },
+    {
+     "chunk": [
+      44,
+      40
+     ],
+     "dimension": "minecraft:overworld",
+     "payload_sha256": "19f5eff4f6ee2e2fc8680d16a4dc597dfb7cffd1a5a7d860c72c9ca718dd3757",
+     "status": "minecraft:full"
+    }
+   ],
+   "level": "v26_4_1/level.dat",
+   "region": "v26_4_1/r.-1.0.mca",
+   "steps": [
+    {
+     "biome": "minecraft:taiga",
+     "from": [
+      -416,
+      0,
+      0
+     ],
+     "op": "create_chunks",
+     "result": {
+      "biome": "minecraft:taiga",
+      "chunks_created": 2,
+      "complete": true,
+      "created_chunks": [
+       [
+        -26,
+        0
+       ],
+       [
+        -25,
+        0
+       ]
+      ],
+      "data_version": 5141,
+      "existing_chunks": [],
+      "max_y": 319,
+      "min_y": -64,
+      "regions_created": 0,
+      "unfinished_chunks": [],
+      "unreadable_chunks": 0
+     },
+     "to": [
+      -385,
+      0,
+      15
+     ],
+     "why": "beside the 26.4.1 chunks, in their form, which is 26.4's: 'status' last, biomes a block, all four maps"
+    },
+    {
+     "block": "minecraft:oak_stairs[facing=east]",
+     "from": [
+      -410,
+      70,
+      2
+     ],
+     "op": "fill",
+     "result": {
+      "blocks_filled": 63,
+      "chunks_modified": 2
+     },
+     "to": [
+      -390,
+      70,
+      4
+     ]
+    },
+    {
+     "from": [
+      -416,
+      0,
+      0
+     ],
+     "op": "rebuild_heightmaps",
+     "result": {
+      "chunks_rebuilt": 2
+     },
+     "to": [
+      -385,
+      0,
+      15
+     ]
+    },
+    {
+     "data_version": 5200,
+     "op": "stamp_level",
+     "result": {},
+     "why": "a world newer than any chunk read: 26.4.1's, which the game upgrades on load"
+    },
+    {
+     "from": [
+      704,
+      0,
+      640
+     ],
+     "op": "create_chunks",
+     "result": {
+      "biome": "minecraft:plains",
+      "chunks_created": 1,
+      "complete": true,
+      "created_chunks": [
+       [
+        44,
+        40
+       ]
+      ],
+      "data_version": 5141,
+      "existing_chunks": [],
+      "max_y": 319,
+      "min_y": -64,
+      "regions_created": 1,
+      "unfinished_chunks": [],
+      "unreadable_chunks": 0
+     },
+     "to": [
+      704,
+      0,
+      640
+     ]
+    }
+   ],
+   "surfaces_after": [
+    [
+     -400,
+     3,
+     "minecraft:overworld",
+     70
+    ],
+    [
+     -400,
+     3,
+     "minecraft:overworld",
+     70
+    ],
+    [
+     704,
+     640,
+     "minecraft:overworld",
+     null
+    ],
+    [
+     -204,
+     314,
+     "minecraft:overworld",
+     67
+    ]
+   ],
+   "world": "26.4.1"
   }
  ],
  "version": 1

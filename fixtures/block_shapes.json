@@ -1,7 +1,7 @@
 {
  "generated_by": "tools/probe_block_shapes.py -- rerun it after a game update, never edit by hand",
- "game": "26.4",
- "data_version": 5136,
+ "game": "26.4.1",
+ "data_version": 5141,
  "states": 37840,
  "dimension_types": {
   "minecraft:overworld": {"block_light_limit":0,"light_level_max":7},

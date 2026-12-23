@@ -1742,11 +1742,13 @@ def heightmap_cases():
                 state = BlockState(name, {"waterlogged": value})
                 masks[str(state)] = heightmap_mask(state)
 
-    # Every finished chunk the game wrote, 26.2's, 26.3's and 26.4's: its
-    # status read as every reader reads it, under the name its own
-    # DataVersion gives it.
+    # Every finished chunk the game wrote, 26.2's, 26.3's, 26.4's and
+    # 26.4.1's: its status read as every reader reads it, under the name its
+    # own DataVersion gives it. 26.4.1's maps are the game's own reckoning
+    # from its blocks, since its ClearLevelChunkHeightmapsFix drops the
+    # maps of every chunk it upgrades and the game computes them on load.
     regions = []
-    for fixture in (".", "modern", "v26_4"):
+    for fixture in (".", "modern", "v26_4", "v26_4_1"):
         region = NBT.load(os.path.join(_HERE, fixture, "r.-1.0.mca"))
         finished = sorted(
             [region.region_x * 32 + x, region.region_z * 32 + z]
@@ -2288,13 +2290,13 @@ def _v26_4_before_edits(save, dim, keys) -> dict:
     }
 
 
-def _v26_4_region() -> dict:
+def _v26_4_region(fixture: str = "v26_4") -> dict:
     """The region file as the game wrote it: loaded and saved untouched it
     comes back byte for byte."""
     from heaton_voxel.blocks import Blocks
     from heaton_voxel.nbt import NBT
 
-    path = os.path.join(_HERE, "v26_4", "r.-1.0.mca")
+    path = os.path.join(_HERE, fixture, "r.-1.0.mca")
     with open(path, "rb") as handle:
         raw = handle.read()
     region = NBT.load(path)
@@ -2310,7 +2312,7 @@ def _v26_4_region() -> dict:
             "status": str(blocks.status),
         })
     return {
-        "file": "../v26_4/r.-1.0.mca",
+        "file": f"../{fixture}/r.-1.0.mca",
         "file_sha256": sha256(raw),
         "untouched_roundtrip": "loading this file and saving it unmodified "
                                "must reproduce it byte for byte, as must "
@@ -2335,6 +2337,12 @@ def v26_4_cases():
     at every point and at every block of two split cells a chunk; and
     ``block_biomes``, the edits at each chunk's own resolution in a world
     played across the update.
+
+    ``fixtures/v26_4_1/`` is the same four chunks as Minecraft 26.4.1
+    (DataVersion 5141) saved them, in the same form: 26.4.1 changed no
+    chunk field, so it adds only its file, which comes back byte for byte
+    as ``region_26_4_1``, beside its maps in ``heightmaps.json`` and its
+    empty chunks in ``chunk_creation.json``.
     """
     from heaton_voxel.blocks import BLOCK_BIOMES_DATA_VERSION
 
@@ -2349,8 +2357,10 @@ def v26_4_cases():
                 "each chunk's status -- 'status_key' the keys that hold one "
                 "-- and each section's biomes, and 'biome_reads' [x, y, z, "
                 "the world's get_biome], null outside the chunk's range. "
-                "'region' is the file untouched.",
+                "'region' is the file untouched, and 'region_26_4_1' the "
+                "same four chunks as 26.4.1 saved them, untouched.",
         "region": _v26_4_region(),
+        "region_26_4_1": _v26_4_region("v26_4_1"),
         "block_biomes": block_biome_cases(),
     })
 
@@ -4295,9 +4305,9 @@ def chunk_creation_cases():
             {"op": "fill", "from": [-410, 70, 2], "to": [-390, 70, 4],
              "block": "minecraft:oak_stairs[facing=east]"},
             {"op": "rebuild_heightmaps", "from": [-416, 0, 0], "to": [-385, 0, 15]},
-            {"op": "stamp_level", "why": "a world newer than any chunk read: 26.4's, "
+            {"op": "stamp_level", "why": "between 26.4 and 26.4.1: 26.4's, "
                                          "which the game upgrades on load",
-             "data_version": 5200},
+             "data_version": 5137},
             {"op": "create_chunks", "from": [704, 0, 640], "to": [704, 0, 640]},
             {"op": "stamp_level", "why": "between 26.3 and 26.4: 26.3's",
              "data_version": 5116},
@@ -4306,12 +4316,29 @@ def chunk_creation_cases():
                                           "at it, by that version's codec rules",
              "chunk": [46, 40], "data_version": 5116, "biome": "minecraft:plains"},
             {"op": "create_chunk", "why": "but none newer than the newest read",
-             "chunk": [47, 40], "data_version": 5137, "biome": "minecraft:plains"},
+             "chunk": [47, 40], "data_version": 5142, "biome": "minecraft:plains"},
         ], [[-26, 0, "minecraft:overworld"], [-25, 0, "minecraft:overworld"],
             [44, 40, "minecraft:overworld"], [45, 40, "minecraft:overworld"],
             [46, 40, "minecraft:overworld"]],
          [[-400, 70, 3, "minecraft:overworld"], [-400, 71, 3, "minecraft:overworld"],
           [704, 70, 640, "minecraft:overworld"], [-31 * 16 + 3, 70, 3, "minecraft:overworld"]]),
+        ("26.4.1", "v26_4_1/r.-1.0.mca", "v26_4_1/level.dat", [
+            {"op": "create_chunks", "why": "beside the 26.4.1 chunks, in their form, "
+                                           "which is 26.4's: 'status' last, biomes "
+                                           "a block, all four maps",
+             "from": [-416, 0, 0], "to": [-385, 0, 15], "biome": "minecraft:taiga"},
+            {"op": "fill", "from": [-410, 70, 2], "to": [-390, 70, 4],
+             "block": "minecraft:oak_stairs[facing=east]"},
+            {"op": "rebuild_heightmaps", "from": [-416, 0, 0], "to": [-385, 0, 15]},
+            {"op": "stamp_level", "why": "a world newer than any chunk read: "
+                                         "26.4.1's, which the game upgrades on load",
+             "data_version": 5200},
+            {"op": "create_chunks", "from": [704, 0, 640], "to": [704, 0, 640]},
+        ], [[-26, 0, "minecraft:overworld"], [-25, 0, "minecraft:overworld"],
+            [44, 40, "minecraft:overworld"]],
+         [[-400, 70, 3, "minecraft:overworld"], [-400, 71, 3, "minecraft:overworld"],
+          [704, 70, 640, "minecraft:overworld"], [-13 * 16 + 4, 67, 19 * 16 + 10,
+                                                   "minecraft:overworld"]]),
     ]
     for label, region, level, script, digest_chunks, samples in plans:
         directory = tempfile.mkdtemp(prefix="conformance-create-")
@@ -4347,10 +4374,16 @@ def chunk_creation_cases():
             })
         finally:
             shutil.rmtree(directory, ignore_errors=True)
+    from heaton_voxel.blocks import EMPTY_CHUNK_DATA_VERSIONS
+
     return {"version": CORPUS_VERSION, "runs": runs,
+            "empty_chunk_data_versions": list(EMPTY_CHUNK_DATA_VERSIONS),
             "note": "stamp_level sets level.dat's Data.DataVersion in memory; a "
                     "step marked refused must raise the port's NBT error and build "
-                    "nothing. Digests are of the UNCOMPRESSED chunk NBT."}
+                    "nothing. Digests are of the UNCOMPRESSED chunk NBT. "
+                    "empty_chunk_data_versions are the DataVersions of the "
+                    "finished chunks read off the game, oldest first, whose "
+                    "ends bound the empty chunks a port builds."}
 
 
 def _text_node(text: str):

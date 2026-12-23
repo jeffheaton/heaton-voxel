@@ -20,11 +20,11 @@ The stream (:class:`ItemStreamExampleTests`):
   default count 3 and name ``item-stream``, stone written at the writer's
   default proof and any other bed at ``proof="static"``; it offers no
   ``--proof``;
-* a dry run of three units is ``run, 26.4`` and leaves the world's files
+* a dry run of three units is ``run, 26.4.1`` and leaves the world's files
   byte for byte; its line names the inlet by world cell and its height
   over the ground, that it is fed from above, the chest and its stand, and
   the ``--y`` a second session names, one under the box's low corner;
-* four units are ``tiled, 26.4``; a bed of andesite is ``static, 26.4``,
+* four units are ``tiled, 26.4.1``; a bed of andesite is ``static, 26.4.1``,
   its first line saying so;
 * a second session over a stream with ``--y`` its floor writes nothing;
   one with no ``--y`` stands in the water over its hopper and is refused,
@@ -37,11 +37,11 @@ The lift (:class:`BubbleLiftExampleTests`):
 * its session is the lamp switch's, the rule handed to ``lay`` with a
   casing of None, no doorstep, its default rise 3 and name
   ``bubble-lift``; it offers no ``--proof``;
-* a dry run of rise 3 is ``run, 26.4``; its line names the sill, where to
+* a dry run of rise 3 is ``run, 26.4.1``; its line names the sill, where to
   stand to throw and which way to face, turned with the lift, that an item
   left on the sill may stay there, to be thrown again, the chest and the floor it serves, and
   the ``--y`` a second session names;
-* rise 6 is ``tiled, 26.4``;
+* rise 6 is ``tiled, 26.4.1``;
 * a second session over a lift with ``--y`` its floor writes nothing; one
   with no ``--y`` stands on its ceiling and is refused for the throw stand
   in the air, exit 2, nothing written; facing south and east;
@@ -81,9 +81,9 @@ ANDESITE = "minecraft:andesite"
 
 #: What the shipped table says of a session at a count the game ran, at a
 #: count of a tiling it did not, and of a layout it did not run.
-RUN = "run, 26.4"
-TILED = "tiled, 26.4"
-STATIC = "static, 26.4"
+RUN = "run, 26.4.1"
+TILED = "tiled, 26.4.1"
+STATIC = "static, 26.4.1"
 
 #: What a dry run says last.
 DRY = "dry run: nothing was saved"
@@ -426,7 +426,7 @@ class ItemStreamExampleTests(_SessionCase, MachineSceneCase):
         first = (self.FIRST.replace(STONE, ANDESITE) + "; "
                  + item_stream.STATIC)
         said = self.assertDryRun(("--casing", ANDESITE), first, STATIC)
-        self.assertIn("proof: static, 26.4: nothing here has run this "
+        self.assertIn("proof: static, 26.4.1: nothing here has run this "
                       "layout in the game", said)
 
     def test_a_second_session_with_y_writes_nothing(self):

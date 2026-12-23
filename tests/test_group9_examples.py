@@ -29,13 +29,13 @@ The lift (:class:`DropperElevatorExampleTests`):
   line after the result made by ``use`` of the writer's result, its
   default count 2 and name ``dropper-elevator``; it offers no
   ``--proof``;
-* at (20, 20), hash class 11, a dry run of two units is ``run, 26.4`` and
+* at (20, 20), hash class 11, a dry run of two units is ``run, 26.4.1`` and
   leaves the world's files byte for byte; its line says, by world cells,
   the way to the bottom dropper -- from the north between the clock and
   the column, over the feed dust or the repeater west of it, into the
   pocket south of the dropper, its compass words turned with the lift in
   every frame -- and the ``--y`` a second session names;
-* five units are ``tiled, 26.4``, saved, accepted and read back at rest;
+* five units are ``tiled, 26.4.1``, saved, accepted and read back at rest;
 * a second session over a lift with ``--y`` its floor writes nothing; one
   with no ``--y`` stands on its chest and is refused for it -- a chest
   under a dropper opens for nobody -- exit 2, nothing written;
@@ -48,7 +48,7 @@ The row (:class:`PistonHarvesterExampleTests`):
   stand, its default count 6, crop nether wart and name
   ``piston-harvester``; it offers no ``--proof``;
 * at (8, 8), hash class 13 at every count, a dry run of six plants is
-  ``tiled, 26.4``, three plants ``run, 26.4``; its line names the plants,
+  ``tiled, 26.4.1``, three plants ``run, 26.4.1``; its line names the plants,
   the lever, the chest and the gutter's wall by world cells and the
   ``--y`` a second session names;
 * fifteen plants and a farmland crop are the rule's refusals, exit 2,
@@ -94,8 +94,8 @@ WART = "minecraft:nether_wart"
 
 #: What the shipped table says of a session at a count the game ran, and
 #: at a count of a tiling it did not, first in its proof.
-RUN = "run, 26.4"
-TILED = "tiled, 26.4"
+RUN = "run, 26.4.1"
+TILED = "tiled, 26.4.1"
 
 #: What a dry run says last.
 DRY = "dry run: nothing was saved"
@@ -218,7 +218,7 @@ class _SessionCase:
         name = self.LABEL.replace(" ", "-")
         self.assertTrue(err.startswith(
             f"error: machine {name!r} has not been run in the game as it "
-            f"would stand here -- static, 26.4: this site is seamed, "
+            f"would stand here -- static, 26.4.1: this site is seamed, "
             f"residue 0x"), err)
         self.assertIn(f"; moved by {named} it stands on an interior site. ",
                       err)
@@ -490,7 +490,7 @@ class DropperElevatorExampleTests(_SessionCase, MachineSceneCase):
 
     def test_five_units_are_tiled_and_a_second_over_them_writes_none(self):
         """``--count 5``, a count of the tiling the game did not run, is
-        written at ``tiled, 26.4``, saved, accepted and read back at rest.
+        written at ``tiled, 26.4.1``, saved, accepted and read back at rest.
         A second session over it with ``--y`` the floor it stood on saves
         and writes nothing; one with no ``--y`` stands on its chest and is
         refused, exit 2, nothing written."""
@@ -687,7 +687,7 @@ class PistonHarvesterExampleTests(_SessionCase, MachineSceneCase):
 
     def test_a_dry_run_of_six_is_tiled_and_three_run(self):
         """The default row, six plants, a count of the tiling the game did
-        not run, is ``tiled, 26.4``; three plants ``run, 26.4``: each its
+        not run, is ``tiled, 26.4.1``; three plants ``run, 26.4.1``: each its
         first line, its ``use`` line, the dry run's last line, and the
         world's files byte for byte."""
         directory, _ = self.scene()
@@ -742,7 +742,7 @@ class PistonHarvesterExampleTests(_SessionCase, MachineSceneCase):
                                        "--count", str(count))
 
     def test_laid_again_it_replants_the_cut_and_keeps_the_young(self):
-        """``--write`` of six: ``tiled, 26.4``, saved, accepted, read back
+        """``--write`` of six: ``tiled, 26.4.1``, saved, accepted, read back
         at rest, every plant ripe. Then one plant cut and one young, a
         session over itself under another name with ``--y`` the floor the
         first stood on: saved and accepted, one block written -- the cut

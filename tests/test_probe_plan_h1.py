@@ -50,7 +50,7 @@ def _load(name: str):
 pm = _load("probe_machines")
 gh = pm.game_harness
 
-DV = 5136
+DV = 5141
 
 #: The A/B families (DESIGN 2.6): the five chosen for entities, growth and
 #: carts, then ``clocks``, ``parts`` and ``sensors``, which close the six

@@ -144,7 +144,7 @@ CLASSES = [11, 14, 48, 51, 85, 88, 122, 159, 196, 233]
 TWINS = {"cart_station_1_twin", "trading_hall_mixed_twin"}
 
 #: The game and DataVersion every record of the group ran at.
-GAME, DATA_VERSION = "26.4", 5136
+GAME, DATA_VERSION = "26.4.1", 5141
 
 #: What the station carries and the hall keeps, as ``contents`` names them.
 CART = Occupant.minecart().kind

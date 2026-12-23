@@ -325,7 +325,7 @@ class Harness:
         self.answer = answer
         self.calls = []
 
-    def __call__(self, tests, version="26.4", *, repeat=1, keep=False, **_):
+    def __call__(self, tests, version="26.4.1", *, repeat=1, keep=False, **_):
         self.calls.append([test.id for test in tests])
         results = {}
         for test in tests:
@@ -351,7 +351,7 @@ class Altered(Harness):
         super().__init__(answer)
         self.alter = alter
 
-    def __call__(self, tests, version="26.4", **kwargs):
+    def __call__(self, tests, version="26.4.1", **kwargs):
         run = super().__call__(tests, version, **kwargs)
         return self.alter(len(self.calls), run) or run
 
@@ -519,8 +519,8 @@ class ReadTests(BenchCase):
         self.assertEqual(versions, {(0, 0): 5023})
         self.assertEqual(bm.box_faults(save, low, high, None, versions), [
             "chunk (0, 0) is at DataVersion 5023 and holds a minecraft:hopper block "
-            "entity, which the 26.4 game would upgrade before running: copy the box "
-            "into a 26.4 world"])
+            "entity, which the 26.4.1 game would upgrade before running: copy the box "
+            "into a 26.4.1 world"])
         save.save()
         code, out, _ = self.run_main([directory, *box_args(placed),
                                       *frame_args(ORIGIN), "--dry-run"])
@@ -551,8 +551,8 @@ class ReadTests(BenchCase):
         self.assertEqual(bm.box_faults(save, low, high, None,
                                        bm.box_versions(save, low, high)), [
             "entity chunk (0, 0) is at DataVersion 5023 and holds a "
-            "minecraft:hopper_minecart, which the 26.4 game would upgrade before "
-            "running: copy the box into a 26.4 world"])
+            "minecraft:hopper_minecart, which the 26.4.1 game would upgrade before "
+            "running: copy the box into a 26.4.1 world"])
         # A box beside it, where the entity does not stand, reads.
         self.assertEqual(bm.box_faults(save, (9, FLOOR + 3, 4), (12, FLOOR + 3, 8), None,
                                        bm.box_versions(save, (9, FLOOR + 3, 4),
@@ -705,7 +705,7 @@ class ReadTests(BenchCase):
         self.assertEqual(bm.box_faults(save, *AIR_BOX, None, versions), [
             "chunk (1, 0) is at DataVersion 3955, older than 26.2's 4903, the oldest "
             "game whose block entities and items this library read: copy the box into "
-            "a 26.4 world"])
+            "a 26.4.1 world"])
         self.assertEqual(bm.box_faults(save, *BESIDE_BOX, None,
                                        bm.box_versions(save, *BESIDE_BOX)), [])
 
@@ -2957,7 +2957,7 @@ class SeededRunTests(MachineSceneCase):
         vendor = os.path.join(files, "seeded", "run.json")
         handed = {}
 
-        def run(cases, version="26.4", *, seed=None, keep=False, **_):
+        def run(cases, version="26.4.1", *, seed=None, keep=False, **_):
             (case,) = cases
             handed["steps"] = case.steps
             handed["files"] = sorted(os.path.relpath(os.path.join(root, name), seed)
@@ -3015,7 +3015,7 @@ class SeededRunTests(MachineSceneCase):
         intake = placed.world_cell(HopperRun.INTAKE)
         handed = {}
 
-        def run(cases, version="26.4", *, seed=None, keep=False, **_):
+        def run(cases, version="26.4.1", *, seed=None, keep=False, **_):
             (case,) = cases
             handed["steps"] = case.steps
             return gh.HarnessRun(returncode=0, seconds=0.0, workdir="",
@@ -3079,7 +3079,7 @@ class SeededRunTests(MachineSceneCase):
         chest = placed.world_cell(HopperRun.CHEST)
         handed = {}
 
-        def run(cases, version="26.4", *, seed=None, keep=False, **_):
+        def run(cases, version="26.4.1", *, seed=None, keep=False, **_):
             (case,) = cases
             handed["instance"] = case.instance()
             handed["files"] = sorted(os.path.relpath(os.path.join(root, name), seed)
@@ -3179,7 +3179,7 @@ class SeededStepTests(MachineSceneCase):
         was not run."""
         handed = {}
 
-        def run(cases, version="26.4", *, seed=None, keep=False, **_):
+        def run(cases, version="26.4.1", *, seed=None, keep=False, **_):
             (case,) = cases
             handed["steps"] = case.steps
             return gh.HarnessRun(returncode=0, seconds=0.0, workdir="",
@@ -13160,7 +13160,7 @@ class EntityAskArgumentTests(MachineSceneCase):
         low, high = station.box()
         handed = []
 
-        def run(cases, version="26.4", *, seed=None, keep=False, **_):
+        def run(cases, version="26.4.1", *, seed=None, keep=False, **_):
             (case,) = cases
             handed.append(case.steps)
             result = game_result(save, [station.box()])
@@ -13802,7 +13802,7 @@ class EmptiedTests(MachineSceneCase):
         low, high = station.box()
         handed = []
 
-        def run(cases, version="26.4", *, seed=None, keep=False, **_):
+        def run(cases, version="26.4.1", *, seed=None, keep=False, **_):
             (case,) = cases
             handed.append(case.steps)
             result = game_result(save, [station.box()])

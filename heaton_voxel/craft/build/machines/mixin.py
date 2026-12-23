@@ -105,7 +105,7 @@ from .._common import (AIR, HEAD_ROOM, _derived, _empty, _fluid_unlaid,
 from . import captured, proven
 from .circuit import (_PLACEHOLDER, HAND, Circuit, _holds_frame, _meets_frame,
                       _flight_start, _shapes, _spent_at)
-from .parts import _cell, _flag
+from .parts import _CAPTURES_RUN as _PARTS_CAPTURES_RUN, _cell, _flag
 from .proof import (PROOF_LEVELS, proof_of, proof_subject, refuse_proof,
                     unit_fillings)
 from .standing import _NEAR as _WITHIN_TWO
@@ -1295,9 +1295,8 @@ def _world_streams(placed) -> dict:
 
 
 #: The run that settles the captured table, said where check 2 finds a
-#: stream the table no longer gives as it was laid.
-_CAPTURES_RUN = ("python tools/probe_machines.py --version 26.4 --family "
-                 "captures")
+#: stream the table no longer gives as it was laid: the parts' own words.
+_CAPTURES_RUN = _PARTS_CAPTURES_RUN
 
 
 def _stream_unlaid(state, unit: str, spot) -> str | None:

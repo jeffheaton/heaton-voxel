@@ -365,7 +365,7 @@ class BatchEnvironmentTests(unittest.TestCase):
     ``night_spawn`` or ``ticking`` nobody defined). Planned from the bench's
     own lamp line, rebuilt under other plans; no game is started."""
 
-    DATA_VERSION = 5136
+    DATA_VERSION = 5141
 
     @classmethod
     def setUpClass(cls):
@@ -465,7 +465,7 @@ class BatchEnvironmentTests(unittest.TestCase):
             asked.append(given)
             raise Stop
 
-        args = SimpleNamespace(version="26.4", heap=None)
+        args = SimpleNamespace(version="26.4.1", heap=None)
         one, two, _ = self.bench
         for cases, named in (([one, two], False),
                              ([one, self._under(two, environment="ticking")], True)):
@@ -1122,12 +1122,12 @@ class EntitySampleTraceTests(unittest.TestCase):
 
     def test_gate_5_holds_its_verdict_and_not_its_trace(self):
         case = _bench("bench.entity_sample")
-        committed = {"game": "26.4", "cases": [self.record(case, "pass", "a" * 64)]}
+        committed = {"game": "26.4.1", "cases": [self.record(case, "pass", "a" * 64)]}
         moved = self.record(case, "pass", None)
-        self.assertEqual(pm.same_case_faults([moved], committed, "26.4", cases=[case]), [])
-        self.assertEqual(len(pm.same_case_faults([moved], committed, "26.4")), 1)
+        self.assertEqual(pm.same_case_faults([moved], committed, "26.4.1", cases=[case]), [])
+        self.assertEqual(len(pm.same_case_faults([moved], committed, "26.4.1")), 1)
         failed = self.record(case, "fail", None)
-        (fault,) = pm.same_case_faults([failed], committed, "26.4", cases=[case])
+        (fault,) = pm.same_case_faults([failed], committed, "26.4.1", cases=[case])
         self.assertIn("bench.entity_sample", fault)
 
 
@@ -1138,7 +1138,7 @@ class BenchPinTests(unittest.TestCase):
     its ``set`` -- judged in every copy of the case and of its twin, on
     canned copies; no game is started."""
 
-    DATA_VERSION = 5136
+    DATA_VERSION = 5141
     RULES = {"bench.clock_wait", "bench.clock_wait_twin", "bench.biome_box",
              "bench.biome_box_twin"}
 
@@ -1304,7 +1304,7 @@ class ReadExpectTests(unittest.TestCase):
     holding no value and no range, and every path that missed named in one
     failure at the read's tick and cell."""
 
-    DATA_VERSION = 5136
+    DATA_VERSION = 5141
 
     def _judge(self, step, payload, tick=7):
         failures = []
@@ -1447,7 +1447,7 @@ _BENCH: dict = {}
 
 def _bench(rule: str):
     if not _BENCH:
-        _BENCH.update((case.rule, case) for case in pm.self_tests(5136))
+        _BENCH.update((case.rule, case) for case in pm.self_tests(5141))
     return _BENCH[rule]
 
 
@@ -2193,7 +2193,7 @@ class DryRunTests(unittest.TestCase):
     beside a case that stands none."""
 
     def test_no_batch_mixes_a_player_case_with_a_playerless_one(self):
-        cases = pm.self_tests(5136)
+        cases = pm.self_tests(5141)
         self.assertEqual(len(cases), 104)
         for launch in (1, 2):
             _, plan = pm.plan_launch(cases, launch, repeats=pm.REPEATS, reach=pm.PLAYER_REACH,

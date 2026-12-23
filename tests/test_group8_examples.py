@@ -15,9 +15,9 @@ the shipped verdict table as the writer does, nothing patched:
 * the sequencer's sample tune and the show's sample are ``proof: run,
   26.4``, dry run and written, read back at rest; any other tune or show
   is passed ``proof="static"`` by the example itself, its first line
-  saying so, ``proof: static, 26.4`` in the result;
-* the farm of three is ``proof: run, 26.4``, of four ``proof: tiled,
-  26.4`` and of seven ``proof: run, 26.4``; a count above seven is
+  saying so, ``proof: static, 26.4.1`` in the result;
+* the farm of three is ``proof: run, 26.4.1``, of four ``proof: tiled,
+  26.4`` and of seven ``proof: run, 26.4.1``; a count above seven is
   refused in the rule's own words, exit 2, nothing written; and a second
   session over a farm the test has grown, under another name with ``--y``
   the floor the first stood on, saves and writes nothing new, the grown
@@ -73,9 +73,9 @@ AT = (8, 8)
 #: What the shipped table says of a layout the game ran, and of a count of
 #: a tiling it did not, first in the proof line; and of a layout written at
 #: ``proof="static"``.
-RUN = "run, 26.4"
-TILED = "tiled, 26.4"
-STATIC = "static, 26.4"
+RUN = "run, 26.4.1"
+TILED = "tiled, 26.4.1"
+STATIC = "static, 26.4.1"
 
 #: What a dry run says last.
 DRY = "dry run: nothing was saved"
@@ -319,7 +319,7 @@ class NoteSequencerExampleTests(_SessionCase, MachineSceneCase):
 
     def test_the_sample_is_run_dry_and_written(self):
         """The sample, no ``--tune``: a dry run says its first line, with
-        nothing of static in it, ``proof: run, 26.4`` and its ``use`` line,
+        nothing of static in it, ``proof: run, 26.4.1`` and its ``use`` line,
         and leaves the world as it was; ``--write`` saves and accepts, and
         read back the sequencer stands at rest as its rule says."""
         rule = NoteSequencer(NoteSequencer.SAMPLE)
@@ -344,7 +344,7 @@ class NoteSequencerExampleTests(_SessionCase, MachineSceneCase):
 
     def test_another_tune_is_written_at_static_and_says_so(self):
         """``--tune`` with another tune: a dry run at ``proof="static"``,
-        the first line saying so, ``proof: static, 26.4`` in the result,
+        the first line saying so, ``proof: static, 26.4.1`` in the result,
         and the world as it was; then written, saved and read back at
         rest."""
         directory, _ = self.scene()
@@ -618,8 +618,8 @@ class BambooFarmExampleTests(_SessionCase, MachineSceneCase):
 
     def test_four_units_are_tiled_and_seven_are_run(self):
         """``--count 4``, a count of the tiling the game did not run, is
-        written at ``tiled, 26.4``; ``--count 7``, the far end the game
-        ran, at ``run, 26.4``: each saved, accepted and read back at
+        written at ``tiled, 26.4.1``; ``--count 7``, the far end the game
+        ran, at ``run, 26.4.1``: each saved, accepted and read back at
         rest."""
         for count, proof in ((4, TILED), (7, RUN)):
             with self.subTest(count=count):
@@ -635,7 +635,7 @@ class BambooFarmExampleTests(_SessionCase, MachineSceneCase):
                 self.assertStandsAtRest(directory, self.placed(count))
 
     def test_a_write_and_a_second_over_the_grown_farm_writes_none(self):
-        """``--write`` of three units: ``run, 26.4``, saved and accepted,
+        """``--write`` of three units: ``run, 26.4.1``, saved and accepted,
         read back at rest. Then, a piece of bamboo grown in the first cut
         cell, a session over itself under another name with ``--y`` the
         floor the first stood on: saved and accepted, nothing written --
@@ -859,7 +859,7 @@ class FireworkShowExampleTests(_SessionCase, MachineSceneCase):
 
     def test_the_sample_is_run_dry_and_written(self):
         """The sample, no ``--show``: a dry run says its first line, with
-        nothing of static in it, ``proof: run, 26.4`` and its ``use`` line,
+        nothing of static in it, ``proof: run, 26.4.1`` and its ``use`` line,
         and leaves the world as it was; ``--write`` saves and accepts, its
         ten dispensers written with their rockets, and read back the show
         stands at rest as its rule says."""

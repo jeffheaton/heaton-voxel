@@ -390,7 +390,7 @@ class MaterialTests(unittest.TestCase):
                          "minecraft:bamboo_stairs")
         with self.assertRaises(IllegalBlock) as caught:
             Material("minecraft:dripstone_block").form("slab")
-        self.assertIn("minecraft:dripstone_block has no slab in Minecraft 26.4: it "
+        self.assertIn("minecraft:dripstone_block has no slab in Minecraft 26.4.1: it "
                       "comes in no other form", str(caught.exception))
         # A fence is a family of one, and not a full block: the refusal
         # must not call it one.
@@ -569,8 +569,8 @@ class PaletteTests(unittest.TestCase):
             Palette(roof="minecraft:dripstone_block")
         self.assertIn("the roof role", str(caught.exception))
         self.assertEqual(caught.exception.faults, [
-            "minecraft:dripstone_block has no stairs in Minecraft 26.4",
-            "minecraft:dripstone_block has no slab in Minecraft 26.4"])
+            "minecraft:dripstone_block has no stairs in Minecraft 26.4.1",
+            "minecraft:dripstone_block has no slab in Minecraft 26.4.1"])
         with self.assertRaises(IllegalBlock):
             Palette(roof="minecraft:glass")
         with self.assertRaises(IllegalBlock):
@@ -1501,8 +1501,8 @@ class PaletteWriteTests(MixWriteBase):
                       "minecraft:dripstone_block)", message)
         self.assertIn("Nothing was written", message)
         self.assertEqual(caught.exception.faults, [
-            "minecraft:dripstone_block has no stairs in Minecraft 26.4",
-            "minecraft:dripstone_block has no slab in Minecraft 26.4"])
+            "minecraft:dripstone_block has no stairs in Minecraft 26.4.1",
+            "minecraft:dripstone_block has no slab in Minecraft 26.4.1"])
         self.assertEqual(d.blocks_set, written)
 
     def test_a_window_of_glass_that_does_not_join_is_written_as_it_is(self):

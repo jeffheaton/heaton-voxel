@@ -451,7 +451,7 @@ namespace HeatonVoxel.Blocks
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--version", default="26.4", help="installed game version")
+    parser.add_argument("--version", default="26.4.1", help="installed game version")
     args = parser.parse_args()
 
     classpath, version_info = game_classpath(args.version)

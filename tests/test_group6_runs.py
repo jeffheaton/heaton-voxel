@@ -130,7 +130,7 @@ TWINS = {"t_flip_flop_twin", "memory_array_latch_1_twin", "ram_twin",
          "calculator_twin"}
 
 #: The game and DataVersion every record of the group ran at.
-GAME, DATA_VERSION = "26.4", 5136
+GAME, DATA_VERSION = "26.4.1", 5141
 
 #: What each passing case's record says it played, written out here: the
 #: flip-flop and the toggle rows a lamp and a bulb; the latch rows a lamp,

@@ -32,7 +32,7 @@ from heaton_voxel.schem import Schematic
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MACHINES = os.path.join(ROOT, "fixtures", "machines")
-DV = 5136
+DV = 5141
 
 #: Digests copied from the committed fixtures, each the local scenario's
 #: as the game was given it: ``amenities.json``'s ``on_off``,

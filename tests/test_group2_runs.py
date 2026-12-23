@@ -115,7 +115,7 @@ POSITIONAL_COPIES = pm.LAUNCHES * pm.REPEATS * (256 + pm.SEAMS)
 ONE_A_RUN = pm.LAUNCHES * pm.REPEATS
 
 #: The game and DataVersion every record of the group ran at.
-GAME, DATA_VERSION = "26.4", 5136
+GAME, DATA_VERSION = "26.4.1", 5141
 
 #: The trapdoors the hatch's samples hang, whose play the shipped table
 #: learned from their traces: each trapdoor's ``open`` and ``powered``,

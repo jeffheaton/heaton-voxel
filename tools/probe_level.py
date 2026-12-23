@@ -1518,7 +1518,7 @@ REACTIONS = ("PUSH_PULL", "POPPED", "IMMOVEABLE", "PUSH", "IGNORE_ENTITY")
 #: branch it reads first (javap, 26.3), as 26.4's does.
 OLDER_NAMED = {"26.2": ("minecraft:crying_obsidian", "minecraft:obsidian",
                         "minecraft:reinforced_deepslate", "minecraft:respawn_anchor"),
-               "26.3": ()}
+               "26.3": (), "26.4": ()}
 
 #: The pistons, whose own branch of ``isPushable`` reads ``extended``
 #: before anything else of the state.

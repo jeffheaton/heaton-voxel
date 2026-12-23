@@ -1416,11 +1416,11 @@ class EditingOps(SaveState):
         stands, and named in the result.
 
         The chunks are stamped with the newest DataVersion of a finished
-        chunk this library has read off the game -- 26.2's, 26.3's or
-        26.4's -- not newer than the one the world was last saved by
+        chunk this library has read off the game -- 26.2's, 26.3's, 26.4's
+        or 26.4.1's -- not newer than the one the world was last saved by
         (:func:`~heaton_voxel.blocks.empty_chunk_stamp`): the world's own
-        where it is one of those, and otherwise the one before it, 26.4's
-        for a world newer than 26.4, which the game upgrades on load as it
+        where it is one of those, and otherwise the one before it, 26.4.1's
+        for a world newer than 26.4.1, which the game upgrades on load as it
         upgrades every older chunk. A world last saved before 26.2 is
         refused, since its chunks may carry fields these do not. Build on
         them with :meth:`fill`, :meth:`set_block` and :meth:`place_block`,

@@ -35,7 +35,7 @@ glass, another class, at interior sites of hash classes 0, 137 and 255 in
 each of the eight frames; every class the table opens has two members
 that passed in all eight; each cross case did what its rule's run did,
 measure for measure, under the same scenario; and the writer lays a
-cobblestone switch at the default ``proof=``, ``equivalent, 26.4``.
+cobblestone switch at the default ``proof=``, ``equivalent, 26.4.1``.
 
 Every sentence pinned here is this library's own words, not anything the
 game answered: the oracle is the lookup's documented order and the tables
@@ -973,11 +973,11 @@ class ShippedEquivalentTests(MachineSceneCase):
 
     def test_each_casing_is_looked_up_as_the_shipped_table_answers(self):
         """At interior sites of hash classes 0, 137 and 255, in each of the
-        eight frames, LampSwitch and HopperRun are ``run, 26.4`` on stone
-        and on andesite, each its own pinned layout; ``equivalent, 26.4``
+        eight frames, LampSwitch and HopperRun are ``run, 26.4.1`` on stone
+        and on andesite, each its own pinned layout; ``equivalent, 26.4.1``
         on cobblestone and on a Mix of stone, cobblestone and andesite,
         naming the rule's run and its cross-run as the two layouts the
-        game ran; and ``static, 26.4`` on glass, for a layout nothing ran.
+        game ran; and ``static, 26.4.1`` on glass, for a layout nothing ran.
         Every answer names the site's class."""
         picked = set()
         for name, rule in RULES.items():
@@ -1136,7 +1136,7 @@ class ShippedEquivalentTests(MachineSceneCase):
     def test_the_writer_lays_a_cobblestone_switch_at_equivalent(self):
         """``Builder.machine`` writes a cobblestone LampSwitch at the
         default ``proof=`` over the shipped tables, facing south and facing
-        east mirrored, and its result says ``equivalent, 26.4``: the game
+        east mirrored, and its result says ``equivalent, 26.4.1``: the game
         ran the switch on stone and on andesite in that turn, and this
         casing itself was not run."""
         for frame, door in STANDS:

@@ -1,7 +1,7 @@
 """Every block the game has, and the values its properties take. GENERATED.
 
-Written by tools/probe_block_shapes.py from Minecraft 26.4 (DataVersion
-5136): 1311 blocks, 903 of them with properties, in 117
+Written by tools/probe_block_shapes.py from Minecraft 26.4.1 (DataVersion
+5141): 1311 blocks, 903 of them with properties, in 117
 distinct sets. Regenerate rather than edit.
 
 The game does not refuse a block it does not have: it loads the id as
@@ -15,8 +15,8 @@ tier writes whatever it is given, by design.
 
 from __future__ import annotations
 
-GAME_VERSION = "26.4"
-DATA_VERSION = 5136
+GAME_VERSION = "26.4.1"
+DATA_VERSION = 5141
 
 #: Every distinct property set, ``((property, (value, ...)), ...)``: the
 #: properties in name order, the values ascending, as numbers where

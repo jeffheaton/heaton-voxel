@@ -18,11 +18,14 @@ import shutil
 import tempfile
 import unittest
 
-from fixtures import FIXTURE_REGION, LEGACY_REGION, MODERN_REGION
+from fixtures import (
+    FIXTURE_REGION, LEGACY_REGION, MODERN_REGION, V26_4_1_REGION, V26_4_REGION,
+)
 from heaton_voxel import heightmap_blocks
 from heaton_voxel.block_defaults import BLOCK_DEFAULTS
 from heaton_voxel.blocks import (
     AIR_BLOCKS,
+    BLOCK_BIOMES_DATA_VERSION,
     HEIGHTMAP_NAMES,
     Blocks,
     BlockState,
@@ -41,8 +44,11 @@ from tests.test_world import make_save
 
 WORLD_SURFACE, MOTION_BLOCKING, NO_LEAVES, OCEAN_FLOOR = 1, 2, 4, 8
 
-#: The fixtures the game wrote whole, by codec: 26.2's and 26.3's.
-REGIONS = (FIXTURE_REGION, MODERN_REGION)
+#: The fixtures the game wrote whole: 26.2's and 26.3's, by codec, and
+#: 26.4's and 26.4.1's, which keep a chunk's status under ``status`` and a
+#: section's biomes a block -- 26.4.1's being chunks its own upgrade cleared
+#: the maps of (``ClearLevelChunkHeightmapsFix``) and the game recomputed.
+REGIONS = (FIXTURE_REGION, MODERN_REGION, V26_4_REGION, V26_4_1_REGION)
 
 
 def _generator():
@@ -58,7 +64,9 @@ def _finished_chunks(name):
     """Every finished chunk of a fixture region, as ``(key, chunk)``."""
     region = NBT.load(name)
     return [(key, chunk) for key, chunk in region.chunks.items()
-            if chunk_finished(chunk.data.get("Status"))]
+            if chunk_finished(chunk.data.get(
+                "status" if chunk.data.get("DataVersion", 0)
+                >= BLOCK_BIOMES_DATA_VERSION else "Status"))]
 
 
 class TableTests(unittest.TestCase):

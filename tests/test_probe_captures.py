@@ -53,8 +53,8 @@ def _load(name: str):
 pm = _load("probe_machines")
 gh = _load("game_harness")
 
-DV = 5136
-VERSION = {"id": "26.4", "world_version": 5136,
+DV = 5141
+VERSION = {"id": "26.4.1", "world_version": 5141,
            "pack_version": {"data_major": 129, "data_minor": 0}}
 GLASS = "minecraft:glass"
 SOURCE = "minecraft:water[level=0]"
@@ -460,11 +460,11 @@ class TableTests(unittest.TestCase):
         "c" * 64: pm.CaptureUnit("Trough", None, (), {(0, 0, 0): END})}
 
     def test_the_table_reads_back(self):
-        text = pm.compose_captured("26.4", self.UNITS)
-        self.assertEqual(pm.captured_readback_faults(text, "26.4", self.UNITS), [])
+        text = pm.compose_captured("26.4.1", self.UNITS)
+        self.assertEqual(pm.captured_readback_faults(text, "26.4.1", self.UNITS), [])
 
     def test_it_imports_nothing_and_binds_game_and_units_once_each(self):
-        text = pm.compose_captured("26.4", self.UNITS)
+        text = pm.compose_captured("26.4.1", self.UNITS)
         tree = ast.parse(text)
         self.assertFalse([node for node in ast.walk(tree)
                           if isinstance(node, (ast.Import, ast.ImportFrom))])
@@ -474,12 +474,12 @@ class TableTests(unittest.TestCase):
         self.assertEqual(len(tree.body), 3)  # its docstring, GAME and UNITS
         namespace: dict = {}
         exec(compile(text, "captured.py", "exec"), namespace)  # nosec B102
-        self.assertEqual(namespace["GAME"], "26.4")
+        self.assertEqual(namespace["GAME"], "26.4.1")
         self.assertEqual(namespace["UNITS"]["a" * 64],
                          ("Trough", (2, 0, 0), (1, 2, 3), dict(self.UNITS["a" * 64].cells)))
 
     def test_it_holds_only_water_states_the_block_list_has(self):
-        text = pm.compose_captured("26.4", self.UNITS)
+        text = pm.compose_captured("26.4.1", self.UNITS)
         namespace: dict = {}
         exec(compile(text, "captured.py", "exec"), namespace)  # nosec B102
         for _, _, _, cells in namespace["UNITS"].values():
@@ -495,7 +495,7 @@ class TableTests(unittest.TestCase):
         # Part.stream looks a cell up by its tuple and reads the text
         # through check_state, so a cell is keyed as three ints and a water
         # state is never written bare.
-        text = pm.compose_captured("26.4", self.UNITS)
+        text = pm.compose_captured("26.4.1", self.UNITS)
         namespace: dict = {}
         exec(compile(text, "captured.py", "exec"), namespace)  # nosec B102
         for _, _, _, cells in namespace["UNITS"].values():
@@ -510,8 +510,8 @@ class TableTests(unittest.TestCase):
 
     def test_a_bare_water_id_is_refused_naming_its_level(self):
         units = {"a" * 64: pm.CaptureUnit("Trough", None, (), {(0, 0, 0): "minecraft:water"})}
-        text = pm.compose_captured("26.4", units)
-        faults = pm.captured_readback_faults(text, "26.4", units)
+        text = pm.compose_captured("26.4.1", units)
+        faults = pm.captured_readback_faults(text, "26.4.1", units)
         self.assertTrue(any("level is said, never left a bare id" in fault
                             for fault in faults), faults)
 
@@ -520,36 +520,36 @@ class TableTests(unittest.TestCase):
             with self.subTest(cell=cell):
                 units = {"a" * 64: pm.CaptureUnit("Trough", None, (), {cell: FLOW})}
                 with self.assertRaisesRegex(pm.NBTError, "three whole numbers"):
-                    pm.compose_captured("26.4", units)
+                    pm.compose_captured("26.4.1", units)
 
     def test_a_bool_cell_read_back_is_refused(self):
         # A hand-edited key of False compares equal to 0, so the table's
         # UNITS would still equal the capture's: the type is asked besides.
         units = {"a" * 64: pm.CaptureUnit("Trough", None, (), {(0, 0, 0): FLOW})}
-        text = pm.compose_captured("26.4", units).replace("(0, 0, 0):", "(False, 0, 0):")
+        text = pm.compose_captured("26.4.1", units).replace("(0, 0, 0):", "(False, 0, 0):")
         self.assertIn("(False, 0, 0):", text)
-        faults = pm.captured_readback_faults(text, "26.4", units)
+        faults = pm.captured_readback_faults(text, "26.4.1", units)
         self.assertTrue(any("three whole numbers" in fault for fault in faults), faults)
 
     def test_a_state_that_is_no_text_is_refused(self):
         units = {"a" * 64: pm.CaptureUnit("Trough", None, (), {(0, 0, 0): 8})}
         with self.assertRaisesRegex(pm.NBTError, "a state's text"):
-            pm.compose_captured("26.4", units)
+            pm.compose_captured("26.4.1", units)
 
     def test_the_empty_table(self):
-        text = pm.compose_captured("26.4", {})
+        text = pm.compose_captured("26.4.1", {})
         self.assertIn("UNITS = {}", text)
-        self.assertEqual(pm.captured_readback_faults(text, "26.4", {}), [])
+        self.assertEqual(pm.captured_readback_faults(text, "26.4.1", {}), [])
 
     def test_a_table_that_is_not_data_alone_is_refused(self):
-        text = pm.compose_captured("26.4", self.UNITS)
+        text = pm.compose_captured("26.4.1", self.UNITS)
         for edited, said in (
                 ("import os\n" + text, "binds GAME and UNITS alone"),
                 (text + "UNITS = {}\n", "once each"),
                 (text + "OTHER = 1\n", "once each"),
-                (text.replace('"26.4"', '"26.3"'), "names the game '26.3'")):
+                (text.replace('"26.4.1"', '"26.3"'), "names the game '26.3'")):
             with self.subTest(said=said):
-                faults = pm.captured_readback_faults(edited, "26.4", self.UNITS)
+                faults = pm.captured_readback_faults(edited, "26.4.1", self.UNITS)
                 self.assertTrue(any(said in fault for fault in faults), faults)
 
     def test_a_state_that_is_no_water_the_game_has_is_refused(self):
@@ -557,8 +557,8 @@ class TableTests(unittest.TestCase):
                       "minecraft:glass", "minecraft:water"):
             with self.subTest(state=state):
                 units = {"a" * 64: pm.CaptureUnit("Trough", None, (), {(0, 0, 0): state})}
-                text = pm.compose_captured("26.4", units)
-                faults = pm.captured_readback_faults(text, "26.4", units)
+                text = pm.compose_captured("26.4.1", units)
+                faults = pm.captured_readback_faults(text, "26.4.1", units)
                 self.assertTrue(faults)
 
 
@@ -570,7 +570,7 @@ class Harness:
         self.cases = {case.id: case for case in cases}
         self.calls = []
 
-    def __call__(self, tests, version="26.4", *, repeat=1, keep=False, **_):
+    def __call__(self, tests, version="26.4.1", *, repeat=1, keep=False, **_):
         self.calls.append([test.id for test in tests])
         results = {}
         rules = {rule: str(value).lower() for rule, value in gh.BENCH_RULES.items()}
@@ -618,7 +618,7 @@ class CaptureRunTests(unittest.TestCase):
                 contextlib.ExitStack() as stack, quiet() as out:
             for name, value in patches.items():
                 stack.enter_context(mock.patch.object(pm, name, value))
-            code = pm.main(["--version", "26.4", *argv])
+            code = pm.main(["--version", "26.4.1", *argv])
         return code, out.getvalue()
 
     def write_parts(self):
@@ -660,14 +660,14 @@ class CaptureRunTests(unittest.TestCase):
                   encoding="utf-8") as handle:
             fixture = json.load(handle)
         self.assertEqual((fixture["family"], fixture["game"], fixture["bench"]),
-                         (pm.CAPTURES, "26.4", pm.bench_digest()))
+                         (pm.CAPTURES, "26.4.1", pm.bench_digest()))
         self.assertEqual(len(fixture["cases"]), 32)
         self.assertTrue(all(record["trace"] for record in fixture["cases"]))
         with open(self.captured, encoding="utf-8") as handle:
             text = handle.read()
         namespace: dict = {}
         exec(compile(text, "captured.py", "exec"), namespace)  # nosec B102
-        self.assertEqual(namespace["GAME"], "26.4")
+        self.assertEqual(namespace["GAME"], "26.4.1")
         self.assertEqual(len(namespace["UNITS"]), 2)
         # What the game left is written as Part.stream reads it: each cell
         # a tuple of three ints, each water state its level said.
@@ -845,8 +845,8 @@ class ReaderTests(unittest.TestCase):
         self.captured = os.path.join(scratch, "captured.py")
         self.proven = os.path.join(scratch, "proven.py")
 
-    def write(self, game="26.4", bench=None, table="26.4"):
-        header = {"game": game, "data_version": 5136, "features": [], "disabled": [],
+    def write(self, game="26.4.1", bench=None, table="26.4.1"):
+        header = {"game": game, "data_version": 5141, "features": [], "disabled": [],
                   "bench": bench or pm.bench_digest(), "protocol": pm.PROTOCOL}
         with open(os.path.join(self.fixtures, "captured", "captures.json"), "w",
                   encoding="utf-8") as handle:
@@ -873,7 +873,7 @@ class ReaderTests(unittest.TestCase):
                 mock.patch.object(pm, "PROVEN", self.proven), \
                 mock.patch.object(pm, "CAPTURED", self.captured), \
                 mock.patch.object(pm, "PLAYER_REACH", "none"), quiet() as out:
-            code = pm.main(["--version", "26.4", *argv])
+            code = pm.main(["--version", "26.4.1", *argv])
         return code, out.getvalue()
 
     def test_a_streams_case_is_refused_where_the_capture_names_another_game(self):
@@ -905,17 +905,17 @@ class ReaderTests(unittest.TestCase):
                 mock.patch.object(pm, "CAPTURED", self.captured), \
                 mock.patch.object(pm, "catalog_entries", lambda: self.ENTRIES):
             self.assertEqual(pm.capture_families(), frozenset({"streams"}))
-            self.assertEqual(pm.capture_reader_faults({"others", "bench"}, "26.4", "b"),
+            self.assertEqual(pm.capture_reader_faults({"others", "bench"}, "26.4.1", "b"),
                              [])
-            self.assertEqual(pm.capture_reader_faults({pm.CAPTURES}, "26.4", "b"), [])
-            self.assertTrue(pm.capture_reader_faults({"streams"}, "26.4", "b"))
+            self.assertEqual(pm.capture_reader_faults({pm.CAPTURES}, "26.4.1", "b"), [])
+            self.assertTrue(pm.capture_reader_faults({"streams"}, "26.4.1", "b"))
 
     def test_gate_six_counts_the_capture_fixture(self):
         self.write(game="26.3")
         with mock.patch.object(pm, "FIXTURES", self.fixtures):
-            faults = pm.capture_header_faults("26.4", pm.bench_digest())
+            faults = pm.capture_header_faults("26.4.1", pm.bench_digest())
         self.assertEqual(len(faults), 1)
-        self.assertIn("names game '26.3', and this run '26.4'", faults[0])
+        self.assertIn("names game '26.3', and this run '26.4.1'", faults[0])
 
 
 class SelectTests(unittest.TestCase):

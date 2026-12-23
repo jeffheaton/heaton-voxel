@@ -8591,6 +8591,17 @@ def main(argv=None) -> int:
         _print_table(table)
         if vendor:
             faults += calibration_faults(table, reach)
+        # A run that would vendor cannot pass with a calibration fault, so
+        # it stops here rather than after its launches: the 26.4.1 --all of
+        # 2026-12-20 found one in its first minutes, on a machine too busy
+        # for the lone cluster's chunks to come ready, and ran its 17 hours
+        # of launches before refusing on it.
+        if faults and vendor:
+            for fault in faults:
+                print(f"  refused: {fault}")
+            print("refused before any launch: the calibration did not pass; "
+                  "nothing run, nothing written")
+            return 1
     ran = run_launches(cases, args, version_info, reach, launches=launches,
                        repeats=repeats, classes=classes, seams=args.seams,
                        keep=args.keep, plans=plans)

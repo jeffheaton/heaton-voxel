@@ -20,8 +20,8 @@ For the flying machine, at the column (8, 8):
 * its session is the lamp switch's, with ``allow_destruction=True``, its
   first line ending with the compass heading it flies, and its line after
   the result made by ``use`` of the result;
-* a dry run, level and up, at distance 3 says ``proof: run, 26.4`` and at
-  8 ``proof: tiled, 26.4``, and leaves the world's files byte for byte;
+* a dry run, level and up, at distance 3 says ``proof: run, 26.4.1`` and at
+  8 ``proof: tiled, 26.4.1``, and leaves the world's files byte for byte;
   up, the writer names the top lever as not walked to;
 * ``--write``, level at 8 and up at 3, saves and accepts, and read back
   from disk in a fresh load the machine stands as its rule says at rest;
@@ -35,7 +35,7 @@ For the flying machine, at the column (8, 8):
 For the display, at the column (8, 24):
 
 * its session is the lamp switch's;
-* a dry run says ``proof: run, 26.4`` and leaves the world as it was;
+* a dry run says ``proof: run, 26.4.1`` and leaves the world as it was;
 * ``--write`` saves and accepts, and read back it stands as its rule says;
 * at a seamed site no verdict covers, (8, 12), the writer's refusal, exit
   2, naming the shifts onto an interior site, nothing written;
@@ -78,8 +78,8 @@ STONE = "minecraft:stone"
 
 #: What the shipped table says of a session at a distance the game ran,
 #: and at one it did not, first in its proof.
-RUN = "run, 26.4"
-TILED = "tiled, 26.4"
+RUN = "run, 26.4.1"
+TILED = "tiled, 26.4.1"
 
 #: What a dry run says last.
 DRY = "dry run: nothing was saved"
@@ -87,7 +87,7 @@ DRY = "dry run: nothing was saved"
 #: How the writer's refusal of a layout the game has not run begins, after
 #: the machine's name.
 NOT_RUN = ("has not been run in the game as it would stand here -- static, "
-           "26.4: ")
+           "26.4.1: ")
 
 
 def _site(placed):

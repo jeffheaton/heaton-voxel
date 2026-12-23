@@ -251,7 +251,7 @@ class MotionRigTests(unittest.TestCase):
                 pin = rig.circuit.layout_digest()
                 self.assertEqual((record.facing, record.mirrored, record.scenario_name,
                                   record.game, record.pin, record.placed),
-                                 ("south", False, "rig", "26.4", pin, pin))
+                                 ("south", False, "rig", "26.4.1", pin, pin))
                 self.assertEqual((record.klass, record.placed_class), (None, None))
                 verdict = sc.verdict_for(pin, "south", False)
                 self.assertIsNotNone(verdict, rule)
@@ -259,7 +259,7 @@ class MotionRigTests(unittest.TestCase):
                                   verdict.positional, verdict.classes, len(verdict.seams),
                                   verdict.game, verdict.data_version),
                                  (rule, "motion", rig.outcome, True, proven.ALL_CLASSES,
-                                  pm.SEAMS, "26.4", 5136))
+                                  pm.SEAMS, "26.4.1", 5141))
 
     def test_each_rig_held_in_every_copy_and_each_twin_in_none(self):
         """Each rig a pass with every copy holding and each twin a fail
@@ -436,14 +436,14 @@ class BridgeRunTests(unittest.TestCase):
                     self.assertEqual((record.pin, record.placed, record.scenario_name,
                                       record.scenario, record.game, record.copies),
                                      (pin, case.placed, "toggle", case.local.digest(),
-                                      "26.4", POSITIONAL_COPIES))
+                                      "26.4.1", POSITIONAL_COPIES))
                     self.assertIsNotNone(record.klass)
                     verdict = sc.verdict_for(pin, record.facing, record.mirrored)
                     self.assertEqual((verdict.rule, verdict.family, verdict.outcome,
                                       verdict.positional, verdict.classes,
                                       len(verdict.seams), verdict.scenarios, verdict.game),
                                      (rule, "pistons", outcome, True, proven.ALL_CLASSES,
-                                      pm.SEAMS, ("toggle",), "26.4"))
+                                      pm.SEAMS, ("toggle",), "26.4.1"))
 
     def test_the_bridge_passes_in_every_frame_three_ticks_out_and_three_back(self):
         """Every copy of the bridge held in each of the eight frames, one
@@ -559,14 +559,14 @@ class DoorRunTests(unittest.TestCase):
                     self.assertEqual((record.pin, record.placed, record.scenario_name,
                                       record.scenario, record.game, record.copies),
                                      (pin, case.placed, "toggle", case.local.digest(),
-                                      "26.4", POSITIONAL_COPIES))
+                                      "26.4.1", POSITIONAL_COPIES))
                     self.assertIsNotNone(record.klass)
                     verdict = sc.verdict_for(pin, record.facing, record.mirrored)
                     self.assertEqual((verdict.rule, verdict.family, verdict.outcome,
                                       verdict.positional, verdict.classes,
                                       len(verdict.seams), verdict.scenarios, verdict.game),
                                      (rule, "doors", outcome, True, proven.ALL_CLASSES,
-                                      pm.SEAMS, ("toggle",), "26.4"))
+                                      pm.SEAMS, ("toggle",), "26.4.1"))
 
     def test_the_door_passes_in_every_frame_three_ticks_shut_and_three_open(self):
         """Every copy of the door held in each of the eight frames, one

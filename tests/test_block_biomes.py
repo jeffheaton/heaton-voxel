@@ -10,7 +10,9 @@ follows the chunk's own DataVersion, so a world played across the update,
 holding both kinds of chunk, reads and writes each at its resolution.
 
 The game's own 26.4 chunks are ``fixtures/v26_4/``, the 26.3 fixture's four
-re-saved by 26.4, and ``tests/test_v26_4.py`` holds the reader to them. The
+re-saved by 26.4, and ``tests/test_v26_4.py`` holds the reader to them;
+26.4.1 changed nothing of it, and ``fixtures/v26_4_1/``, the same four as
+26.4.1 saved them, stores every section's biomes as 26.4 did. The
 chunks here are made by rule from ``fixtures/modern/``'s 26.3 chunks, for
 what those cannot give: a chunk beside a 26.3 one with the same blocks, a
 section split to a pattern of its own across every cell rather than where
@@ -52,7 +54,7 @@ from heaton_voxel.nbt import (
 from heaton_voxel.schem import Schematic
 from heaton_voxel.world import OVERWORLD, MinecraftSave
 
-from fixtures import MODERN_LEVEL_DAT, MODERN_REGION
+from fixtures import MODERN_LEVEL_DAT, MODERN_REGION, V26_4_1_REGION, V26_4_REGION
 from tests.test_blocks import SequenceAssertions
 
 #: 26.4's DataVersion, the one its chunks are stamped with.
@@ -159,6 +161,32 @@ class ConstantTests(unittest.TestCase):
         self.assertGreater(BLOCK_BIOMES_DATA_VERSION, MODERN_STATE_DATA_VERSION)
         import heaton_voxel.blocks as blocks
         self.assertIn("BLOCK_BIOMES_DATA_VERSION", blocks.__all__)
+
+
+class NewerGameTests(unittest.TestCase):
+    """26.4.1 (DataVersion 5141) stores biomes as 26.4 does."""
+
+    def test_its_chunks_keep_26_4_s_biomes_a_block_tag_for_tag(self):
+        older, newer = NBT.load(V26_4_REGION), NBT.load(V26_4_1_REGION)
+        self.assertEqual(sorted(newer.chunks), sorted(older.chunks))
+        for key in sorted(newer.chunks):
+            with self.subTest(chunk=key):
+                after = newer.chunks[key].data
+                before = older.chunks[key].data
+                self.assertEqual(int(after["DataVersion"]), 5141)
+                blocks = Blocks(after)
+                self.assertTrue(blocks.block_biomes)
+                self.assertTrue(blocks.finished)
+                biomes = {int(s["Y"]): s["biomes"] for s in before["sections"]
+                          if "biomes" in s}
+                kept = {int(s["Y"]): s["biomes"] for s in after["sections"]
+                        if "biomes" in s}
+                self.assertEqual(sorted(kept), sorted(biomes))
+                for y, tag in kept.items():
+                    self.assertEqual(nbt.encode(TagCompound({"v": tag})),
+                                     nbt.encode(TagCompound({"v": biomes[y]})), y)
+                    self.assertEqual(len(blocks.sections[y].biomes.indices()),
+                                     BLOCKS_PER_SECTION)
 
 
 class BlockBiomeReadTests(SequenceAssertions):

@@ -96,7 +96,7 @@ FAMILIES = {"flyers": 152, "displays": 16}
 POSITIONAL_COPIES = pm.LAUNCHES * pm.REPEATS * (256 + pm.SEAMS)
 
 #: The game and DataVersion every record of the group ran at.
-GAME, DATA_VERSION = "26.4", 5136
+GAME, DATA_VERSION = "26.4.1", 5141
 
 #: The flying machine's samples: each heading and sticky block at each
 #: distance the catalog asks the game of.

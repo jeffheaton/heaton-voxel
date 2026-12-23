@@ -71,17 +71,17 @@ FRAMES = tuple(Frame((20, 70, -4), facing, mirrored=mirrored)
                for facing in ("south", "west", "north", "east"))
 
 #: Each schematic's bytes, uncompressed, unplaced and then placed by every
-#: frame of ``FRAMES``, at DataVersion 5136, as the code before group 11
+#: frame of ``FRAMES``, at DataVersion 5141, as the code before group 11
 #: wrote them (read 2026-12-16 off the checkout before any change): a
 #: flying machine whose flights spend nothing, and a cart station, say
 #: neither ``Spends`` nor ``Shell``.
 PINNED = {
     "level flyer at 3":
-        "56ab19c91ec5f7adce448a27fb571dacbc9cca79dd63e2f9a8daf1ea949738be",
+        "ca9d151474ecd77aa11ffa7e583f985b479a1ea8234db248d882a0a053751492",
     "upright flyer at 2":
-        "5c7d01cd69d84382dcdee3204687f302bbc4221a5cbca661f813640d990802a4",
+        "f1c684a6fcd48bb6c6a203907bb7d33cd89da6896681fa73858b7e88398e997a",
     "cart station of 2":
-        "7e8b6ed414f95448fd07860723eb675f0453c83f976842b31bb41d7e9629c6b3",
+        "759c0b4b113ad7ec4d7cc2b26921b7dcc70fdc4496ec2cea3eb1d0a575f66a79",
 }
 
 
@@ -129,7 +129,7 @@ def digest_of(c: Circuit, directory: str) -> str:
     path = os.path.join(directory, "c.schem")
     digest = hashlib.sha256()
     for placed in [c] + [c.turned(frame) for frame in FRAMES]:
-        placed.to_schematic(5136).save(path)
+        placed.to_schematic(5141).save(path)
         with open(path, "rb") as handle:
             digest.update(gzip.decompress(handle.read()))
     return digest.hexdigest()
@@ -257,14 +257,14 @@ class ReadBackTests(MachineSceneCase):
 
     def test_out_of_a_schematic(self):
         c = self.charge()
-        read = Circuit.from_schematic(c.to_schematic(5136))
+        read = Circuit.from_schematic(c.to_schematic(5141))
         self.assertIn(Part.tnt((0, 1, 0)), read.parts)
         self.assertEqual(read.layout_digest(), c.layout_digest())
         self.assertTrue(read.destructive)
         for frame in (FRAMES[1], FRAMES[6]):
             with self.subTest(frame=frame):
                 read = Circuit.from_schematic(
-                    c.turned(frame).to_schematic(5136))
+                    c.turned(frame).to_schematic(5141))
                 self.assertEqual([part.kind for part in read.parts
                                   if part.kind == "tnt"], ["tnt"])
                 self.assertTrue(read.destructive)
@@ -274,7 +274,7 @@ class ReadBackTests(MachineSceneCase):
         _, save = self.scene()
         b = Builder(save)
         frame = Frame((8, 70, 8), "west")
-        b.stamp(c.to_schematic(5136), frame.origin,
+        b.stamp(c.to_schematic(5141), frame.origin,
                 rotate=90 * frame.quarters)
         placed = c.turned(frame)
         read = Circuit.read(save, *placed.box(), frame=frame)
@@ -450,7 +450,7 @@ class SchematicTests(unittest.TestCase):
         for c in (bomber(), bomber().shelled(),
                   bomber(spends=False).shelled(falls=((7, 0, 1),))):
             with self.subTest(name=c.name):
-                read = Circuit.from_schematic(c.to_schematic(5136))
+                read = Circuit.from_schematic(c.to_schematic(5141))
                 self.assertEqual(read.flights, c.flights)
                 self.assertEqual(read.shell, c.shell)
                 self.assertEqual(read.needs, c.needs)
@@ -461,7 +461,7 @@ class SchematicTests(unittest.TestCase):
                     # Read in the schematic's own terms, where the frame
                     # laid it: the same flights, spending what lies there.
                     placed = c.turned(frame)
-                    read = Circuit.from_schematic(placed.to_schematic(5136))
+                    read = Circuit.from_schematic(placed.to_schematic(5141))
                     self.assertEqual(read.shell, c.shell)
                     self.assertEqual([len(made.spends)
                                       for made in read.flights],
@@ -472,7 +472,7 @@ class SchematicTests(unittest.TestCase):
                     self.assertEqual(len(read.needs), len(c.needs))
 
     def intent(self, c: Circuit):
-        schematic = c.to_schematic(5136)
+        schematic = c.to_schematic(5141)
         return schematic.metadata["HeatonVoxel"]
 
     def test_said_only_where_there(self):
@@ -504,14 +504,14 @@ class SchematicTests(unittest.TestCase):
     def test_a_shell_is_held_to_its_cells(self):
         from heaton_voxel.craft.errors import Refused
         from heaton_voxel.nbt import TagByte
-        schematic = bomber().to_schematic(5136)
+        schematic = bomber().to_schematic(5141)
         schematic.metadata["HeatonVoxel"]["Shell"] = TagByte(1)
         with self.assertRaises(Refused) as caught:
             Circuit.from_schematic(schematic)
         self.assertIn("says the circuit is shelled, and", str(caught.exception))
         self.assertIn("on a face of its box holds no minecraft:obsidian",
                       str(caught.exception))
-        schematic = flying.FlyingMachine(3).circuit().to_schematic(5136)
+        schematic = flying.FlyingMachine(3).circuit().to_schematic(5141)
         schematic.metadata["HeatonVoxel"]["Shell"] = TagByte(1)
         with self.assertRaises(Refused) as caught:
             Circuit.from_schematic(schematic)
@@ -520,7 +520,7 @@ class SchematicTests(unittest.TestCase):
 
     def test_a_bad_shell_is_refused(self):
         from heaton_voxel.nbt import TagInt
-        schematic = bomber().shelled().to_schematic(5136)
+        schematic = bomber().shelled().to_schematic(5141)
         schematic.metadata["HeatonVoxel"]["Shell"] = TagInt(2)
         with self.assertRaises(NBTError) as caught:
             Circuit.from_schematic(schematic)

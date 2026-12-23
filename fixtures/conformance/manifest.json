@@ -1,8 +1,8 @@
 {
  "artifacts": {
   "block_defaults.json": {
-   "bytes": 64278,
-   "sha256": "688ad40bee7b5e784179ba4a01cb9f6f42d5f280dc49d86cc74a87c045891e82"
+   "bytes": 64280,
+   "sha256": "abb4313e784f2437e30363d995a39134d0d8326e13daac1a766af558fbbb42bb"
   },
   "block_details.json": {
    "bytes": 14897,
@@ -13,8 +13,8 @@
    "sha256": "098d3f83045f85af68e70e8e624211dbe8aeb69762355a9fdba387879f6c8066"
   },
   "chunk_creation.json": {
-   "bytes": 17106,
-   "sha256": "689cc6dd8626274e33764870f7749b6c9ff8e3fa00423379f6f516c5be8e71b1"
+   "bytes": 20940,
+   "sha256": "466c0dd6196a34ebd5c866b0e70753cbe92a71787fc1b6c37f1d57fde8dc79e4"
   },
   "chunk_deletes.json": {
    "bytes": 18778,
@@ -49,8 +49,8 @@
    "sha256": "e285ee88f06d376f83e8ea7554a437e064a3d05b7ff76b25284e8cea8bded010"
   },
   "heightmaps.json": {
-   "bytes": 108838,
-   "sha256": "7d1d1ac1ae81a5e1c757bc8359fd03fedabd78fde3563f66aa7b652d35b699e9"
+   "bytes": 109016,
+   "sha256": "0005199a2694a3d19f906fbc3cbd77dc4ef3eb3741c8dbe8782b67e93195938d"
   },
   "history.json": {
    "bytes": 1825,
@@ -125,8 +125,8 @@
    "sha256": "bb9b69d76d988652f6bfc1d8d4163512e700f1ffb84418496562997a477463d8"
   },
   "snbt.json": {
-   "bytes": 531734,
-   "sha256": "153c7e9a48f63d0baf0084c4505790c3015c509cb3c7f646abc1bb7355185dd4"
+   "bytes": 531736,
+   "sha256": "abf553635275f6033ce096a2904f9bd221c8f8f256c782b7189c20512fa344f4"
   },
   "tables.json": {
    "bytes": 140680,
@@ -137,16 +137,16 @@
    "sha256": "28ee26235c930f1c24a412dc248a50e79ed7da1e4effcbe2bacf8f1a6721c44a"
   },
   "v26_4.json": {
-   "bytes": 236548,
-   "sha256": "5b924d34398c0aced62b82d52c48ca87901f48a82068144a14dfa37f3fb57613"
+   "bytes": 237869,
+   "sha256": "34494417200cfe57e43c683eae591cb014eb95eac7290d63a98c0dec7572e1e8"
   },
   "varints.json": {
    "bytes": 732,
    "sha256": "15ef1b5fb5b37f0ed2aca7a13901ccabda3bd19b8d7e35ff94a12b9b0d1f52a9"
   },
   "wall_cover.json": {
-   "bytes": 57372,
-   "sha256": "324e1b0a862fe0ce28163c5622a830066d8ed99d80e3a530c4ab5270ec42ad8e"
+   "bytes": 57374,
+   "sha256": "573c1d187d433311c89f4acdb440f0c6e6455e0886788eed8d751617fafbcc07"
   },
   "world.json": {
    "bytes": 33854,

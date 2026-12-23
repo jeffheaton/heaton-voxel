@@ -198,17 +198,22 @@ _BIOMELESS_STATUSES = frozenset(
 
 #: The DataVersions of the finished chunks this library has read off the
 #: game, oldest first -- 26.2's (``fixtures/r.-1.0.mca``), 26.3's
-#: (``fixtures/modern/``) and 26.4's (``fixtures/v26_4/``) -- and the
-#: ends of the range :func:`empty_chunk` builds a chunk for, a version
-#: between two of them by the codec rules each has (the state codec from
+#: (``fixtures/modern/``), 26.4's (``fixtures/v26_4/``) and 26.4.1's
+#: (``fixtures/v26_4_1/``) -- and the ends of the range
+#: :func:`empty_chunk` builds a chunk for, a version between two of them
+#: by the codec rules each has (the state codec from
 #: :data:`MODERN_STATE_DATA_VERSION`, biomes a block and ``status`` from
-#: :data:`BLOCK_BIOMES_DATA_VERSION`). ``create_chunks`` stamps a world's
-#: new chunks with the newest of them not newer than the world: its own
-#: where it is one of them, and otherwise one the game upgrades on load as
-#: it upgrades every older chunk -- 26.4's for a world newer than 26.4. A
-#: world older than the first is refused, since its chunks may carry
-#: fields these do not.
-EMPTY_CHUNK_DATA_VERSIONS = (4903, 5023, 5136)
+#: :data:`BLOCK_BIOMES_DATA_VERSION`). 26.4.1 changed no chunk field: its
+#: one new fixer, ClearLevelChunkHeightmapsFix, drops an older chunk's
+#: four heightmaps as it upgrades it to 5141, and the game computes them
+#: again on load, so its own chunks store all four, as 26.4's do, keyed in
+#: 26.4's order. ``create_chunks`` stamps a world's new chunks with the
+#: newest of them not newer than the world: its own where it is one of
+#: them, and otherwise one the game upgrades on load as it upgrades every
+#: older chunk -- 26.4.1's for a world newer than 26.4.1. A world older
+#: than the first is refused, since its chunks may carry fields these do
+#: not.
+EMPTY_CHUNK_DATA_VERSIONS = (4903, 5023, 5136, 5141)
 EMPTY_CHUNK_MIN_DATA_VERSION = EMPTY_CHUNK_DATA_VERSIONS[0]
 EMPTY_CHUNK_MAX_DATA_VERSION = EMPTY_CHUNK_DATA_VERSIONS[-1]
 
@@ -551,7 +556,7 @@ def empty_chunk_stamp(data_version: int) -> int:
     not newer than it -- the world's own where a finished chunk of its
     version has been read off the game, and otherwise the one before it,
     which the game upgrades on load as it upgrades every older chunk. A
-    world newer than 26.4 takes 26.4's, so its chunks pass through the
+    world newer than 26.4.1 takes 26.4.1's, so its chunks pass through the
     game's own fixers from there, never through a guess at a format no
     chunk of has been read. Raises :class:`NBTError` for a world older than
     26.2's, whose chunks may carry fields these do not."""
@@ -595,14 +600,15 @@ def empty_chunk(
     hashes, and the one renamed key moved from first to last -- in the
     game's own chunks of both games alike. ``tests/test_create_chunks.py``
     holds it, key for key and type for type, to the finished chunks of all
-    three fixtures, 26.2's, 26.3's and 26.4's.
+    four fixtures, 26.2's, 26.3's, 26.4's and 26.4.1's, the last two keyed
+    alike.
     """
     version = int(data_version)
     if not EMPTY_CHUNK_MIN_DATA_VERSION <= version <= EMPTY_CHUNK_MAX_DATA_VERSION:
         raise NBTError(
             f"no finished chunk of DataVersion {version} has been read off the "
             f"game; an empty chunk is built for {EMPTY_CHUNK_MIN_DATA_VERSION} "
-            f"(26.2) to {EMPTY_CHUNK_MAX_DATA_VERSION} (26.4), and a newer "
+            f"(26.2) to {EMPTY_CHUNK_MAX_DATA_VERSION} (26.4.1), and a newer "
             f"world takes the latter, which the game upgrades on load")
     if min_section > max_section:
         raise NBTError(f"no sections between {min_section} and {max_section}")

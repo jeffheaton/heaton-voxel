@@ -79,6 +79,24 @@ def _world_chunk(local) -> tuple[int, int]:
     return REGION_X * 32 + local[0], REGION_Z * 32 + local[1]
 
 
+def _reckoned(upgraded: TagCompound) -> Blocks:
+    """The game's upgrade of a chunk with its four maps reckoned from its
+    blocks, as the game reckons them once its upgrade has dropped them:
+    from 26.4.1 the upgrade ends with ClearLevelChunkHeightmapsFix, which
+    removes WORLD_SURFACE, OCEAN_FLOOR, MOTION_BLOCKING and
+    MOTION_BLOCKING_NO_LEAVES, and the game computes them again. The rule
+    is the one ``tests/test_heightmaps.py`` holds to every map the game
+    wrote into the fixtures."""
+    blocks = Blocks(_copy(upgraded))
+    blocks.rebuild_heightmaps()
+    return blocks
+
+
+def _stored_maps(data: TagCompound) -> set[str]:
+    """The heightmaps an old chunk stores, under ``Level``."""
+    return set(data["Level"].get("Heightmaps", {}))
+
+
 class AgainstTheGameTests(unittest.TestCase):
     """The reader against ``fixtures/legacy/upgraded.nbt``: what the game
     itself made of the same 16 chunks when it upgraded them."""
@@ -154,17 +172,35 @@ class AgainstTheGameTests(unittest.TestCase):
                              upgraded.sections[4].noise_biomes.get(0),
                              f"chunk {_world_chunk(key)}")
 
+    def test_the_game_s_upgrade_keeps_no_surface(self):
+        # 26.4.1's ClearLevelChunkHeightmapsFix drops the four maps the
+        # upgrade had shifted by 64 for the deeper world, so the upgrade
+        # answers no surface at all; the game reckons them again from the
+        # blocks.
+        for (key, _, upgraded), raw in zip(self.pairs, _upgraded()):
+            self.assertFalse(set(raw.get("Heightmaps", {})) & set(HEIGHTMAP_NAMES),
+                             f"chunk {_world_chunk(key)}")
+            self.assertIsNone(upgraded.surface_y(0, 0, "WORLD_SURFACE"))
+
     def test_every_surface_is_where_the_game_puts_it(self):
-        # The game shifts each 1.17 entry by 64 for the deeper world; read
-        # from a floor of 0, the stored entry is already that surface.
-        for key, legacy, upgraded in self.pairs:
+        # Read from a floor of 0, each stored 1.17 entry is the surface the
+        # game reckons from the blocks of its own upgrade, the deeper world
+        # and all.
+        region, compared = _region(), 0
+        for (key, legacy, _), raw in zip(self.pairs, _upgraded()):
+            reckoned = _reckoned(raw)
+            stored = _stored_maps(region.chunks[key].data)
             for name in HEIGHTMAP_NAMES:
+                if name not in stored:
+                    continue
                 for z in range(16):
                     for x in range(16):
                         self.assertEqual(
                             legacy.surface_y(x, z, name),
-                            upgraded.surface_y(x, z, name),
+                            reckoned.surface_y(x, z, name),
                             f"chunk {_world_chunk(key)} {name} ({x}, {z})")
+                        compared += 1
+        self.assertEqual(compared, 16 * 4 * 256)
 
     def test_the_biome_table_is_the_games_and_reads_the_low_byte(self):
         self.assertEqual(len(LEGACY_BIOMES), 256)
@@ -197,6 +233,14 @@ def _older():
                   BlockState.from_nbt(pair["to"]).canonical() for pair in row["states"]}
         cases.append((str(row["name"]), data, row["upgraded"], states, str(row["status_1_17"])))
     return cases
+
+
+def _made_cases() -> set[str]:
+    """The names of ``fixtures/legacy/older.nbt``'s cases the probe made
+    rather than read: the chunks it stamps as 1.13 and 1.14 saved them."""
+    with open(LEGACY_OLDER_UPGRADED, "rb") as handle:
+        _, root = nbt.decode(gzip.decompress(handle.read()))
+    return {str(row["name"]) for row in root["cases"] if "chunk" in row}
 
 
 class OlderAgainstTheGameTests(unittest.TestCase):
@@ -262,10 +306,32 @@ class OlderAgainstTheGameTests(unittest.TestCase):
                     [upgraded.sections[y].noise_biomes.get(i) for i in range(64)],
                     f"{name} section {y}")
 
+    def test_the_game_s_upgrade_keeps_no_surface(self):
+        # As AgainstTheGameTests': from 26.4.1 the upgrade drops the four
+        # maps, and keeps a chunk set aside before its features the
+        # worldgen maps it had.
+        kept = set()
+        for name, _, upgraded, raw, *_ in self.cases:
+            maps = set(raw.get("Heightmaps", {}))
+            self.assertFalse(maps & set(HEIGHTMAP_NAMES), name)
+            self.assertIsNone(upgraded.surface_y(0, 0, "WORLD_SURFACE"), name)
+            kept |= maps
+        self.assertEqual(kept, {"OCEAN_FLOOR_WG", "WORLD_SURFACE_WG"})
+
     def test_every_surface_is_where_the_game_puts_it(self):
+        # As AgainstTheGameTests', for every real chunk: a made one keeps the
+        # maps of the 1.15.2 chunk it was made from under sections the probe
+        # added over them, so its maps are not its blocks', and the game,
+        # which no longer reads a stored map of an old chunk, gives it none
+        # to be held to. The real 1.15.2 chunks are what hold the maps that
+        # run on across longs.
+        made = _made_cases()
         compared = 0
-        for name, legacy, upgraded, raw, *_ in self.cases:
-            stored = set(raw.get("Heightmaps", {}))
+        for (name, legacy, _, raw, *_), (_, data, *_) in zip(self.cases, _older()):
+            if name in made:
+                continue
+            reckoned = _reckoned(raw)
+            stored = _stored_maps(data)
             for heightmap in HEIGHTMAP_NAMES:
                 if heightmap not in stored:
                     continue
@@ -273,9 +339,10 @@ class OlderAgainstTheGameTests(unittest.TestCase):
                     for x in range(16):
                         self.assertEqual(
                             legacy.surface_y(x, z, heightmap),
-                            upgraded.surface_y(x, z, heightmap),
+                            reckoned.surface_y(x, z, heightmap),
                             f"{name} {heightmap} ({x}, {z})")
                         compared += 1
+        self.assertEqual(len(made), 5)
         self.assertGreater(compared, 0)
 
     def test_finished_is_what_1_17_calls_full(self):

@@ -160,7 +160,7 @@ CLASSES = [11, 14, 48, 51, 85, 88, 122, 159, 196, 233]
 TWINS = {"item_stream_1_twin", "bubble_lift_3_twin"}
 
 #: The game and DataVersion every record of the group ran at.
-GAME, DATA_VERSION = "26.4", 5136
+GAME, DATA_VERSION = "26.4.1", 5141
 
 #: The stream's counts the game ran, and the lift's rises.
 STREAM_UNITS = (1, 2, 3)

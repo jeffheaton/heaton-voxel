@@ -131,25 +131,29 @@ namespace HeatonVoxel.Blocks
             };
 
         /// <summary>The DataVersions of the finished chunks this library has
-        /// read off the game, oldest first -- 26.2's, 26.3's and 26.4's --
-        /// whose ends are the range EmptyChunk builds a chunk for, a version
-        /// between two of them by the codec rules each has (the state codec
-        /// from ModernStateDataVersion, biomes a block and "status" from
-        /// BlockBiomesDataVersion). CreateChunks stamps a world's new chunks
-        /// with the newest of them not newer than the world
+        /// read off the game, oldest first -- 26.2's, 26.3's, 26.4's and
+        /// 26.4.1's -- whose ends are the range EmptyChunk builds a chunk
+        /// for, a version between two of them by the codec rules each has
+        /// (the state codec from ModernStateDataVersion, biomes a block and
+        /// "status" from BlockBiomesDataVersion). 26.4.1 changed no chunk
+        /// field: its one new fixer, ClearLevelChunkHeightmapsFix, drops an
+        /// older chunk's four heightmaps as it upgrades it to 5141, and the
+        /// game computes them again on load, so its own chunks store all
+        /// four, keyed in 26.4's order. CreateChunks stamps a world's new
+        /// chunks with the newest of them not newer than the world
         /// (EmptyChunkStamp).</summary>
         public static IReadOnlyList<int> EmptyChunkDataVersions { get; } =
-            Array.AsReadOnly(new[] { 4903, 5023, 5136 });
+            Array.AsReadOnly(new[] { 4903, 5023, 5136, 5141 });
 
         public const int EmptyChunkMinDataVersion = 4903;
-        public const int EmptyChunkMaxDataVersion = 5136;
+        public const int EmptyChunkMaxDataVersion = 5141;
 
         /// <summary>The DataVersion a world last saved at dataVersion has
         /// its new chunks stamped with: the newest of EmptyChunkDataVersions
         /// not newer than it -- the world's own where a finished chunk of its
         /// version has been read off the game, and otherwise the one before
         /// it, which the game upgrades on load as it upgrades every older
-        /// chunk; 26.4's for a world newer than 26.4. Throws for a world
+        /// chunk; 26.4.1's for a world newer than 26.4.1. Throws for a world
         /// older than 26.2's, whose chunks may carry fields these do not.
         /// The twin of empty_chunk_stamp.</summary>
         public static int EmptyChunkStamp(int dataVersion)
@@ -182,7 +186,7 @@ namespace HeatonVoxel.Blocks
                 throw new NbtException(
                     $"no finished chunk of DataVersion {dataVersion} has been read off the "
                     + $"game; an empty chunk is built for {EmptyChunkMinDataVersion} "
-                    + $"(26.2) to {EmptyChunkMaxDataVersion} (26.4), and a newer "
+                    + $"(26.2) to {EmptyChunkMaxDataVersion} (26.4.1), and a newer "
                     + "world takes the latter, which the game upgrades on load");
             if (minSection > maxSection)
                 throw new NbtException($"no sections between {minSection} and {maxSection}");

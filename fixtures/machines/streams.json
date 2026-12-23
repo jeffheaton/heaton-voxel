@@ -2858,7 +2858,7 @@
    "wake_changes": 0
   }
  ],
- "data_version": 5136,
+ "data_version": 5141,
  "disabled": [
   "minecart_improvements",
   "redstone_experiments"
@@ -2869,7 +2869,7 @@
   "vanilla"
  ],
  "format": 1,
- "game": "26.4",
+ "game": "26.4.1",
  "protocol": 2,
  "traces": {
   "0ba6ebcc4b107e0a8e2f025971650860b2c1599198a4bec7544711ee6d57f45d": {

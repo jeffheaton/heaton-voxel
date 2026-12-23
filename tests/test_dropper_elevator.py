@@ -884,7 +884,7 @@ class WriterTests(MachineSceneCase):
             self.write(lift(1).circuit())
         self.assertEqual(
             list(caught.exception.faults),
-            [f"static, 26.4: nothing here has run this layout in the game "
+            [f"static, 26.4.1: nothing here has run this layout in the game "
              f"(layout {LAYOUT_DIGESTS[1]}...)"])
 
     def test_static_refuses_it_naming_both_nets_not_judged(self):

@@ -146,7 +146,7 @@ POSITIONAL_COPIES = pm.LAUNCHES * pm.REPEATS * (256 + pm.SEAMS)
 TWINS = {"note_sequencer_twin", "firework_show_twin", "bamboo_farm_1_twin"}
 
 #: The game and DataVersion every record of the group ran at.
-GAME, DATA_VERSION = "26.4", 5136
+GAME, DATA_VERSION = "26.4.1", 5141
 
 STONE = "minecraft:stone"
 AIR = "minecraft:air"

@@ -330,7 +330,7 @@ from ..._plan import as_state, refuse_many
 from ...block_facts import (block_entity_of, classes_of, family_of,
                             holds_fluid, instrument_of, mechanics,
                             works_above_note_block)
-from ...block_registry import BLOCK_IDS, properties_of
+from ...block_registry import BLOCK_IDS, GAME_VERSION, properties_of
 from ...blockinfo import check_state
 from ...contents import (MINECART_KINDS, Contents, Occupant, Stack, kind_of,
                          noun)
@@ -728,9 +728,10 @@ _BUBBLE_COLUMN = "minecraft:bubble_column"
 _BUBBLE_CLASS = "BubbleColumnBlock"
 
 #: The run that settles the captured table :meth:`Part.stream` reads, said
-#: in every refusal of a unit or a cell the table lacks.
-_CAPTURES_RUN = ("python tools/probe_machines.py --version 26.4 --family "
-                 "captures")
+#: in every refusal of a unit or a cell the table lacks: at the game the
+#: block registry was generated from, the one every verdict is run at.
+_CAPTURES_RUN = (f"python tools/probe_machines.py --version {GAME_VERSION} "
+                 f"--family captures")
 
 #: The block :meth:`Part.note` writes, and its class.
 _NOTE_BLOCK = "minecraft:note_block"

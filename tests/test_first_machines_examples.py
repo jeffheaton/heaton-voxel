@@ -58,7 +58,7 @@ STONE = "minecraft:stone"
 SMOOTH = "minecraft:smooth_stone"
 
 #: What the shipped table says of each session here, first in its proof.
-RUN = "run, 26.4"
+RUN = "run, 26.4.1"
 
 
 class _ExampleCase(MachineSceneCase):

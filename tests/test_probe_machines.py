@@ -92,8 +92,8 @@ pm = _load("probe_machines")
 gh = _load("game_harness")
 bench_cases = _load("bench_cases")
 
-DV = 5136
-VERSION = {"id": "26.4", "world_version": 5136,
+DV = 5141
+VERSION = {"id": "26.4.1", "world_version": 5141,
            "pack_version": {"data_major": 129, "data_minor": 0}}
 #: The game the canned run was captured in, its ``version.json`` as the
 #: 26.3 jar has it: ``fixtures/machines/canned/`` is that capture, which no
@@ -105,7 +105,7 @@ LEVER_OFF = "minecraft:lever[face=floor,facing=east,powered=false]"
 LEVER_ON = "minecraft:lever[face=floor,facing=east,powered=true]"
 LAMP_OFF = "minecraft:redstone_lamp[lit=false]"
 LAMP_ON = "minecraft:redstone_lamp[lit=true]"
-HEADER = {"game": "26.4", "data_version": 5136,
+HEADER = {"game": "26.4.1", "data_version": 5141,
           "features": ["trade_rebalance", "vanilla"],
           "disabled": ["minecart_improvements", "redstone_experiments"],
           "bench": "b" * 64, "protocol": 2}
@@ -1800,7 +1800,7 @@ class PlanTests(_Sequences):
                 mock.patch.object(pm, "FIXTURES", os.path.join(scratch, "machines")), \
                 mock.patch.object(pm, "PROVEN", os.path.join(scratch, "proven.py")), \
                 mock.patch.object(pm, "PLAYER_REACH", None), quiet() as out:
-            self.assertEqual(pm.main(["--version", "26.4", "--family", "bench"]), 1)
+            self.assertEqual(pm.main(["--version", "26.4.1", "--family", "bench"]), 1)
             self.assertEqual(os.listdir(scratch), [])
         self.assertIn("--calibrate", out.getvalue())
 
@@ -1808,7 +1808,7 @@ class PlanTests(_Sequences):
         with mock.patch.object(pm, "read_version", lambda version: VERSION), \
                 mock.patch.object(pm.game_harness, "run", side_effect=AssertionError), \
                 mock.patch.object(pm, "PLAYER_REACH", None), quiet() as out:
-            self.assertEqual(pm.main(["--version", "26.4", "--rule", "bench.observer_rest",
+            self.assertEqual(pm.main(["--version", "26.4.1", "--rule", "bench.observer_rest",
                                       "--dry-run"]), 0)
         text = out.getvalue()
         self.assertIn("a player stands in every chunk", text)
@@ -4307,7 +4307,7 @@ class GateTests(unittest.TestCase):
                 (parse_snbt('{id:"minecraft:armor_stand"}'),
                  "plan.test (south): its layout holds an entity that stands in no cell"),
                 (raw, "plan.test (south): its layout holds a minecraft:minecart as stored "
-                      "at DataVersion 5136, which no case here reads"),
+                      "at DataVersion 5141, which no case here reads"),
                 (frame, None), (cart, None)):
             with self.subTest(entity=entity.get("id"), raw=entity is raw):
                 layout = Schematic.new(2, 2, 2, DV)
@@ -4562,7 +4562,7 @@ class GateTests(unittest.TestCase):
         self.assertIn("--replace bench.lamp_line:south:toggle", found[0])
         allowed = {("bench.lamp_line", "south", False, "toggle")}
         self.assertEqual(pm.same_case_faults([moved], committed, "26.3", allowed), [])
-        self.assertEqual(pm.same_case_faults([moved], committed, "26.4"), [])
+        self.assertEqual(pm.same_case_faults([moved], committed, "26.4.1"), [])
         self.assertEqual(pm.same_case_faults([self.records()], committed, "26.3"), [])
         self.assertEqual(pm._parse_replace(["bench.lamp_line:south:toggle",
                                             "a.b:west:mirrored:rest"]),
@@ -4671,7 +4671,7 @@ class GateTests(unittest.TestCase):
                 found = pm.driver_faults({"bench": HEADER, "parts": dict(HEADER, **{key: value})})
                 self.assertEqual(len(found), 1)
                 self.assertIn(f"disagree on {key}:", found[0])
-        early = pm.prelaunch_faults({"parts": other}, "26.4", "b" * 64)
+        early = pm.prelaunch_faults({"parts": other}, "26.4.1", "b" * 64)
         self.assertEqual(len(early), 1)
         self.assertIn("--all", early[0])
 
@@ -4686,7 +4686,7 @@ class GateTests(unittest.TestCase):
                     mock.patch.object(pm, "FIXTURES", fixtures), \
                     mock.patch.object(pm, "PROVEN", os.path.join(scratch, "proven.py")), \
                     mock.patch.object(pm, "PLAYER_REACH", "none"), quiet() as out:
-                self.assertEqual(pm.main(["--version", "26.4", "--family", "bench"]), 1)
+                self.assertEqual(pm.main(["--version", "26.4.1", "--family", "bench"]), 1)
             self.assertEqual(sorted(os.listdir(fixtures)), ["parts.json"])
             self.assertFalse(os.path.exists(os.path.join(scratch, "proven.py")))
         self.assertIn("rerun every family, --all", out.getvalue())
@@ -4716,7 +4716,7 @@ class GateTests(unittest.TestCase):
                         mock.patch.object(pm, "FIXTURES", fixtures), \
                         mock.patch.object(pm, "PROVEN", os.path.join(scratch, "proven.py")), \
                         mock.patch.object(pm, "PLAYER_REACH", "none"), quiet() as out:
-                    self.assertEqual(pm.main(["--version", "26.4", "--rule",
+                    self.assertEqual(pm.main(["--version", "26.4.1", "--rule",
                                               "bench.observer_rest", *argv]), code)
                 printed = out.getvalue()
                 self.assertIn(f"{said} the fixtures disagree on bench: bench (committed) "
@@ -4736,7 +4736,7 @@ class GateTests(unittest.TestCase):
                 mock.patch.object(pm, "FIXTURES", os.path.join(scratch, "machines")), \
                 mock.patch.object(pm, "PROVEN", os.path.join(scratch, "proven.py")), \
                 quiet() as out:
-            self.assertEqual(pm.main(["--version", "26.4", "--family", "parts"]), 1)
+            self.assertEqual(pm.main(["--version", "26.4.1", "--family", "parts"]), 1)
             self.assertEqual(os.listdir(scratch), [])
         return out.getvalue()
 
@@ -4761,7 +4761,7 @@ class GateTests(unittest.TestCase):
                     mock.patch.object(pm, "FIXTURES", os.path.join(scratch, "machines")), \
                     mock.patch.object(pm, "PROVEN", os.path.join(scratch, "proven.py")), \
                     mock.patch.object(pm, "PLAYER_REACH", reach), quiet() as out:
-                self.assertEqual(pm.main(["--version", "26.4", "--family", "parts", *argv]),
+                self.assertEqual(pm.main(["--version", "26.4.1", "--family", "parts", *argv]),
                                  1)
                 self.assertEqual(os.listdir(scratch), [])
                 printed = out.getvalue()
@@ -4798,7 +4798,7 @@ class GateTests(unittest.TestCase):
         # case of theirs holding a block entity or an entity is refused at
         # 5200 as the committed hoppers are, and held below by name too.
         added = {rule for rule, _, _ in
-                 bench_cases.builds(5136, lambda rule, *a, **k: (rule, None, None))}
+                 bench_cases.builds(5141, lambda rule, *a, **k: (rule, None, None))}
         self.assertEqual(sorted(holding - added),
                          ["bench.hopper_cooldown", "bench.hopper_cooldown_rest",
                           "bench.ticker_race", "bench.ticker_race_2"])
@@ -4882,7 +4882,7 @@ class GateTests(unittest.TestCase):
                     self.assertIn(words, printed)
                 self.assertIn("run tools/probe_contents.py with that game first", printed)
                 self.assertIn("run python tools/probe_contents.py --version 26.5 --version "
-                              "26.4 --version 26.3 --version 26.2 first", printed)
+                              "26.4.1 --version 26.4 --version 26.3 --version 26.2 first", printed)
                 if wanted == 0:
                     self.assertNotIn("refused", printed)
                     self.assertNotIn("fault:", printed)
@@ -4920,7 +4920,7 @@ class GateTests(unittest.TestCase):
             self.assertEqual(code, 0, printed)
             self.assertIn("note: fixtures/machines/bench.json cannot be composed at "
                           "DataVersion 5200", printed)
-            self.assertEqual(given, [{"bench": "26.4"}])
+            self.assertEqual(given, [{"bench": "26.4.1"}])
             self.assertEqual((os.listdir(scratch), os.listdir(fixtures)),
                              (["machines"], ["bench.json"]))
             with open(path, "rb") as handle:
@@ -4984,7 +4984,7 @@ class GateTests(unittest.TestCase):
                                     classes=classes, seams=0)]
             # The fake driver reads the layouts it answers from: it answers
             # first, so only the run's own reads are counted.
-            answer = FakeHarness()(plans[0][0], "26.4", repeat=repeats)
+            answer = FakeHarness()(plans[0][0], "26.4.1", repeat=repeats)
             reads, handed = [], {}
 
             def counted(case):
@@ -4998,7 +4998,7 @@ class GateTests(unittest.TestCase):
             with mock.patch.object(pm.game_harness, "run", lambda *a, **k: answer), \
                     mock.patch.object(sc.Case, "layout", property(counted)), \
                     mock.patch.object(pm, "placement_faults", gate), quiet():
-                ran = pm.run_launches(cases, SimpleNamespace(version="26.4"), VERSION,
+                ran = pm.run_launches(cases, SimpleNamespace(version="26.4.1"), VERSION,
                                       "none", launches=1, repeats=repeats,
                                       classes=classes, seams=0, keep=False, plans=plans)
             self.assertEqual(ran["faults"], [])
@@ -5163,7 +5163,7 @@ class ChanceGroupTests(unittest.TestCase):
         self.assertIn("clocks.json", sizes)
         over = {name: size for name, size in sizes.items() if size >= self.FIXTURE_BOUND}
         self.assertEqual(over, {}, "rerun the family past the bound: "
-                         "python tools/probe_machines.py --version 26.4 --family F")
+                         "python tools/probe_machines.py --version 26.4.1 --family F")
 
 
 class RaceTests(unittest.TestCase):
@@ -5637,7 +5637,7 @@ class FamilyTests(unittest.TestCase):
                     mock.patch.object(pm, "FIXTURES", os.path.join(scratch, "machines")), \
                     mock.patch.object(pm, "PROVEN", os.path.join(scratch, "proven.py")), \
                     mock.patch.object(pm, "PLAYER_REACH", "none"), quiet() as out:
-                found = pm.main(["--version", "26.4", "--all", *argv])
+                found = pm.main(["--version", "26.4.1", "--all", *argv])
             self.assertEqual(found, code, out.getvalue())
             self.assertIn(said, out.getvalue().splitlines())
             self.assertNotIn("family parts", out.getvalue())
@@ -5659,7 +5659,7 @@ class FamilyTests(unittest.TestCase):
                 mock.patch.object(pm, "FIXTURES", os.path.join(scratch, "machines")), \
                 mock.patch.object(pm, "PROVEN", os.path.join(scratch, "proven.py")), \
                 mock.patch.object(pm, "PLAYER_REACH", "none"), quiet() as out:
-            code = pm.main(["--version", "26.4", "--family", "parts", "--dry-run"])
+            code = pm.main(["--version", "26.4.1", "--family", "parts", "--dry-run"])
         self.assertEqual(code, 0, out.getvalue())
         self.assertIn("a dry run: nothing run, nothing written", out.getvalue())
         self.assertNotIn("refused", out.getvalue())
@@ -5678,7 +5678,7 @@ class FamilyTests(unittest.TestCase):
         heaps = []
         fake = FakeHarness()
 
-        def harness(cases, version="26.4", **options):
+        def harness(cases, version="26.4.1", **options):
             heaps.append(options.get("memory"))
             return fake(cases, version, **options)
 
@@ -5688,7 +5688,7 @@ class FamilyTests(unittest.TestCase):
                 mock.patch.object(pm, "FIXTURES", os.path.join(scratch, "machines")), \
                 mock.patch.object(pm, "PROVEN", os.path.join(scratch, "proven.py")), \
                 mock.patch.object(pm, "PLAYER_REACH", "none"), quiet() as out:
-            code = pm.main(["--version", "26.4", "--rule", "bench.observer_rest",
+            code = pm.main(["--version", "26.4.1", "--rule", "bench.observer_rest",
                             "--heap", "24G"])
         self.assertEqual(code, 0, out.getvalue())
         self.assertEqual(heaps, ["24G"] * 4)
@@ -5696,7 +5696,7 @@ class FamilyTests(unittest.TestCase):
         heaps.clear()
         with mock.patch.object(pm, "read_version", lambda version: VERSION), \
                 mock.patch.object(pm.game_harness, "run", harness), quiet() as out:
-            code = pm.main(["--version", "26.4", "--calibrate", "--heap", "24G"])
+            code = pm.main(["--version", "26.4.1", "--calibrate", "--heap", "24G"])
         self.assertEqual(code, 0, out.getvalue())
         path = out.getvalue().split("the table is kept at ")[1].splitlines()[0]
         self.addCleanup(os.remove, path)
@@ -5705,7 +5705,7 @@ class FamilyTests(unittest.TestCase):
         # back, so the capture is refused and nothing is compared.
         heaps.clear()
 
-        def empty(cases, version="26.4", **options):
+        def empty(cases, version="26.4.1", **options):
             heaps.append(options.get("memory"))
             return gh.HarnessRun(returncode=0, seconds=0.1, workdir=tempfile.mkdtemp())
 
@@ -5714,7 +5714,7 @@ class FamilyTests(unittest.TestCase):
                 mock.patch.object(pm.game_harness, "run", empty), \
                 mock.patch.object(pm, "CANNED", os.path.join(scratch, "canned")), \
                 mock.patch.object(pm, "PLAYER_REACH", "none"), quiet() as out:
-            code = pm.main(["--version", "26.4", "--canned", "--check", "--heap", "24G"])
+            code = pm.main(["--version", "26.4.1", "--canned", "--check", "--heap", "24G"])
         self.assertEqual(code, 1, out.getvalue())
         self.assertIn("the canned case: no copy came back", out.getvalue())
         self.assertEqual(heaps, ["24G"])
@@ -5724,7 +5724,7 @@ class FamilyTests(unittest.TestCase):
                     mock.patch.object(pm.game_harness, "run", side_effect=AssertionError), \
                     contextlib.redirect_stderr(io.StringIO()) as err, \
                     self.assertRaises(SystemExit) as caught:
-                pm.main(["--version", "26.4", "--rule", "bench.observer_rest",
+                pm.main(["--version", "26.4.1", "--rule", "bench.observer_rest",
                          "--heap", given])
             self.assertEqual(caught.exception.code, 2)
             self.assertIn(f"a heap is a whole number and M or G, such as 16G, not "
@@ -5939,7 +5939,7 @@ class ComposeTests(unittest.TestCase):
         self.assertTrue(all(v.outcome == "fail" for v in verdicts))
         for verdict in verdicts:
             self.assertIn(verdict.failed, failed)
-        self.assertEqual(module.GAME_VERSION, "26.4")
+        self.assertEqual(module.GAME_VERSION, "26.4.1")
         self.assertEqual(module.FEATURES, ("trade_rebalance", "vanilla"))
         self.assertEqual(module.PLAYED, {})
 
@@ -6336,7 +6336,7 @@ class ComposeTests(unittest.TestCase):
                     (1, family, proven.GAME_VERSION, proven.DATA_VERSION, proven.FEATURES,
                      proven.DISABLED, proven.BENCH, gh.PROTOCOL))
         self.assertEqual((proven.GAME_VERSION, proven.DATA_VERSION, proven.FORMAT),
-                         ("26.4", 5136, 1))
+                         ("26.4.1", 5141, 1))
         self.assertEqual(proven.BENCH, pm.bench_digest())
 
     def test_the_shipped_files_are_written_in_their_format(self):
@@ -6446,7 +6446,7 @@ class FakeHarness:
             raise AssertionError(f"no script for {case.rule}")
         return driver_copy(case, reference, label=plan["label"], events=events)
 
-    def __call__(self, cases, version="26.4", *, repeat=1, keep=False, **_):
+    def __call__(self, cases, version="26.4.1", *, repeat=1, keep=False, **_):
         self.calls.append([case.id for case in cases])
         results = {}
         for test in cases:
@@ -7322,7 +7322,7 @@ class MotionGateTests(unittest.TestCase):
                 mock.patch.object(pm, "FIXTURES", os.path.join(scratch, "machines")), \
                 mock.patch.object(pm, "PROVEN", os.path.join(scratch, "proven.py")), \
                 mock.patch.object(pm, "PLAYER_REACH", "none"), quiet() as out:
-            code = pm.main(["--version", "26.4", "--rule", "part_test", "--quick", *argv])
+            code = pm.main(["--version", "26.4.1", "--rule", "part_test", "--quick", *argv])
         return code, out.getvalue()
 
     def test_a_run_with_poses_ends_with_the_account(self):
@@ -7860,7 +7860,7 @@ class MainTests(unittest.TestCase):
                 mock.patch.object(pm, "FIXTURES", self.fixtures), \
                 mock.patch.object(pm, "PROVEN", self.proven), \
                 mock.patch.object(pm, "PLAYER_REACH", "none"), quiet() as out:
-            code = pm.main(["--version", "26.4", *argv])
+            code = pm.main(["--version", "26.4.1", *argv])
         return code, out.getvalue()
 
     def bench_fixture(self):
@@ -7903,7 +7903,7 @@ class MainTests(unittest.TestCase):
         heaps = []
         fake = FakeHarness()
 
-        def harness(cases, version="26.4", **options):
+        def harness(cases, version="26.4.1", **options):
             heaps.append(options.get("memory"))
             return fake(cases, version, **options)
 
@@ -7981,7 +7981,7 @@ class MainTests(unittest.TestCase):
         and set order the driver recorded there."""
         case = bench("bench.lamp_line")
         with mock.patch.object(pm.game_harness, "run", FakeHarness()), quiet():
-            ran = pm.run_launches([case], SimpleNamespace(version="26.4"), VERSION, "none",
+            ran = pm.run_launches([case], SimpleNamespace(version="26.4.1"), VERSION, "none",
                                   launches=1, repeats=1, classes=None, seams=pm.SEAMS,
                                   keep=False)
         self.assertEqual(ran["faults"], [])
@@ -8037,6 +8037,48 @@ class MainTests(unittest.TestCase):
         self.assertEqual(code, 1, printed)
         self.assertIn("the calibration supports PLAYER_REACH None", printed)
         self.assertFalse(os.path.exists(self.fixtures))
+
+    def test_a_calibration_fault_stops_a_vendoring_run_before_its_launches(self):
+        # Found in the first minutes, a calibration fault refuses the run
+        # there: no case is handed to the harness after it.
+        harness = FakeHarness()
+        real = harness.__call__
+        handed = []
+
+        def starved(tests, *args, **kwargs):
+            handed.append([type(t).__name__ for t in tests])
+            found = real(tests, *args, **kwargs)
+            if any(isinstance(t, gh.CalibrationCase) for t in tests):
+                found.faults.append("calibrate_alone: 0 result files, expected 1")
+            return found
+
+        code, printed = self.main(starved, "--rule", "bench.observer_rest")
+        self.assertEqual(code, 1, printed)
+        self.assertIn("refused: calibrate_alone: 0 result files, expected 1", printed)
+        self.assertIn("refused before any launch: the calibration did not pass", printed)
+        self.assertEqual(handed, [["CalibrationCase"], ["CalibrationCase"]])
+        self.assertFalse(os.path.exists(self.fixtures))
+        self.assertFalse(os.path.exists(self.proven))
+
+    def test_a_calibration_fault_does_not_stop_a_development_run(self):
+        # A run that writes nothing still runs its launches and names the
+        # fault at the end, as it always did.
+        harness = FakeHarness()
+        real = harness.__call__
+        handed = []
+
+        def starved(tests, *args, **kwargs):
+            handed.append(any(isinstance(t, gh.CalibrationCase) for t in tests))
+            found = real(tests, *args, **kwargs)
+            if handed[-1]:
+                found.faults.append("calibrate_alone: 0 result files, expected 1")
+            return found
+
+        code, printed = self.main(starved, "--rule", "bench.observer_rest",
+                                  "--launches", "1")
+        self.assertIn(False, handed, printed)
+        self.assertNotIn("refused before any launch", printed)
+        self.assertIn("calibrate_alone: 0 result files, expected 1", printed)
 
     def test_a_harness_fault_refuses(self):
         harness = FakeHarness()
@@ -8115,7 +8157,7 @@ class MainTests(unittest.TestCase):
                 mock.patch.object(pm.game_harness, "run", FakeHarness()), \
                 mock.patch.object(pm, "FIXTURES", self.fixtures), \
                 mock.patch.object(pm, "PROVEN", self.proven), quiet() as out:
-            self.assertEqual(pm.main(["--version", "26.4", "--calibrate"]), 0)
+            self.assertEqual(pm.main(["--version", "26.4.1", "--calibrate"]), 0)
         printed = out.getvalue()
         self.assertIn("supports PLAYER_REACH = 'none'", printed)
         path = printed.split("the table is kept at ")[1].splitlines()[0]
@@ -8138,7 +8180,7 @@ class CannedCaptureTests(unittest.TestCase):
         canned = os.path.join(tempfile.mkdtemp(), "canned")
         self.addCleanup(lambda: __import__("shutil").rmtree(os.path.dirname(canned), True))
 
-        def run(tests, version="26.4", *, repeat=1, keep=False, memory=None, **_):
+        def run(tests, version="26.4.1", *, repeat=1, keep=False, memory=None, **_):
             test = tests[0]
             self.assertEqual((test.id, repeat, keep, memory),
                              ("canned", 2, True, pm.SERVER_HEAP))
@@ -8177,7 +8219,7 @@ class CannedCaptureTests(unittest.TestCase):
                 mock.patch.object(pm.game_harness, "run", run), \
                 mock.patch.object(pm, "CANNED", canned), \
                 mock.patch.object(pm, "PLAYER_REACH", "none"), quiet() as out:
-            self.assertEqual(pm.main(["--version", "26.4", "--canned"]), 0, out.getvalue())
+            self.assertEqual(pm.main(["--version", "26.4.1", "--canned"]), 0, out.getvalue())
         self.assertFalse(os.path.exists(work))
         files = sorted(os.path.relpath(os.path.join(folder, name), canned).replace(os.sep, "/")
                        for folder, _, names in os.walk(canned) for name in names)
@@ -8208,7 +8250,7 @@ class CannedCaptureTests(unittest.TestCase):
         canned = os.path.join(tempfile.mkdtemp(), "canned")
         self.addCleanup(lambda: __import__("shutil").rmtree(os.path.dirname(canned), True))
 
-        def run(tests, version="26.4", *, repeat=1, keep=False, **_):
+        def run(tests, version="26.4.1", *, repeat=1, keep=False, **_):
             results = [FakeHarness().result("canned", number, "copies", copies=copies(plan))
                        for number, plan in enumerate(tests[0].runs, 1)]
             return gh.HarnessRun(returncode=0, seconds=1.0, workdir=tempfile.mkdtemp(),
@@ -8218,7 +8260,7 @@ class CannedCaptureTests(unittest.TestCase):
                 mock.patch.object(pm.game_harness, "run", run), \
                 mock.patch.object(pm, "CANNED", canned), \
                 mock.patch.object(pm, "PLAYER_REACH", "none"), quiet() as out:
-            self.assertEqual(pm.main(["--version", "26.4", "--canned"]), 1)
+            self.assertEqual(pm.main(["--version", "26.4.1", "--canned"]), 1)
         self.assertFalse(os.path.exists(canned))
         self.assertIn("refused: nothing written", out.getvalue())
         return out.getvalue()
@@ -8242,7 +8284,7 @@ class CannedCaptureTests(unittest.TestCase):
         with mock.patch.object(pm, "read_version", lambda version: VERSION), \
                 mock.patch.object(pm.game_harness, "run", side_effect=AssertionError), \
                 mock.patch.object(pm, "PLAYER_REACH", None), quiet() as out:
-            self.assertEqual(pm.main(["--version", "26.4", "--canned"]), 1)
+            self.assertEqual(pm.main(["--version", "26.4.1", "--canned"]), 1)
         self.assertIn("--calibrate", out.getvalue())
 
 
@@ -8317,7 +8359,7 @@ class CannedTests(unittest.TestCase):
                 mock.patch.object(pm.game_harness, "run", side_effect=AssertionError), \
                 contextlib.redirect_stderr(io.StringIO()) as err, \
                 self.assertRaises(SystemExit):
-            pm.main(["--version", "26.4", "--family", "bench", "--check"])
+            pm.main(["--version", "26.4.1", "--family", "bench", "--check"])
         self.assertIn("--check checks the canned capture", err.getvalue())
 
 
@@ -8565,7 +8607,7 @@ class ServerMemoryTests(unittest.TestCase):
 
         with mock.patch.object(gh, "game_classpath", lambda version: (["game.jar"], VERSION)), \
                 mock.patch.object(gh.subprocess, "run", server):
-            harness = gh.run(cases, "26.4", **options)
+            harness = gh.run(cases, "26.4.1", **options)
         self.assertEqual(len(commands), 1)
         return harness, commands[0]
 
@@ -8661,7 +8703,7 @@ class LaunchBoundTests(unittest.TestCase):
         fake, given, bounds = FakeHarness(), [], []
         bound_of = pm.launch_bound
 
-        def harness(cases, version="26.4", **options):
+        def harness(cases, version="26.4.1", **options):
             # The calibration's two launches keep the harness's own bound.
             if not any(isinstance(case, gh.CalibrationCase) for case in cases):
                 given.append(options.get("timeout"))
@@ -8685,7 +8727,7 @@ class LaunchBoundTests(unittest.TestCase):
                         mock.patch.object(pm, "FIXTURES", fixtures), \
                         mock.patch.object(pm, "PROVEN", os.path.join(scratch, "proven.py")), \
                         mock.patch.object(pm, "PLAYER_REACH", "none"), quiet() as out:
-                    self.assertEqual(pm.main(["--version", "26.4", "--rule",
+                    self.assertEqual(pm.main(["--version", "26.4.1", "--rule",
                                               "bench.observer_rest", *argv]), 0)
                 printed = out.getvalue()
                 self.assertEqual(len(bounds), 2)
@@ -8744,7 +8786,7 @@ class PinTests(unittest.TestCase):
                 self.assertEqual(record.verdict, case.expect)
                 self.assertEqual(verdict.outcome, "pass" if case.expect == "pass" else "fail")
                 self.assertEqual((verdict.launches, verdict.repeats, verdict.game,
-                                  verdict.data_version), (pm.LAUNCHES, pm.REPEATS, "26.4", 5136))
+                                  verdict.data_version), (pm.LAUNCHES, pm.REPEATS, "26.4.1", 5141))
                 if case.positional:
                     self.assertEqual((verdict.classes, len(verdict.seams)),
                                      (proven.ALL_CLASSES, pm.SEAMS))
@@ -8752,7 +8794,7 @@ class PinTests(unittest.TestCase):
                           for v in sc.verdicts(bench("bench.lamp_line").pin)],
                          [(facing, mirrored, "pass") for facing, mirrored in FRAMES])
 
-    def test_the_shipped_table_names_the_door_and_the_sorter_at_26_4(self):
+    def test_the_shipped_table_names_the_door_and_the_sorter_at_26_4_1(self):
         """Every case PistonDoor's and ItemSorter's catalog samples compile,
         in each of the eight frames -- the door and its twin, the sorter of
         one, two and three kinds and its one slice's twin, 48 in all --
@@ -8760,7 +8802,7 @@ class PinTests(unittest.TestCase):
         family (``doors``, ``sorters``), its turned layout placed and its
         one scenario, a pass for a rule and a fail for a twin, positional at
         every class and sixteen seamed residues, two launches of five
-        repeats, run in 26.4 at DataVersion 5136: where
+        repeats, run in 26.4 at DataVersion 5141: where
         ``Builder.machine``'s run proofs for the two rules come from. A
         case no verdict pins fails naming the command that runs it.
 
@@ -8786,13 +8828,13 @@ class PinTests(unittest.TestCase):
                      verdict.repeats, verdict.game, verdict.data_version),
                     (case.rule, family, case.placed, (case.local.name,),
                      (case.local.digest(),), case.expect, True, proven.ALL_CLASSES,
-                     pm.SEAMS, pm.LAUNCHES, pm.REPEATS, "26.4", 5136),
+                     pm.SEAMS, pm.LAUNCHES, pm.REPEATS, "26.4.1", 5141),
                     sc.pin_message(case))
                 found[family] += 1
         self.assertEqual(found, {"doors": 16, "sorters": 32})
-        self.assertEqual((proven.GAME_VERSION, proven.DATA_VERSION), ("26.4", 5136))
+        self.assertEqual((proven.GAME_VERSION, proven.DATA_VERSION), ("26.4.1", 5141))
 
-    def test_the_shipped_table_names_the_first_groups_six_rules_at_26_4(self):
+    def test_the_shipped_table_names_the_first_groups_six_rules_at_26_4_1(self):
         """Every case the first group's catalog samples compile, in each of
         the eight frames -- ObserverTap's three and their twins
         (``sensors``), NightLights' two and SwitchedLights' one and their
@@ -8805,7 +8847,7 @@ class PinTests(unittest.TestCase):
         residues where its layout holds dust, and at every class and no
         residue, one copy an execution covering every site, where it holds
         none; two launches of five repeats, run in 26.4 at DataVersion
-        5136. So each family adds the verdicts and layouts
+        5141. So each family adds the verdicts and layouts
         :data:`GROUP1_FAMILIES` counts, and the shipped table held 523
         verdicts over 243 layouts after it: the 339 over 220 before the
         group, and its 184 over 23 -- which the second group's families,
@@ -8833,7 +8875,7 @@ class PinTests(unittest.TestCase):
                     (case.rule, case.family, case.placed, case.local.digest(),
                      case.expect, case.positional, proven.ALL_CLASSES,
                      pm.SEAMS if case.positional else 0, pm.LAUNCHES, pm.REPEATS,
-                     "26.4", 5136),
+                     "26.4.1", 5141),
                     sc.pin_message(case))
                 found[case.family] += 1
                 pins[case.family].add(case.pin)
@@ -8856,9 +8898,9 @@ class PinTests(unittest.TestCase):
                          BEFORE_GROUP2)
         self.assertEqual((sum(len(found) for found in proven.VERDICTS.values()),
                           len(proven.VERDICTS)), (SHIPPED_VERDICTS, SHIPPED_LAYOUTS))
-        self.assertEqual((proven.GAME_VERSION, proven.DATA_VERSION), ("26.4", 5136))
+        self.assertEqual((proven.GAME_VERSION, proven.DATA_VERSION), ("26.4.1", 5141))
 
-    def test_the_shipped_table_names_the_second_groups_four_rules_at_26_4(self):
+    def test_the_shipped_table_names_the_second_groups_four_rules_at_26_4_1(self):
         """Every case the second group's catalog samples compile, in each
         of the eight frames -- HatchEntrance's three and HiddenDoor and
         their twins (``entrances``), PistonDoor3 and its twin (``doors3``),
@@ -8870,7 +8912,7 @@ class PinTests(unittest.TestCase):
         or a piston (the hatch of width 2 and both doors), and at every
         class and no residue, one copy an execution covering every site,
         where it holds neither (the hatches of width 1 and every lock); two
-        launches of five repeats, run in 26.4 at DataVersion 5136. So each
+        launches of five repeats, run in 26.4 at DataVersion 5141. So each
         family adds the verdicts and layouts :data:`GROUP2_FAMILIES`
         counts, no layout of the group's shares a pin with one before it,
         and the shipped table holds :data:`SHIPPED_VERDICTS` verdicts over
@@ -8902,7 +8944,7 @@ class PinTests(unittest.TestCase):
                     (case.rule, case.family, case.placed, (case.local.name,),
                      (case.local.digest(),), case.expect, case.positional,
                      proven.ALL_CLASSES, pm.SEAMS if case.positional else 0,
-                     pm.LAUNCHES, pm.REPEATS, "26.4", 5136),
+                     pm.LAUNCHES, pm.REPEATS, "26.4.1", 5141),
                     sc.pin_message(case))
                 found[case.family] += 1
                 pins[case.family].add(case.pin)
@@ -9013,9 +9055,9 @@ class PinTests(unittest.TestCase):
                          AFTER_GROUP8)
         self.assertEqual((SHIPPED_VERDICTS, SHIPPED_LAYOUTS), AFTER_GROUP12)
         self.assertEqual((SHIPPED_VERDICTS, SHIPPED_LAYOUTS), (1900, 479))
-        self.assertEqual((proven.GAME_VERSION, proven.DATA_VERSION), ("26.4", 5136))
+        self.assertEqual((proven.GAME_VERSION, proven.DATA_VERSION), ("26.4.1", 5141))
 
-    def test_the_shipped_table_names_the_third_groups_three_rules_at_26_4(self):
+    def test_the_shipped_table_names_the_third_groups_three_rules_at_26_4_1(self):
         """Every case the third group's catalog samples compile, in each of
         the eight frames -- SmelterArray's three and its twin
         (``smelters``), CaneFarm's three, ``harvest`` at each and
@@ -9028,7 +9070,7 @@ class PinTests(unittest.TestCase):
         residues where its layout holds dust or a piston (both farms), and
         at every class and no residue, one copy an execution covering
         every site, where it holds neither (the smelter); two launches of
-        five repeats, run in 26.4 at DataVersion 5136. A verdict's residues
+        five repeats, run in 26.4 at DataVersion 5141. A verdict's residues
         are those every one of its scenarios ran at. The planner stands a
         second scenario's seamed copies at the first's residues, and the
         committed ``canes.json`` was vendored by it (its first run, before
@@ -9070,7 +9112,7 @@ class PinTests(unittest.TestCase):
                     (case.rule, case.family, case.placed, case.local.digest(),
                      case.expect, case.positional, proven.ALL_CLASSES,
                      ran_at[(case.rule, case.facing, case.mirrored)],
-                     pm.LAUNCHES, pm.REPEATS, "26.4", 5136),
+                     pm.LAUNCHES, pm.REPEATS, "26.4.1", 5141),
                     sc.pin_message(case))
                 found[case.family] += 1
                 pins[case.family].add(case.pin)
@@ -9114,9 +9156,9 @@ class PinTests(unittest.TestCase):
         self.assertEqual(
             (sum(len(found) for found in proven.VERDICTS.values()), len(proven.VERDICTS)),
             (SHIPPED_VERDICTS, SHIPPED_LAYOUTS))
-        self.assertEqual((proven.GAME_VERSION, proven.DATA_VERSION), ("26.4", 5136))
+        self.assertEqual((proven.GAME_VERSION, proven.DATA_VERSION), ("26.4.1", 5141))
 
-    def test_the_shipped_table_names_the_fourth_groups_two_rules_at_26_4(self):
+    def test_the_shipped_table_names_the_fourth_groups_two_rules_at_26_4_1(self):
         """Every case the fourth group's catalog samples compile, in each of
         the eight frames -- FlyingMachine's eighteen, level, up and down in
         slime and in honey at distances 1, 2 and 3, and the level slime
@@ -9127,7 +9169,7 @@ class PinTests(unittest.TestCase):
         for a rule and a fail for a twin; positional at every class and
         sixteen seamed residues, since every layout of both holds a piston
         or dust; two launches of five repeats, run in 26.4 at DataVersion
-        5136. So each family adds the verdicts and layouts
+        5141. So each family adds the verdicts and layouts
         :data:`GROUP4_FAMILIES` counts, no layout of the group's shares a
         pin with one before it, and the shipped table holds
         :data:`SHIPPED_VERDICTS` over :data:`SHIPPED_LAYOUTS`: the
@@ -9155,7 +9197,7 @@ class PinTests(unittest.TestCase):
                     (case.rule, case.family, case.placed, (case.local.name,),
                      (case.local.digest(),), case.expect, case.positional,
                      proven.ALL_CLASSES, pm.SEAMS if case.positional else 0,
-                     pm.LAUNCHES, pm.REPEATS, "26.4", 5136),
+                     pm.LAUNCHES, pm.REPEATS, "26.4.1", 5141),
                     sc.pin_message(case))
                 found[case.family] += 1
                 pins[case.family].add(case.pin)
@@ -9293,7 +9335,7 @@ class PinTests(unittest.TestCase):
         self.assertEqual(
             (sum(len(found) for found in proven.VERDICTS.values()), len(proven.VERDICTS)),
             (SHIPPED_VERDICTS, SHIPPED_LAYOUTS))
-        self.assertEqual((proven.GAME_VERSION, proven.DATA_VERSION), ("26.4", 5136))
+        self.assertEqual((proven.GAME_VERSION, proven.DATA_VERSION), ("26.4.1", 5141))
 
     def test_one_changed_block_fails_the_pin_by_name(self):
         """The stone at (5, 0, 0) of ``bench.lamp_line`` made granite:
@@ -9311,7 +9353,7 @@ class PinTests(unittest.TestCase):
             self.assertIsNone(sc.verdict_for(case.pin, case.facing, case.mirrored))
         message = sc.pin_message(cases[0])
         for words in ("bench.lamp_line facing south,", "no verdict pins this layout",
-                      "python tools/probe_machines.py --version 26.4 --rule bench.lamp_line"):
+                      "python tools/probe_machines.py --version 26.4.1 --rule bench.lamp_line"):
             self.assertIn(words, message)
         self.assertEqual(sc.verdict_for(bench("bench.lamp_line").pin, "south", False).outcome,
                          "pass")

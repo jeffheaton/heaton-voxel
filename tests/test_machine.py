@@ -174,10 +174,10 @@ class SceneTests(MachineSceneCase):
     #: one left at 26.2 -- each ``older=``, ``newer=`` and
     #: ``old_entities=`` under every level.dat that has a version before or
     #: after it (``machine_scene.BEFORE``, ``AFTER``).
-    CASES = ((5136, (), (), ()), (5023, (), (), ()), (4903, (), (), ()),
-             (5136, ((1, 0),), (), ()), (5023, ((1, 0),), (), ()),
+    CASES = ((5141, (), (), ()), (5023, (), (), ()), (4903, (), (), ()),
+             (5141, ((1, 0),), (), ()), (5023, ((1, 0),), (), ()),
              (5023, (), ((1, 0),), ()), (4903, (), ((1, 0),), ()),
-             (5136, (), (), ((1, 0),)), (5023, (), (), ((1, 0),)))
+             (5141, (), (), ((1, 0),)), (5023, (), (), ((1, 0),)))
 
     def assertSameListing(self, found, expected, msg):
         """Two listings, every directory and every file's name, mode and
@@ -283,13 +283,13 @@ class SceneTests(MachineSceneCase):
 
     def test_an_old_entities_scene_holds_its_entity_chunk_at_5023(self):
         """A 26.4 scene with old_entities=((1, 0),): chunk (1, 0)'s terrain
-        at 5136 like every other chunk, and its entity chunk at 5023,
+        at 5141 like every other chunk, and its entity chunk at 5023,
         holding no entity, in the one entity file the scene has; read
         through the library as the writer reads one -- what stands there is
         nothing, and the DataVersion it is stored at 26.3's."""
-        directory, save = self.scene(5136, old_entities=((1, 0),))
+        directory, save = self.scene(5141, old_entities=((1, 0),))
         dim = save.dimension()
-        self.assertEqual(dim.blocks(1, 0).data_version, 5136)
+        self.assertEqual(dim.blocks(1, 0).data_version, 5141)
         self.assertEqual(int(dim.entity_chunk(1, 0).data["DataVersion"]),
                          machine_scene.OLD_ENTITIES)
         self.assertEqual(machine_scene.OLD_ENTITIES, 5023)
@@ -316,15 +316,15 @@ class SceneTests(MachineSceneCase):
         self.assertFalse(os.path.exists(made))
 
     def test_a_scene_no_world_holds_is_refused_before_anything_is_made(self):
-        """A version that is none of 4903, 5023 and 5136, a chunk outside
-        the scene, older= under 4903 and newer= under 5136: each a
+        """A version that is none of 4903, 5023 and 5141, a chunk outside
+        the scene, older= under 4903 and newer= under 5141: each a
         ValueError, and no directory made for it."""
         cases = {
             "another version": dict(version=4904),
             "a bool": dict(version=True),
-            "a float": dict(version=5136.0),
+            "a float": dict(version=5141.0),
             "older under 4903": dict(version=4903, older=[(1, 0)]),
-            "newer under 5136": dict(version=5136, newer=[(1, 0)]),
+            "newer under 5141": dict(version=5141, newer=[(1, 0)]),
             "old_entities under 4903": dict(version=4903,
                                             old_entities=[(1, 0)]),
             "an old entity chunk past the scene": dict(old_entities=[(0, 3)]),
@@ -1119,7 +1119,7 @@ class ProofLookupTests(unittest.TestCase):
     def look(self, table, *, facing="south", mirrored=False, placed=PLACED,
              reference=None, world_version=None, **arguments) -> Proof:
         """``proof_of(DIGEST, ...)`` over ``table`` at a site of class 137
-        in a 5136 world, but as told."""
+        in a 5141 world, but as told."""
         return proof_of(
             DIGEST, facing=facing, mirrored=mirrored, placed=placed,
             reference=site_of(137) if reference is None else reference,
@@ -1412,7 +1412,7 @@ class ProofLookupTests(unittest.TestCase):
         self.assertEqual(PROOF_LEVELS,
                          ("run", "equivalent", "tiled", "model", "static"))
         for have, rank in zip(PROOF_LEVELS, range(5)):
-            proof = Proof(have, "26.4", "south", False, DIGEST, 0, 0, (),
+            proof = Proof(have, "26.4.1", "south", False, DIGEST, 0, 0, (),
                           None, "why")
             for want, other in zip(PROOF_LEVELS, range(5)):
                 with self.subTest(have=have, want=want):
@@ -1522,7 +1522,7 @@ def found_part(*cells, name: str) -> Circuit:
 
 
 class StandingTests(MachineSceneCase):
-    """``signal_check`` and ``verify`` over a 5136 scene, the circuits laid
+    """``signal_check`` and ``verify`` over a 5141 scene, the circuits laid
     by hand or given as the plan: the surroundings rule and each of its
     clauses beside a twin it does not refuse, rest, the declared nets, what
     is not judged, and every complaint ``verify`` makes."""
@@ -2512,7 +2512,7 @@ class ProofTests(WriterCase):
         result = b.machine(SWITCH.at(*AT), doorstep=DOOR)
         self.assertEqual(result.proof.level, "run")
         self.assertTrue(str(result.proof).startswith(
-            "run, 26.4: the game ran this exact layout facing south"))
+            "run, 26.4.1: the game ran this exact layout facing south"))
 
     def test_a_layout_nothing_has_run_is_refused_unless_static_is_asked(self):
         smooth = LampSwitch(casing="minecraft:smooth_stone").at(*AT)
@@ -2521,12 +2521,12 @@ class ProofTests(WriterCase):
             b, directory, save,
             lambda: b.machine(smooth, doorstep=DOOR, dig=True),
             "machine 'lamp switch' has not been run in the game as it would "
-            "stand here -- static, 26.4: nothing here has run this layout",
+            "stand here -- static, 26.4.1: nothing here has run this layout",
             "Run it with tools/probe_machines.py, or pass proof='static'")
         self.assertRefused(
             b, directory, save,
             lambda: b.machine(smooth, doorstep=DOOR, dig=True, proof="run"),
-            "static, 26.4")
+            "static, 26.4.1")
         result = b.machine(smooth, doorstep=DOOR, dig=True, proof="static")
         self.assertEqual(result.proof.level, "static")
         self.assertEqual(result.written, 44)
@@ -2538,9 +2538,9 @@ class ProofTests(WriterCase):
             b, directory, save,
             lambda: b.machine(SWITCH.at(*AT), doorstep=DOOR),
             "the world was last saved by DataVersion 5023, and the game that "
-            "ran this layout is 26.4 (5136)",
-            "This library's verdicts are of Minecraft 26.4 (DataVersion "
-            "5136) alone, and no tool here runs a layout in another game: "
+            "ran this layout is 26.4.1 (5141)",
+            "This library's verdicts are of Minecraft 26.4.1 (DataVersion "
+            "5141) alone, and no tool here runs a layout in another game: "
             "pass proof='static' to build it on the static checks alone. "
             "Nothing was written")
         result = b.machine(SWITCH.at(*AT), doorstep=DOOR, proof="static")
@@ -2560,11 +2560,11 @@ class ProofTests(WriterCase):
                 b, directory, save,
                 lambda: b.machine(SWITCH.at(*AT), doorstep=DOOR),
                 "machine 'lamp switch' has not been run in the game as it "
-                "would stand here -- static, 26.4: ",
-                "This library's verdicts are of Minecraft 26.4 (DataVersion "
+                "would stand here -- static, 26.4.1: ",
+                "This library's verdicts are of Minecraft 26.4.1 (DataVersion "
                 "4903), and a newer game saved the world: until a release "
                 "carries that game's verdicts, pass proof='static' to build "
-                "it on the static checks alone, which are 26.4's too; or, in "
+                "it on the static checks alone, which are 26.4.1's too; or, in "
                 "a checkout with that game installed, redo the game runs for "
                 "it (CLAUDE.md, \"Verifying\": the steps after a game "
                 "update, ending in tools/probe_machines.py --all), after "
@@ -2579,8 +2579,8 @@ class ProofTests(WriterCase):
         self.assertRefused(
             b, directory, save,
             lambda: b.machine(SWITCH.at(10, 63, 4), doorstep=(10, 63, 1)),
-            "static, 26.4: chunk (1, 0) is at DataVersion 5023, and the game "
-            "ran this layout in 5136 chunks")
+            "static, 26.4.1: chunk (1, 0) is at DataVersion 5023, and the game "
+            "ran this layout in 5141 chunks")
 
     def test_a_site_the_verdicts_do_not_cover_is_static(self):
         here = site_class(SWITCH.at(*AT).corner(), SWITCH_SIZE)
@@ -2604,7 +2604,7 @@ class ProofTests(WriterCase):
             b, directory, save,
             lambda: b.machine(placed, doorstep=DOOR),
             "eeeeeeeeeeee...", f"{placed.placed_digest()[:12]}...",
-            "python tools/probe_machines.py --version 26.4 --rule "
+            "python tools/probe_machines.py --version 26.4.1 --rule "
             "lamp_switch")
 
     def test_a_layout_the_game_failed_is_refused_whatever_proof_says(self):
@@ -3523,7 +3523,7 @@ class WriteTests(WriterCase):
         self.assertEqual([op[0] for op in ops], ["paste", "paste"])
         pastes = [op[1] for op in ops]
         self.assertEqual([paste.schematic.data_version for paste in pastes],
-                         [5136, 5023])
+                         [5141, 5023])
         self.assertEqual([paste.box for paste in pastes],
                          [(10, 64, 4, 15, 64, 15), (16, 64, 15, 20, 64, 15)])
         self.assertEqual(len(result.pasted), 2)
@@ -3933,7 +3933,7 @@ class ResultTests(WriterCase):
         self.assertEqual(len(result.pasted), 1)
         self.assertEqual(repr(result), "<MachineResult 'lamp switch': 22 "
                                        "written, 22 already, 0 cleared; run, "
-                                       "26.4; 1 not judged>")
+                                       "26.4.1; 1 not judged>")
 
     def test_describe_names_the_checks_and_what_was_not_judged(self):
         self.verdicts.update(switch_verdicts())
@@ -4048,7 +4048,7 @@ class ShippedTests(MachineSceneCase):
         b = Builder(save)
         result = b.machine(placed, doorstep=DOOR)
         self.assertEqual((result.proof.level, result.proof.game),
-                         ("run", "26.4"), str(result.proof))
+                         ("run", "26.4.1"), str(result.proof))
         self.assertEqual((result.written, result.already), (0, 44))
         self.assertEqual(b.blocks_set, 0)
         self.assertEqual(save.get_block(*lamp), lit)

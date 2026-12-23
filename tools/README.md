@@ -15,7 +15,7 @@ runtime.
 | `generate_item_registry.py` | `fixtures/items.json` and `heaton_voxel/craft/item_registry.py`, from each game's own data generator (`reports/registries.json`, every item's default components) and a few lines of Java against each jar (the components and entity types the game never saves, the item each block makes), the two held to each other id for id; composed in memory, and written -- the fixture first, the module last -- only when, for the same game, every statement and section already there comes out as it stood and every old answer reads back |
 | `probe_redstone.py` | `fixtures/redstone.json`, written only when `craft.redstone` gives the game's own answer to every one of the questions it asks (below) |
 | `probe_level.py` | `fixtures/level_stage.json`, written only when `craft.motion` and the piston's rules in `craft.redstone` give the game's own answer to every question it asks, over the grid level and inside the test server, and the re-asked cases of `fixtures/redstone.json` come back as committed (the level stage, below) |
-| `probe_contents.py` | `fixtures/contents.json` and `heaton_voxel/craft/contents_facts.py`, from 26.2, 26.3 and 26.4: what each block-entity kind holds empty, every case of the corpus parsed and saved twice, the comparator sweep, the newest game's fixer's reading of every older game's case, and, in the newest game's test server, item frames, minecarts and paintings; written only when every gate holds, `contents_facts.py` last (below) |
+| `probe_contents.py` | `fixtures/contents.json` and `heaton_voxel/craft/contents_facts.py`, from 26.2, 26.3, 26.4 and 26.4.1: what each block-entity kind holds empty, every case of the corpus parsed and saved twice, the comparator sweep, the newest game's fixer's reading of every older game's case, and, in the newest game's test server, item frames, minecarts and paintings; written only when every gate holds, `contents_facts.py` last (below) |
 | `probe_machines.py` | `fixtures/machines/<family>.json` -- `bench`, the rig families `parts` and `motion`, and the catalog's `adders`, `amenities`, `bamboos`, `bolts`, `bookkeys`, `canes`, `clocks`, `displays`, `doors`, `doors3`, `doors4`, `droppers`, `entrances`, `flipflops`, `flyers`, `gourds`, `halls`, `harvesters`, `itemways`, `jebs`, `lifts`, `lights`, `locks`, `memories`, `notes`, `paintings`, `pistons`, `rams`, `sensors`, `shows`, `smelters`, `sorters`, `stations` and `vaults` -- and `heaton_voxel/craft/build/machines/proven.py`, from machines run in the game's test server, written only when every gate holds (the machine bench, below), and, with `--canned`, `fixtures/machines/canned/` |
 | `bench_machine.py` | `fixtures/machines/seeded/` (`hopper_run.json`, `away.json`, `slices.json`, `machines.json`, `clocks.json`, `doors.json`, `farms.json`, `flyers.json`, `passages.json`, `memories.json`, `lifts.json`, `shows.json`, `harvests.json`, `stalls.json`, `cargo.json`), with `--seeded --vendor` over a world `--make-seeded`, `--make-slices`, `--make-machines`, `--make-clocks`, `--make-doors`, `--make-farms`, `--make-flyers`, `--make-passages`, `--make-memories`, `--make-lifts`, `--make-shows`, `--make-harvests`, `--make-stalls` or `--make-cargo` made; otherwise nothing of the repository: a machine standing in a world, or a schematic, run in the test server beside the signal model's reading of it, held to gate 8 where it moves, and with `--record` a bench file a session's Builder reads (the machine bench, below) |
 | `generate_wall_cover.py` | `heaton_voxel/wall_cover.py` and its C# twin |
@@ -52,9 +52,49 @@ nothing, until the game's own code under them was followed:
   under `noise_biomes`, where 26.4's upgrade leaves an old chunk's biomes
   until the chunk's biomes step, as `blocks` reads them.
 
-`probe_legacy_chunks.py` and `probe_old_layout.py` take `--version 26.4` by
-default now, as `game_harness.run` does; every other tool here that starts
-the game is told its version.
+`probe_legacy_chunks.py` and `probe_old_layout.py` take `--version 26.4.1` by
+default now (26.4 from that update until 26.4.1's), as `game_harness.run`
+does; every other tool here that starts the game is told its version.
+
+Every one was run again at 26.4.1 (DataVersion 5141) on 2026-12-20, and
+none refused. A diff of its jar against 26.4's found one class added,
+`ClearLevelChunkHeightmapsFix`, which removes `WORLD_SURFACE`,
+`OCEAN_FLOOR`, `MOTION_BLOCKING` and `MOTION_BLOCKING_NO_LEAVES` from a
+chunk's `Heightmaps` as it upgrades the chunk to 5141, and `LevelChunk`'s
+copy of a proto chunk's heightmaps now iterating `FULL.heightmapsAfter()`; no
+block, item, entity, fluid or redstone class changed, and the Java runtime
+is the same. So:
+
+- `generate_block_defaults.py`, `probe_block_shapes.py`,
+  `generate_wall_cover.py`, `generate_heightmap_blocks.py` and
+  `generate_connect_faces.py` wrote their version stamps alone.
+- `generate_item_registry.py --version 26.4.1 --also 26.4 --also 26.3
+  --also 26.2` found 26.4.1's registry 26.4's -- 1,685 items, 163 entity
+  types, 49 block-entity types and 123 components -- and wrote
+  `fixtures/items.json` with 26.4's section added, 222,584 bytes to
+  296,575, and the module, 96,670 to 96,899.
+- `probe_redstone.py --version 26.4.1` gave the game's answer to all
+  87,661 cases and wrote `fixtures/redstone.json` with its stamps alone
+  moved, 4,067,922 bytes.
+- `probe_level.py --version 26.4.1 --older 26.4 --older 26.3 --older 26.2`
+  agreed three ways and wrote `fixtures/level_stage.json`, 337,983 bytes,
+  `OLDER_NAMED` given 26.4's entry, `()`: its `isPushable`, read off its
+  jar, names no block but the pistons.
+- `probe_legacy_chunks.py` rewrote `fixtures/legacy/upgraded.nbt` (68,216
+  bytes to 62,085) and `older.nbt` (82,886 to 79,603): 26.4.1's own upgrade
+  of an old chunk clears its four maps, so `tests/test_legacy.py` holds the
+  reader's stored maps of an old chunk to maps rebuilt from the upgraded
+  blocks instead.
+- `probe_old_layout.py` and `probe_snbt.py` wrote their fixtures again.
+- `probe_contents.py --version 26.4.1 --version 26.4 --version 26.3
+  --version 26.2` kept every case and carried every older one into 26.4.1's
+  own, and read the entity cases at 5141 alone (`ENTITY_VERSIONS`), so an
+  item frame, a minecart, a painting or a villager is written at 26.4.1's
+  DataVersion from then on and refused at any other, 26.4's among them
+  ("The contents probe", below).
+- `probe_machines.py --version 26.4.1 --family captures` wrote its 64
+  captures of 4 units, `captured.py` 26.4's but for its `GAME`, and `--all
+  --heap 24G` every family ("The 26.4.1 rerun", below).
 
 `probe_block_shapes.py` was run again at 26.4 on 2026-12-14, for the later
 track's ninth group, with `supports_nether_wart` appended to
@@ -129,7 +169,7 @@ report (below). Two protocols share the driver:
   `real`, `error`). Any other kind is refused by name.
 
 ```bash
-python tools/game_harness.py --version 26.4 --smoke
+python tools/game_harness.py --version 26.4.1 --smoke
 ```
 
 runs the game's own `minecraft:always_pass` and says how long the server
@@ -1545,6 +1585,37 @@ it came back whole.
 | `bench_machine.py --make-streams`, then its `--seeded`, twice | the server 8.0 s and 6.3 s | development runs over two worlds made afresh, 0.60 s and 0.54 s each: one launch each, 4 boxes over 1 region file, 12 steps after no puts, each `spawn_abs` making its one item entity, every count, block and sameness asked holding; to scratch |
 | the same, with `--vendor` | 0.60 s and 7.88 s | the world made, `finish()` finding nothing and leaving nothing not judged; then one launch, the server 7.1 s, the same boxes and steps -- drops of 16 iron ingots, waits of 208, 248, 188 and 188 ticks and a read after each -- every count, block and sameness asked holding; wrote `fixtures/machines/seeded/streams.json`, 93,757 bytes, 37 events and 24 snapshots |
 
+**The 26.4.1 rerun.** Once every other probe had been run at 26.4.1
+("Library tooling", above), `python tools/probe_machines.py --version
+26.4.1 --all --heap 24G` ran every family again, through the game lock.
+Its first attempt, from 19:38 on 2026-12-20 to 13:29 the next day, 64,244
+s, was refused with nothing written: the calibration it runs first, at a
+load of about 38 from another project's jobs, timed out
+(`calibrate_alone: ... bench: running on tick 0`), and the probe ran its
+two launches anyway, 28,976.8 s and 31,110.2 s, in which every one of the
+2,012 cases a launch gave its expected verdict, before refusing on that
+fault, and kept no work directory. A vendoring run now stops right after a
+failed calibration, before any launch (`refused before any launch: the
+calibration did not pass; nothing run, nothing written`), and a development
+run still runs and names the fault at the end (CLAUDE.md, "A calibration
+is the first thing a run does"). The second, `--all --heap 24G --keep`,
+from 20:05:32 on 2026-12-21 to 09:18:18 the next morning at a load of 3 to
+6, real 47,566 s, found its calibration ready at every distance, then ran
+two launches of 2,012 cases in 611 batches, 1,526,086 and 1,524,504
+chunks, of 23,230.6 s and 20,305.0 s, ending `gate 8: 2687 travels of 442
+cases replayed, 560 flights, 7 still poses with none` and `gate 9: 271
+cases contained, 2 tripped as built`. It wrote all forty family fixtures
+and `proven.py`, 1,340,041 bytes, naming 26.4.1 at DataVersion 5141. Held
+to the 26.4 records, it holds the same 479 layouts and 1,900 verdicts,
+every outcome and measure as it was, `PLAYED` twenty-two entries, `CLASSES`
+two classes and `TILINGS` twenty-five; the seams were planned anew, and
+only what is chance moved: eleven NightLights twins' first failure at
+`midnight` and five their `deterministic` flag, wake changes and trace, the
+daylight detector's 20-tick beat; the bench's spawn and drop counts in six
+containment records; the gourd twin's `groups_met` in eight; and 120
+spreads. A machine in a world 26.4 saved is `static` from then on
+(`older_world`), which the default `proof=` refuses.
+
 ### `bench_machine.py`
 
 ```bash
@@ -1552,7 +1623,7 @@ python tools/bench_machine.py <world> --box X0 Y0 Z0 X1 Y1 Z1 [--frame X Y Z FAC
 python tools/bench_machine.py --schematic FILE
     [--scenario FILE ...] [--frames identity|all] [--site X Y Z]
     [--name NAME] [--dimension DIM] [--record OUT.json] [--repro DIR]
-    [--version 26.4] [--quick] [--dry-run] [--keep]
+    [--version 26.4.1] [--quick] [--dry-run] [--keep]
 python tools/bench_machine.py <world> --seeded --box ... [--box ...]
     [--put X Y Z ITEM COUNT [SLOT] ...]
     [--then use X Y Z | --then wait N | --then read NAME | --then time N
@@ -1997,10 +2068,13 @@ file are its 26.3 vendoring's.
 
 **Making the worlds** the seeded files are vendored from, so the suite's
 world and the run's come from one function each. All nine build on the
-world `_MODERN` names, `fixtures/v26_4/` since 2026-12-10 -- JeffWorld's
-same four chunks as `fixtures/modern/`, as 26.4 re-saved them, every block
-cell the same, so every site and its hash class carried over -- copying its
-`level.dat` and `r.-1.0.mca`; `SeededTests`, `SeededAwayTests`, `SlicesWorldTests`,
+world `_MODERN` names, `fixtures/v26_4_1/` since 2026-12-20 -- JeffWorld's
+same four chunks again, as 26.4.1 re-saved them, their blocks
+`fixtures/v26_4/`'s but for 137 cells of chunk (-13, 19), the owner's
+building at x -207..-193, z 304..318 -- and `fixtures/v26_4/` from
+2026-12-10 before it, the same four chunks as `fixtures/modern/` as 26.4
+re-saved them, every block cell the same, so every site and its hash class
+carried over; each copies its `level.dat` and `r.-1.0.mca`; `SeededTests`, `SeededAwayTests`, `SlicesWorldTests`,
 `MachinesWorldTests`, `SeededMachinesTests`, `ClocksWorldTests`,
 `SeededClocksTests`, `DoorsWorldTests`, `SeededDoorsTests`,
 `FarmsWorldTests`, `SeededFarmsTests`, `FlyersWorldTests`,
@@ -2009,12 +2083,13 @@ cell the same, so every site and its hash class carried over -- copying its
 the same functions. After a game update, once a
 world the new game saved is vendored, point `_MODERN` (and the region file
 name copied) at it -- never overwrite `fixtures/modern/`, the 26.3 codec
-fixture the lower tier round-trips, nor `fixtures/v26_4/`, the 26.4 one --
+fixture the lower tier round-trips, nor `fixtures/v26_4/` or
+`fixtures/v26_4_1/`, the 26.4 and 26.4.1 ones --
 before making any of them: a world the old game saved is `static` once the
 table names the new game, and every mode writes at `run`, so each refuses
 until then.
 `--make-seeded DIR` (`seeded_world(directory, *, away=False)`) makes a
-padded copy of `fixtures/v26_4/` in a new directory -- one that is there
+padded copy of `fixtures/v26_4_1/` in a new directory -- one that is there
 and holds anything is refused -- holding a HopperRun written by
 `Builder.machine` at `run` and `examples/circuits.py`'s frame-and-cart
 sample, and prints each box and the `--seeded` command that runs it, the
@@ -2028,7 +2103,7 @@ an entity that does not read typed once moved, since the run exists to test
 the typed read -- and prints only the sample's box, its command the one
 `away.json` is vendored by, which asks the game what it makes of a frame
 stored off its face and a cart left in the air. `--make-slices DIR`
-(`slices_world(directory)`) makes a padded copy of `fixtures/v26_4/` into
+(`slices_world(directory)`) makes a padded copy of `fixtures/v26_4_1/` into
 which a `LampSwitch`, a `HopperRun` and a `RetractableBridge` are each
 written by `Builder.machine` at the default `proof=`, `finish()` run and
 saved -- refused as the writer refuses where the shipped table does not
@@ -2040,7 +2115,7 @@ on, out three ticks on, pulled back and read three ticks on, each held by
 verdicts' measures, the one `slices.json` is vendored by: the one run that
 puts the writer's own bytes for a moving machine through the game.
 `--make-machines DIR` (`machines_world(directory)`) makes a padded copy of
-`fixtures/v26_4/` into which the catalog's item sorter of three kinds and
+`fixtures/v26_4_1/` into which the catalog's item sorter of three kinds and
 its 2x2 piston door are each written by `Builder.machine` at the default
 `proof=`, unturned, at `MACHINES_AT` -- interior sites, the sorter's of
 hash class 2 and the door's of 13, three cells of air between their boxes
@@ -2073,7 +2148,7 @@ Where the world is made but a family's fixture does not yet hold the
 measure its command waits by, the world is left made and saved and the
 command is not printed, exit 2.
 `--make-clocks DIR` (`clocks_world(directory)`) makes a padded copy of
-`fixtures/v26_4/` into which the catalog's switched lights of four lamps,
+`fixtures/v26_4_1/` into which the catalog's switched lights of four lamps,
 repeater clock at delays (4, 4), hopper clock of five items, night lights
 of five lamps and daylight clock are each written by `Builder.machine` at
 the default `proof=`, unturned, at `CLOCKS_AT` -- interior sites, each
@@ -2109,7 +2184,7 @@ command cannot be composed -- a scenario holding a step no seeded step
 gives -- the world is left made and saved and the command is not printed,
 exit 2.
 `--make-doors DIR` (`doors_world(directory)`) makes a padded copy of
-`fixtures/v26_4/` into which the catalog's iron hatch of width 1, its
+`fixtures/v26_4_1/` into which the catalog's iron hatch of width 1, its
 hidden door, its 3x3 piston door and its combination lock at dial 0 and
 key 0 are each written by `Builder.machine` at the default `proof=`,
 unturned, at `DOORS_AT` -- floating over the fixture's ground, three cells
@@ -2140,7 +2215,7 @@ too -- that the lock reads its key is `locks.json`'s. Where the world is
 made but its command cannot be composed, the world is left made and saved
 and the command is not printed, exit 2.
 `--make-farms DIR` (`farms_world(directory)`) makes a padded copy of
-`fixtures/v26_4/` into which the catalog's smelter array of three units,
+`fixtures/v26_4_1/` into which the catalog's smelter array of three units,
 its cane farm of three columns and its pumpkin farm of one unit are each
 written by `Builder.machine` at the default `proof=`, unturned, at
 `FARMS_AT` -- floating over the fixture's ground, three cells of air or
@@ -2170,7 +2245,7 @@ the end of its scenario's window, never at a tick of its own. Where the
 world is made but its command cannot be composed, the world is left made
 and saved and the command is not printed, exit 2.
 `--make-flyers DIR` (`flyers_world(directory)`) makes a copy of
-`fixtures/v26_4/` padded wider than the others (`FLYERS_PADDING`, so the
+`fixtures/v26_4_1/` padded wider than the others (`FLYERS_PADDING`, so the
 display stands 16 blocks inside the chunks the copy stores), opens a
 worksite over it (`FLYERS_WORKSITE`, `seeded-flyers`), and through that
 worksite's `site.builder()` writes the catalog's level flying machine of
@@ -2208,7 +2283,7 @@ and its box back at 0 as at `first`: the one `flyers.json` is vendored by
 world is made but its command cannot be composed, the world is left made
 and saved and the command is not printed, exit 2.
 `--make-passages DIR` (`passages_world(directory)`) makes a copy of
-`fixtures/v26_4/` padded with finished air chunks and writes, by
+`fixtures/v26_4_1/` padded with finished air chunks and writes, by
 `Builder.machine` at the default `proof=`, unturned, at `PASSAGES_AT`, the
 later track's fifth group's Jeb door, vault door, painting door and book
 key's door, and a book key lamp whose dial stands at a wrong page; the
@@ -2253,7 +2328,7 @@ sameness asked holding; it wrote `fixtures/machines/seeded/passages.json`,
 `lamp_1` and `last`, against the 250 KB the group's design estimated
 (`SeededPassagesTests`). The making took 0.61 s each time.
 `--make-memories DIR` (`memories_world(directory)`) makes a copy of
-`fixtures/v26_4/` padded with finished air chunks round each machine
+`fixtures/v26_4_1/` padded with finished air chunks round each machine
 (`MEMORIES_PADDING`) and writes, by `Builder.machine` at the default
 `proof=`, unturned, at `MEMORIES_AT`, the later track's sixth group's
 flip-flop with its lamp, a latch row of three, the RAM and the
@@ -2296,7 +2371,7 @@ group's design estimated (`MemoriesWorldTests`, `BoxEndsTests`, and
 `tests/test_group6_runs.py`'s `SeededTests`). The making took 1.14 s and
 1.17 s.
 `--make-lifts DIR` (`lifts_world(directory)`) makes a copy of
-`fixtures/v26_4/` padded with finished air chunks as the memories' world
+`fixtures/v26_4_1/` padded with finished air chunks as the memories' world
 is (`LIFTS_PADDING`), opens the worksite `seeded-lifts` over it
 (`LIFTS_WORKSITE`), and through that worksite's `site.builder()` writes,
 by `Builder.machine` at the default `proof=`, unturned, at `LIFTS_AT`, the
@@ -2341,7 +2416,7 @@ with `--vendor` that night, 317,722 bytes, and a second run over a second
 world gave it byte for byte (`tests/test_group7_runs.py`'s
 `SeededTests`).
 `--make-shows DIR` (`shows_world(directory)`) makes a copy of
-`fixtures/v26_4/` padded with finished air chunks as the lifts' world is
+`fixtures/v26_4_1/` padded with finished air chunks as the lifts' world is
 (`SHOWS_PADDING`), and writes, by `Builder.machine` at the default
 `proof=`, unturned, at `SHOWS_AT`, the later track's eighth group's note
 sequencer playing its sample tune, its firework show of the sample show
@@ -2385,7 +2460,7 @@ the one region file it seeded, 41 steps after no puts and a wait of 20
 ticks, its 80 `--expect`s and every count and sameness asked holding,
 180,396 bytes (`tests/test_group8_runs.py`'s `SeededTests`).
 `--make-harvests DIR` (`harvests_world(directory)`) makes a copy of
-`fixtures/v26_4/` padded with finished air chunks as the shows' world is
+`fixtures/v26_4_1/` padded with finished air chunks as the shows' world is
 (`HARVESTS_PADDING`), and writes, by `Builder.machine` at the default
 `proof=`, unturned, at `HARVESTS_AT`, the later track's ninth group's
 dropper elevator of 2 units at `run`, the same rule at 5 units at
@@ -2485,7 +2560,7 @@ development run below the station of 3's cart, stored at x -498.5, rested
 home again at x -498.51, in its stop's cell and at rest, so `--same` would
 fault a station that worked.
 `--make-stalls DIR` (`stalls_world(directory)`) makes a copy of
-`fixtures/v26_4/` padded with finished air chunks as the harvests' world
+`fixtures/v26_4_1/` padded with finished air chunks as the harvests' world
 is (`STALLS_PADDING`), and writes, by `Builder.machine` at the default
 `proof=`, unturned, in air and apart (`STALLS_AT`), the later track's tenth
 group's cart station of 3 units at `run`, the same rule at 6 units at
@@ -2533,7 +2608,7 @@ reads, and its `StallsWorldTests` the world and its command;
 `tests/test_group10_runs.py`'s `SeededStallsTests` judges the vendored
 file again over the world `stalls_world` makes now.
 `--make-cargo DIR` (`cargo_world(directory)`) makes a copy of
-`fixtures/v26_4/` padded with finished air chunks as the stalls' world is
+`fixtures/v26_4_1/` padded with finished air chunks as the stalls' world is
 (`CARGO_PADDING`), and writes, by `Builder.machine` at the default
 `proof=`, unturned and apart (`CARGO_AT`), the later track's eleventh
 group's unload station of 3 units at `run` and of 6 at `tiled`, and its
@@ -2578,7 +2653,7 @@ and the option against canned entity reads; `tests/test_group11_runs.py`'s
 `SeededCargoTests` judges the vendored file again over the world
 `cargo_world` makes now.
 `--make-streams DIR` (`streams_world(directory)`) makes a copy of
-`fixtures/v26_4/` padded with finished air chunks as the cargo world is
+`fixtures/v26_4_1/` padded with finished air chunks as the cargo world is
 (`STREAMS_PADDING`), and writes, by `Builder.machine` at the default
 `proof=`, unturned and apart (`STREAMS_AT`), the later track's twelfth
 group's item stream of 3 units at `run` and of 5 at `tiled`, and its
@@ -2809,7 +2884,7 @@ design, since every machine then treats that property as play.
 ## The signal model's probe: `probe_redstone.py`
 
 ```bash
-python tools/probe_redstone.py --version 26.4 [--check]
+python tools/probe_redstone.py --version 26.4.1 [--check]
 ```
 
 `heaton_voxel.craft.redstone` ports the game's signal code for nine
@@ -3248,15 +3323,18 @@ bytes, a sample of 2,544 cases, 64 of `tnt_update` over 8 strata; its
 `--check` after it took 79 s, the game answering in 18.7 s over the same
 grid level of 232 methods, every sweep as committed, and wrote nothing.
 `python tools/probe_level.py --version 26.4 --older 26.3 --older 26.2
---check` then took 81 s, every answer as committed. Phase 1's runs, over its five sweeps alone, took
+--check` then took 81 s, every answer as committed. Later that day, at
+26.4.1 (`python tools/probe_redstone.py --version 26.4.1`), every answer
+asked agreed over the 87,661 cases, the fixture's 2,544 as committed and
+its stamps alone moved, 4,067,922 bytes. Phase 1's runs, over its five sweeps alone, took
 17 to 19 s on 2026-11-23, the game answering in about 5 s; one that evening
 at a load average of 25 to 33 took 77 s.
 
 ## The level stage: `probe_level.py`
 
 ```bash
-python tools/probe_level.py --version 26.4 [--older 26.3 --older 26.2] [--check] [--keep]
-python tools/probe_level.py --version 26.4 --grid [--dump DIR]
+python tools/probe_level.py --version 26.4.1 [--older 26.4 --older 26.3 --older 26.2] [--check] [--keep]
+python tools/probe_level.py --version 26.4.1 --grid [--dump DIR]
 ```
 
 `heaton_voxel.craft.motion` ports three things of the game's piston code
@@ -3345,7 +3423,8 @@ one), its constants' names read through `OLDER_NAMES`. The blocks the older
 the ones `OLDER_NAMED` lists for it -- for 26.2 obsidian, crying obsidian,
 the respawn anchor and reinforced deepslate; for 26.3 none, read off its
 jar on 2026-12-10, its `isPushable` naming no block but the pistons, whose
-own branch it takes first, as 26.4's does -- and a version with no entry
+own branch it takes first, as 26.4's does; and for 26.4 none, read off its
+jar on 2026-12-20, its `isPushable` the same -- and a version with no entry
 is refused: `--older <v>: no table of the blocks <v>'s isPushable names;
 read PistonBaseBlock.isPushable off its jar and add one`. Gate **L7**: every
 state of the older game is a state `block_registry` has, every property at
@@ -3400,11 +3479,12 @@ s, 3.4 to 4.3 of it the resolver's, and the model answers in about 3.5.
 | `--version 26.4 --older 26.3 --older 26.2`, 2026-12-10 | 37 s | at 26.4, over `fixtures/redstone.json` as its 26.4 write left it: the grid worlds' 62,620, 52 and 104 cases answered in 4.1, 3.0 and 3.0 s, the server's 63,344 in 10.6 s; 964,942 answers over the grid, 971,792 inside the test server, 938,696 of them of the `ServerLevel` itself, 914 `reordered`; 37,840 states and 908,160 push answers agreeing three ways, 20,480 configurations agreeing on the result and on both lists in order, the 672 cases re-asked every one as committed; 26.3's 35,723 states each answered as the facts answer it, none differing in the three values, and 26.2's 32,366, 8 differing in 4 blocks it names; gate L5 holding nothing, the committed fixture being 26.3's; `PistonBaseBlock.moveBlocks`, `PistonStructureResolver.<init>` and `reorderListAtCollision` printed as changed since the fixture, the sweeps deciding; wrote `fixtures/level_stage.json`, 337,828 bytes |
 | `--version 26.4 --older 26.3 --older 26.2`, 2026-12-15 | 35 s | after the later track's tenth group's rail sweeps had moved `probe_redstone.py`, whose digest the fixture names: the grid worlds' 62,620, 52 and 104 cases answered in 3.9, 2.8 and 2.8 s, the server's 63,344 in 10.1 s; every answer and count as on 2026-12-10, 26.3's states none differing and 26.2's 8 in 4 blocks, gate L5 printing every sweep as committed, the 672 cases re-asked every one as committed; wrote `fixtures/level_stage.json`, 337,828 bytes, of which only the `drivers` line's `probe` digest moved |
 | the same with `--check`, after it | 35 s | the same answers, the server 9.8 s; 337,828 bytes composed, nothing written |
+| `--version 26.4.1 --older 26.4 --older 26.3 --older 26.2`, 2026-12-20 | -- | at 26.4.1: every sweep agreeing three ways, the 672 cases re-asked as committed, and 26.4's states, under `OLDER_NAMED`'s new entry for it, `()`, each answered as the facts answer it beside 26.3's and 26.2's; wrote `fixtures/level_stage.json`, 337,983 bytes |
 
 ## The item registry: `generate_item_registry.py`
 
 ```bash
-python tools/generate_item_registry.py --version 26.4 --also 26.3 --also 26.2 [--check]
+python tools/generate_item_registry.py --version 26.4.1 --also 26.4 --also 26.3 --also 26.2 [--check]
 ```
 
 `heaton_voxel.craft.iteminfo` refuses an item, an entity type, a block
@@ -3445,13 +3525,18 @@ written", and `--check` exited 0. On 2026-12-10 it was run for 26.4 with
 `probe_block_shapes.py` had written the block registry from 26.4, and
 wrote `fixtures/items.json` (222,584 bytes) and the module (96,670): 26.4's
 1,685 items, 163 entity types, 49 block-entity types and 123 components.
+On 2026-12-20 it was run for 26.4.1 with 26.4, 26.3 and 26.2
+(`--version 26.4.1 --also 26.4 --also 26.3 --also 26.2`), and found
+26.4.1's registry 26.4's, the same 1,685 items, 163 entity types, 49
+block-entity types and 123 components; it wrote `fixtures/items.json`
+(296,575 bytes), 26.4's section added, and the module (96,899).
 `generate_block_defaults.py` sets no working directory, so it leaves the game's `logs/` where it is run,
 ignored at the repository's root by `.gitignore`.
 
 ## The contents probe: `probe_contents.py`
 
 ```bash
-python tools/probe_contents.py --version 26.4 --version 26.3 --version 26.2 [--check]
+python tools/probe_contents.py --version 26.4.1 --version 26.4 --version 26.3 --version 26.2 [--check]
     [--skip-entities] [--replace NAME ...] [--keep]
 ```
 
@@ -3567,7 +3652,14 @@ the plain sweep 1,536, 1,657 and 1,685 items, 354 signal rows, 14
 witnesses and 60 entity cases at 5136 through `Bench.java`
 `65a6f7373fb8`. It wrote `fixtures/contents.json`, 240,008 bytes, and
 `contents_facts.py`, 16,965, and its `--check` after it, 13 s, wrote
-nothing.
+nothing. On 2026-12-20, at 26.4.1 (`--version 26.4.1 --version 26.4
+--version 26.3 --version 26.2`), every case of the four games was kept and
+every older one carried into 26.4.1's own, and the entity cases were read
+at 5141 alone: `PROBED_VERSIONS` `(4903, 5023, 5136, 5141)` and
+`ENTITY_VERSIONS` `(5141,)`, so from then on an entity is written only at
+26.4.1's DataVersion, and refused at 26.4's. It wrote
+`fixtures/contents.json`, 282,230 bytes, and `contents_facts.py`,
+20,008.
 
 ## Reference builds
 

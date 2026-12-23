@@ -348,7 +348,7 @@ class SourcesTests(unittest.TestCase):
             self.assertIsNone(twin.tiles)
             with self.assertRaises(NBTError) as caught:
                 ItemStream(1).circuit()
-            self.assertIn("python tools/probe_machines.py --version 26.4 "
+            self.assertIn("python tools/probe_machines.py --version 26.4.1 "
                           "--family captures", str(caught.exception))
 
     def test_the_units_are_the_stone_sources_digests(self):

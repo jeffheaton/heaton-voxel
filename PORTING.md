@@ -298,17 +298,18 @@ map** — see the first trap below; `Dictionary<K,V>` does not qualify.
   `block_biomes` over a world played across the update.
 - **A chunk built from nothing is built by its own DataVersion, and
   stamped with one whose chunk the game has written.** `EmptyChunk` builds
-  `EmptyChunkMinDataVersion` (26.2) to `EmptyChunkMaxDataVersion` (26.4):
+  `EmptyChunkMinDataVersion` (26.2) to `EmptyChunkMaxDataVersion` (26.4.1):
   from `BlockBiomesDataVersion` the status is `status`, the last key of the
   compound, where before it is `Status`, the first -- the game keeps a
   chunk's keys in a hash map, and the renamed key hashes to the other end
   -- and a section of one biome is its palette alone at either resolution.
   `CreateChunks` stamps with `EmptyChunkStamp`, the newest of
-  `EmptyChunkDataVersions` (4903, 5023, 5136, the fixtures' own) not newer
-  than `level.dat`'s: a world between two of them takes the older, and one
-  newer than 26.4 takes 26.4's, which the game upgrades on load; one older
-  than 26.2 is refused. `chunk_creation.json` runs it over all three
-  fixture worlds.
+  `EmptyChunkDataVersions` (4903, 5023, 5136, 5141, the fixtures' own) not
+  newer than `level.dat`'s: a world between two of them takes the older,
+  and one newer than 26.4.1 takes 26.4.1's, which the game upgrades on
+  load; one older than 26.2 is refused. 26.4.1 changed no chunk field, so
+  its chunk is 26.4's form. `chunk_creation.json` names the list
+  (`empty_chunk_data_versions`) and runs it over all four fixture worlds.
 - **All string comparison and sorting is ordinal.** `BlockState` sorts
   property keys to build its identity and its string form; C#'s
   culture-aware `string.CompareTo` will disagree with the corpus in some
@@ -501,7 +502,9 @@ before any edit, its `steps` walk the codec's list transitions, and its
 `palettes_after` and digests check the forms and the bytes the edits left
 behind; run `v26_4.json` the same way over the 26.4 fixture in
 `../v26_4/`, the same four chunks as 26.4 re-saved them, with the same
-script, and check besides that its `region` comes back byte for byte, that
+script, and check besides that its `region` comes back byte for byte, and its
+`region_26_4_1`, the same four chunks as 26.4.1 saved them in
+`../v26_4_1/`, as well, that
 each chunk's status is stored under the key its `biomes` entry's
 `status_key` names and reads finished, each section's biomes a block, and
 the `biome_reads`; then build its
@@ -531,8 +534,10 @@ the root compound holding the tag under `v` — keys in the order read, so the
 bytes, not just the tree — and the text written back, then write every one
 of its binary tags and compare the text. Its strings are JSON strings but
 for those holding a lone surrogate, which come as code points, since .NET's
-JSON reader refuses an unpaired surrogate escape. Run `chunk_creation.json`'s
-three scripts over copies of the three fixture worlds as their `assembly` says --
+JSON reader refuses an unpaired surrogate escape. Check that
+`chunk_creation.json`'s `empty_chunk_data_versions` are the port's
+`EmptyChunkDataVersions`, their ends its range, then run its four scripts
+over copies of the four fixture worlds as their `assembly` says --
 `create_chunks` with every outcome (built, left finished, left unfinished, a
 new region file, a dimension never visited, a world stamped newer and one
 older), a build over what it made -- and check each step's report, the blocks

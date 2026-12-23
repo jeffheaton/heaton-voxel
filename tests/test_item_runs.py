@@ -412,7 +412,7 @@ class ItemRunTests(MachineSceneCase):
                     (record.pin, record.placed, record.scenario_name, record.scenario,
                      record.game, record.copies),
                     (pins[record.rule], case.placed, "carry", case.local.digest(),
-                     "26.4", ONE_A_RUN))
+                     "26.4.1", ONE_A_RUN))
                 self.assertFalse(case.positional)
         table = sc.read_verdicts(ITEMWAYS)
         self.assertEqual(sorted(table), sorted(pins.values()))
@@ -429,7 +429,7 @@ class ItemRunTests(MachineSceneCase):
                          verdict.repeats, verdict.game, verdict.data_version),
                         (rule, "itemways", outcome, False, proven.ALL_CLASSES,
                          frozenset(), True, ("carry",), pm.LAUNCHES, pm.REPEATS,
-                         "26.4", 5136))
+                         "26.4.1", 5141))
 
     def test_the_run_passes_in_every_frame_every_copy_holding(self):
         """64 items in, 64 out: in each of the eight frames every copy of
@@ -615,7 +615,7 @@ class SorterRunTests(unittest.TestCase):
                     (record.pin, record.placed, record.scenario_name, record.scenario,
                      record.game, record.copies, case.positional),
                     (self.PINS[record.rule], case.placed, "sort", case.local.digest(),
-                     "26.4", POSITIONAL_COPIES, True))
+                     "26.4.1", POSITIONAL_COPIES, True))
         table = sc.read_verdicts(SORTERS)
         self.assertEqual(sorted(table), sorted(self.PINS.values()))
         for rule, pin in self.PINS.items():
@@ -630,7 +630,7 @@ class SorterRunTests(unittest.TestCase):
                          verdict.deterministic, verdict.scenarios, verdict.launches,
                          verdict.repeats, verdict.game, verdict.data_version),
                         (rule, "sorters", outcome, True, proven.ALL_CLASSES, pm.SEAMS,
-                         True, ("sort",), pm.LAUNCHES, pm.REPEATS, "26.4", 5136))
+                         True, ("sort",), pm.LAUNCHES, pm.REPEATS, "26.4.1", 5141))
 
     def test_each_sorter_passes_in_every_frame_every_copy_holding(self):
         """Each of the three sorters, in each of the eight frames: every one

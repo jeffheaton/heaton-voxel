@@ -65,7 +65,7 @@ MAGMA = "minecraft:magma_block"
 COLUMN = "minecraft:bubble_column"
 
 #: The run every refusal of a unit or a cell the table lacks names.
-CAPTURES_RUN = ("python tools/probe_machines.py --version 26.4 --family "
+CAPTURES_RUN = ("python tools/probe_machines.py --version 26.4.1 --family "
                 "captures")
 
 #: A captured unit of this test's own, no game's: a digest of words, so no
@@ -98,7 +98,7 @@ TABLE = {UNIT: ("ItemStream", (7, 1, 0), (1, 2, 3), {
     STONE_CELL: "minecraft:stone"})}
 
 
-def captured_table(table=None, game="26.4"):
+def captured_table(table=None, game="26.4.1"):
     """``captured.UNITS`` and ``captured.GAME`` patched to ``table`` (by
     default :data:`TABLE`) for a ``with`` block or a decorator: the one way
     a test hands a part a table."""
@@ -147,7 +147,7 @@ def digest_of(c: Circuit, directory: str) -> str:
     path = os.path.join(directory, "c.schem")
     digest = hashlib.sha256()
     for placed in [c] + [c.turned(frame) for frame in FRAMES]:
-        placed.to_schematic(5136).save(path)
+        placed.to_schematic(5141).save(path)
         with open(path, "rb") as handle:
             digest.update(gzip.decompress(handle.read()))
     return digest.hexdigest()
@@ -186,7 +186,7 @@ class KindTests(unittest.TestCase):
                  if isinstance(node, ast.Assign)
                  for target in node.targets]
         self.assertEqual(sorted(bound), ["GAME", "UNITS"])
-        self.assertTrue(captured.GAME is None or captured.GAME == "26.4")
+        self.assertTrue(captured.GAME is None or captured.GAME == "26.4.1")
         self.assertIsInstance(captured.UNITS, dict)
 
 
@@ -469,7 +469,7 @@ class CircuitTests(Words, unittest.TestCase):
 
     def test_through_a_schematic_and_back(self):
         c = water_circuit()
-        schematic = c.to_schematic(5136)
+        schematic = c.to_schematic(5141)
         said = schematic.metadata["HeatonVoxel"]["Streams"]
         self.assertEqual(
             [(tuple(entry["Pos"]), str(entry["Unit"]), tuple(entry["Cell"]))
@@ -483,7 +483,7 @@ class CircuitTests(Words, unittest.TestCase):
         for frame in FRAMES:
             with self.subTest(frame=frame):
                 placed = c.turned(frame)
-                read = Circuit.from_schematic(placed.to_schematic(5136))
+                read = Circuit.from_schematic(placed.to_schematic(5141))
                 origin = frame.origin
                 # Read in the schematic's own terms, where the frame laid
                 # it: the same streams and columns, each where it lies.
@@ -505,7 +505,7 @@ class CircuitTests(Words, unittest.TestCase):
         dry = Circuit([part for part in c.parts if part.kind != "stream"],
                       name="columns")
         self.assertNotIn("Streams",
-                         dry.to_schematic(5136).metadata["HeatonVoxel"])
+                         dry.to_schematic(5141).metadata["HeatonVoxel"])
         from circuits import SAMPLES
         from tests.test_circuit import SCHEMATIC_BYTES
         for name, sample in SAMPLES.items():
@@ -517,7 +517,7 @@ class CircuitTests(Words, unittest.TestCase):
         """Read by its cells alone a level names no capture, so flowing
         water is kept as found, as it always was -- the writer refuses it
         -- while a column is its part, by its class."""
-        read = Circuit.from_schematic(water_circuit().to_schematic(5136),
+        read = Circuit.from_schematic(water_circuit().to_schematic(5141),
                                       intent=False)
         self.assertFalse([part for part in read.parts
                           if part.kind == "stream"])
@@ -532,7 +532,7 @@ class CircuitTests(Words, unittest.TestCase):
                           Part.bubbles((5, 1, 0), drag=True)])
 
     def test_a_stream_its_intent_names_is_held_to_its_cells(self):
-        schematic = water_circuit().to_schematic(5136)
+        schematic = water_circuit().to_schematic(5141)
         streams = schematic.metadata["HeatonVoxel"]["Streams"]
         # A capture the table lacks.
         streams[0]["Unit"] = TagString(NO_UNIT)
@@ -574,7 +574,7 @@ class CircuitTests(Words, unittest.TestCase):
         # Refused as turned or edited, as a schematic with no stream is:
         # its metadata is held to its cells before its streams are read,
         # so a stale stream cell is never what it is refused for.
-        schematic = water_circuit().to_schematic(5136)
+        schematic = water_circuit().to_schematic(5141)
         for degrees in (90, 180, 270):
             self.refused_in(Refused, lambda: Circuit.from_schematic(
                 schematic.rotated(degrees)),
@@ -593,7 +593,7 @@ class ReadBackTests(MachineSceneCase):
 
     def lay(self, c: Circuit, frame: Frame):
         _, save = self.scene()
-        save.import_schem(c.turned(frame).to_schematic(5136), frame.origin,
+        save.import_schem(c.turned(frame).to_schematic(5141), frame.origin,
                           anchor="origin")
         return save
 

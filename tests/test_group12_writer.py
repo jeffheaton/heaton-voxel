@@ -185,7 +185,7 @@ class CheckTwoTests(StreamWriterCase):
              "minecraft:water[level=3] is a stream at cell (3, 0, 0) of "
              "captured unit abababababab, which the captured table no longer "
              "gives as a block state, and python tools/probe_machines.py "
-             "--version 26.4 --family captures settles it"),
+             "--version 26.4.1 --family captures settles it"),
             ({},
              "minecraft:water[level=1] is a stream of captured unit "
              "abababababab, which the captured table no longer holds"),

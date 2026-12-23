@@ -10,7 +10,7 @@ rule it makes and the arguments it hands on, its first line and its line
 after the result, written out literally -- and that each session, over
 ``tests/machine_scene.py``'s 5136 stone scene at the column (8, 8), reads
 the shipped verdict table as the writer does, nothing patched: ``proof:
-run, 26.4``.
+run, 26.4.1``.
 
 For each example (one class each, over :class:`_Group1Case`):
 
@@ -69,7 +69,7 @@ STONE = "minecraft:stone"
 BRICKS = "minecraft:stone_bricks"
 
 #: What the shipped table says of each session here, first in its proof.
-RUN = "run, 26.4"
+RUN = "run, 26.4.1"
 
 #: What the writer names for a clock astride the chunk border x=16.
 BORDER_16 = ("it crosses the chunk border x=16: the game's test server "

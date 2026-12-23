@@ -45,7 +45,7 @@ from tests.machine_scene import MachineSceneCase  # noqa: E402
 
 PAINTING = "minecraft:painting"
 LECTERN = "minecraft:lectern"
-NEWEST = 5136
+NEWEST = 5141
 STONE = "minecraft:stone"
 AT = (0, 0, 0)
 SIDES = ("north", "south", "east", "west")

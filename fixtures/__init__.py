@@ -58,6 +58,27 @@ Provenance -- ``v26_4/r.-1.0.mca`` and ``v26_4/level.dat``:
     Y=-5, below the world. ``level.dat`` is the 26.4 save's own,
     unmodified.
 
+Provenance -- ``v26_4_1/r.-1.0.mca`` and ``v26_4_1/level.dat``:
+    The same four chunks again, (-31, 0), (-30, 0), (-13, 19) and (-3, 19),
+    as Minecraft 26.4.1 (DataVersion 5141) saved them, cut on 2026-12-20
+    from a copy of JeffWorld taken while it was closed, with
+    ``make_fixture.py --keys 1,0 2,0 19,19 29,19``: each chunk's compressed
+    payload, timestamp and the slack in its last sector as the game wrote
+    them, packed from sector 2 in slot order as ``v26_4/r.-1.0.mca`` is.
+    26.4.1 changed no chunk field: every chunk keys its tags in 26.4's
+    order, ``status`` last, and keeps its biomes a block, each cell's the
+    26.4 chunk's. Its one new fixer, ClearLevelChunkHeightmapsFix, drops the
+    four heightmaps of a chunk it upgrades to 5141, and the game computes
+    them again on load, so the maps stored here are the game's own reckoning
+    from these blocks, and they agree with ``rebuild_heightmaps`` byte for
+    byte. Three chunks hold every block the 26.4 ones hold; (-13, 19), which
+    the owner went on playing in, differs in 137 cells, all within x -207
+    to -193, z 304 to 318, y 67 to 81: 126 of acacia stairs and slabs laid
+    over snow and air, six snow layers gone, three stone bricks made
+    glowstone and two grass blocks no longer snowy. That chunk no longer
+    stores the section of light alone at Y=-5. ``level.dat`` is the 26.4.1
+    save's own, unmodified.
+
 Provenance -- ``legacy/r.5.-1.mca``, ``legacy/level.dat`` and
 ``legacy/upgraded.nbt``:
     16 chunks lifted from the overworld region of the same name in OldWorld,
@@ -70,7 +91,10 @@ Provenance -- ``legacy/r.5.-1.mca``, ``legacy/level.dat`` and
     ``upgraded.nbt`` is the game's own upgrade of those 16 chunks, run by
     ``tools/probe_legacy_chunks.py`` -- the call the game makes when it
     loads an old chunk -- which ``tests/test_legacy.py`` holds the reader
-    to cell by cell.
+    to cell by cell. Run at 26.4.1, whose upgrade ends by dropping each
+    chunk's four heightmaps (ClearLevelChunkHeightmapsFix), so it stores no
+    surface, and a stored 1.17 map is held instead to the maps reckoned
+    from the upgrade's own blocks.
 
 Provenance -- ``legacy/1.15.2/r.0.-5.mca``, ``legacy/1.16.5-end/r.-1.-1.mca``
 and ``legacy/older.nbt``:
@@ -179,6 +203,10 @@ MODERN_LEVEL_DAT = os.path.join(_HERE, "modern", "level.dat")
 #: The 26.4 sample: the 26.3 sample's four chunks as 26.4 re-saved them.
 V26_4_REGION = os.path.join(_HERE, "v26_4", "r.-1.0.mca")
 V26_4_LEVEL_DAT = os.path.join(_HERE, "v26_4", "level.dat")
+
+#: The 26.4.1 sample: the same four chunks as 26.4.1 saved them.
+V26_4_1_REGION = os.path.join(_HERE, "v26_4_1", "r.-1.0.mca")
+V26_4_1_LEVEL_DAT = os.path.join(_HERE, "v26_4_1", "level.dat")
 
 #: The 1.17 sample, read-only, and the game's upgrade of it.
 LEGACY_REGION = os.path.join(_HERE, "legacy", "r.5.-1.mca")

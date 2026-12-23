@@ -25,7 +25,7 @@ any of them, which reruns its family in the game, fails here by name.
   the frame, one row up, with the frame's turn of each state, its port,
   net, volume and stroke moving with them; the eight are eight layouts and
   one layout digest; the identity of the layout text,
-  ``schematic_digest(c.to_schematic(5136)) == c.layout_digest()``
+  ``schematic_digest(c.to_schematic(5141)) == c.layout_digest()``
   unplaced and ``placed_digest()`` placed; the schematic route laying the
   layout the circuit's own turn places, each case positional; and the feed
   by the static signal model, which is the oracle here and says so: with
@@ -75,7 +75,7 @@ any of them, which reruns its family in the game, fails here by name.
 * ``ShippedTests`` hold what the game answered for the bridge, read from
   the shipped ``proven.py`` and its family's fixture,
   ``fixtures/machines/pistons.json``, which the game's run of 2026-11-29
-  wrote and its run in 26.4 wrote again, nothing patched: ``run, 26.4``
+  wrote and its run in 26.4 wrote again, nothing patched: ``run, 26.4.1``
   in every frame at interior sites of hash classes 0, 137 and 255, and
   ``static`` at a seamed residue it did not run at, naming the shifts;
   the twin failed in every frame and every copy, at the deck's cell after
@@ -162,7 +162,7 @@ from tests.test_blocks import SequenceAssertions  # noqa: E402
 ORIGIN = (-41, 70, 12)
 
 #: The DataVersion its schematics are written at: 26.4's.
-DATA_VERSION = 5136
+DATA_VERSION = 5141
 
 STONE = "minecraft:stone"
 SMOOTH = "minecraft:smooth_stone"
@@ -800,7 +800,7 @@ class FrameTests(SequenceAssertions):
                                  .layout_digest(), TWIN_DIGEST)
 
     def test_the_identity_of_the_layout_text_in_eight_frames(self):
-        """``schematic_digest(c.to_schematic(5136))`` is ``c.layout_digest()``
+        """``schematic_digest(c.to_schematic(5141))`` is ``c.layout_digest()``
         unplaced and ``placed_digest()`` placed, in every frame, for the
         bridge and its twin: the digest a verdict is looked up by is the
         digest of the structure the game is given."""
@@ -1648,7 +1648,7 @@ class ShippedTests(unittest.TestCase):
 
     def test_the_bridge_is_run_at_classes_0_137_and_255_in_every_frame(self):
         """At an interior site of hash class 0, 137 and 255, in each of the
-        eight frames, the bridge is ``run, 26.4``: its verdict at that
+        eight frames, the bridge is ``run, 26.4.1``: its verdict at that
         frame passed its one scenario, ``toggle``, at every class, and the
         lookup names the site's."""
         made = self.BRIDGE.circuit()
@@ -1660,7 +1660,7 @@ class ShippedTests(unittest.TestCase):
                      verdict.positional, verdict.rule, verdict.family,
                      verdict.game, verdict.data_version),
                     ("pass", None, proven.ALL_CLASSES, True,
-                     "retractable_bridge", "pistons", "26.4", DATA_VERSION))
+                     "retractable_bridge", "pistons", "26.4.1", DATA_VERSION))
                 self.assertEqual(verdict.placed, made.turned(
                     Frame((0, 0, 0), facing, mirrored=mirrored))
                     .placed_digest(), RERUN)
@@ -1676,10 +1676,10 @@ class ShippedTests(unittest.TestCase):
                         (found.level, found.game, found.facing, found.mirrored,
                          found.digest, found.site_class, found.classes,
                          found.scenarios, found.failed),
-                        ("run", "26.4", facing, mirrored, LAYOUT_DIGEST,
+                        ("run", "26.4.1", facing, mirrored, LAYOUT_DIGEST,
                          index, 256, ("toggle",), None), str(found))
                     self.assertTrue(str(found).startswith(
-                        f"run, 26.4: the game ran this exact layout "
+                        f"run, 26.4.1: the game ran this exact layout "
                         f"{turn_words(facing, mirrored)}, "), str(found))
 
     def test_a_seamed_site_it_did_not_run_at_is_static(self):

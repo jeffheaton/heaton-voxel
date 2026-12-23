@@ -100,7 +100,7 @@ POSITIONAL_COPIES = pm.LAUNCHES * pm.REPEATS * (256 + pm.SEAMS)
 ONE_A_RUN = pm.LAUNCHES * pm.REPEATS
 
 #: The game and DataVersion every record of the group ran at.
-GAME, DATA_VERSION = "26.4", 5136
+GAME, DATA_VERSION = "26.4.1", 5141
 
 #: The smelter's first ingot in its chest, ticks after the puts, at every
 #: count and in every frame: the furnace's 200-tick cook, the hops into

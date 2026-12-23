@@ -1,11 +1,12 @@
 """Every item, entity, block entity and data component the game has. GENERATED.
 
-Written by tools/generate_item_registry.py from Minecraft 26.4 (DataVersion
-5136), and from Minecraft 26.2 (DataVersion 4903) and Minecraft 26.3
-(DataVersion 5023) for what those games lack of it: 1685 items a stack can
-hold (1367 stack to 64, 69 to 16, 249 to 1), 163 entity types (4 never
-saved), 49 block entity types and 123 data components (3 never saved); 158
-blocks make no item or one of another name. Regenerate rather than edit.
+Written by tools/generate_item_registry.py from Minecraft 26.4.1
+(DataVersion 5141), and from Minecraft 26.2 (DataVersion 4903), Minecraft
+26.3 (DataVersion 5023) and Minecraft 26.4 (DataVersion 5136) for what those
+games lack of it: 1685 items a stack can hold (1367 stack to 64, 69 to 16,
+249 to 1), 163 entity types (4 never saved), 49 block entity types and 123
+data components (3 never saved); 158 blocks make no item or one of another
+name. Regenerate rather than edit.
 
 The game does not refuse an id it does not have out loud: given a
 container holding a stack of an item it lacks, it leaves the stack out and
@@ -26,17 +27,18 @@ from __future__ import annotations
 
 #: The game the tables were written from, by its version.json id:
 #: the line the generator's same-game check reads.
-GAME_VERSION = "26.4"
+GAME_VERSION = "26.4.1"
 #: Its DataVersion, version.json's world_version.
-DATA_VERSION = 5136
+DATA_VERSION = 5141
 #: Every DataVersion the registry was read at, ascending; the last is
 #: DATA_VERSION.
-VERSIONS = (4903, 5023, 5136)
+VERSIONS = (4903, 5023, 5136, 5141)
 #: The game read at each DataVersion, by its version.json id.
 _GAMES: dict[int, str] = {
     4903: '26.2',
     5023: '26.3',
     5136: '26.4',
+    5141: '26.4.1',
 }
 #: The four kinds of id: the item, entity type, block entity type and
 #: data component type registries.
@@ -2478,6 +2480,12 @@ _LACKS: dict[int, dict[str, frozenset[str]]] = {
             'minecraft:dispense_behavior',
         )),
     },
+    5136: {
+        'item': frozenset(),
+        'entity': frozenset(),
+        'block_entity': frozenset(),
+        'component': frozenset(),
+    },
 }
 #: For each kind, every id an older game read has and this game does not,
 #: with the newest such game's DataVersion.
@@ -2495,6 +2503,7 @@ _LAST_HELD: dict[str, dict[str, int]] = {
 _OLDER_STACKS: dict[int, dict[str, int]] = {
     4903: {},
     5023: {},
+    5136: {},
 }
 
 #: Each kind's ids, as ids() answers them.

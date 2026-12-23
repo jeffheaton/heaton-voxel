@@ -506,7 +506,7 @@ class BlockEntityTests(unittest.TestCase):
     """Each dispenser's block entity at every DataVersion the contents were
     read at, as the game would leave it."""
 
-    VERSIONS = (4903, 5023, 5136)
+    VERSIONS = (4903, 5023, 5136, 5141)
 
     def test_the_versions_are_those_contents_facts_read(self):
         self.assertEqual(tuple(contents_facts.PROBED_VERSIONS), self.VERSIONS)

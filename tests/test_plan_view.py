@@ -990,7 +990,7 @@ class OfTests(unittest.TestCase):
 #: was not read at: this library's own text.
 def _unprobed(version) -> str:
     return (f"a container in a chunk at DataVersion {version}: stored items "
-            f"are read only at 4903 (26.2), 5023 (26.3), 5136 (26.4)")
+            f"are read only at 4903 (26.2), 5023 (26.3), 5136 (26.4), 5141 (26.4.1)")
 
 
 #: The words for a stack stored in the form before item components: this
@@ -1415,15 +1415,15 @@ class StoredItemsTests(unittest.TestCase):
 
     def test_a_version_the_registry_was_not_read_at_is_not_read(self):
         """A chunk at a DataVersion outside ``item_registry.VERSIONS`` --
-        26.2's 4903, 26.3's 5023 and 26.4's 5136 -- is not read, its words
+        26.2's 4903, 26.3's 5023, 26.4's 5136 and 26.4.1's 5141 -- is not read, its words
         this library's own; at any of them, or for a plan alone, it is."""
         snbt = '{Items:[{Slot:0b,id:"minecraft:stone",count:3}]}'
-        self.assertEqual(item_registry.VERSIONS, (4903, 5023, 5136))
+        self.assertEqual(item_registry.VERSIONS, (4903, 5023, 5136, 5141))
         for version in (4671, 2730, 5100, 0):
             with self.subTest(version=version):
                 self.assertEqual(self.read(snbt, data_version=version),
                                  StoredItems(5, (), (), (_unprobed(version),)))
-        for version in (None, 4903, 5023, 5136):
+        for version in (None, 4903, 5023, 5136, 5141):
             with self.subTest(version=version):
                 self.assertEqual(self.read(snbt, data_version=version),
                                  StoredItems(5, (StoredStack(0, "minecraft:stone",

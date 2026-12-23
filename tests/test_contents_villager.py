@@ -38,7 +38,7 @@ from heaton_voxel.nbt import NBTError, TagCompound, TagIntArray
 from heaton_voxel.snbt import parse_snbt, to_snbt
 
 VILLAGER = "minecraft:villager"
-NEWEST = 5136
+NEWEST = 5141
 
 #: The game's own empty villager at 26.4, less what a villager's placement
 #: and every villager's intent write, as the development run read it off

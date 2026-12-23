@@ -1401,20 +1401,6 @@
    "groups": [
     {
      "classes": [
-      85
-     ],
-     "copies": 1,
-     "executions": [
-      [
-       1,
-       3
-      ]
-     ],
-     "seams": [],
-     "trace": "08ae2e351059c64944bb0d712149ba3dd6331607c529e7d8c23c3f6b5a389fe7"
-    },
-    {
-     "classes": [
       14
      ],
      "copies": 1,
@@ -1425,35 +1411,21 @@
       ]
      ],
      "seams": [],
-     "trace": "0e08df7b6864b2b8b7c0ac98da4c94bd5faec7e4f8871fb10e336acfa9d26992"
+     "trace": "01d755309114870df12873501852e34d871556ee9c6b5869bcf1855003f0b29a"
     },
     {
      "classes": [
-      11
+      85
      ],
      "copies": 1,
      "executions": [
       [
        1,
-       1
+       3
       ]
      ],
      "seams": [],
-     "trace": "1838417a3f345688a3890073402d2288b5e033159865640fbe52754ca24d96f0"
-    },
-    {
-     "classes": [
-      88
-     ],
-     "copies": 1,
-     "executions": [
-      [
-       2,
-       5
-      ]
-     ],
-     "seams": [],
-     "trace": "1914a848fd5b3466a6f3fb0627d97666794fbf48d50c49517326ed5a1c549952"
+     "trace": "065430c3acaf2bc62d96fe4d8b097d82a48607556fa9d6ec616744c37140ea67"
     },
     {
      "classes": [
@@ -1467,49 +1439,7 @@
       ]
      ],
      "seams": [],
-     "trace": "1964fb1c7609c4cddfc7baac5f5f35f664013dfb04e6e90ca890f889663a9eb1"
-    },
-    {
-     "classes": [
-      159
-     ],
-     "copies": 1,
-     "executions": [
-      [
-       1,
-       5
-      ]
-     ],
-     "seams": [],
-     "trace": "422e0af9e0fccfd53f2c239d093757e35cca0d56b9c7c78631fdee037afed7f9"
-    },
-    {
-     "classes": [
-      196
-     ],
-     "copies": 1,
-     "executions": [
-      [
-       2,
-       1
-      ]
-     ],
-     "seams": [],
-     "trace": "59d62f9abaf4ab1d90f664a0a54c93645095dbd3a26c829ace46a37089d10969"
-    },
-    {
-     "classes": [
-      51
-     ],
-     "copies": 1,
-     "executions": [
-      [
-       2,
-       4
-      ]
-     ],
-     "seams": [],
-     "trace": "b07dbbcf29451114a1d01fca8a13555de455eb53bf7c930e83d9e737e2491717"
+     "trace": "378627483d9adca44bda3419697ea823369f2d63a4376b44a37dc208b2cdf81c"
     },
     {
      "classes": [
@@ -1523,7 +1453,63 @@
       ]
      ],
      "seams": [],
-     "trace": "b7ac43545bcb72149c85f7b3855cb9d4f3bf3787d8f01ae327fb998a0488587e"
+     "trace": "39fb932494b21997d04ce5bd852fcbd3e8c0d11cefd749c236898d0950cd5852"
+    },
+    {
+     "classes": [
+      11
+     ],
+     "copies": 1,
+     "executions": [
+      [
+       1,
+       1
+      ]
+     ],
+     "seams": [],
+     "trace": "50084475038fbe9235ce15430b8400e71daf4fdbe3426d201fda8f58a5ff06bd"
+    },
+    {
+     "classes": [
+      196
+     ],
+     "copies": 1,
+     "executions": [
+      [
+       2,
+       1
+      ]
+     ],
+     "seams": [],
+     "trace": "60f50f22dec44c7ad363375abad969c1907971c4a4a078871440b16fc64b80a4"
+    },
+    {
+     "classes": [
+      88
+     ],
+     "copies": 1,
+     "executions": [
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "96a32777e752620ce2019050c1ff0a7b064e01d255373870f3abc734813344c7"
+    },
+    {
+     "classes": [
+      51
+     ],
+     "copies": 1,
+     "executions": [
+      [
+       2,
+       4
+      ]
+     ],
+     "seams": [],
+     "trace": "ab08b7f93ddf213b235aaf035dca9a0f291454b3b7502357d048b3ecf5b54249"
     },
     {
      "classes": [
@@ -1537,7 +1523,21 @@
       ]
      ],
      "seams": [],
-     "trace": "cc19e811795c5482408c4a2b117edd9cd32ad35e21d6b6fb6e27b731601d362d"
+     "trace": "cda6db211e0cc6eabe004203ec84b9937978283325261ef5f7e6a42334f12e81"
+    },
+    {
+     "classes": [
+      159
+     ],
+     "copies": 1,
+     "executions": [
+      [
+       1,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "fa18fc048f7658f2e781120e4a63dcd55ecb17b821396a9c97131f0c8cbcba4f"
     }
    ],
    "held": 0,
@@ -3621,13 +3621,14 @@
     "swept": {
      "alive": 0,
      "fresh": {
-      "minecraft:bat": 54,
-      "minecraft:creeper": 16,
-      "minecraft:enderman": 2,
-      "minecraft:husk": 2,
-      "minecraft:skeleton": 10,
-      "minecraft:spider": 9,
-      "minecraft:zombie": 1
+      "minecraft:bat": 25,
+      "minecraft:creeper": 18,
+      "minecraft:enderman": 3,
+      "minecraft:husk": 5,
+      "minecraft:parched": 6,
+      "minecraft:skeleton": 8,
+      "minecraft:spider": 10,
+      "minecraft:zombie": 4
      },
      "keyed": {}
     },
@@ -3672,8 +3673,8 @@
    ],
    "spread": {
     "spawned": [
-     43,
-     1580
+     12,
+     938
     ]
    },
    "trace": null,
@@ -4163,8 +4164,8 @@
    ],
    "spread": {
     "lit": [
-     35,
-     48
+     40,
+     50
     ]
    },
    "trace": null,
@@ -5169,8 +5170,8 @@
    ],
    "spread": {
     "ripe": [
-     5,
-     82
+     9,
+     48
     ]
    },
    "trace": null,
@@ -9236,7 +9237,7 @@
      "alive": 0,
      "fresh": {
       "minecraft:experience_orb": 30,
-      "minecraft:item": 6
+      "minecraft:item": 4
      },
      "keyed": {
       "minecraft:zombie": 10
@@ -9304,7 +9305,7 @@
     "swept": {
      "alive": 0,
      "fresh": {
-      "minecraft:item": 5
+      "minecraft:item": 8
      },
      "keyed": {}
     },
@@ -9503,7 +9504,7 @@
     "swept": {
      "alive": 0,
      "fresh": {
-      "minecraft:zombie": 22
+      "minecraft:zombie": 26
      },
      "keyed": {}
     },
@@ -10094,7 +10095,7 @@
      "alive": 0,
      "fresh": {
       "minecraft:pillager": 46,
-      "minecraft:vindicator": 5
+      "minecraft:vindicator": 6
      },
      "keyed": {
       "minecraft:villager": 30
@@ -10143,8 +10144,8 @@
    ],
    "spread": {
     "homes": [
-     13,
-     89
+     9,
+     109
     ],
     "raiders": [
      300,
@@ -10258,14 +10259,14 @@
    "groups": [
     {
      "classes": [
-      11,
+      48,
       233
      ],
      "copies": 2,
      "executions": [
       [
        1,
-       1
+       2
       ],
       [
        2,
@@ -10334,14 +10335,14 @@
     },
     {
      "classes": [
-      48,
+      11,
       196
      ],
      "copies": 2,
      "executions": [
       [
        1,
-       2
+       1
       ],
       [
        2,
@@ -10445,8 +10446,8 @@
    ],
    "spread": {
     "attached": [
-     6,
-     62
+     5,
+     80
     ],
     "grown": [
      31,
@@ -11426,10 +11427,10 @@
     "swept": {
      "alive": 0,
      "fresh": {
-      "minecraft:blaze": 17,
-      "minecraft:magma_cube": 5,
+      "minecraft:blaze": 21,
+      "minecraft:magma_cube": 12,
       "minecraft:skeleton": 5,
-      "minecraft:wither_skeleton": 23,
+      "minecraft:wither_skeleton": 24,
       "minecraft:zombified_piglin": 15
      },
      "keyed": {}
@@ -11477,8 +11478,8 @@
    ],
    "spread": {
     "wither_skeleton": [
-     1,
-     125
+     22,
+     131
     ]
    },
    "trace": null,
@@ -13218,7 +13219,7 @@
    "wake_changes": 0
   }
  ],
- "data_version": 5136,
+ "data_version": 5141,
  "disabled": [
   "minecart_improvements",
   "redstone_experiments"
@@ -13229,7 +13230,7 @@
   "vanilla"
  ],
  "format": 1,
- "game": "26.4",
+ "game": "26.4.1",
  "hash_samples": [
   [
    36,
@@ -15678,6 +15679,62 @@
    "samples": {},
    "snapshots": {}
   },
+  "01d755309114870df12873501852e34d871556ee9c6b5869bcf1855003f0b29a": {
+   "events": [
+    [
+     0,
+     "time",
+     {
+      "set": 12000
+     }
+    ],
+    [
+     0,
+     "wait_until",
+     {
+      "asks": "clock",
+      "clock": 12000,
+      "expires": 0,
+      "game_time": 30876064,
+      "label": "at_start",
+      "satisfied": null,
+      "since": 0,
+      "timeout": 0,
+      "window_from": "step"
+     }
+    ],
+    [
+     0,
+     "wait_until",
+     {
+      "asks": "clock",
+      "clock": 12000,
+      "expires": 6200,
+      "game_time": 30882264,
+      "label": "dusk",
+      "satisfied": null,
+      "since": 0,
+      "timeout": 6200,
+      "window_from": "step"
+     }
+    ],
+    [
+     6200,
+     "record",
+     {
+      "at": [
+       2,
+       1,
+       1
+      ],
+      "label": "lit",
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
   "020802bc3219537aa7490e6677c513cb610e5da53461b290c310ddcc7fe1ad74": {
    "events": [
     [
@@ -16174,6 +16231,62 @@
      "tick": 0
     }
    }
+  },
+  "065430c3acaf2bc62d96fe4d8b097d82a48607556fa9d6ec616744c37140ea67": {
+   "events": [
+    [
+     0,
+     "time",
+     {
+      "set": 12000
+     }
+    ],
+    [
+     0,
+     "wait_until",
+     {
+      "asks": "clock",
+      "clock": 12000,
+      "expires": 0,
+      "game_time": 30955967,
+      "label": "at_start",
+      "satisfied": null,
+      "since": 0,
+      "timeout": 0,
+      "window_from": "step"
+     }
+    ],
+    [
+     0,
+     "wait_until",
+     {
+      "asks": "clock",
+      "clock": 12000,
+      "expires": 6200,
+      "game_time": 30962167,
+      "label": "dusk",
+      "satisfied": null,
+      "since": 0,
+      "timeout": 6200,
+      "window_from": "step"
+     }
+    ],
+    [
+     6200,
+     "record",
+     {
+      "at": [
+       2,
+       1,
+       1
+      ],
+      "label": "lit",
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
   },
   "06cdaced68e778cac00c7893eab8b494f5d612774a25f194504eb779e427a9cb": {
    "events": [
@@ -17711,118 +17824,6 @@
     }
    }
   },
-  "08ae2e351059c64944bb0d712149ba3dd6331607c529e7d8c23c3f6b5a389fe7": {
-   "events": [
-    [
-     0,
-     "time",
-     {
-      "set": 12000
-     }
-    ],
-    [
-     0,
-     "wait_until",
-     {
-      "asks": "clock",
-      "clock": 12000,
-      "expires": 0,
-      "game_time": 16795949,
-      "label": "at_start",
-      "satisfied": null,
-      "since": 0,
-      "timeout": 0,
-      "window_from": "step"
-     }
-    ],
-    [
-     0,
-     "wait_until",
-     {
-      "asks": "clock",
-      "clock": 12000,
-      "expires": 6200,
-      "game_time": 16802149,
-      "label": "dusk",
-      "satisfied": null,
-      "since": 0,
-      "timeout": 6200,
-      "window_from": "step"
-     }
-    ],
-    [
-     6200,
-     "record",
-     {
-      "at": [
-       2,
-       1,
-       1
-      ],
-      "label": "lit",
-      "state": "minecraft:redstone_lamp[lit=false]"
-     }
-    ]
-   ],
-   "samples": {},
-   "snapshots": {}
-  },
-  "0e08df7b6864b2b8b7c0ac98da4c94bd5faec7e4f8871fb10e336acfa9d26992": {
-   "events": [
-    [
-     0,
-     "time",
-     {
-      "set": 12000
-     }
-    ],
-    [
-     0,
-     "wait_until",
-     {
-      "asks": "clock",
-      "clock": 12000,
-      "expires": 0,
-      "game_time": 14569058,
-      "label": "at_start",
-      "satisfied": null,
-      "since": 0,
-      "timeout": 0,
-      "window_from": "step"
-     }
-    ],
-    [
-     0,
-     "wait_until",
-     {
-      "asks": "clock",
-      "clock": 12000,
-      "expires": 6200,
-      "game_time": 14575258,
-      "label": "dusk",
-      "satisfied": null,
-      "since": 0,
-      "timeout": 6200,
-      "window_from": "step"
-     }
-    ],
-    [
-     6200,
-     "record",
-     {
-      "at": [
-       2,
-       1,
-       1
-      ],
-      "label": "lit",
-      "state": "minecraft:redstone_lamp[lit=false]"
-     }
-    ]
-   ],
-   "samples": {},
-   "snapshots": {}
-  },
   "0eedcfaee1b1a6479c79eb8e485bff2da42f7e611187afbb43d210cfe329eb83": {
    "events": [
     [
@@ -18549,174 +18550,6 @@
       "since": 0,
       "timeout": 300,
       "window_from": "step"
-     }
-    ]
-   ],
-   "samples": {},
-   "snapshots": {}
-  },
-  "1838417a3f345688a3890073402d2288b5e033159865640fbe52754ca24d96f0": {
-   "events": [
-    [
-     0,
-     "time",
-     {
-      "set": 12000
-     }
-    ],
-    [
-     0,
-     "wait_until",
-     {
-      "asks": "clock",
-      "clock": 12000,
-      "expires": 0,
-      "game_time": 16783549,
-      "label": "at_start",
-      "satisfied": null,
-      "since": 0,
-      "timeout": 0,
-      "window_from": "step"
-     }
-    ],
-    [
-     0,
-     "wait_until",
-     {
-      "asks": "clock",
-      "clock": 12000,
-      "expires": 6200,
-      "game_time": 16789749,
-      "label": "dusk",
-      "satisfied": null,
-      "since": 0,
-      "timeout": 6200,
-      "window_from": "step"
-     }
-    ],
-    [
-     6200,
-     "record",
-     {
-      "at": [
-       2,
-       1,
-       1
-      ],
-      "label": "lit",
-      "state": "minecraft:redstone_lamp[lit=false]"
-     }
-    ]
-   ],
-   "samples": {},
-   "snapshots": {}
-  },
-  "1914a848fd5b3466a6f3fb0627d97666794fbf48d50c49517326ed5a1c549952": {
-   "events": [
-    [
-     0,
-     "time",
-     {
-      "set": 12000
-     }
-    ],
-    [
-     0,
-     "wait_until",
-     {
-      "asks": "clock",
-      "clock": 12000,
-      "expires": 0,
-      "game_time": 14581458,
-      "label": "at_start",
-      "satisfied": null,
-      "since": 0,
-      "timeout": 0,
-      "window_from": "step"
-     }
-    ],
-    [
-     0,
-     "wait_until",
-     {
-      "asks": "clock",
-      "clock": 12000,
-      "expires": 6200,
-      "game_time": 14587658,
-      "label": "dusk",
-      "satisfied": null,
-      "since": 0,
-      "timeout": 6200,
-      "window_from": "step"
-     }
-    ],
-    [
-     6200,
-     "record",
-     {
-      "at": [
-       2,
-       1,
-       1
-      ],
-      "label": "lit",
-      "state": "minecraft:redstone_lamp[lit=false]"
-     }
-    ]
-   ],
-   "samples": {},
-   "snapshots": {}
-  },
-  "1964fb1c7609c4cddfc7baac5f5f35f664013dfb04e6e90ca890f889663a9eb1": {
-   "events": [
-    [
-     0,
-     "time",
-     {
-      "set": 12000
-     }
-    ],
-    [
-     0,
-     "wait_until",
-     {
-      "asks": "clock",
-      "clock": 12000,
-      "expires": 0,
-      "game_time": 16802149,
-      "label": "at_start",
-      "satisfied": null,
-      "since": 0,
-      "timeout": 0,
-      "window_from": "step"
-     }
-    ],
-    [
-     0,
-     "wait_until",
-     {
-      "asks": "clock",
-      "clock": 12000,
-      "expires": 6200,
-      "game_time": 16808349,
-      "label": "dusk",
-      "satisfied": null,
-      "since": 0,
-      "timeout": 6200,
-      "window_from": "step"
-     }
-    ],
-    [
-     6200,
-     "record",
-     {
-      "at": [
-       2,
-       1,
-       1
-      ],
-      "label": "lit",
-      "state": "minecraft:redstone_lamp[lit=false]"
      }
     ]
    ],
@@ -20815,6 +20648,118 @@
    "samples": {},
    "snapshots": {}
   },
+  "378627483d9adca44bda3419697ea823369f2d63a4376b44a37dc208b2cdf81c": {
+   "events": [
+    [
+     0,
+     "time",
+     {
+      "set": 12000
+     }
+    ],
+    [
+     0,
+     "wait_until",
+     {
+      "asks": "clock",
+      "clock": 12000,
+      "expires": 0,
+      "game_time": 30962168,
+      "label": "at_start",
+      "satisfied": null,
+      "since": 0,
+      "timeout": 0,
+      "window_from": "step"
+     }
+    ],
+    [
+     0,
+     "wait_until",
+     {
+      "asks": "clock",
+      "clock": 12000,
+      "expires": 6200,
+      "game_time": 30968368,
+      "label": "dusk",
+      "satisfied": null,
+      "since": 0,
+      "timeout": 6200,
+      "window_from": "step"
+     }
+    ],
+    [
+     6200,
+     "record",
+     {
+      "at": [
+       2,
+       1,
+       1
+      ],
+      "label": "lit",
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "39fb932494b21997d04ce5bd852fcbd3e8c0d11cefd749c236898d0950cd5852": {
+   "events": [
+    [
+     0,
+     "time",
+     {
+      "set": 12000
+     }
+    ],
+    [
+     0,
+     "wait_until",
+     {
+      "asks": "clock",
+      "clock": 12000,
+      "expires": 0,
+      "game_time": 30869864,
+      "label": "at_start",
+      "satisfied": null,
+      "since": 0,
+      "timeout": 0,
+      "window_from": "step"
+     }
+    ],
+    [
+     0,
+     "wait_until",
+     {
+      "asks": "clock",
+      "clock": 12000,
+      "expires": 6200,
+      "game_time": 30876064,
+      "label": "dusk",
+      "satisfied": null,
+      "since": 0,
+      "timeout": 6200,
+      "window_from": "step"
+     }
+    ],
+    [
+     6200,
+     "record",
+     {
+      "at": [
+       2,
+       1,
+       1
+      ],
+      "label": "lit",
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
   "3ee1438d7bd4d9c47731ad8cf3c2138ec3367e2ccebaa4982db3741344a4d0d8": {
    "events": [
     [
@@ -20928,62 +20873,6 @@
       ],
       "label": "dry",
       "state": "minecraft:air"
-     }
-    ]
-   ],
-   "samples": {},
-   "snapshots": {}
-  },
-  "422e0af9e0fccfd53f2c239d093757e35cca0d56b9c7c78631fdee037afed7f9": {
-   "events": [
-    [
-     0,
-     "time",
-     {
-      "set": 12000
-     }
-    ],
-    [
-     0,
-     "wait_until",
-     {
-      "asks": "clock",
-      "clock": 12000,
-      "expires": 0,
-      "game_time": 16808349,
-      "label": "at_start",
-      "satisfied": null,
-      "since": 0,
-      "timeout": 0,
-      "window_from": "step"
-     }
-    ],
-    [
-     0,
-     "wait_until",
-     {
-      "asks": "clock",
-      "clock": 12000,
-      "expires": 6200,
-      "game_time": 16814549,
-      "label": "dusk",
-      "satisfied": null,
-      "since": 0,
-      "timeout": 6200,
-      "window_from": "step"
-     }
-    ],
-    [
-     6200,
-     "record",
-     {
-      "at": [
-       2,
-       1,
-       1
-      ],
-      "label": "lit",
-      "state": "minecraft:redstone_lamp[lit=false]"
      }
     ]
    ],
@@ -21717,6 +21606,62 @@
       "label": "dark",
       "satisfied": 28,
       "since": 28,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "50084475038fbe9235ce15430b8400e71daf4fdbe3426d201fda8f58a5ff06bd": {
+   "events": [
+    [
+     0,
+     "time",
+     {
+      "set": 12000
+     }
+    ],
+    [
+     0,
+     "wait_until",
+     {
+      "asks": "clock",
+      "clock": 12000,
+      "expires": 0,
+      "game_time": 30943567,
+      "label": "at_start",
+      "satisfied": null,
+      "since": 0,
+      "timeout": 0,
+      "window_from": "step"
+     }
+    ],
+    [
+     0,
+     "wait_until",
+     {
+      "asks": "clock",
+      "clock": 12000,
+      "expires": 6200,
+      "game_time": 30949767,
+      "label": "dusk",
+      "satisfied": null,
+      "since": 0,
+      "timeout": 6200,
+      "window_from": "step"
+     }
+    ],
+    [
+     6200,
+     "record",
+     {
+      "at": [
+       2,
+       1,
+       1
+      ],
+      "label": "lit",
       "state": "minecraft:redstone_lamp[lit=false]"
      }
     ]
@@ -22908,62 +22853,6 @@
     }
    }
   },
-  "59d62f9abaf4ab1d90f664a0a54c93645095dbd3a26c829ace46a37089d10969": {
-   "events": [
-    [
-     0,
-     "time",
-     {
-      "set": 12000
-     }
-    ],
-    [
-     0,
-     "wait_until",
-     {
-      "asks": "clock",
-      "clock": 12000,
-      "expires": 0,
-      "game_time": 14546164,
-      "label": "at_start",
-      "satisfied": null,
-      "since": 0,
-      "timeout": 0,
-      "window_from": "step"
-     }
-    ],
-    [
-     0,
-     "wait_until",
-     {
-      "asks": "clock",
-      "clock": 12000,
-      "expires": 6200,
-      "game_time": 14552364,
-      "label": "dusk",
-      "satisfied": null,
-      "since": 0,
-      "timeout": 6200,
-      "window_from": "step"
-     }
-    ],
-    [
-     6200,
-     "record",
-     {
-      "at": [
-       2,
-       1,
-       1
-      ],
-      "label": "lit",
-      "state": "minecraft:redstone_lamp[lit=false]"
-     }
-    ]
-   ],
-   "samples": {},
-   "snapshots": {}
-  },
   "5ab2354af8bc8419c674462adc3807a1b5e273a054b0e10a38c974e7a59ae64c": {
    "events": [
     [
@@ -23025,6 +22914,62 @@
       ],
       "label": "_present_4",
       "name": "_present_4"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "60f50f22dec44c7ad363375abad969c1907971c4a4a078871440b16fc64b80a4": {
+   "events": [
+    [
+     0,
+     "time",
+     {
+      "set": 12000
+     }
+    ],
+    [
+     0,
+     "wait_until",
+     {
+      "asks": "clock",
+      "clock": 12000,
+      "expires": 0,
+      "game_time": 30863664,
+      "label": "at_start",
+      "satisfied": null,
+      "since": 0,
+      "timeout": 0,
+      "window_from": "step"
+     }
+    ],
+    [
+     0,
+     "wait_until",
+     {
+      "asks": "clock",
+      "clock": 12000,
+      "expires": 6200,
+      "game_time": 30869864,
+      "label": "dusk",
+      "satisfied": null,
+      "since": 0,
+      "timeout": 6200,
+      "window_from": "step"
+     }
+    ],
+    [
+     6200,
+     "record",
+     {
+      "at": [
+       2,
+       1,
+       1
+      ],
+      "label": "lit",
+      "state": "minecraft:redstone_lamp[lit=false]"
      }
     ]
    ],
@@ -27188,6 +27133,62 @@
     }
    }
   },
+  "96a32777e752620ce2019050c1ff0a7b064e01d255373870f3abc734813344c7": {
+   "events": [
+    [
+     0,
+     "time",
+     {
+      "set": 12000
+     }
+    ],
+    [
+     0,
+     "wait_until",
+     {
+      "asks": "clock",
+      "clock": 12000,
+      "expires": 0,
+      "game_time": 30888464,
+      "label": "at_start",
+      "satisfied": null,
+      "since": 0,
+      "timeout": 0,
+      "window_from": "step"
+     }
+    ],
+    [
+     0,
+     "wait_until",
+     {
+      "asks": "clock",
+      "clock": 12000,
+      "expires": 6200,
+      "game_time": 30894664,
+      "label": "dusk",
+      "satisfied": null,
+      "since": 0,
+      "timeout": 6200,
+      "window_from": "step"
+     }
+    ],
+    [
+     6200,
+     "record",
+     {
+      "at": [
+       2,
+       1,
+       1
+      ],
+      "label": "lit",
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
   "96bfaee834dac5713c488711a64acc89b7161e3c44f2d5809942b0492463357d": {
    "events": [
     [
@@ -28340,7 +28341,7 @@
     }
    }
   },
-  "b07dbbcf29451114a1d01fca8a13555de455eb53bf7c930e83d9e737e2491717": {
+  "ab08b7f93ddf213b235aaf035dca9a0f291454b3b7502357d048b3ecf5b54249": {
    "events": [
     [
      0,
@@ -28356,7 +28357,7 @@
       "asks": "clock",
       "clock": 12000,
       "expires": 0,
-      "game_time": 14575258,
+      "game_time": 30882264,
       "label": "at_start",
       "satisfied": null,
       "since": 0,
@@ -28371,7 +28372,7 @@
       "asks": "clock",
       "clock": 12000,
       "expires": 6200,
-      "game_time": 14581458,
+      "game_time": 30888464,
       "label": "dusk",
       "satisfied": null,
       "since": 0,
@@ -28791,62 +28792,6 @@
      "tick": 0
     }
    }
-  },
-  "b7ac43545bcb72149c85f7b3855cb9d4f3bf3787d8f01ae327fb998a0488587e": {
-   "events": [
-    [
-     0,
-     "time",
-     {
-      "set": 12000
-     }
-    ],
-    [
-     0,
-     "wait_until",
-     {
-      "asks": "clock",
-      "clock": 12000,
-      "expires": 0,
-      "game_time": 14562858,
-      "label": "at_start",
-      "satisfied": null,
-      "since": 0,
-      "timeout": 0,
-      "window_from": "step"
-     }
-    ],
-    [
-     0,
-     "wait_until",
-     {
-      "asks": "clock",
-      "clock": 12000,
-      "expires": 6200,
-      "game_time": 14569058,
-      "label": "dusk",
-      "satisfied": null,
-      "since": 0,
-      "timeout": 6200,
-      "window_from": "step"
-     }
-    ],
-    [
-     6200,
-     "record",
-     {
-      "at": [
-       2,
-       1,
-       1
-      ],
-      "label": "lit",
-      "state": "minecraft:redstone_lamp[lit=false]"
-     }
-    ]
-   ],
-   "samples": {},
-   "snapshots": {}
   },
   "bd07a3ac771eba25d7775f180aa002f52f77dc4f3e5c7dae67ac3c00a899140a": {
    "events": [
@@ -30070,7 +30015,7 @@
    "samples": {},
    "snapshots": {}
   },
-  "cc19e811795c5482408c4a2b117edd9cd32ad35e21d6b6fb6e27b731601d362d": {
+  "cda6db211e0cc6eabe004203ec84b9937978283325261ef5f7e6a42334f12e81": {
    "events": [
     [
      0,
@@ -30086,7 +30031,7 @@
       "asks": "clock",
       "clock": 12000,
       "expires": 0,
-      "game_time": 16789749,
+      "game_time": 30949767,
       "label": "at_start",
       "satisfied": null,
       "since": 0,
@@ -30101,7 +30046,7 @@
       "asks": "clock",
       "clock": 12000,
       "expires": 6200,
-      "game_time": 16795949,
+      "game_time": 30955967,
       "label": "dusk",
       "satisfied": null,
       "since": 0,
@@ -33384,6 +33329,62 @@
       "satisfied": 2,
       "since": 0,
       "state": "minecraft:observer[facing=north,powered=true]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "fa18fc048f7658f2e781120e4a63dcd55ecb17b821396a9c97131f0c8cbcba4f": {
+   "events": [
+    [
+     0,
+     "time",
+     {
+      "set": 12000
+     }
+    ],
+    [
+     0,
+     "wait_until",
+     {
+      "asks": "clock",
+      "clock": 12000,
+      "expires": 0,
+      "game_time": 30968368,
+      "label": "at_start",
+      "satisfied": null,
+      "since": 0,
+      "timeout": 0,
+      "window_from": "step"
+     }
+    ],
+    [
+     0,
+     "wait_until",
+     {
+      "asks": "clock",
+      "clock": 12000,
+      "expires": 6200,
+      "game_time": 30974568,
+      "label": "dusk",
+      "satisfied": null,
+      "since": 0,
+      "timeout": 6200,
+      "window_from": "step"
+     }
+    ],
+    [
+     6200,
+     "record",
+     {
+      "at": [
+       2,
+       1,
+       1
+      ],
+      "label": "lit",
+      "state": "minecraft:redstone_lamp[lit=false]"
      }
     ]
    ],

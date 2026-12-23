@@ -19,7 +19,7 @@ The station (:class:`CartStationExampleTests`):
   floor course's corner by the home end, its line after the result made by
   ``use`` of the writer's result, its default count 3, casing stone and
   name ``cart-station``; it offers no ``--proof``;
-* a dry run of three units is ``run, 26.4`` and leaves the world's files
+* a dry run of three units is ``run, 26.4.1`` and leaves the world's files
   byte for byte; its line names the stops, the buttons and their stands by
   world cells, the ``--y`` a second session names, the chunk border x=16
   the track crosses in the writer's words, and the rule's ``use()``;
@@ -40,8 +40,8 @@ The hall (:class:`TradingHallExampleTests`):
   the twelve on stone with plains villagers, name ``trading-hall``; a
   hall the game has run, or a librarian row, passes no ``proof``, and any
   other hall, casing or type ``proof='static'``;
-* the twelve are ``run, 26.4``, a librarian row of five ``tiled, 26.4``,
-  and a hall of two fletchers ``static, 26.4``, its first line saying so;
+* the twelve are ``run, 26.4.1``, a librarian row of five ``tiled, 26.4.1``,
+  and a hall of two fletchers ``static, 26.4.1``, its first line saying so;
 * a hall of two farmers -- or any hall not the game's that holds a
   farmer, a leatherworker or a librarian, ``TradingHall.run_only`` -- is
   refused by the example before anything is laid, exit 2, nothing said
@@ -95,9 +95,9 @@ ANDESITE = "minecraft:andesite"
 GLASS = "minecraft:glass"
 
 #: What the shipped table says of a session, first in its proof.
-RUN = "run, 26.4"
-TILED = "tiled, 26.4"
-STATIC = "static, 26.4"
+RUN = "run, 26.4.1"
+TILED = "tiled, 26.4.1"
+STATIC = "static, 26.4.1"
 
 #: What a dry run says last.
 DRY = "dry run: nothing was saved"
@@ -378,7 +378,7 @@ class CartStationExampleTests(_SessionCase, MachineSceneCase):
 
     def test_six_units_are_tiled_and_laid_again_write_nothing(self):
         """``--count 6``, a count of the tiling the game did not run, in
-        the scene widened east, is written at ``tiled, 26.4``, saved,
+        the scene widened east, is written at ``tiled, 26.4.1``, saved,
         accepted and read back at rest, its cart at home. A second session
         with ``--y`` the floor it stood on writes nothing and leaves the
         cart at home, every region and entity file byte for byte; one with
@@ -425,7 +425,7 @@ class CartStationExampleTests(_SessionCase, MachineSceneCase):
                                                      "third")))
 
     def test_laid_again_it_leaves_the_cart_resting_at_its_other_stop(self):
-        """One unit, ``run, 26.4``, written; its cart then moved to the away
+        """One unit, ``run, 26.4.1``, written; its cart then moved to the away
         stop as a trip leaves it -- against its end block, at rest, in the
         same chunk's storage as at home -- a second session with ``--y``
         writes nothing, finds the cart at its other stop and leaves it as it
@@ -502,7 +502,7 @@ class CartStationExampleTests(_SessionCase, MachineSceneCase):
             STONE, ANDESITE)])
         self.assertTrue(err.startswith(
             "error: machine 'cart-station' has not been run in the game as "
-            "it would stand here -- static, 26.4: "), err)
+            "it would stand here -- static, 26.4.1: "), err)
         self.assertTrue(err.endswith("Nothing was written\n"), err)
         self.assertLeftAsFound(directory, before)
 
@@ -691,7 +691,7 @@ class TradingHallExampleTests(_SessionCase, MachineSceneCase):
         """A hall of two fletchers is none the game ran and holds no
         workstation the static checks refuse: the example passes
         ``proof='static'`` itself, its first line saying so, and the writer
-        writes it at ``static, 26.4``."""
+        writes it at ``static, 26.4.1``."""
         directory, _ = self.scene()
         before = regions(directory)
         code, said, err = self.at(directory, "--professions", "fletcher",
@@ -709,7 +709,7 @@ class TradingHallExampleTests(_SessionCase, MachineSceneCase):
     def test_a_row_of_five_is_tiled_and_laid_again_leaves_its_villagers(
             self):
         """``--professions`` five librarians, a librarian row the game did
-        not run, is written at ``tiled, 26.4``, saved, accepted and read
+        not run, is written at ``tiled, 26.4.1``, saved, accepted and read
         back at rest, a villager in each stall. Then one villager is given
         its job as the game gives it and another stands off-center in its
         stall's cell: a second session with ``--y`` the floor it stood on

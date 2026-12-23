@@ -155,7 +155,7 @@ CLASSES = [11, 14, 48, 51, 85, 88, 122, 159, 196, 233]
 TWINS = {"unload_station_1_twin", "storage_hall_1_twin", "bomber_3_twin"}
 
 #: The game and DataVersion every record of the group ran at.
-GAME, DATA_VERSION = "26.4", 5136
+GAME, DATA_VERSION = "26.4.1", 5141
 
 #: What the station and the hall carry, what the bomber primes, what labels
 #: a hall's bays, as ``contents`` and the game name them.

@@ -273,7 +273,7 @@ class RecordTests(unittest.TestCase):
         frames, in every scenario, every copy holding; every twin's failed,
         no copy holding. Its verdicts, read off the fixture and the shipped
         table alike, are one a frame in ``FRAMES`` order, each run in 26.4
-        at DataVersion 5136, two launches of five repeats -- so a rule's
+        at DataVersion 5141, two launches of five repeats -- so a rule's
         sample written at an interior site of a 26.4 world is ``run``."""
         for rule, made in sorted(cases_by_rule().items()):
             family = GROUP1[rule]
@@ -297,7 +297,7 @@ class RecordTests(unittest.TestCase):
                                  verdict.data_version, verdict.launches,
                                  verdict.repeats),
                                 (case_id, family, expect,
-                                 sorted(s.name for s in scenarios), "26.4", 5136,
+                                 sorted(s.name for s in scenarios), "26.4.1", 5141,
                                  pm.LAUNCHES, pm.REPEATS))
 
 

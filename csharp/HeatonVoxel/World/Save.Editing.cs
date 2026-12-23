@@ -1483,10 +1483,10 @@ namespace HeatonVoxel.World
         /// the twin of create_chunks. y is ignored; a chunk the world holds
         /// is left as it stands and named; a vanilla dimension never visited
         /// is made; the chunks are stamped with the newest DataVersion of a
-        /// finished chunk the library has read off the game -- 26.2's, 26.3's
-        /// or 26.4's -- not newer than the world's (ChunkBlocks.EmptyChunkStamp),
-        /// 26.4's for a newer world, and a world older than 26.2 is
-        /// refused.</summary>
+        /// finished chunk the library has read off the game -- 26.2's, 26.3's,
+        /// 26.4's or 26.4.1's -- not newer than the world's
+        /// (ChunkBlocks.EmptyChunkStamp), 26.4.1's for a newer world, and a
+        /// world older than 26.2 is refused.</summary>
         public ChunkCreateResult CreateChunks(
             (int X, int Y, int Z) corner1, (int X, int Y, int Z) corner2,
             string? dimension = null, string? biome = null)

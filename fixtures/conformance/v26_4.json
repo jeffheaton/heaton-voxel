@@ -14627,7 +14627,7 @@
  ],
  "data_version": 5136,
  "modern_state_data_version": 5006,
- "note": "'chunks' is the fixture as read: each stored palette entry's form and the state it decodes to, defaults restored and properties in name order. 'reads' are point reads and 'surfaces' all four heightmaps, both before any edit; a read outside the chunk's min_y..max_y is null even where a section of light alone is stored. 'steps' run in order on the same world (fills, connects and thaws with keep_loaded); then 'blocks_after', 'palettes_after' and the per-chunk digests of the UNCOMPRESSED NBT must all match. Before the edits too, 'biomes' is each chunk's status -- 'status_key' the keys that hold one -- and each section's biomes, and 'biome_reads' [x, y, z, the world's get_biome], null outside the chunk's range. 'region' is the file untouched.",
+ "note": "'chunks' is the fixture as read: each stored palette entry's form and the state it decodes to, defaults restored and properties in name order. 'reads' are point reads and 'surfaces' all four heightmaps, both before any edit; a read outside the chunk's min_y..max_y is null even where a section of light alone is stored. 'steps' run in order on the same world (fills, connects and thaws with keep_loaded); then 'blocks_after', 'palettes_after' and the per-chunk digests of the UNCOMPRESSED NBT must all match. Before the edits too, 'biomes' is each chunk's status -- 'status_key' the keys that hold one -- and each section's biomes, and 'biome_reads' [x, y, z, the world's get_biome], null outside the chunk's range. 'region' is the file untouched, and 'region_26_4_1' the same four chunks as 26.4.1 saved them, untouched.",
  "palettes_after": [
   {
    "chunk": [
@@ -15915,6 +15915,49 @@
   ],
   "file": "../v26_4/r.-1.0.mca",
   "file_sha256": "61e5c94cb1c35f308eec937fc25273e683f3870bb70cec61529a4a554e0dcc38",
+  "untouched_roundtrip": "loading this file and saving it unmodified must reproduce it byte for byte, as must decoding every chunk and releasing it"
+ },
+ "region_26_4_1": {
+  "chunks": [
+   {
+    "compression": 2,
+    "data_version": 5141,
+    "payload_sha256": "ab6c7597f7ca49bd2bb503db5862d41b4b26a279362e0e22675f9759beee07ba",
+    "status": "minecraft:full",
+    "timestamp": 1797812268,
+    "x": 1,
+    "z": 0
+   },
+   {
+    "compression": 2,
+    "data_version": 5141,
+    "payload_sha256": "d7aa0435e9a0856cb1a00f396a513669291ee10c27ceb071e8359efb0c9072e5",
+    "status": "minecraft:full",
+    "timestamp": 1797812268,
+    "x": 2,
+    "z": 0
+   },
+   {
+    "compression": 2,
+    "data_version": 5141,
+    "payload_sha256": "cbdb95f68458b5d33d95570ac92aff3448b63532f269ebd7094c5d6be25feedb",
+    "status": "minecraft:full",
+    "timestamp": 1797812667,
+    "x": 19,
+    "z": 19
+   },
+   {
+    "compression": 2,
+    "data_version": 5141,
+    "payload_sha256": "dcf8341d3c078afb68c9a17cf311f2cc1716034969003f92b8bca9518975c1c7",
+    "status": "minecraft:full",
+    "timestamp": 1797812264,
+    "x": 29,
+    "z": 19
+   }
+  ],
+  "file": "../v26_4_1/r.-1.0.mca",
+  "file_sha256": "1e0cd7d917fcb0cb00d99154ecfc8d8fea81019814e4c71f7790686bffaccc4c",
   "untouched_roundtrip": "loading this file and saving it unmodified must reproduce it byte for byte, as must decoding every chunk and releasing it"
  },
  "steps": [

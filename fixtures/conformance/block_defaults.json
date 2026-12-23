@@ -1,5 +1,5 @@
 {
- "data_version": 5136,
+ "data_version": 5141,
  "defaults": {
   "minecraft:acacia_button": "face=wall,facing=north,powered=false",
   "minecraft:acacia_door": "facing=north,half=lower,hinge=left,open=false,powered=false",
@@ -905,7 +905,7 @@
   "minecraft:zombie_head": "powered=false,rotation=0",
   "minecraft:zombie_wall_head": "facing=north,powered=false"
  },
- "game": "26.4",
+ "game": "26.4.1",
  "modern_state_data_version": 5006,
  "unlisted_reads_as": "no properties: a bare id decodes to a state with none, and a state with none encodes bare",
  "version": 1,

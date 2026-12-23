@@ -598,7 +598,7 @@ r.data_version, r.min_y, r.max_y, r.biome, r.complete
 Builds a finished chunk of air wherever the box (block corners, y ignored)
 has none, so a world can be built on past the ground the game generated. A
 built chunk is the game's finished chunk with nothing in it -- every key the
-game writes, in its order, held to all three fixtures' -- with its status
+game writes, in its order, held to all four fixtures' -- with its status
 `minecraft:full` (`Status`, its first key, before 26.4; `status`, its last,
 from it), so the game loads it as it stands and never generates over
 it; one biome (the dimension's own when not given: plains, nether wastes, the
@@ -614,10 +614,11 @@ listed in `existing_chunks`; one the generator set aside part-way in
 build there afresh); one that cannot be read in `unreadable_chunks`, with
 why. `complete` says every chunk the box covers is now finished. Chunks are
 stamped with the newest DataVersion of a finished chunk the library has read
-off the game -- 26.2's (4903), 26.3's (5023) or 26.4's (5136),
+off the game -- 26.2's (4903), 26.3's (5023), 26.4's (5136) or 26.4.1's
+(5141),
 `blocks.EMPTY_CHUNK_DATA_VERSIONS` -- not newer than level.dat's
 (`blocks.empty_chunk_stamp`): the world's own where it is one of those, and
-otherwise the one before it, 26.4's for a world newer than 26.4, which the
+otherwise the one before it, 26.4.1's for a world newer than 26.4.1, which the
 game upgrades on load as it upgrades every older chunk; a world last saved
 before 26.2 (4903) is refused, since its chunks may carry fields these do
 not. Build on them with
@@ -977,7 +978,7 @@ Constants: `OVERWORLD`, `NETHER`, `END`. Beneath `create_chunk`,
 `heaton_voxel.blocks.empty_chunk(cx, cz, *, data_version, min_section,
 max_section, biome)` is the chunk compound itself, for `data_version` from
 `EMPTY_CHUNK_MIN_DATA_VERSION` (4903) to `EMPTY_CHUNK_MAX_DATA_VERSION`
-(5136), a version between two of `EMPTY_CHUNK_DATA_VERSIONS` built by the
+(5141), a version between two of `EMPTY_CHUNK_DATA_VERSIONS` built by the
 codec rules it has (the 26.3 state codec from 5006, biomes a block and
 `status` from 5116); `empty_chunk_stamp(data_version)` is the version
 `create_chunks` stamps a world of that DataVersion's chunks with.
@@ -1278,7 +1279,10 @@ reason, `spawn_entity` raises, an export refuses it or (with
 `allow_incomplete=True`) exports air there, and a paste skips its blocks and
 its entities. `b.refuse_legacy(doing)` is the check, for code of your own
 about to write. Read against the game's own upgrade of the same chunks,
-`tests/test_legacy.py`, every block, biome and surface agrees.
+`tests/test_legacy.py`, every block, biome and surface agrees -- the
+surface against maps rebuilt from the upgraded blocks, since from 26.4.1
+the game's upgrade clears an old chunk's four maps
+(`ClearLevelChunkHeightmapsFix`) and reckons them again on load.
 
 **So are chunks Minecraft 1.13 to 1.16 saved** (`LEGACY_MIN_DATA_VERSION`
 is 1519, 1.13's release; `legacy_release(data_version)` names the release a
@@ -4595,7 +4599,7 @@ b = site.builder()
 r = b.machine(placed, doorstep=placed.world_cell((0, -1, -3)),
               dig=True, name="lamp-switch")  # every check first, then one write
 print(r.describe())          # written, standing, cleared; the proof; not judged
-print(r.proof)               # run, 26.4: the game ran this exact layout ...
+print(r.proof)               # run, 26.4.1: the game ran this exact layout ...
 report = b.finish()          # report.machines: every machine checked again
 ```
 
@@ -4904,7 +4908,7 @@ tiling the game ran at 1, 2 and 3 units, is written at any other count at
 `tiled`, which the default accepts ("The tiled path", under "Proof",
 below). Every refusal of a proof is
 `proof.refuse_proof`'s, in words chosen by the proof's reason. `python
-tools/probe_machines.py --version 26.4 --rule <Rule>` is how a catalog
+tools/probe_machines.py --version 26.4.1 --rule <Rule>` is how a catalog
 rule's layouts earn `run`, and `tools/bench_machine.py --record` how any
 other layout does -- a session's own, a rule in another casing, a site at a
 residue no shipped verdict ran at -- its file handed to `Builder(verdicts=)`
@@ -5503,7 +5507,7 @@ again so). The floor to name is one under the low corner of the box the
 first session's first line printed.
 
 That rule is not the elevator's, the 4x4 door's or the bolt's, each of
-which stands cells below its floor or in it. On the suite's 26.4 scene on
+which stands cells below its floor or in it. On the suite's 26.4.1 scene on
 2026-12-10, each written at `--at 8 8` over a floor of 63 and run again
 there under another `--name` with no `--y`, the elevator at rise 3 read
 the ground at 70 (75 at rise 8), the door at 70 and the bolt at 66 -- the
@@ -5720,7 +5724,7 @@ property keyword -- `facing=`, `face=`, `axis=`, `rotation=`,
 | `Part.rail(at, joins, *, kind="plain", powered=False)` | a rail lying flat on the block below it, `joins` the two sides of its cell it joins, two of north, south, east and west in either order -- `("east", "west")` -- never a shape word; `kind` `"plain"`, `minecraft:rail`, which runs straight or turns a corner, or `"powered"`, `minecraft:powered_rail`, which runs straight alone, as the game's own shapes for it do. `powered` is a powered rail's rest value, what the rail chain gives it at rest (`redstone`'s rail families, below), and no plain rail's. Its state is complete -- `minecraft:rail[shape=east_west,waterlogged=false]` -- its intent the joins in the order its shape names them, its kind and `powered`, so two spellings of one rail are one part. It lies flat, since a slope's footing is unmodeled, and is written dry, always: a waterlogged rail's updates schedule the water, which nothing here follows, so it has no rest rule, and a circuit read back refuses one. A minecart may stand in its cell (`Part.cart`), which a circuit takes as a cart on a rail: the rail's footing is the cart's, and the cart is written 0.0625 over the rail (`Occupant.nbt(..., on_rail=True)`, below). Refused: joins that are no two different sides of the compass, `up` and `down` among them, or a shape word given for them; a powered rail turning a corner and `powered` on a plain rail; `kind` `"activator"` or `"detector"`, rails no rule here builds yet, and any other word; `powered` that is no bool (each an `NBTError`); and `waterlogged=`, `shape=` or any other keyword (`TypeError`). An activator or a detector rail handed to `Part.block` is refused, saying no rule here builds one yet and `Part.rail` lays a plain or a powered rail, and a plain or a powered one pointing at `Part.rail`. It meets the game in `CartStation`, no rig of its own |
 | `Part.villager(at, *, type="minecraft:plains")` | no block: a villager standing in `at`, of `type`, one of the seven the game gives a villager, by id or by bare name (`"taiga"`), kept in its intent as its whole id, written unemployed and holding nothing as `Occupant.villager` writes one (below), which takes the profession of the job site it reaches, which is play. A villager stands two cells tall, so a circuit keeps its cell and the cell over it clear, the second as `access`, and stands it on a block of its own whose top is full. A type the game lacks is the `NBTError` the contents value gives, since the game would read one as plains without a word; a type that is no string its `TypeError`; any other keyword, `facing=` among them, a `TypeError`. It meets the game in `TradingHall`, no rig of its own |
 | `Part.tnt(at)` | a charge, `minecraft:tnt[unstable=false]`, which has no side to aim and takes its cell alone, with no intent. A part a machine's own work takes away, as a crop is: set down beside a signal it is primed (`TntBlock.onPlace` and `neighborChanged` call `prime` and take the block away where it answered true, javap 26.4), and a primed charge is an entity, no block, so its cell found empty is the charge spent, which a flight that leaves it primed declares (`Flight.spends`, below). A circuit holding one is `destructive` whether it flies or not, and `Circuit.read` reads a TNT as this part. `unstable=` is a `TypeError` -- an unstable TNT primes when it is broken, which no rule here asks -- as is any other keyword, `facing=` among them; `Part.block` handed a TNT points here. New with the later track's eleventh group, whose `Bomber` hangs one under its engine |
-| `Part.stream(at, *, unit, cell)` | one cell of flowing water, its state the one the game settled at `cell`, an `(across, up, out)` of the captured unit `unit`, the 64-hex layout digest of a sources-only layout -- a rule's sources and walls, every flowing cell left air -- that the game was given to settle: `captured.UNITS[unit][3][cell]` (`machines.captured`, the captured table, written by `python tools/probe_machines.py --version 26.4 --family captures`), read when the part is made and never an argument, since a level alone does not say which layout of sources made it, so the level written is the game's and never worked out here. Its intent is the unit and the cell; water has no side to aim, so a stream turns and mirrors as it is, and a schematic carries its intent (`Streams`, below). Its words are `flowing water at <at>, level <n>` below level 8, `falling water at <at>` at 8 and `falling water at <at>, level <n>` above it, each with `, cell <cell> of capture <first twelve hex>`. Refused (`NBTError`): a unit that is no 64-hex digest, or one the table lacks, and a cell that is no three whole numbers, or one the unit lacks -- the last two naming the captures run -- a captured value that is no text, which only a damaged table holds, and a captured state that is a source, which is `Part.water`, a bubble column, which is `Part.bubbles`, or anything but flowing water; an argument left out, a raw property and any other keyword (`TypeError`). `Part.block` still refuses every wet state, flowing water naming this part. It meets the game in the later track's twelfth group's `ItemStream` and `BubbleLift`, no rig of its own |
+| `Part.stream(at, *, unit, cell)` | one cell of flowing water, its state the one the game settled at `cell`, an `(across, up, out)` of the captured unit `unit`, the 64-hex layout digest of a sources-only layout -- a rule's sources and walls, every flowing cell left air -- that the game was given to settle: `captured.UNITS[unit][3][cell]` (`machines.captured`, the captured table, written by `python tools/probe_machines.py --version 26.4.1 --family captures`), read when the part is made and never an argument, since a level alone does not say which layout of sources made it, so the level written is the game's and never worked out here. Its intent is the unit and the cell; water has no side to aim, so a stream turns and mirrors as it is, and a schematic carries its intent (`Streams`, below). Its words are `flowing water at <at>, level <n>` below level 8, `falling water at <at>` at 8 and `falling water at <at>, level <n>` above it, each with `, cell <cell> of capture <first twelve hex>`. Refused (`NBTError`): a unit that is no 64-hex digest, or one the table lacks, and a cell that is no three whole numbers, or one the unit lacks -- the last two naming the captures run -- a captured value that is no text, which only a damaged table holds, and a captured state that is a source, which is `Part.water`, a bubble column, which is `Part.bubbles`, or anything but flowing water; an argument left out, a raw property and any other keyword (`TypeError`). `Part.block` still refuses every wet state, flowing water naming this part. It meets the game in the later track's twelfth group's `ItemStream` and `BubbleLift`, no rig of its own |
 | `Part.bubbles(at, *, drag=False)` | a bubble column, `minecraft:bubble_column[drag=false]` pushing up, or `drag=true` with `drag`, dragging down, written itself, since a column's state is its floor's alone (`BubbleColumnBlock.getColumnState`, javap 26.4): soul sand under a column that pushes up, a magma block under one that drags down, or another column of its own drag. What it stands over is the rule's to lay; the part reads no floor. Read back, a column is this part by its class, `BubbleColumnBlock`, at the drag it stands at, and `Part.block` handed one points here. Refused: a `drag` that is not True or False (`NBTError`), a raw property and any other keyword (`TypeError`). It meets the game in `BubbleLift`, no rig of its own |
 
 `on=` is the block a part stands or hangs on. `handle=` is which way a lever
@@ -6274,7 +6278,7 @@ bounding box, then one line a cell in `(y, z, x)` order, its coordinates
 counted from the box's low corner -- so moving a layout never moves its
 digest -- and its state as `state_text` writes it, `str(state.canonical())`:
 the id, then every property the block has with its defaults filled from the
-26.4 table, in name order. The text above digests to `d46e7033...56e89427`,
+26.4.1 table, in name order. The text above digests to `d46e7033...56e89427`,
 and with `facing=north` to `f0611b14...91398574`. Not in it: any of the
 game's airs and `minecraft:structure_void` (no cell of a machine; the text
 refuses them), names, ports, nets, volume and casing marks, and a schematic's
@@ -6820,7 +6824,7 @@ comes out, `((ore, ingot), ...)` -- raw iron, raw gold and raw copper,
 each with its ingot, in that order, read off the jar's smelting recipes,
 each a furnace's with a `cookingtime` of 200 -- its first ore `SMELTABLE`
 and its first ingot `SMELTED`. The sorted kinds and the strays are five different
-items, none of them `FILTER`, each stacking to 64 in 26.2, 26.3 and 26.4
+items, none of them `FILTER`, each stacking to 64 in 26.2, 26.3, 26.4 and 26.4.1
 and none sharing its id with a block, so a count of one in a chest is an item
 moved (`tests/test_machine_parts.py`'s `StockTests`). `WART` is what
 PistonHarvester's chest gathers, `minecraft:nether_wart`: the item a cut
@@ -7312,7 +7316,7 @@ run, whatever the classes say.
 | `scenario.read_verdicts(path)` | a family fixture aggregated as `proven.py` aggregates it: what a test reading a fixture uses |
 | `scenario.read_cases(path)` | the same fixture, one `CaseRecord(rule, facing, mirrored, scenario_name, pin, placed, scenario, verdict, deterministic, held, copies, wake_changes, measures, game, rendered, seam_refs, travels, klass, placed_class)` a case: what an aggregate drops -- how many copies held, what the wake changed, what each measure counted, the digest of what the game was handed of a layout's block entities and entities (`rendered`, `scenario.rendering_digest`), the reference cell of each seamed copy of a positional case, one for each residue it names (`seam_refs`), so a residue is held to the cell it was taken at, the travels the game showed at each pose (`travels`, `((pose, (((x, y, z), word), ...)), ...)`, each word of `scenario.TRAVELS`, `"extend"` or `"retract"`), and, where its circuit marks a casing cell, the circuit's class digest and the placed layout's (record keys `class` and `placed_class`), each None where the record has none |
 | `scenario.read_local_verdicts(path)` | `{pin: (Verdict, ...)}` of a bench file, below |
-| `scenario.pin_message(case)` | why no verdict pins a case at its frame, and the command that would vendor one: `python tools/probe_machines.py --version 26.4 --rule <rule>` |
+| `scenario.pin_message(case)` | why no verdict pins a case at its frame, and the command that would vendor one: `python tools/probe_machines.py --version 26.4.1 --rule <rule>` |
 | `scenario.NEVER_PLAY` | the properties that are the build and never play -- `facing`, `axis`, `rotation`, `half`, `hinge`, `face`, `attachment`, `type`, `mode`, `delay`, `inverted`, `note`, `instrument`, `orientation`, `part`, `shape`, the six sides and `waterlogged` |
 
 Both loaders refuse, naming the file and the case, a fixture out of format 1
@@ -7349,8 +7353,8 @@ class (`proven.CLASSES` is the shipped table's).
 **`proven.py`** is generated by `tools/probe_machines.py` from the family
 fixtures under `fixtures/machines/` and never edited -- a run's `--heap
 SIZE` gives every launch's server that heap (`SERVER_HEAP`, 16G, by
-default) and moves no verdict, so any value vendors: `GAME_VERSION` (`"26.4"`),
-`DATA_VERSION` (5136), `FORMAT`, `BENCH` (the sha256 of
+default) and moves no verdict, so any value vendors: `GAME_VERSION` (`"26.4.1"`),
+`DATA_VERSION` (5141), `FORMAT`, `BENCH` (the sha256 of
 `tools/gametest/Bench.java` as it ran), `FEATURES` and `DISABLED` (the test
 server's feature flags, which hold `trade_rebalance` on and
 `minecart_improvements` and `redstone_experiments` off), `ALL_CLASSES`,
@@ -7367,7 +7371,16 @@ that both passed at a frame differ there in their scenario digest or any
 measure (`class <digest>: <pin> and <pin> both passed facing <frame> and
 did not do the same thing: <what>`) -- and `TILINGS` (`{tiling digest:
 Tiling(counts, placed, fillings)}`, "The tiled path", below), written
-wherever a record carries a tiling. As it ships -- written on 2026-12-10
+wherever a record carries a tiling. As it ships -- written on 2026-12-22
+by `python tools/probe_machines.py --version 26.4.1 --all --heap 24G`,
+which ran all forty families at 26.4.1, 1,340,041 bytes -- it names 26.4.1
+at DataVersion 5141 and holds 1,900 verdicts over 479 layouts, 26.4's
+verdicts over 26.4's layouts with every outcome and measure as it was:
+only the game, the seamed residues, which each run plans anew, and what is
+chance moved -- eleven NightLights twins' first failure at `midnight` and
+five their `deterministic` flag, wake changes and trace, the bench's spawn
+and drop counts in six containment records, the gourd twin's `groups_met`
+in eight, and 120 spreads. At 26.4 it was written on 2026-12-10
 by `python tools/probe_machines.py --version 26.4 --all --heap 24G`, which
 ran all twenty-seven families at 26.4, 941,206 bytes, and recomposed that
 night by the later track's seventh group's runs, `--family lifts`,
@@ -7381,9 +7394,10 @@ same day by the ninth group's, `--family droppers` and `--family
 harvesters`, to 1,128,483 and then 1,159,486 bytes, and on 2026-12-15
 by the tenth group's, `--family stations` and `--family halls`, to
 1,221,388 bytes, and on 2026-12-20 by the eleventh group's, `--family
-unloads`, `--family stores` and `--family bombers`, to 1,297,560 bytes --
-it names 26.4 at DataVersion 5136 and holds 1,836 verdicts over 471
-layouts. Of
+unloads`, `--family stores` and `--family bombers`, to 1,297,560 bytes,
+and the same day by the twelfth group's, `--family bubbles` and `--family
+streams`, to 1,337,578 bytes -- naming 26.4 at DataVersion 5136, and
+holding 1,836 verdicts over 471 layouts and then 1,900 over 479. Of
 them, the `--all`'s 1,341 over 347 hold each verdict, held count, measure,
 class set, pin and placed digest as the families' runs at 26.3 left it:
 only the game, the seamed residues, which each run plans anew, and what is
@@ -7398,13 +7412,16 @@ moved under them; the tenth group's are `stations`' 40 over 5 and
 `halls`' 56 over 7, and none of the 1,636 moved under them; and the
 eleventh group's are `unloads`' 40 over 5, `stores`' 32 over 4 and
 `bombers`' 32 over 4, the bomber's pinned to its shelled layouts, and none
-of the 1,732 moved under them. `PLAYED` holds twenty-two entries, a note
+of the 1,732 moved under them; and the twelfth group's are `streams`' 32
+over 4 and `bubbles`' 32 over 4, and none of the 1,836 moved under them.
+`PLAYED` holds twenty-two entries, a note
 block's `powered` and a dispenser's `triggered` the eighth group's, nether
 wart's `age` H1's, from `bench.grow_until_state`, and a powered rail's
 `powered` the tenth group's, `CLASSES` two classes and `TILINGS`
-twenty-three tilings, the elevator's, the bolt's, the bamboo farm's, the
+twenty-five tilings, the elevator's, the bolt's, the bamboo farm's, the
 lift's, the row's, the cart station's, the librarian row's, the unloading
-station's, the storage hall's and the bomber's the last. The runs of the fourth, fifth and sixth groups, at 26.3,
+station's, the storage hall's, the bomber's, the item stream's and the
+bubble lift's the last. The runs of the fourth, fifth and sixth groups, at 26.3,
 are recorded under each rule below. As the core
 set's third group shipped it -- written on 2026-12-01 by `python
 tools/probe_machines.py --version 26.3 --all`, which ran the fourteen
@@ -7575,8 +7592,8 @@ exact answer is the first of these that applies, each naming its
    site the shifts `nearest_interior` gives;
 6. `level.dat` is at another DataVersion than the game that ran it:
    `static`, `newer_world` where a newer game saved it, `older_world` where
-   an older one did -- since the shipped verdicts name 26.4 (2026-12-10), a
-   world 26.3 saved among them -- `unversioned_world` where it names none;
+   an older one did -- since the shipped verdicts name 26.4.1 (2026-12-22), a
+   world 26.4 saved among them -- `unversioned_world` where it names none;
 7. a chunk the machine stands in is at another DataVersion: `static`,
    `chunk`, naming the first such chunk and how many, since nothing here
    has shown the game's own fixer turns that chunk into the case that ran;
@@ -7595,7 +7612,7 @@ placed here (`placed_class`) not the one the game ran at this turn and
 hand, `static`, `turned`; no pass covering the site, `static`, `site`, over
 the union of the passes' classes; steps 6 and 7, their reasons; and
 otherwise `equivalent`, over the union of the passes' hash classes and
-seamed residues, with the first pass's scenarios: `equivalent, 26.4: the
+seamed residues, with the first pass's scenarios: `equivalent, 26.4.1: the
 game ran 2 layouts equal to this one in every generated record but their
 casing (...) facing west, ..., and on_off came out as each rule says; this
 casing itself was not run`. The words name the passes whose verdict covers
@@ -7648,7 +7665,7 @@ this turn and hand, and the first of these answers:
 - t7. its count ran and passed here, at this site, so only which items of
   the class its units hold differs: `equivalent`;
 - t8. otherwise `tiled`; for a cane farm of four columns facing south,
-  `tiled, 26.4: the game ran this tiling facing south at 1, 2 and 3
+  `tiled, 26.4.1: the game ran this tiling facing south at 1, 2 and 3
   units, at all 256 hash classes (this site's is 3), and its scenarios
   harvest and staggered came out as the rule says at each; this count, 4,
   did not run`, and for a sorter of a fourth kind the item class said too
@@ -7712,11 +7729,11 @@ A `Proof(level, game, facing, mirrored, digest, site_class, classes,
 scenarios, failed, why, reason="")` names its game at every level (`proven.GAME_VERSION`),
 the site's interior class (None at a seamed site), how many classes the
 verdict found covers and its scenarios; `at_least(level)` compares levels,
-and `str(proof)` is `"<level>, <game>: <why>"` -- `run, 26.4: the game ran
+and `str(proof)` is `"<level>, <game>: <why>"` -- `run, 26.4.1: the game ran
 this exact layout facing west, at all 256 hash classes (this site's is 21),
-and its scenario on_off came out as the rule says`; `static, 26.4: nothing
+and its scenario on_off came out as the rule says`; `static, 26.4.1: nothing
 here has run this layout in the game (layout a3f9c0e1d2b4...)`; or, for
-LampSwitch's twin, `static, 26.4: the game ran this layout facing west, and
+LampSwitch's twin, `static, 26.4.1: the game ran this layout facing west, and
 it failed on_off: lit_after at (10, 0, 11) asked {lit: true}, found
 minecraft:redstone_lamp[lit=false] at tick 24`. The verdicts ran with the
 test server's feature flags, `trade_rebalance` among them, which a vanilla
@@ -8051,7 +8068,8 @@ copies each, with the switch's measures in every copy, `lit_after` 2 and
 2026-11-28 and on 2026-11-29, when `python tools/probe_machines.py --version 26.3 --all`
 vendored the family anew, each time with every verdict and trace as before
 (and on 2026-11-29 every measure as well), and at 26.4 on 2026-12-10
-(`--version 26.4 --all --heap 24G`), every verdict and measure as at 26.3:
+(`--version 26.4 --all --heap 24G`) and at 26.4.1 on 2026-12-22
+(`--version 26.4.1 --all --heap 24G`), every verdict and measure as at 26.3:
 the switch held
 in all eight turns at all 256 hash classes and 16 seamed residues, 2,720
 copies each, its wake changing nothing, `lit_after` 2 (the repeater's two
@@ -8061,10 +8079,10 @@ which the writer refuses as failed in the game (check 3), whatever `proof=`
 says; its static check would refuse it too (check 12), its lamp a declared
 sink no lever reaches. So
 `b.machine(LampSwitch(casing="minecraft:stone").at(x, y, z), doorstep=(x, y, z - 3))`
-at an interior site of a 26.4 world is `run, 26.4`, as is one at any of the
-sixteen seamed residues it ran at; in a world 26.3 saved it is `static`,
+at an interior site of a 26.4.1 world is `run, 26.4.1`, as is one at any of the
+sixteen seamed residues it ran at; in a world 26.4 saved it is `static`,
 `older_world`, which the default `proof=` refuses. Those sixteen are the
-2026-12-10 run's: a
+2026-12-22 run's: a
 run stands its seamed copies relative to where each case stands in the
 launch, and each later run held more cases than the one before it, so every
 turn's sixteen moved each time. A site at a residue only an earlier run
@@ -8329,13 +8347,13 @@ and every measure the table's in every copy; and the twin failed in all eight, n
 copies holding, its chest still empty when its first ingot was due.
 `fixtures/machines/seeded/machines.json` is the game's read-back of a
 sorter of three kinds that `Builder.machine` wrote into a copy of
-`fixtures/v26_4/`, the sort feed put into its lead in place: every chest,
+`fixtures/v26_4_1/`, the sort feed put into its lead in place: every chest,
 filter, gate and stream hopper held the count asked
 (`tools/bench_machine.py --make-machines`; made again from that copy on
 2026-12-10, byte for byte what the copy of `fixtures/modern/` had given).
 So a sorter of one, two or three of `SAMPLE`, in that order, on stone, at
-an interior site of a 26.4 world or a seamed residue the run stood it at,
-is `run, 26.4`. Its tiles name its kinds as their item class, and the game
+an interior site of a 26.4.1 world or a seamed residue the run stood it at,
+is `run, 26.4.1`. Its tiles name its kinds as their item class, and the game
 has run its tiling at those counts (`proven.TILINGS`), so a sorter of four
 or more kinds is `tiled` and one of up to three other kinds that stack to
 64, or the same kinds in another order, `equivalent` (`proof_of`'s tiled
@@ -8420,11 +8438,11 @@ casing=minecraft:glass: ...`, exit 2 with nothing written. Its worksite,
 protected ring, name guards, take-out and exit status are `lay`'s, and
 `python -m heaton_voxel worksite rollback <world> item-sorter` undoes it
 from a later session. On a scratch copy of the suite's stone scene
-(`tests/machine_scene.py`, its `level.dat` 26.4's), `--at 8 8` names
+(`tests/machine_scene.py`, its `level.dat` 26.4.1's), `--at 8 8` names
 `item sorter at ((7, 63, 7), (11, 68, 12)), facing south, on
 minecraft:stone: hash class 15`, puts items in at (7, 67, 8) and the
 overflow out at (11, 67, 8), and changes 55 blocks; a dry run leaves the
-world as it was, and `--write` prints `proof: run, 26.4`, saves and
+world as it was, and `--write` prints `proof: run, 26.4.1`, saves and
 accepts, and reads back from disk with `placed.verify(..., at_rest=True)
 == []`, every hopper holding what the rule wrote
 (`tests/test_first_machines_examples.py`, run 2026-11-29 on the scene's
@@ -8534,9 +8552,9 @@ each, its wake changing nothing, one trace a turn, `extended` 3 and
 and gate 8 replaying its out and its return over the poses the game left;
 and the twin failed in all eight, none of its copies holding, its arm gone
 and the deck block left out 4 ticks after the lever was pushed back. The
-26.4 rerun of 2026-12-10 gave every verdict and measure the same. So a
-bridge on stone at an interior site of a 26.4 world, or at a seamed
-residue the run stood it at, is `run, 26.4`.
+26.4 rerun of 2026-12-10 and the 26.4.1 rerun of 2026-12-22 gave every verdict and measure the same. So a
+bridge on stone at an interior site of a 26.4.1 world, or at a seamed
+residue the run stood it at, is `run, 26.4.1`.
 
 **`crossing(placed, save, *, dimension=None)`** is every reason the walk the
 rule is laid for does not hold over `save`, `[]` where it does: `placed`, a
@@ -8686,9 +8704,9 @@ asked air; and the run ended `gate 8: 128 travels of 16 cases replayed, 0
 still poses with none`. `fixtures/machines/seeded/machines.json` holds the
 game's read-back of a door `Builder.machine` wrote beside the sorter, its
 lever used in place: shut at `closed`, open at `opened`, and its box back
-as it was. The 26.4 rerun of 2026-12-10 gave every verdict and measure the
+as it was. The 26.4 rerun of 2026-12-10 and the 26.4.1 rerun of 2026-12-22 gave every verdict and measure the
 same. So a door on stone with smooth stone leaves, at an interior site
-of a 26.4 world or a seamed residue the run stood it at, is `run, 26.4`. The
+of a 26.4.1 world or a seamed residue the run stood it at, is `run, 26.4.1`. The
 writer takes it only at `run`: `finish()` says in `machines_unjudged`, one
 line a piston, that whether the net reaches it is not judged, since another
 piston of the machine's may travel as the circuit settles and the signal
@@ -8757,7 +8775,7 @@ the suite's stone scene, `--at 8 8` names `piston door at ((5, 63, 7),
 (11, 67, 9)), facing south, on minecraft:stone: hash class 14`, the lever
 at (5, 65, 9) stood on from (5, 63, 10), the doorway (8, 64, 8)..(9, 65, 8)
 and the walk from (8, 63, 6) to (8, 63, 10), and changes 24 blocks; a dry
-run leaves the world as it was, and `--write` prints `proof: run, 26.4`,
+run leaves the world as it was, and `--write` prints `proof: run, 26.4.1`,
 saves and accepts, and reads back from disk with `placed.verify(...) ==
 []` at rest and in play, the doorway clear and the passage holding; two
 blocks of stone over the walk's start refuse it with that fault and
@@ -8774,7 +8792,7 @@ proves `Part.observer` in the game; `NightLights` and `SwitchedLights`
 lighting" and "concealed lighting with observers"; and `RepeaterClock`,
 `HopperClock` and `DaylightClock` (`clocks`, `fixtures/machines/clocks.json`),
 its "repeater-loop clock", "hopper clock" and "daylight clock, dusk and
-dawn". The 26.4 rerun of 2026-12-10 vendored all three again, every
+dawn". The 26.4 rerun of 2026-12-10 and the 26.4.1 rerun of 2026-12-22 vendored all three again, every
 verdict and measure as at 26.3; the dated runs below are 26.3's. Each is
 a value in `LampSwitch`'s mold -- `circuit()`, `twin()`,
 `scenarios()`, `cases()`, `at(x, y, z)`, `turned(frame)` -- immutable and
@@ -9282,7 +9300,7 @@ clock once -- the seeded run is what shows the round trip in one world.
 writes the switched lights of four lamps, the repeater clock at `(4, 4)`,
 the hopper clock of five items, the night lights of five lamps and the
 daylight clock by `Builder.machine` at the default `proof=` into a copy of
-`fixtures/v26_4/`, and prints the `--seeded` command that works the five in
+`fixtures/v26_4_1/`, and prints the `--seeded` command that works the five in
 place, each levered machine by its own catalog scenario's ticks, and then
 the sky's two by `--then time 18000` and `--then time 6000`, each read two
 of the detector's beats later (`tools/README.md`). On 2026-11-30 that run
@@ -9326,7 +9344,7 @@ and lever" and "bookshelf door"; `PistonDoor3` (`machines/door3.py`, family
 `doors3`, `fixtures/machines/doors3.json`), its "piston door 3×3"; and
 `CombinationLock` (`machines/locks.py`, family `locks`,
 `fixtures/machines/locks.json`), its "item-frame keys" and "combination
-locks". The 26.4 rerun of 2026-12-10 vendored all three again, every
+locks". The 26.4 rerun of 2026-12-10 and the 26.4.1 rerun of 2026-12-22 vendored all three again, every
 verdict and measure as at 26.3; the dated runs below are 26.3's. Each is
 a value in `PistonDoor`'s mold -- `circuit()`, `twin()`,
 `scenarios()`, `cases()`, `at(x, y, z)`, `turned(frame)`, and for the three
@@ -9704,7 +9722,7 @@ every `proof=` until the game runs it.
 
 **Worked in place.** `tools/bench_machine.py --make-doors DIR` writes the
 iron hatch of width 1, the hidden door, the 3x3 door and the lock at (0, 0)
-by `Builder.machine` into a copy of `fixtures/v26_4/`, the two piston
+by `Builder.machine` into a copy of `fixtures/v26_4_1/`, the two piston
 doors at interior sites, and prints the `--seeded` command that works them
 there in the game's test server. Its run on 2026-11-30, over a copy of
 `fixtures/modern/` (`fixtures/machines/seeded/doors.json`), read the hatch
@@ -9728,7 +9746,7 @@ driver the group's growth step changed: `SmelterArray`
 `fixtures/machines/canes.json`), its "sugar cane, bamboo", for sugar cane;
 and `GourdFarm` (`machines/gourds.py`, family `gourds`,
 `fixtures/machines/gourds.json`), its "melon, pumpkin". The 26.4 rerun of
-2026-12-10 vendored all three again, every verdict and measure as at 26.3;
+2026-12-10 and the 26.4.1 rerun of 2026-12-22 vendored all three again, every verdict and measure as at 26.3;
 the dated runs below are 26.3's. Each is a value in
 `ItemSorter`'s mold -- `circuit()`, `twin()`, `scenarios()`, `cases()`,
 `at(x, y, z)`, `turned(frame)`, `describe()` and `measures()` -- the
@@ -9818,7 +9836,7 @@ hand and what is not: nothing is planted by hand, the harvest is taken
 from the chest, and the array is fed and fueled at each furnace's own two
 hoppers. `tests/test_group3_examples.py` holds each on the suite's scene:
 a dry run, a write read back from disk, a refusal in the writer's words,
-the `use()` line, each at four units ending `proof: tiled, 26.4`, and each
+the `use()` line, each at four units ending `proof: tiled, 26.4.1`, and each
 farm written a second time over itself with a cane and a fruit grown in
 it first, both left standing.
 
@@ -10023,7 +10041,7 @@ lamp is held by `simulate_block_light` over the rule.
 
 **Worked in place.** `tools/bench_machine.py --make-farms DIR` writes the
 array of three units, the cane farm of three columns and the pumpkin farm
-of one unit by `Builder.machine` into a copy of `fixtures/v26_4/`, the
+of one unit by `Builder.machine` into a copy of `fixtures/v26_4_1/`, the
 two farms at interior sites, and prints the `--seeded` command that feeds
 and grows them there in the game's test server. Its run on 2026-12-01,
 over a copy of `fixtures/modern/` (`fixtures/machines/seeded/farms.json`,
@@ -10048,7 +10066,7 @@ tools/probe_machines.py --version 26.3 --family flyers` on 2026-12-01; and
 `fixtures/machines/displays.json`), its "7-segment displays", by `--family
 displays`, which finished on 2026-12-02. No driver step was added, so
 neither run wrote any family before them: both left the seventeen
-committed families byte for byte. The 26.4 rerun of 2026-12-10 vendored
+committed families byte for byte. The 26.4 rerun of 2026-12-10 and the 26.4.1 rerun of 2026-12-22 vendored
 both again, every verdict and measure as at 26.3, gate 8 replaying the
 same 304 flights; the dated runs below are 26.3's. Each is a value in
 `ItemSorter`'s mold
@@ -10105,18 +10123,18 @@ machine's top lever has no stand and is reached from the air or by the
 owner's own way up, clear of the cells the machine keeps -- resting high,
 that lever is the launch lever -- and to keep its corridor empty, with what
 a block left there does; then each chunk border its flight crosses. At
-distance 8 it ends `proof: tiled, 26.4`. `seven_segment.py <world> --at
+distance 8 it ends `proof: tiled, 26.4.1`. `seven_segment.py <world> --at
 X Z [--y Y] [--casing BLOCK] [--facing F] [--mirrored] [--name NAME]
 [--write]`, name `seven-segment`, says where each lever is and the value
 it stands for, where the lamps are, that codes 10 to 15 show 2 to 7, and
 that a segment may blink for a fraction of a second while a lever changes.
-`tests/test_group4_examples.py` holds each on the suite's 26.4 scene: a
+`tests/test_group4_examples.py` holds each on the suite's 26.4.1 scene: a
 dry run, a write read back from disk, a refusal in the writer's words (a
 block in the flyer's corridor; a seamed site), the `use()` lines, and the
 flying machine at distance 3 (`run`) and 8 (`tiled`), level and up.
 
 **In place.** `fixtures/machines/seeded/flyers.json` is the game's own
-read-back of a world `Builder.machine` wrote: a copy of `fixtures/v26_4/`
+read-back of a world `Builder.machine` wrote: a copy of `fixtures/v26_4_1/`
 holding the level flyer of distance 3 in slime, the upright one of
 distance 3 in honey and the display on stone, written through a worksite's
 `site.builder()` with `allow_destruction=True` for the flyers
@@ -10407,7 +10425,7 @@ in the order `jebs`, `vaults`, `paintings`, `bookkeys`. No driver step was
 added -- a button is pressed, a lever pulled and a painting counted lying
 by steps the bench had -- so no run wrote any family before them: each left
 the nineteen committed families byte for byte. The 26.4 rerun of
-2026-12-10 vendored all four again, every verdict and measure as at 26.3;
+2026-12-10 and the 26.4.1 rerun of 2026-12-22 vendored all four again, every verdict and measure as at 26.3;
 the dated runs below are 26.3's. Each is a value in
 `ItemSorter`'s mold -- `circuit()`, `twin()`, `scenarios()`, `cases()`,
 `at(x, y, z)`, `turned(frame)`, `passage(...)` and `describe()` -- immutable
@@ -10476,11 +10494,11 @@ is 15 pages and key page 7, the eighth on the book's own screen, written
 open at its key, and the `use()` line says so. Each `use()` line says where
 the buttons, the lever or the dial are, what they do and when by the rule's
 arithmetic, and what the door is honest about. `tests/test_group5_examples.py`
-holds each on the suite's 26.4 scene: a dry run, a write read back from
+holds each on the suite's 26.4.1 scene: a dry run, a write read back from
 disk, a refusal in the writer's words, the `use()` lines and the passage.
 
 **In place.** `fixtures/machines/seeded/passages.json` is the game's own
-read-back of a world `Builder.machine` wrote: a copy of `fixtures/v26_4/`
+read-back of a world `Builder.machine` wrote: a copy of `fixtures/v26_4_1/`
 holding the Jeb door, the vault door, the painting door, the book key's
 door and a book key lamp whose dial stands at a wrong page, each at the
 default `proof=` -- the three with dust or pistons at interior sites,
@@ -10771,7 +10789,7 @@ its module. Each family by `python tools/probe_machines.py --version 26.3
 `rams`, `adders`, the last two with `--heap 24G`. No driver step was added
 -- a button is pressed, a lever used and a lamp read by steps the bench
 had -- so each left the twenty-three committed families byte for byte.
-The 26.4 rerun of 2026-12-10 vendored all four again, every verdict and
+The 26.4 rerun of 2026-12-10 and the 26.4.1 rerun of 2026-12-22 vendored all four again, every verdict and
 measure as at 26.3; the dated runs below are 26.3's.
 Each is a value in `ItemSorter`'s mold -- `circuit()`, `twin()`,
 `scenarios()`, `cases()`, `at(x, y, z)` and `turned(frame)` -- immutable
@@ -10836,7 +10854,7 @@ nothing; a latch row not to press a cell's set and reset together, and
 that one more press of reset clears a cell that was; the RAM to hold the
 address and data levers still for a second and a half after the write
 button; the calculator that a lamp may blink while a carry ripples.
-`tests/test_group6_examples.py` holds each on the suite's 26.4 scene, the
+`tests/test_group6_examples.py` holds each on the suite's 26.4.1 scene, the
 stone scene of `tests/machine_scene.py`: a dry run, a write read back from
 disk, a second session over itself with `--y` naming the first's floor,
 which writes no block, the writer's refusals in its own words (a seamed
@@ -10860,7 +10878,7 @@ nothing written: chunk (-2, 1) is not generated, so what stands within
 reach of the machine is not known.
 
 **In place.** `fixtures/machines/seeded/memories.json` is the game's own
-read-back of a world `Builder.machine` wrote: a copy of `fixtures/v26_4/`
+read-back of a world `Builder.machine` wrote: a copy of `fixtures/v26_4_1/`
 padded with finished air chunks, holding the flip-flop with its lamp, a
 latch row of three, the RAM and the calculator, each at the default
 `proof=` and at `run` -- the RAM at class 8 and the calculator at class 0,
@@ -11348,15 +11366,15 @@ says its line; and `piston_bolt.py <world> --at X Z [--y Y] [--length N]
 [--facing F] [--mirrored] [--casing BLOCK] [--name NAME] [--write]`, name
 `piston-bolt`, `--at` the cart's start cell, `--length` 8 by default, its
 line naming the `--y` to lay it again by. `tests/test_group7_examples.py`
-holds each on the suite's 26.4 stone scene at `--at 8 8` -- the elevator
+holds each on the suite's 26.4.1 stone scene at `--at 8 8` -- the elevator
 at class 0, the door at class 1 and the bolt at class 9, each `proof: run,
-26.4` at its sampled size, the elevator `tiled` at rise 8 and the bolt
+26.4.1` at its sampled size, the elevator `tiled` at rise 8 and the bolt
 `tiled` at length 20 -- a write read back from disk, a second session over
 itself that writes no block, and a refusal at the seamed `--at 8 -1`
 naming the shifts onto an interior site.
 
 **In place.** `fixtures/machines/seeded/lifts.json` is the game's own
-read-back of a world `Builder.machine` wrote: a copy of `fixtures/v26_4/`
+read-back of a world `Builder.machine` wrote: a copy of `fixtures/v26_4_1/`
 padded with finished air chunks, holding the elevator of rise 3, written
 at `run`, the same rule at rise 8, written at `tiled` on its tiling's
 verdicts, and the 4x4 door at `run`, each at an interior class -- 7, 3 and
@@ -11598,15 +11616,15 @@ line saying so. `bamboo_farm.py <world> --at X Z [--y Y] [--facing F]
 `bamboo-farm`, `--at` the column of the first column's east hopper,
 `--count` 3 by default, no `--proof`, a casing the game did not run
 refused, its line naming the `--y` to lay it again by.
-`tests/test_group8_examples.py` holds each on the suite's 26.4 stone scene
-at `--at 8 8` -- the sequencer and the show `proof: run, 26.4` with the
-sample and `proof: static, 26.4` otherwise, the farm at class 13 `proof:
-run, 26.4` at three and seven units and `tiled` at four, eight refused --
+`tests/test_group8_examples.py` holds each on the suite's 26.4.1 stone scene
+at `--at 8 8` -- the sequencer and the show `proof: run, 26.4.1` with the
+sample and `proof: static, 26.4.1` otherwise, the farm at class 13 `proof:
+run, 26.4.1` at three and seven units and `tiled` at four, eight refused --
 a write read back from disk, and for the farm a second session over
 itself, a grown piece left standing, that writes nothing.
 
 **In place.** `fixtures/machines/seeded/shows.json` is the game's own
-read-back of a world `Builder.machine` wrote: a copy of `fixtures/v26_4/`
+read-back of a world `Builder.machine` wrote: a copy of `fixtures/v26_4_1/`
 padded with finished air chunks, holding the sample sequencer, the sample
 show and the farm of three units, each written at `run`, the farm at
 interior class 7, checked before anything is written; then `finish()`,
@@ -11884,8 +11902,8 @@ default, a count above 14 and a farmland crop refused in the rule's words;
 its line names the plants, the lever, the chest and the gutter's wall by
 world cells and the `--y` to lay it again by, one under the low y of the
 box the first line printed. `tests/test_group9_examples.py` holds each on
-the suite's 26.4 stone scene: the lift at `--at 20 20`, class 11, `proof:
-run, 26.4` at two units and `tiled` at five, a second session with `--y`
+the suite's 26.4.1 stone scene: the lift at `--at 20 20`, class 11, `proof:
+run, 26.4.1` at two units and `tiled` at five, a second session with `--y`
 writing nothing and one without it refused, standing on the first lift's
 chest; the row at `--at 8 8`, class 13, `run` at three plants and `tiled`
 at six, a second session with `--y` writing a cut plant ripe and leaving a
@@ -11893,7 +11911,7 @@ young one standing; and each refused at a seamed site, the lift's in the
 scene widened with finished air chunks so that its refusal is the seam's.
 
 **In place.** `fixtures/machines/seeded/harvests.json` is the game's own
-read-back of a world `Builder.machine` wrote: a copy of `fixtures/v26_4/`
+read-back of a world `Builder.machine` wrote: a copy of `fixtures/v26_4_1/`
 padded with finished air chunks, holding the lift of 2 units at `run` and
 of 5 at `tiled`, and the row of 3 plants at `run` and of 6 at `tiled`,
 each at an interior class, 1, 5, 4 and 3, checked before anything is
@@ -12291,22 +12309,22 @@ over that end of the aisle. Neither rule holds dust or a piston, so a
 verdict of either covers every site and the first line says so.
 `tests/test_group10_examples.py` holds each on the suite's 26.4 stone
 scene at `--at 8 8` -- the station of three units at class 0 `proof: run,
-26.4`, a dry run leaving the world's files byte for byte, six units in the
-scene widened east by a column of finished air chunks `tiled, 26.4`,
+26.4.1`, a dry run leaving the world's files byte for byte, six units in the
+scene widened east by a column of finished air chunks `tiled, 26.4.1`,
 written and laid again with `--y` writing nothing and refused without it,
 one unit laid again leaving its cart resting at its other stop, thirteen
 units and a casing that carries no signal refused in the rule's words, and
 andesite the writer's refusal; the hall at class 1, the twelve `run,
-26.4`, a librarian row of five `tiled, 26.4`, written and laid again with
+26.4.1`, a librarian row of five `tiled, 26.4.1`, written and laid again with
 `--y` leaving every villager as it stands, one given its job and one moved
 in its cell, and again with no `--y` finding it there too, two fletchers
-`static, 26.4` with their first line saying so, and two farmers, and a
+`static, 26.4.1` with their first line saying so, and two farmers, and a
 leatherworker and a fletcher, refused before anything is laid -- 21 tests
 in 0.41 s run alone (three runs on 2026-12-15, Python 3.12, at a load of
 1.4).
 
 **In place.** `tools/bench_machine.py --make-stalls DIR` (`stalls_world`)
-writes into a copy of `fixtures/v26_4/` padded with finished air chunks
+writes into a copy of `fixtures/v26_4_1/` padded with finished air chunks
 the station of 3 units at `run` and of 6 at `tiled`, the twelve at `run`
 and a librarian row of 5 at `tiled`, unturned, in air and apart, each at
 an interior class, 9, 15, 6 and 4, its carts at home and its villagers
@@ -12627,7 +12645,7 @@ obsidian shell`; `proof="static"` writes no flyer.
 #### In place: the cargo world
 
 `tools/bench_machine.py --make-cargo DIR` (`cargo_world`) makes a copy of
-`fixtures/v26_4/` padded with finished air chunks, holding an unload
+`fixtures/v26_4_1/` padded with finished air chunks, holding an unload
 station of 3 units at `run` and of 6 at `tiled`, and a storage hall of
 the sample's three kinds at `run` and of five -- those, `stock.STRAY_ELSE`
 and `stock.COUNTER`, whose bays the fixed load leaves empty -- at `tiled`,
@@ -12966,7 +12984,7 @@ and says that `proven.py` and every family fixture stood as they were.
 `captured.py` is data and a leaf, generated and never edited:
 
 ```python
-GAME = "26.4"
+GAME = "26.4.1"
 UNITS = {
     "<64 hex>": ("ItemStream", (7, 1, 0), (1, 2, 3),
                  {(0, 1, 0): "minecraft:water[level=8]", ...}),
@@ -13052,14 +13070,14 @@ floor a second session names, each chunk border, and then `describe()`.
 with none the column reader stands on the lift's ceiling, and the throw
 stand of a second lift laid there is air, which the session refuses, exit
 2, nothing written. `tests/test_group12_examples.py` lays each at `--at 8
-8` over the 26.4 stone scene, the stream at class 14 and the lift at 13,
+8` over the 26.4.1 stone scene, the stream at class 14 and the lift at 13,
 writes each again over itself with `--y` -- `0 written`, every cell
 already standing -- and refuses each without it.
 
 #### In place: the streams' world
 
 `tools/bench_machine.py --make-streams DIR` (`streams_world`) makes a copy
-of `fixtures/v26_4/` padded with finished air chunks as the cargo world
+of `fixtures/v26_4_1/` padded with finished air chunks as the cargo world
 is, holding an item stream of 3 units at `run` and of 5 at `tiled`, and a
 bubble lift of rise 3 at `run` and of rise 8 at `tiled`, each written by
 `Builder.machine` at the default `proof=`, unturned and apart, every flow
@@ -13110,7 +13128,8 @@ Occupant.painting("kebab", on="south")           # hung on the block to its sout
 
 A contents value is written exactly as the game would store it, because each
 kind's empty block entity and entity was read from the game -- from 26.2,
-26.3 and 26.4 for a block entity, from 26.4's test server for an entity --
+26.3, 26.4 and 26.4.1 for a block entity, from 26.4.1's test server for an
+entity --
 and the intent is laid over it; a kind, an item component or a DataVersion nothing
 read is refused, not guessed. Three values, each immutable, hashable and
 picklable and built by constructors named by what it holds: `Stack`, a
@@ -13127,7 +13146,7 @@ and a slot past its container, and keeps a stack past its size -- 64 ender
 pearls in one hopper slot (the witnesses of `fixtures/contents.json`); and
 of a rocket it drops a flight of 256 and every star past the 256th
 (`w.flight_past_byte`, `w.stars_past_cap`, read from 26.2, 26.3 and 26.4
-on 2026-12-11). So these values refuse first: a kind or a component no
+on 2026-12-11, and from 26.4.1 on 2026-12-20). So these values refuse first: a kind or a component no
 case read from the game, an item the game lacks, a slot past the
 container, a stack past its size, a flight past 3 or a star past 256, and
 a DataVersion nothing was read at.
@@ -13344,7 +13363,7 @@ and the intent laid over it. `signal()` is what a comparator reads: a frame
 through the block it hangs on, 0 empty and otherwise its rotation and one
 (`ItemFrame.getAnalogOutput`); a chest or hopper cart its fill; None for a
 plain cart and a painting. A painting's `canonical()` is its variant,
-`{variant:"minecraft:kebab"}`, and its `nbt` is at 26.4 only, the one
+`{variant:"minecraft:kebab"}`, and its `nbt` is at 26.4.1 only, the one
 DataVersion its empty entity was read at. `Occupant.read(tag, data_version)` reads a stored entity as a
 `Placed(occupant, cell, uuid)`: its cell a frame's `block_pos` and
 otherwise the floor of its `Pos`, its `UUID` where it holds four ints. A
@@ -13384,14 +13403,14 @@ value's `signal()` its reading.
 
 The generated `heaton_voxel.craft.contents_facts`, written by
 `tools/probe_contents.py`, holds what was read: `GAMES` and
-`PROBED_VERSIONS`, `(4903, 5023, 5136)`, the DataVersions every block
-entity kind was read at; `ENTITY_VERSIONS`, `(5136,)`, those the entities
+`PROBED_VERSIONS`, `(4903, 5023, 5136, 5141)`, the DataVersions every block
+entity kind was read at; `ENTITY_VERSIONS`, `(5141,)`, those the entities
 were read at inside the game's test server -- item frames, minecarts and,
 since the later track's fifth group, the painting, and since its tenth the
-villager -- so since 2026-12-10,
-when they were read from 26.4's, an entity is written only into an entity
-chunk at 26.4's DataVersion, and a machine standing an item frame, a cart
-or a painting is refused in a world 26.3 saved; `NEWEST`; `KINDS`, `ENTITY_KINDS` and
+villager -- so since 2026-12-20,
+when they were read from 26.4.1's, an entity is written only into an entity
+chunk at 26.4.1's DataVersion, and a machine standing an item frame, a cart
+or a painting is refused in a world 26.4 saved; `NEWEST`; `KINDS`, `ENTITY_KINDS` and
 `COMPONENTS`; each kind's empty block entity and entity at each version,
 its slots, and `carried(kind, data_version)`, whether the newest game's own
 chunk fixer turns every case of a kind at an older version into the newest
@@ -13407,14 +13426,19 @@ a chest cart on a rail among 60 entity cases at 26.4,
 inside the test server through the frozen driver, and 14 witnesses,
 `w.villager_type` and `w.villager_loot` new, writing `contents.json`
 (228,036 bytes to 240,008) and `contents_facts.py` (16,403 to 16,965),
-and its `--check` after it, 13 s, wrote nothing; and `BENCH`, the sha256 of the `tools/gametest/Bench.java` the
+and its `--check` after it, 13 s, wrote nothing; and on 2026-12-20, at
+26.4.1 (`--version 26.4.1 --version 26.4 --version 26.3 --version 26.2`),
+when every case of the four games was kept, every older one carried into
+26.4.1's own and the entity cases read at 5141 alone, writing
+`contents.json` (240,008 bytes to 282,230) and `contents_facts.py` (16,965
+to 20,008); and `BENCH`, the sha256 of the `tools/gametest/Bench.java` the
 entity answers were read through. `version_fault(data_version, what)` and
 `entity_version_fault(data_version, what)` are None where something was
 read at that version, and otherwise the clause a writer completes -- `what
 a hopper holds was read from the game only at DataVersion 4903 (26.2),
-5023 (26.3) and 5136 (26.4)`, and for an entity `what an item frame holds
-was read from the game only at DataVersion 5136 (26.4), inside its test
-server` -- which never suggests loading a chunk in the game, since that
+5023 (26.3), 5136 (26.4) and 5141 (26.4.1)`, and for an entity `what an
+item frame holds was read from the game only at DataVersion 5141 (26.4.1),
+inside its test server` -- which never suggests loading a chunk in the game, since that
 converts it one way. `carried` does not let the writer pass a chunk of
 another version than its verdict's: that stays `static`; a machine's
 `describe()` names it for each such chunk its block entities stand in.
@@ -14841,7 +14865,7 @@ under the writer), and it replaces no check -- `contained` still says
 where water gets out, and names the plan's water beside blue ice, so a
 writer runs both. A waterlogged block is not asked, since its water never
 changes. Over every rule of the twelfth group and its twin, laid with the
-captured table in four frames over the 26.4 scene, it finds nothing, and a
+captured table in four frames over the 26.4.1 scene, it finds nothing, and a
 flow one level off is named by cell (`tests/test_group12_runs.py`'s
 `SettledTests`).
 
@@ -15023,7 +15047,7 @@ stored with no `Slot` replaced at slot 0 by a later one
 `max_stack_size` of 7 and one of 12 read as those sizes
 (`the_stack_size_component_rounds_as_float32`) and a removed one read as 1
 (`a_removed_stack_size_is_one`). The witnesses of `fixtures/contents.json`,
-the game's own load and save at 26.2, 26.3 and 26.4, hold 64 ender pearls kept
+the game's own load and save at 26.2, 26.3, 26.4 and 26.4.1, hold 64 ender pearls kept
 in a hopper (`w.overstack`) and `minecraft:iron` and `Slot:7b` dropped
 from one (`w.unknown_item`, `w.slot_past_size`). Three rules no case holds
 yet are read off the game's bytecode (javap, 26.3). A `count` left out is
@@ -15547,7 +15571,7 @@ trapdoor that moves as a circuit settles, which `settle` names as
 unknown.
 
 `tools/probe_redstone.py` holds the model to the game: it asks the
-jar's own redstone code, 26.4's since 2026-12-10, with no server, what this module answers over
+jar's own redstone code, 26.4.1's since 2026-12-20, with no server, what this module answers over
 generated cases, every answer compared token for token, and writes
 `fixtures/redstone.json`, a sample of them the suite re-answers, only when
 every answer agrees: 56,849 cases in ten sweeps and 1,425,496 answers on
@@ -15580,7 +15604,10 @@ committed (`python tools/probe_redstone.py --version 26.4 --check`, 37 s,
 without `--check`, 38 s, the game answering in 8.0 s, wrote
 `fixtures/redstone.json`, 4,038,877 bytes, a sample of 2,480, 100, 72 and
 92 of them the new sweeps', its `--check` after it, 40 s, writing
-nothing. `rail_update` asks a rail
+nothing; and on 2026-12-20, at 26.4.1 (`python tools/probe_redstone.py
+--version 26.4.1`), the 87,661 cases of twenty-three sweeps, the TNT's
+among them (`tools/README.md`), every answer agreeing and every committed
+case as it was, the stamps alone moving, 4,067,922 bytes. `rail_update` asks a rail
 its neighbor update only where the model reads it at rest or removed,
 since `PoweredRailBlock.updateState` writes `powered` through
 `Level.setBlockAndUpdate`, which the grid does not answer: of the 4,096,
@@ -15664,7 +15691,9 @@ tools/probe_level.py --version 26.3 --older 26.2`, 672 cases and 7,058
 answers, 2,651 of them of the server's level itself, and again in each of
 its `--check` runs since, the last that day over the model as phase 3 left
 it, the same 672 cases every answer as committed, and again at 26.4 on
-2026-12-10 (`--version 26.4 --older 26.3 --older 26.2`) -- and
+2026-12-10 (`--version 26.4 --older 26.3 --older 26.2`) and at 26.4.1 on
+2026-12-20 (`--version 26.4.1 --older 26.4 --older 26.3 --older 26.2`) --
+and
 `fixtures/level_stage.json` records it (its
 `reask`). That fixture holds no piston: the piston family's cases are the
 level stage's (`fixtures/level_stage.json`'s `piston` and `hand` sweeps,
@@ -15929,12 +15958,15 @@ every answer as committed, and 337,828 bytes written. And again on
 `tools/probe_redstone.py`, whose digest the fixture names (same command,
 35 s): the same counts and answers, every re-asked case as committed, and
 337,828 bytes written, the probe's digest alone moved; its `--check` after
-it, 35 s, wrote nothing.
+it, 35 s, wrote nothing. And at 26.4.1 on 2026-12-20 (`python
+tools/probe_level.py --version 26.4.1 --older 26.4 --older 26.3 --older
+26.2`): every sweep agreeing three ways, 26.4's, 26.3's and 26.2's records
+under `older`, and 337,983 bytes written.
 `tests/test_level_stage.py` answers its committed sample again with this
 module, and holds the reorder by a mutation: with the reorder swapped out,
 the reordered cases answer otherwise than the game.
 
-**26.3 and 26.2.** The model was ported from 26.3's code. 26.4 changed the
+**26.4, 26.3 and 26.2.** The model was ported from 26.3's code. 26.4 changed the
 bytecode of `PistonBaseBlock.moveBlocks`, the resolver's constructor and
 `PistonStructureResolver.reorderListAtCollision`, which the run of
 2026-12-10 printed; the sweeps decide, and every answer agreed. That it
@@ -15957,7 +15989,12 @@ generated facts answer it, 6,869 `POPPED`, 64 `PUSH`, 25,342 `PUSH_PULL`
 and 91 `IMMOVEABLE`, the raw values of 8 states in 4 blocks -- obsidian,
 crying obsidian, the respawn anchor and reinforced deepslate, which 26.2
 refuses by name -- differing from 26.3's (and, on 2026-12-10, the same 8
-differing from 26.4's). Nothing else of 26.2 or 26.3 is asked.
+differing from 26.4's). That it gives 26.4's answers, now that 26.4.1 is
+the game the facts are written from, rests on `--older 26.4`, recorded
+under `older` since 2026-12-20, every 26.4 state answered as the generated
+facts answer it: 26.4's `isPushable`, read off its jar, names no block but
+the pistons (`OLDER_NAMED`'s entry for it is `()`), and 26.4.1 changed no
+block class. Nothing else of 26.2, 26.3 or 26.4 is asked.
 
 ## `heaton_voxel.craft.block_facts` and `block_registry` — the game's answers
 
@@ -16204,8 +16241,8 @@ holds when the stack says nothing else -- the item's default
 None.
 
 `item_registry` is generated by `tools/generate_item_registry.py` from the
-game's own data generator and a few lines of Java, for 26.4, 26.3 and
-26.2, and
+game's own data generator and a few lines of Java, for 26.4.1, 26.4, 26.3
+and 26.2 -- 26.4.1's registry the same as 26.4's -- and
 held to `fixtures/items.json` by `tests/test_item_registry.py`:
 `GAME_VERSION`, `DATA_VERSION` and `VERSIONS`, the ids of each kind
 (`ITEM_IDS`, `ENTITY_IDS`, `BLOCK_ENTITY_IDS`, `COMPONENT_IDS`, and

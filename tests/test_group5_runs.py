@@ -113,7 +113,7 @@ POSITIONAL = {"jeb_door", "jeb_door_twin", "vault_door", "vault_door_twin",
               "book_key_door"}
 
 #: The game and DataVersion every record of the group ran at.
-GAME, DATA_VERSION = "26.4", 5136
+GAME, DATA_VERSION = "26.4.1", 5141
 
 #: The Jeb door's measures, written out here from DESIGN.md 4.1 and the
 #: run, never read from the code: ``shut`` the low west leaf set down in

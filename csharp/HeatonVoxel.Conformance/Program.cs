@@ -158,6 +158,16 @@ internal static class Program
     {
         using var doc = Load(corpus, "chunk_creation.json");
         string fixtures = Path.GetDirectoryName(corpus.TrimEnd(Path.DirectorySeparatorChar))!;
+        var versions = doc.RootElement.GetProperty("empty_chunk_data_versions")
+            .EnumerateArray().Select(v => v.GetInt32()).ToList();
+        Check(ChunkBlocks.EmptyChunkDataVersions.SequenceEqual(versions),
+              "empty chunk DataVersions: got "
+              + string.Join(", ", ChunkBlocks.EmptyChunkDataVersions)
+              + ", want " + string.Join(", ", versions));
+        Check(ChunkBlocks.EmptyChunkMinDataVersion == versions[0]
+              && ChunkBlocks.EmptyChunkMaxDataVersion == versions[versions.Count - 1],
+              $"empty chunk range: {ChunkBlocks.EmptyChunkMinDataVersion}.."
+              + $"{ChunkBlocks.EmptyChunkMaxDataVersion}");
         foreach (var run in doc.RootElement.GetProperty("runs").EnumerateArray())
         {
             string world = run.GetProperty("world").GetString()!;
@@ -2476,16 +2486,18 @@ internal static class Program
     /// <summary>v26_4.json: the 26.4 fixture read, edited and digested as
     /// modern.json's world is, and what is new in 26.4 -- the region file
     /// untouched, each chunk's status under "status", each section's biomes
-    /// a block, and the biome at every point read.</summary>
+    /// a block, and the biome at every point read -- with the 26.4.1 file,
+    /// the same chunks in the same form, untouched.</summary>
     private static void VerifyV26_4(string corpus)
     {
         using (var doc = Load(corpus, "v26_4.json"))
         {
             var root = doc.RootElement;
             Check(root.GetProperty("data_version").GetInt32() == V26_4, "data_version");
-            Check(ChunkBlocks.EmptyChunkMaxDataVersion == V26_4,
-                  $"the newest chunk read is {ChunkBlocks.EmptyChunkMaxDataVersion}");
+            Check(ChunkBlocks.EmptyChunkDataVersions.Contains(V26_4),
+                  $"26.4's chunk is among those read: {string.Join(", ", ChunkBlocks.EmptyChunkDataVersions)}");
             VerifyRealRegion(corpus, root.GetProperty("region"));
+            VerifyRealRegion(corpus, root.GetProperty("region_26_4_1"));
         }
         VerifyRealWorld(corpus, "v26_4.json", "v26_4", (root, save, dim) =>
         {
@@ -2507,39 +2519,40 @@ internal static class Program
     /// read by the key its DataVersion names.</summary>
     private static void VerifyRealRegion(string corpus, JsonElement spec)
     {
-        string file = Path.GetFullPath(Path.Combine(corpus, spec.GetProperty("file").GetString()!));
+        string name = spec.GetProperty("file").GetString()!;
+        string file = Path.GetFullPath(Path.Combine(corpus, name));
         byte[] raw = File.ReadAllBytes(file);
         Check(Sha256Hex(raw) == spec.GetProperty("file_sha256").GetString(),
-              "region: fixture digest");
+              $"{name}: fixture digest");
         var region = NbtFile.Load(file);
         Check(region.ToBytes().AsSpan().SequenceEqual(raw),
-              "region: untouched round trip must be byte-identical");
+              $"{name}: untouched round trip must be byte-identical");
         var chunkSpecs = spec.GetProperty("chunks").EnumerateArray().ToList();
-        Check(region.Chunks.Count == chunkSpecs.Count, "region: chunk count");
+        Check(region.Chunks.Count == chunkSpecs.Count, $"{name}: chunk count");
         foreach (var chunkSpec in chunkSpecs)
         {
             int x = chunkSpec.GetProperty("x").GetInt32();
             int z = chunkSpec.GetProperty("z").GetInt32();
             var chunk = region.Chunk(x, z);
-            Check(chunk?.Data != null, $"region: chunk ({x}, {z}) decodes");
+            Check(chunk?.Data != null, $"{name}: chunk ({x}, {z}) decodes");
             if (chunk?.Data == null)
                 continue;
             Check(chunk.CompressionScheme == chunkSpec.GetProperty("compression").GetByte(),
-                  $"chunk ({x}, {z}): compression");
+                  $"{name} chunk ({x}, {z}): compression");
             Check(chunk.Timestamp == chunkSpec.GetProperty("timestamp").GetUInt32(),
-                  $"chunk ({x}, {z}): timestamp");
+                  $"{name} chunk ({x}, {z}): timestamp");
             Check(Sha256Hex(Codec.Encode(chunk.Data, chunk.DataName))
                   == chunkSpec.GetProperty("payload_sha256").GetString(),
-                  $"chunk ({x}, {z}): payload digest");
+                  $"{name} chunk ({x}, {z}): payload digest");
             var accessor = new ChunkBlocks(chunk.Data);
             Check(accessor.DataVersion == chunkSpec.GetProperty("data_version").GetInt32(),
-                  $"chunk ({x}, {z}): DataVersion");
+                  $"{name} chunk ({x}, {z}): DataVersion");
             Check(accessor.Status == chunkSpec.GetProperty("status").GetString(),
-                  $"chunk ({x}, {z}): status {accessor.Status ?? "null"}");
+                  $"{name} chunk ({x}, {z}): status {accessor.Status ?? "null"}");
             chunk.Release();
         }
         Check(region.ToBytes().AsSpan().SequenceEqual(raw),
-              "region: still byte-identical after decode + release of every chunk");
+              $"{name}: still byte-identical after decode + release of every chunk");
     }
 
     /// <summary>v26_4.json's block_biomes: 26.4's biomes a block, beside

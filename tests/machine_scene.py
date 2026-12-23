@@ -5,14 +5,16 @@ A scene is a small world of real game files: the sixteen chunks round the
 origin (:data:`CHUNKS`, blocks -16..47 on x and z), stone from y=56 to
 :data:`FLOOR` and air above, stamped by a ``level.dat`` the game wrote --
 ``fixtures/level.dat`` for 26.2 (DataVersion 4903),
-``fixtures/modern/level.dat`` for 26.3 (5023) or
-``fixtures/v26_4/level.dat`` for 26.4 (5136), the default. Its chunks are
-made by the library's own ``create_chunks`` at that ``level.dat``'s
-version, so a 5136 scene is a 26.4 world, a 5023 scene a 26.3 one and a
-4903 scene a 26.2 one. A world played across an update holds chunks of
-both versions: ``older=`` names chunks made at the version before
-(:data:`BEFORE`: 5023 under a 5136 ``level.dat``, 4903 under a 5023 one),
-as the game leaves a chunk nobody has stood in since, and ``newer=``
+``fixtures/modern/level.dat`` for 26.3 (5023),
+``fixtures/v26_4/level.dat`` for 26.4 (5136) or
+``fixtures/v26_4_1/level.dat`` for 26.4.1 (5141), the default. Its chunks
+are made by the library's own ``create_chunks`` at that ``level.dat``'s
+version, so a 5141 scene is a 26.4.1 world, a 5136 scene a 26.4 one, a
+5023 scene a 26.3 one and a 4903 scene a 26.2 one. A world played across
+an update holds chunks of both versions: ``older=`` names chunks made at
+the version before (:data:`BEFORE`: 5023 under a 5141 or a 5136
+``level.dat``, 4903 under a 5023 one), as the game leaves a chunk nobody has
+stood in since, and ``newer=``
 chunks made at the version after (:data:`AFTER`) -- chunks newer than the
 world, which a writer must refuse before its first write.
 ``old_entities=`` names chunks whose **entity** chunk is made at the
@@ -54,7 +56,7 @@ _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, _ROOT)
 
 from fixtures import (FIXTURE_LEVEL_DAT, FIXTURE_PLAYER_UUID,  # noqa: E402
-                      MODERN_LEVEL_DAT, V26_4_LEVEL_DAT)
+                      MODERN_LEVEL_DAT, V26_4_1_LEVEL_DAT, V26_4_LEVEL_DAT)
 from heaton_voxel import nbt  # noqa: E402
 from heaton_voxel.nbt import (NBT, TagCompound, TagDouble, TagInt,  # noqa: E402
                               TagList, TagString)
@@ -71,19 +73,23 @@ FLOOR = 63
 BOTTOM = 56
 
 #: The level.dat each scene's DataVersion is stamped by: the game's own,
-#: 26.2's, 26.3's and 26.4's.
+#: 26.2's, 26.3's, 26.4's and 26.4.1's.
 LEVEL_DATS = {4903: FIXTURE_LEVEL_DAT, 5023: MODERN_LEVEL_DAT,
-              5136: V26_4_LEVEL_DAT}
+              5136: V26_4_LEVEL_DAT, 5141: V26_4_1_LEVEL_DAT}
 
-#: The DataVersion a scene is stamped by unless told: 26.4's, the game the
-#: shipped verdicts name.
-NEWEST = 5136
+#: The DataVersion a scene is stamped by unless told: 26.4.1's, the game
+#: the shipped verdicts name.
+NEWEST = 5141
 
 #: Each scene version's version before and after it, in the order the
 #: games came: what ``older=`` and ``old_entities=`` make their chunks at,
-#: and what ``newer=`` makes its chunks at.
-BEFORE = {5023: 4903, 5136: 5023}
-AFTER = {4903: 5023, 5023: 5136}
+#: and what ``newer=`` makes its chunks at. Before 26.4.1 stands 26.3, not
+#: 26.4: the two read every block entity, entity and item alike
+#: (``contents_facts``, ``item_registry``), so a chunk 26.4 left in a 26.4.1
+#: world holds nothing a test of an older chunk could tell from the world's
+#: own, while a world played across both updates holds 26.3's as well.
+BEFORE = {5023: 4903, 5136: 5023, 5141: 5023}
+AFTER = {4903: 5023, 5023: 5136, 5136: 5141}
 
 #: Where the overworld's region files live, world-relative.
 REGION_DIR = os.path.join("dimensions", "minecraft", "overworld", "region")
@@ -92,8 +98,8 @@ REGION_DIR = os.path.join("dimensions", "minecraft", "overworld", "region")
 ENTITY_DIR = os.path.join("dimensions", "minecraft", "overworld", "entities")
 
 #: The DataVersion an ``old_entities=`` chunk's entity chunk is made at
-#: under a scene of :data:`NEWEST`: 26.3's. Under 26.3's it is 26.2's
-#: (:data:`BEFORE`).
+#: under a scene of :data:`NEWEST`: 26.3's (:data:`BEFORE`), as under
+#: 26.4's.
 OLD_ENTITIES = BEFORE[NEWEST]
 
 #: The player's file, world-relative: the uuid both level.dats name as
@@ -136,8 +142,8 @@ def _chunks(chunks, what: str) -> tuple[tuple[int, int], ...]:
 def _key(version, older, newer, old_entities=()) -> tuple:
     """One scene's arguments, checked, as the key it is remembered by."""
     if not (_whole(version) and version in LEVEL_DATS):
-        raise ValueError(f"a scene is stamped 4903 (26.2), 5023 (26.3) or "
-                         f"5136 (26.4), not {version!r}")
+        raise ValueError(f"a scene is stamped 4903 (26.2), 5023 (26.3), "
+                         f"5136 (26.4) or 5141 (26.4.1), not {version!r}")
     older = _chunks(older, "older=")
     newer = _chunks(newer, "newer=")
     old_entities = _chunks(old_entities, "old_entities=")
@@ -241,16 +247,17 @@ def _write(directory, listing) -> None:
 def scene(test, version: int = NEWEST, *, older=(), newer=(),
           old_entities=()) -> tuple[str, MinecraftSave]:
     """A fresh copy of a stone world: level.dat from fixtures/level.dat
-    (4903), fixtures/modern/level.dat (5023) or fixtures/v26_4/level.dat
-    (5136, the default), and the player it names standing on the floor in
-    the overworld; every chunk of CHUNKS made by create_chunks at
-    level.dat's version, except each chunk of older, made first by
-    Dimension.create_chunk at the version before (BEFORE: only under 5023
-    or 5136, a world played across the update), and each of newer, made
-    first at the version after (AFTER: only under 4903 or 5023, a chunk
+    (4903), fixtures/modern/level.dat (5023), fixtures/v26_4/level.dat
+    (5136) or fixtures/v26_4_1/level.dat (5141, the default), and the player
+    it names standing on the floor in the overworld; every chunk of CHUNKS
+    made by create_chunks at level.dat's version, except each chunk of
+    older, made first by Dimension.create_chunk at the version before
+    (BEFORE: 5023 under 5141 or 5136, 4903 under 5023, a world played
+    across the update), and each of newer, made first at the version after (AFTER:
+    only under 4903, 5023 or 5136, a chunk
     newer than level.dat, for check 5); stone filled y=56..63 over
     -16..47 and heightmaps rebuilt; and each chunk of old_entities given an
-    entity chunk at the version before (only under 5023 or 5136), the one
+    entity chunk at the version before (only under 5023, 5136 or 5141), the one
     entity storage a scene has -- holding no entity, which the game never
     stores empty: the scene makes it for its DataVersion alone. Built once
     per distinct (version, older, newer, old_entities) and kept as its files

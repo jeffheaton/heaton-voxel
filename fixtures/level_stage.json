@@ -1,8 +1,8 @@
 {
   "generated_by": "tools/probe_level.py",
-  "game": "26.4",
-  "data_version": 5136,
-  "facts_game": "26.4",
+  "game": "26.4.1",
+  "data_version": 5141,
+  "facts_game": "26.4.1",
   "drivers": {"bench":"65a6f7373fb843811da436ef73f5748373573433d3bdc7166fa8bcebf543a429","level_stage":"b4f47c8b08ac5cc0e6254735b7506ae2305414c8439a2611ee06d01216c9b8b1","probe":"f526c1ddc90c23a85517b2f7fec1f1f4e794f7c927ec4463a18191cdc8bfc2d2","protocol":2},
   "stages": {"grid":{"ran":true,"why":"Asked over a Level generated at run time that answers the case's blocks, the world's floor, height and border as the exchange states them, and records every write without making it; every other read throws. No server."},"level":{"ran":true,"worlds":{"minecraft:overworld":{"floor":-64,"top":319,"border":[0.0,0.0,59999968.0]},"minecraft:the_nether":{"floor":0,"top":255,"border":[0.0,0.0,59999968.0]}},"why":"Asked inside the game's test server. Each case placed in a ServerLevel as an offline write, or for isPushable given as a state with nothing placed, and asked there: every question through a Level that hands its reads to the ServerLevel and records its writes without making them, and every question that writes nothing of the ServerLevel itself. Not asked: what an update or a stroke sets off. No block moved and no tick passed while a case stood."}},
   "premises": {
@@ -1484,10 +1484,11 @@
       "minecraft:sticky_piston": {"minecraft:sticky_piston[extended=false,facing=down]":3,"minecraft:sticky_piston[extended=false,facing=east]":3,"minecraft:sticky_piston[extended=false,facing=north]":3,"minecraft:sticky_piston[extended=false,facing=south]":3,"minecraft:sticky_piston[extended=false,facing=up]":3,"minecraft:sticky_piston[extended=false,facing=west]":3,"minecraft:sticky_piston[extended=true,facing=down]":0,"minecraft:sticky_piston[extended=true,facing=east]":0,"minecraft:sticky_piston[extended=true,facing=north]":0,"minecraft:sticky_piston[extended=true,facing=south]":0,"minecraft:sticky_piston[extended=true,facing=up]":0,"minecraft:sticky_piston[extended=true,facing=west]":0}
     }
   },
-  "reask": {"of":"fixtures/redstone.json","game":"26.4","sweeps":{"update":{"cases":512,"asks":5384,"real":1800,"inputs":"bdb2f94fe1054171f086c5cf60b2c9179b59578fa61e8d3cfa9de841bad85a34","answers":"1e1020d8710863793aa93720f9f07bdecf82123d7b3f67dbf8d2dcb57234d2bb"},"item_update":{"cases":96,"asks":1047,"real":352,"inputs":"3c13a6e7f5ddbc636cfa10f2be86f9e2d2ab3cdada097c3ac215dd994d54105f","answers":"466631e716e1d3f37ed6d03d3832ea30bd5faed80d28d4511132fa71505b7ec7"},"analog":{"cases":64,"asks":627,"real":499,"inputs":"7bd49289e309ca31b8461cd4b5d7175113d08941061bc8f5a9e6a16cbe3fb020","answers":"a8f27549466fac3ec9a1568db41e52e89ef428ef1eaecd4e62e3c3aabe664942"}}},
+  "reask": {"of":"fixtures/redstone.json","game":"26.4.1","sweeps":{"update":{"cases":512,"asks":5384,"real":1800,"inputs":"bdb2f94fe1054171f086c5cf60b2c9179b59578fa61e8d3cfa9de841bad85a34","answers":"1e1020d8710863793aa93720f9f07bdecf82123d7b3f67dbf8d2dcb57234d2bb"},"item_update":{"cases":96,"asks":1047,"real":352,"inputs":"3c13a6e7f5ddbc636cfa10f2be86f9e2d2ab3cdada097c3ac215dd994d54105f","answers":"466631e716e1d3f37ed6d03d3832ea30bd5faed80d28d4511132fa71505b7ec7"},"analog":{"cases":64,"asks":627,"real":499,"inputs":"7bd49289e309ca31b8461cd4b5d7175113d08941061bc8f5a9e6a16cbe3fb020","answers":"a8f27549466fac3ec9a1568db41e52e89ef428ef1eaecd4e62e3c3aabe664942"}}},
   "older": {
     "26.2": {"data_version":4903,"states":32366,"raw_differ":8,"blocks":["minecraft:crying_obsidian","minecraft:obsidian","minecraft:reinforced_deepslate","minecraft:respawn_anchor"],"reactions":{"IMMOVEABLE":91,"POPPED":6869,"PUSH":64,"PUSH_PULL":25342}},
-    "26.3": {"data_version":5023,"states":35723,"raw_differ":0,"blocks":[],"reactions":{"IMMOVEABLE":99,"POPPED":7071,"PUSH":64,"PUSH_PULL":28489}}
+    "26.3": {"data_version":5023,"states":35723,"raw_differ":0,"blocks":[],"reactions":{"IMMOVEABLE":99,"POPPED":7071,"PUSH":64,"PUSH_PULL":28489}},
+    "26.4": {"data_version":5136,"states":37840,"raw_differ":0,"blocks":[],"reactions":{"IMMOVEABLE":99,"POPPED":7127,"PUSH":64,"PUSH_PULL":30550}}
   },
   "cases": [
     {"sweep":"hand","index":0,"name":"a_line_of_twelve_is_pushed","twin":"a_line_of_thirteen_is_not","center":[0,0,0],"cells":[[0,0,0,54],[1,0,0,107],[2,0,0,107],[3,0,0,107],[4,0,0,107],[5,0,0,107],[6,0,0,107],[7,0,0,107],[8,0,0,107],[9,0,0,107],[10,0,0,107],[11,0,0,107],[12,0,0,107]],"asks":["resolve:east:e"],"game":["1|1,0,0;2,0,0;3,0,0;4,0,0;5,0,0;6,0,0;7,0,0;8,0,0;9,0,0;10,0,0;11,0,0;12,0,0|"],"expect":{"resolve:east:e":"1|1,0,0;2,0,0;3,0,0;4,0,0;5,0,0;6,0,0;7,0,0;8,0,0;9,0,0;10,0,0;11,0,0;12,0,0|"}},

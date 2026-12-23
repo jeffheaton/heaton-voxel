@@ -702,7 +702,7 @@ class ReadTests(MachineSceneCase):
 
     def written(self, circuit, frame):
         _, save = self.scene()
-        Builder(save).stamp(circuit.to_schematic(5136), frame.origin,
+        Builder(save).stamp(circuit.to_schematic(5141), frame.origin,
                             rotate=90 * frame.quarters)
         return save
 

@@ -23,7 +23,7 @@ For each example (one class each, over :class:`_Group7Case`):
   ``then``; its default ``--name`` is its label hyphenated, and none takes
   a ``--proof``;
 * a dry run at its sampled size -- the elevator at rise 3, the bolt at
-  length 8 -- says its first line, ``proof: run, 26.4`` and its ``use``
+  length 8 -- says its first line, ``proof: run, 26.4.1`` and its ``use``
   line, and leaves the world's files byte for byte;
 * ``--write`` saves and accepts, and read back from disk in a fresh load
   the machine stands as its rule says at rest: ``verify`` finds nothing,
@@ -34,8 +34,8 @@ For each example (one class each, over :class:`_Group7Case`):
 * at the seamed site the writer's refusal, exit 2, the first line and the
   refusal naming the shifts onto an interior site, nothing written.
 
-And beside those: the elevator at rise 8 is ``tiled, 26.4``, written and
-read back, and at rise 1 ``run, 26.4``, its line saying the deck is
+And beside those: the elevator at rise 8 is ``tiled, 26.4.1``, written and
+read back, and at rise 1 ``run, 26.4.1``, its line saying the deck is
 boarded from the side and naming the step off the deck where no shaft
 is kept; its ``use`` line names its buttons, deck, landing and open shaft
 by their world cells and that the upper landing floats, then says once,
@@ -87,8 +87,8 @@ POLISHED = "minecraft:polished_andesite"
 
 #: What the shipped table says of a session at a size the game ran, and at
 #: a count of a tiling it did not, first in its proof.
-RUN = "run, 26.4"
-TILED = "tiled, 26.4"
+RUN = "run, 26.4.1"
+TILED = "tiled, 26.4.1"
 
 #: What a dry run says last.
 DRY = "dry run: nothing was saved"
@@ -208,7 +208,7 @@ class _Group7Case:
         self.assertLeftAsFound(directory, before)
 
     def test_a_write_reads_back_and_a_second_over_itself_writes_none(self):
-        """``--write``: exit 0, its first line, the proof ``run, 26.4`` and
+        """``--write``: exit 0, its first line, the proof ``run, 26.4.1`` and
         its ``use`` line said, saved and accepted, the manifest accepted,
         and read back the machine stands at rest as its rule says. Then a
         session over itself, under another name with ``--y`` the floor the
@@ -275,7 +275,7 @@ class _Group7Case:
         name = self.LABEL.replace(" ", "-")
         self.assertTrue(err.startswith(
             f"error: machine {name!r} has not been run in the game as it "
-            f"would stand here -- static, 26.4: this site is seamed, "
+            f"would stand here -- static, 26.4.1: this site is seamed, "
             f"residue 0x"), err)
         self.assertIn(f"; moved by {named} it stands on an interior site. ",
                       err)
@@ -368,7 +368,7 @@ class PistonElevatorExampleTests(_Group7Case, MachineSceneCase):
 
     def test_at_rise_8_it_is_tiled_and_reads_back(self):
         """Rise 8, a count of its tiling the game did not run: ``proof:
-        tiled, 26.4``, saying the count did not run, saved and accepted,
+        tiled, 26.4.1``, saying the count did not run, saved and accepted,
         and read back it stands at rest as its rule says."""
         rule = _lift(8)
         placed = self.placed(rule)

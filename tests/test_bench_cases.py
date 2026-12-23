@@ -25,7 +25,7 @@ from heaton_voxel.craft.contents import ENTITY_KINDS  # noqa: E402
 from heaton_voxel.nbt import NBTError  # noqa: E402
 from heaton_voxel.snbt import parse_snbt  # noqa: E402
 
-DATA_VERSION = 5136
+DATA_VERSION = 5141
 
 #: The design's table, in its order: each rule, whether it has a twin,
 #: and whether its scenario is an entities one (the "Plan" column).

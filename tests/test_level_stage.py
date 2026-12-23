@@ -440,10 +440,10 @@ class OlderTests(unittest.TestCase):
     """What an older game was asked: the three values ``isPushable`` reads
     of every state it has, held by the tool's run to the generated facts
     before it was recorded. Its figures are pinned as the run gave them,
-    26.2's 32,366 states and 26.3's 35,723 among them. 26.3 names no
-    block, the four 26.2 names having been made ``IMMOVEABLE`` by their
-    push reaction, and none of its states reads otherwise than 26.4's
-    facts in the three values. The fixture's ``premises``, the
+    26.2's 32,366 states, 26.3's 35,723 and 26.4's 37,840 among them. 26.3
+    and 26.4 name no block, the four 26.2 names having been made
+    ``IMMOVEABLE`` by their push reaction, and none of their states reads
+    otherwise than 26.4.1's facts in the three values. The fixture's ``premises``, the
     digests of what the tool read out of each jar's bytecode, are the
     tool's to hold at run time against the game itself; with no game they
     are held by nothing here."""
@@ -452,7 +452,9 @@ class OlderTests(unittest.TestCase):
     FIGURES = {"26.2": (32366, 8, {"IMMOVEABLE": 91, "POPPED": 6869, "PUSH": 64,
                                    "PUSH_PULL": 25342}),
                "26.3": (35723, 0, {"IMMOVEABLE": 99, "POPPED": 7071, "PUSH": 64,
-                                   "PUSH_PULL": 28489})}
+                                   "PUSH_PULL": 28489}),
+               "26.4": (37840, 0, {"IMMOVEABLE": 99, "POPPED": 7127, "PUSH": 64,
+                                   "PUSH_PULL": 30550})}
 
     def test_its_figures_are_the_runs(self):
         older = _stage().older

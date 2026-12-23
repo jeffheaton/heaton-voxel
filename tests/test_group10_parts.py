@@ -688,7 +688,7 @@ class SchematicTests(MachineSceneCase):
         c = station()
         for placed in [c] + [c.turned(frame) for frame in FRAMES]:
             with self.subTest(frame=placed.frame):
-                schematic = placed.to_schematic(5136)
+                schematic = placed.to_schematic(5141)
                 # A placed circuit's schematic holds the layout as placed,
                 # so what is read back is that layout's own circuit.
                 back = Circuit.from_schematic(schematic)
@@ -701,7 +701,7 @@ class SchematicTests(MachineSceneCase):
                 self.assertEqual(len(bare.stalls), 1)
                 self.assertEqual(set(bare.volume.values()), {"access"})
                 self.assertEqual(len(bare.volume), 4)
-        back = Circuit.from_schematic(c.to_schematic(5136))
+        back = Circuit.from_schematic(c.to_schematic(5141))
         self.assertEqual(back, c)
         self.assertEqual(back.tracks, c.tracks)
         self.assertEqual(back.stalls, c.stalls)
@@ -717,7 +717,7 @@ class SchematicTests(MachineSceneCase):
                   Circuit(alone, name="stall", volume=held)):
             for placed in [c] + [c.turned(frame) for frame in FRAMES]:
                 with self.subTest(name=c.name, frame=placed.frame):
-                    schematic = placed.to_schematic(5136, void=True)
+                    schematic = placed.to_schematic(5141, void=True)
                     back = Circuit.from_schematic(schematic)
                     self.assertEqual(
                         [len(t.rails) for t in back.tracks],
@@ -731,17 +731,17 @@ class SchematicTests(MachineSceneCase):
                                   "circuit read by its cells alone does not "
                                   "keep clear: read it with intent=True",
                                   str(caught.exception))
-        back = Circuit.from_schematic(station().to_schematic(5136,
+        back = Circuit.from_schematic(station().to_schematic(5141,
                                                              void=True))
         self.assertEqual(back, station())
 
     def test_no_key_of_their_own_is_written(self):
         c = station()
-        meta = c.to_schematic(5136).metadata["HeatonVoxel"]
+        meta = c.to_schematic(5141).metadata["HeatonVoxel"]
         plain = Circuit([stone((0, -1, 0)), Part.lamp((0, 0, 0))],
                         name="lamp", volume={(0, 1, 0): "access"})
         self.assertEqual(set(meta),
-                         set(plain.to_schematic(5136).metadata["HeatonVoxel"]))
+                         set(plain.to_schematic(5141).metadata["HeatonVoxel"]))
         text = repr(meta).lower()
         self.assertNotIn("track", text)
         self.assertNotIn("stall", text)
@@ -752,7 +752,7 @@ class SchematicTests(MachineSceneCase):
         volume[(0, 1, 2)] = "clear"
         c = Circuit(made, name="c", volume=volume)
         entities = {tuple(int(v) for v in (tag["Pos"][0], tag["Pos"][2])):
-                    tag for tag in c.to_schematic(5136).entities}
+                    tag for tag in c.to_schematic(5141).entities}
         on = entities[(0, 0)]
         beside = entities[(0, 2)]
         # The schematic's floor is the circuit's row -1: row 0 is its y 1.
@@ -782,7 +782,7 @@ class SchematicTests(MachineSceneCase):
                         c.turned(Frame((20, 70, -4), facing,
                                        mirrored=mirrored))
                         for facing, mirrored in CIRCUIT_FRAMES]:
-                    placed.to_schematic(5136).save(path)
+                    placed.to_schematic(5141).save(path)
                     with open(path, "rb") as handle:
                         digest.update(gzip.decompress(handle.read()))
                 self.assertEqual(digest.hexdigest(), SCHEMATIC_BYTES[name])
@@ -792,7 +792,7 @@ class SchematicTests(MachineSceneCase):
         _, save = self.scene()
         b = Builder(save)
         frame = Frame((8, 70, 8), "west")
-        b.stamp(c.to_schematic(5136), frame.origin,
+        b.stamp(c.to_schematic(5141), frame.origin,
                 rotate=90 * frame.quarters)
         placed = c.turned(frame)
         read = Circuit.read(save, *placed.box(), frame=frame)
@@ -809,7 +809,7 @@ class SchematicTests(MachineSceneCase):
         _, save = self.scene()
         b = Builder(save)
         frame = Frame((8, 70, 8))
-        b.stamp(c.to_schematic(5136), frame.origin)
+        b.stamp(c.to_schematic(5141), frame.origin)
         placed = c.turned(frame)
         low, high = placed.box()
         top = (high[0], high[1] - 1, high[2])
@@ -826,7 +826,7 @@ class SchematicTests(MachineSceneCase):
         _, save = self.scene()
         b = Builder(save)
         frame = Frame((8, 70, 8))
-        b.stamp(c.to_schematic(5136), frame.origin)
+        b.stamp(c.to_schematic(5141), frame.origin)
         placed = c.turned(frame)
         cell = placed.world_cell((1, 0, 0))
         save.set_block(*cell, f"{RAIL}[shape=east_west,waterlogged=true]")

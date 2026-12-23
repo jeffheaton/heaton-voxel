@@ -505,29 +505,29 @@
    "entities": [
     {
      "id": "minecraft:item",
-     "nbt": "{Age:3s,Air:300s,Fire:0s,Health:5s,Invulnerable:0b,Item:{count:1,id:\"minecraft:bamboo\"},Motion:[0.0d,0.07297472653442398d,0.07530296710064575d],OnGround:0b,PickupDelay:7s,PortalCooldown:0,Pos:[-500.135d,75.64631925241294d,22.856742058679067d],Rotation:[43.207962f,0.0f],UUID:[I;-1305151835,667895786,-1618081323,-594897181],fall_distance:0.0d,id:\"minecraft:item\"}",
+     "nbt": "{Age:3s,Air:300s,Fire:0s,Health:5s,Invulnerable:0b,Item:{count:1,id:\"minecraft:bamboo\"},Motion:[-0.03599758603140979d,-0.0776160022583008d,0.01212309801415184d],OnGround:0b,PickupDelay:7s,PortalCooldown:0,Pos:[-500.1717322299294d,75.63079999923706d,22.731179377679133d],Rotation:[278.25726f,0.0f],UUID:[I;-1887010078,1522486259,-1677841253,1499408339],fall_distance:0.11920000076294457d,id:\"minecraft:item\"}",
      "pos": [
-      -500.135,
-      75.64631925241294,
-      22.856742058679067
+      -500.1717322299294,
+      75.63079999923706,
+      22.731179377679133
      ]
     },
     {
      "id": "minecraft:item",
-     "nbt": "{Age:3s,Air:300s,Fire:0s,Health:5s,Invulnerable:0b,Item:{count:1,id:\"minecraft:bamboo\"},Motion:[-0.0788809566735306d,0.07297472653442398d,-0.023399932469768073d],OnGround:0b,PickupDelay:7s,PortalCooldown:0,Pos:[-500.21549077054925d,75.53725770170531d,24.391952389283787d],Rotation:[105.05567f,0.0f],UUID:[I;-549069583,-60403998,-1173765124,1890649317],fall_distance:0.0d,id:\"minecraft:item\"}",
+     "nbt": "{Age:3s,Air:300s,Fire:0s,Health:5s,Invulnerable:0b,Item:{count:1,id:\"minecraft:bamboo\"},Motion:[0.0d,-0.03920000076293945d,-0.07591676956663458d],OnGround:0b,PickupDelay:7s,PortalCooldown:0,Pos:[-500.135d,75.71d,24.42955196449643d],Rotation:[41.953568f,0.0f],UUID:[I;1310510142,874398433,-1466515851,-1242455457],fall_distance:0.04000000000000625d,id:\"minecraft:item\"}",
      "pos": [
-      -500.21549077054925,
-      75.53725770170531,
-      24.391952389283787
+      -500.135,
+      75.71,
+      24.42955196449643
      ]
     },
     {
      "id": "minecraft:item",
-     "nbt": "{Age:3s,Air:300s,Fire:0s,Health:5s,Invulnerable:0b,Item:{count:1,id:\"minecraft:bamboo\"},Motion:[0.0d,0.07297472653442398d,-0.03222447742512552d],OnGround:0b,PickupDelay:7s,PortalCooldown:0,Pos:[-500.135d,75.69826212425207d,26.478850619520564d],Rotation:[94.697495f,0.0f],UUID:[I;-177490155,1034109985,-1229423009,152829609],fall_distance:0.0d,id:\"minecraft:item\"}",
+     "nbt": "{Age:3s,Air:300s,Fire:0s,Health:5s,Invulnerable:0b,Item:{count:1,id:\"minecraft:bamboo\"},Motion:[-0.02896289066880806d,0.0d,-0.0548886841183288d],OnGround:0b,PickupDelay:7s,PortalCooldown:0,Pos:[-500.164553969495d,75.75d,26.336411762338116d],Rotation:[21.875023f,0.0f],UUID:[I;-1126968611,-1473360547,-1330746644,-911169435],fall_distance:0.0d,id:\"minecraft:item\"}",
      "pos": [
-      -500.135,
-      75.69826212425207,
-      26.478850619520564
+      -500.164553969495,
+      75.75,
+      26.336411762338116
      ]
     }
    ],
@@ -585,29 +585,29 @@
    "entities": [
     {
      "id": "minecraft:item",
-     "nbt": "{Age:6s,Air:300s,Fire:0s,Health:5s,Invulnerable:0b,Item:{count:1,id:\"minecraft:bamboo\"},Motion:[0.0d,-0.04658045162980263d,0.0d],OnGround:0b,PickupDelay:4s,PortalCooldown:0,Pos:[-500.135d,75.62407813941348d,22.875d],Rotation:[43.207962f,0.0f],UUID:[I;-1305151835,667895786,-1618081323,-594897181],fall_distance:0.05521583953387221d,id:\"minecraft:item\"}",
+     "nbt": "{Age:6s,Air:300s,Fire:0s,Health:5s,Invulnerable:0b,Item:{count:1,id:\"minecraft:bamboo\"},Motion:[-0.03388064197030506d,-0.18831524911932757d,0.01141016353235475d],OnGround:0b,PickupDelay:4s,PortalCooldown:0,Pos:[-500.2775795339285d,75.16576189879349d,22.766826135764383d],Rotation:[278.25726f,0.0f],UUID:[I;-1887010078,1522486259,-1677841253,1499408339],fall_distance:0.584238101206509d,id:\"minecraft:item\"}",
      "pos": [
-      -500.135,
-      75.62407813941348,
-      22.875
+      -500.2775795339285,
+      75.16576189879349,
+      22.766826135764383
      ]
     },
     {
      "id": "minecraft:item",
-     "nbt": "{Age:6s,Air:300s,Fire:0s,Health:5s,Invulnerable:0b,Item:{count:1,id:\"minecraft:bamboo\"},Motion:[-0.0742421297083395d,-0.04658045162980263d,-0.02202383052701824d],OnGround:0b,PickupDelay:4s,PortalCooldown:0,Pos:[-500.4474323400055d,75.51501658870586d,24.32314722652858d],Rotation:[105.05567f,0.0f],UUID:[I;-549069583,-60403998,-1173765124,1890649317],fall_distance:0.05521583953387221d,id:\"minecraft:item\"}",
+     "nbt": "{Age:6s,Air:300s,Fire:0s,Health:5s,Invulnerable:0b,Item:{count:1,id:\"minecraft:bamboo\"},Motion:[0.0d,-0.15215841372877212d,-0.07145226035393032d],OnGround:0b,PickupDelay:4s,PortalCooldown:0,Pos:[-500.135d,75.35792031252227d,24.206326290976627d],Rotation:[41.953568f,0.0f],UUID:[I;1310510142,874398433,-1466515851,-1242455457],fall_distance:0.39207968747773236d,id:\"minecraft:item\"}",
      "pos": [
-      -500.4474323400055,
-      75.51501658870586,
-      24.32314722652858
+      -500.135,
+      75.35792031252227,
+      24.206326290976627
      ]
     },
     {
      "id": "minecraft:item",
-     "nbt": "{Age:6s,Air:300s,Fire:0s,Health:5s,Invulnerable:0b,Item:{count:1,id:\"minecraft:bamboo\"},Motion:[0.0d,-0.04658045162980263d,-0.030329422127589743d],OnGround:0b,PickupDelay:4s,PortalCooldown:0,Pos:[-500.135d,75.67602101125262d,26.384097764280412d],Rotation:[94.697495f,0.0f],UUID:[I;-177490155,1034109985,-1229423009,152829609],fall_distance:0.05521583953387221d,id:\"minecraft:item\"}",
+     "nbt": "{Age:6s,Air:300s,Fire:0s,Health:5s,Invulnerable:0b,Item:{count:1,id:\"minecraft:bamboo\"},Motion:[-0.027259642585998833d,-0.115263684456482d,-0.051660793399079946d],OnGround:0b,PickupDelay:4s,PortalCooldown:0,Pos:[-500.2497164548527d,75.51318399697875d,26.175017072457702d],Rotation:[21.875023f,0.0f],UUID:[I;-1126968611,-1473360547,-1330746644,-911169435],fall_distance:0.2368160030212465d,id:\"minecraft:item\"}",
      "pos": [
-      -500.135,
-      75.67602101125262,
-      26.384097764280412
+      -500.2497164548527,
+      75.51318399697875,
+      26.175017072457702
      ]
     }
    ],
@@ -763,29 +763,29 @@
    "entities": [
     {
      "id": "minecraft:item",
-     "nbt": "{Age:3s,Air:300s,Fire:0s,Health:5s,Invulnerable:0b,Item:{count:1,id:\"minecraft:bamboo\"},Motion:[-0.01678133180337409d,0.07297472653442398d,0.027014388135579843d],OnGround:0b,PickupDelay:7s,PortalCooldown:0,Pos:[-500.1521238076293d,75.64534372949014d,22.799515560481435d],Rotation:[281.7142f,0.0f],UUID:[I;-1270883072,-705018812,-1910888988,-1278333462],fall_distance:0.0d,id:\"minecraft:item\"}",
+     "nbt": "{Age:3s,Air:300s,Fire:0s,Health:5s,Invulnerable:0b,Item:{count:1,id:\"minecraft:bamboo\"},Motion:[0.0d,-0.03920000076293945d,0.0d],OnGround:0b,PickupDelay:7s,PortalCooldown:0,Pos:[-500.135d,75.71d,22.875d],Rotation:[25.410217f,0.0f],UUID:[I;-2104557532,394612222,-1805928964,-2121188373],fall_distance:0.04000000000000625d,id:\"minecraft:item\"}",
      "pos": [
-      -500.1521238076293,
-      75.64534372949014,
-      22.799515560481435
-     ]
-    },
-    {
-     "id": "minecraft:item",
-     "nbt": "{Age:3s,Air:300s,Fire:0s,Health:5s,Invulnerable:0b,Item:{count:1,id:\"minecraft:bamboo\"},Motion:[-0.0773818408622017d,-0.03920000076293945d,0.05029751546704876d],OnGround:0b,PickupDelay:7s,PortalCooldown:0,Pos:[-500.2139610605675d,75.71d,24.608375605195146d],Rotation:[39.535633f,0.0f],UUID:[I;746729662,1083525204,-1535187072,-1918071368],fall_distance:0.04000000000000625d,id:\"minecraft:item\"}",
-     "pos": [
-      -500.2139610605675,
+      -500.135,
       75.71,
-      24.608375605195146
+      22.875
      ]
     },
     {
      "id": "minecraft:item",
-     "nbt": "{Age:3s,Air:300s,Fire:0s,Health:5s,Invulnerable:0b,Item:{count:1,id:\"minecraft:bamboo\"},Motion:[-0.03811655375419239d,0.07297472653442398d,0.031471788082263266d],OnGround:0b,PickupDelay:7s,PortalCooldown:0,Pos:[-500.1738944418493d,75.72023242472446d,26.39351473363148d],Rotation:[111.20402f,0.0f],UUID:[I;-1185051925,-1287041727,-1466874699,1956151868],fall_distance:0.0d,id:\"minecraft:item\"}",
+     "nbt": "{Age:3s,Air:300s,Fire:0s,Health:5s,Invulnerable:0b,Item:{count:1,id:\"minecraft:bamboo\"},Motion:[-0.004515765986906514d,0.07297472653442398d,0.047720707490338854d],OnGround:0b,PickupDelay:7s,PortalCooldown:0,Pos:[-500.1396079243867d,75.71927828451366d,24.78514930216487d],Rotation:[3.3825445f,0.0f],UUID:[I;-28448047,289423616,-1904702586,-1469901851],fall_distance:0.0d,id:\"minecraft:item\"}",
      "pos": [
-      -500.1738944418493,
-      75.72023242472446,
-      26.39351473363148
+      -500.1396079243867,
+      75.71927828451366,
+      24.78514930216487
+     ]
+    },
+    {
+     "id": "minecraft:item",
+     "nbt": "{Age:3s,Air:300s,Fire:0s,Health:5s,Invulnerable:0b,Item:{count:1,id:\"minecraft:bamboo\"},Motion:[0.0d,0.07297472653442398d,-0.020707226660259228d],OnGround:0b,PickupDelay:7s,PortalCooldown:0,Pos:[-500.135d,75.5063109492279d,26.339180339696636d],Rotation:[282.7671f,0.0f],UUID:[I;135292394,-1342749464,-1697230072,-1425786289],fall_distance:0.0d,id:\"minecraft:item\"}",
+     "pos": [
+      -500.135,
+      75.5063109492279,
+      26.339180339696636
      ]
     }
    ],
@@ -843,29 +843,29 @@
    "entities": [
     {
      "id": "minecraft:item",
-     "nbt": "{Age:6s,Air:300s,Fire:0s,Health:5s,Invulnerable:0b,Item:{count:1,id:\"minecraft:bamboo\"},Motion:[-0.015794456164891463d,-0.04658045162980263d,0.0d],OnGround:0b,PickupDelay:4s,PortalCooldown:0,Pos:[-500.2014676366114d,75.62310261649068d,22.875d],Rotation:[281.7142f,0.0f],UUID:[I;-1270883072,-705018812,-1910888988,-1278333462],fall_distance:0.05521583953387221d,id:\"minecraft:item\"}",
+     "nbt": "{Age:6s,Air:300s,Fire:0s,Health:5s,Invulnerable:0b,Item:{count:1,id:\"minecraft:bamboo\"},Motion:[0.0d,-0.15215841372877212d,0.0d],OnGround:0b,PickupDelay:4s,PortalCooldown:0,Pos:[-500.135d,75.35792031252227d,22.875d],Rotation:[25.410217f,0.0f],UUID:[I;-2104557532,394612222,-1805928964,-2121188373],fall_distance:0.39207968747773236d,id:\"minecraft:item\"}",
      "pos": [
-      -500.2014676366114,
-      75.62310261649068,
+      -500.135,
+      75.35792031252227,
       22.875
      ]
     },
     {
      "id": "minecraft:item",
-     "nbt": "{Age:6s,Air:300s,Fire:0s,Health:5s,Invulnerable:0b,Item:{count:1,id:\"minecraft:bamboo\"},Motion:[-0.07283117381726004d,-0.15215841372877212d,0.04733962194153888d],OnGround:0b,PickupDelay:4s,PortalCooldown:0,Pos:[-500.4414946298075d,75.35792031252227d,24.756270422514127d],Rotation:[39.535633f,0.0f],UUID:[I;746729662,1083525204,-1535187072,-1918071368],fall_distance:0.39207968747773236d,id:\"minecraft:item\"}",
+     "nbt": "{Age:6s,Air:300s,Fire:0s,Health:5s,Invulnerable:0b,Item:{count:1,id:\"minecraft:bamboo\"},Motion:[-0.0042502030689103125d,-0.0776160022583008d,0.0d],OnGround:0b,PickupDelay:4s,PortalCooldown:0,Pos:[-500.1528860829496d,75.63079999923706d,24.875d],Rotation:[3.3825445f,0.0f],UUID:[I;-28448047,289423616,-1904702586,-1469901851],fall_distance:0.11920000076294457d,id:\"minecraft:item\"}",
      "pos": [
-      -500.4414946298075,
-      75.35792031252227,
-      24.756270422514127
+      -500.1528860829496,
+      75.63079999923706,
+      24.875
      ]
     },
     {
      "id": "minecraft:item",
-     "nbt": "{Age:6s,Air:300s,Fire:0s,Health:5s,Invulnerable:0b,Item:{count:1,id:\"minecraft:bamboo\"},Motion:[-0.03587499755569313d,-0.0776160022583008d,0.029620996898238848d],OnGround:0b,PickupDelay:4s,PortalCooldown:0,Pos:[-500.2859723586601d,75.63079999923706d,26.48605438108539d],Rotation:[111.20402f,0.0f],UUID:[I;-1185051925,-1287041727,-1466874699,1956151868],fall_distance:0.11920000076294457d,id:\"minecraft:item\"}",
+     "nbt": "{Age:6s,Air:300s,Fire:0s,Health:5s,Invulnerable:0b,Item:{count:1,id:\"minecraft:bamboo\"},Motion:[0.0d,-0.04658045162980263d,-0.01948947721277861d],OnGround:0b,PickupDelay:4s,PortalCooldown:0,Pos:[-500.135d,75.48406983622844d,26.27829280925573d],Rotation:[282.7671f,0.0f],UUID:[I;135292394,-1342749464,-1697230072,-1425786289],fall_distance:0.05521583953387221d,id:\"minecraft:item\"}",
      "pos": [
-      -500.2859723586601,
-      75.63079999923706,
-      26.48605438108539
+      -500.135,
+      75.48406983622844,
+      26.27829280925573
      ]
     }
    ],

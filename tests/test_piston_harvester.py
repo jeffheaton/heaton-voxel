@@ -938,7 +938,7 @@ class WriterTests(MachineSceneCase):
         words = str(caught.exception)
         self.assertTrue(words.startswith(
             "machine 'piston harvester' has not been run in the game as it "
-            "would stand here -- static, 26.4: nothing here has run this "
+            "would stand here -- static, 26.4.1: nothing here has run this "
             f"layout in the game (layout {LAYOUT_DIGESTS[1]}...). Run it "
             "with tools/probe_machines.py, or pass proof='static'"), words)
         self.assertTrue(words.endswith("Nothing was written"), words)

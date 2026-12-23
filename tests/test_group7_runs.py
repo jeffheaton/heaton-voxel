@@ -135,7 +135,7 @@ POSITIONAL_COPIES = pm.LAUNCHES * pm.REPEATS * (256 + pm.SEAMS)
 TWINS = {"piston_elevator_3_twin", "piston_door_4x4_twin", "piston_bolt_8_twin"}
 
 #: The game and DataVersion every record of the group ran at.
-GAME, DATA_VERSION = "26.4", 5136
+GAME, DATA_VERSION = "26.4.1", 5141
 
 STONE = "minecraft:stone"
 SMOOTH = "minecraft:smooth_stone"

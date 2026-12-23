@@ -156,7 +156,7 @@ level alone does not say which capture the game settled it in), and the
 read above, ``--box`` without ``--seeded``, refuses that box at the read.
 
 **Making the seeded world** (``--make-seeded DIR [--away]``,
-:func:`seeded_world`): a padded copy of ``fixtures/v26_4/`` holding a
+:func:`seeded_world`): a padded copy of ``fixtures/v26_4_1/`` holding a
 hopper run written by ``Builder.machine`` at ``run`` and
 ``examples/circuits.py``'s frame-and-cart sample, made in a new directory,
 each box printed with the ``--seeded`` command that runs it -- the one
@@ -171,7 +171,7 @@ asks the game what it makes of them, and is the one
 ``fixtures/machines/seeded/away.json`` is vendored by.
 
 **Making the slices' world** (``--make-slices DIR``, :func:`slices_world`):
-a padded copy of ``fixtures/v26_4/`` into which the catalog's three
+a padded copy of ``fixtures/v26_4_1/`` into which the catalog's three
 slices -- ``HopperRun``, ``RetractableBridge`` and ``LampSwitch``, each its
 catalog sample -- are written by ``Builder.machine`` at the default
 ``proof=``, each at ``run`` or refused as the writer refuses, then
@@ -189,7 +189,7 @@ by. It is the one run that hands the game the writer's own bytes of a
 machine that moves, and works it there.
 
 **Making the machines' world** (``--make-machines DIR``,
-:func:`machines_world`): a padded copy of ``fixtures/v26_4/`` into which
+:func:`machines_world`): a padded copy of ``fixtures/v26_4_1/`` into which
 the catalog's item sorter of three kinds and its 2x2 piston door are written
 by ``Builder.machine`` at the default ``proof=``, each at ``run`` at an
 interior site or refused as the writer refuses, then ``finish()``, made in a
@@ -206,7 +206,7 @@ vendored by. It reads counts and states and no tick of the sort, so it says
 nothing of the order the game ticks the sorter's hoppers in.
 
 **Making the clocks' world** (``--make-clocks DIR``, :func:`clocks_world`):
-a padded copy of ``fixtures/v26_4/`` into which the catalog's switched
+a padded copy of ``fixtures/v26_4_1/`` into which the catalog's switched
 lights of four lamps, repeater clock at delays (4, 4), hopper clock of five
 items, night lights of five lamps and daylight clock are written by
 ``Builder.machine`` at the default ``proof=``, each at ``run`` at an
@@ -225,7 +225,7 @@ sky's machines are read two beats after each change of the clock, never at
 a tick of their own.
 
 **Making the doors' world** (``--make-doors DIR``, :func:`doors_world`): a
-padded copy of ``fixtures/v26_4/`` into which the catalog's iron hatch of
+padded copy of ``fixtures/v26_4_1/`` into which the catalog's iron hatch of
 width 1, its hidden door, its 3x3 piston door and its combination lock at
 dial 0 and key 0 are written by ``Builder.machine`` at the default
 ``proof=``, each at ``run`` -- the two piston doors at interior sites,
@@ -247,7 +247,7 @@ its key is ``fixtures/machines/locks.json``'s, whose scenario wakes the
 box; the seeded run shows only that the game keeps it as written.
 
 **Making the farms' world** (``--make-farms DIR``, :func:`farms_world`):
-a padded copy of ``fixtures/v26_4/`` into which the catalog's smelter
+a padded copy of ``fixtures/v26_4_1/`` into which the catalog's smelter
 array of three units, its cane farm of three columns and its pumpkin farm
 of one unit are written by ``Builder.machine`` at the default ``proof=``,
 each at ``run`` -- the two farms at interior sites, chosen and checked by
@@ -272,7 +272,7 @@ again need not repeat the one vendored tick for tick, and is held only to
 what the command asks.
 
 **Making the flyers' world** (``--make-flyers DIR``, :func:`flyers_world`):
-a copy of ``fixtures/v26_4/`` padded wider than the others
+a copy of ``fixtures/v26_4_1/`` padded wider than the others
 (:data:`FLYERS_PADDING`), a worksite opened over it, and through that
 worksite's ``site.builder()`` the catalog's level flying machine of
 distance 3 in slime, its upright one of distance 3 in honey, resting low,
@@ -298,7 +298,7 @@ after each lever, and its box back at 0 as at ``first``: the one
 ``fixtures/machines/seeded/flyers.json`` is vendored by.
 
 **Making the passages' world** (``--make-passages DIR``,
-:func:`passages_world`): a copy of ``fixtures/v26_4/`` padded as the
+:func:`passages_world`): a copy of ``fixtures/v26_4_1/`` padded as the
 others are, and the catalog's Jeb door, vault door, painting door and book
 key's door, with a lamp of the book key's whose dial lectern stands at a
 wrong page, written by ``Builder.machine`` at the default ``proof=``, each
@@ -328,7 +328,7 @@ refuses a wrong page rests on ``fixtures/machines/bookkeys.json``
 (``book_key_p6_k7``, whose scenario wakes it).
 
 **Making the memories' world** (``--make-memories DIR``,
-:func:`memories_world`): a copy of ``fixtures/v26_4/`` padded with a
+:func:`memories_world`): a copy of ``fixtures/v26_4_1/`` padded with a
 chunk more round each machine (:data:`MEMORIES_PADDING`), and the
 catalog's flip-flop with its lamp, a latch row of three, the RAM and the
 calculator, written by ``Builder.machine`` at the default ``proof=``, each
@@ -350,7 +350,7 @@ RAM's and the calculator's whole boxes are read only at ``first`` and
 their lamps alone, which keeps the file small.
 
 **Making the lifts' world** (``--make-lifts DIR``, :func:`lifts_world`): a
-copy of ``fixtures/v26_4/`` padded as the memories' world is
+copy of ``fixtures/v26_4_1/`` padded as the memories' world is
 (:data:`LIFTS_PADDING`), a worksite opened over it, and through that
 worksite's ``site.builder()`` the catalog's piston elevator of rise 3,
 written at ``run``, the same rule at rise 8, written at ``tiled`` on its
@@ -380,7 +380,7 @@ watches any of the lifts' buttons -- each powers the block it hangs on --
 so a press's stand-in lever is exact for them (:func:`press_steps`).
 
 **Making the shows' world** (``--make-shows DIR``, :func:`shows_world`): a
-copy of ``fixtures/v26_4/`` padded as the lifts' world is
+copy of ``fixtures/v26_4_1/`` padded as the lifts' world is
 (:data:`SHOWS_PADDING`), and the catalog's note sequencer playing its
 sample tune, its firework show of the sample show and its bamboo farm of
 three units, written by ``Builder.machine`` at the default ``proof=``, each
@@ -416,7 +416,7 @@ motion and UUIDs being the level's random; ``first`` and ``last``, which
 hold every entity a box stores to what it stores, find none in flight.
 
 **Making the harvests' world** (``--make-harvests DIR``,
-:func:`harvests_world`): a copy of ``fixtures/v26_4/`` padded as the shows'
+:func:`harvests_world`): a copy of ``fixtures/v26_4_1/`` padded as the shows'
 world is (:data:`HARVESTS_PADDING`), and the catalog's dropper elevator of
 2 units, written at ``run``, the same rule at 5 units, written at
 ``tiled`` on its tiling's verdicts, its piston harvester of 3 plants,
@@ -469,7 +469,7 @@ a cart's trips rewrite where it stands in its cell and which way it
 faces.
 
 **Making the stalls' world** (``--make-stalls DIR``,
-:func:`stalls_world`): a copy of ``fixtures/v26_4/`` padded as the
+:func:`stalls_world`): a copy of ``fixtures/v26_4_1/`` padded as the
 harvests' world is (:data:`STALLS_PADDING`). It holds the cart station of
 3 units, written at ``run``, the same rule at 6 units, written at
 ``tiled``, the trading hall of the twelve professions at ``run``, and a
@@ -500,7 +500,7 @@ one, and one stored holding nothing already are refused before anything is
 seeded.
 
 **Making the cargo world** (``--make-cargo DIR``, :func:`cargo_world`): a
-copy of ``fixtures/v26_4/`` padded as the stalls' world is
+copy of ``fixtures/v26_4_1/`` padded as the stalls' world is
 (:data:`CARGO_PADDING`). It holds an unload station of 3 units, written at
 ``run``, the same rule at 6 units, written at ``tiled``, a storage hall of
 the sorter's three sample kinds at ``run``, and one of those and
@@ -519,7 +519,7 @@ a box whose chests fill. This is the command
 ``fixtures/machines/seeded/cargo.json`` is vendored by.
 
 **Making the streams' world** (``--make-streams DIR``,
-:func:`streams_world`): a copy of ``fixtures/v26_4/`` padded as the cargo
+:func:`streams_world`): a copy of ``fixtures/v26_4_1/`` padded as the cargo
 world is (:data:`STREAMS_PADDING`). It holds an item stream of 3 units,
 written at ``run``, the same rule at 5 units, written at ``tiled``, a
 bubble lift of rise 3 at ``run`` and one of rise 8 at ``tiled``, each
@@ -3019,10 +3019,11 @@ AWAY_WAIT = 100
 #: Where each seeded run's result is vendored, from the repository's root.
 SEEDED_VENDOR = "fixtures/machines/seeded/hopper_run.json"
 AWAY_VENDOR = "fixtures/machines/seeded/away.json"
-#: The 26.4 fixture the seeded worlds are padded copies of: four chunks
-#: JeffWorld saved, the same four as ``fixtures/modern/`` holds as 26.3
-#: saved them, whose ground every seeded site stands on unchanged.
-_MODERN = os.path.join(REPO_ROOT, "fixtures", "v26_4")
+#: The 26.4.1 fixture the seeded worlds are padded copies of: four chunks
+#: JeffWorld saved, the same four as ``fixtures/v26_4/`` and
+#: ``fixtures/modern/`` hold as 26.4 and 26.3 saved them, whose ground
+#: every seeded site stands on unchanged.
+_MODERN = os.path.join(REPO_ROOT, "fixtures", "v26_4_1")
 #: The entity types :func:`stand_away` moves, each an occupant's: the two
 #: item frames, and the minecarts.
 _FRAME_KINDS = tuple(Occupant.item_frame(None, on="north", glow=glow).kind
@@ -3056,7 +3057,7 @@ def _frame_and_cart() -> Circuit:
 def seeded_world(directory, *, away=False) -> tuple:
     """The seeded world, made in ``directory``, which must not be there or
     must be an empty directory (``NBTError`` otherwise):
-    ``fixtures/v26_4/``'s ``level.dat`` and region, padded with finished
+    ``fixtures/v26_4_1/``'s ``level.dat`` and region, padded with finished
     air chunks (:data:`SEEDED_PADDING`) and saved; then, loaded afresh, a
     hopper run cased in stone written by ``Builder.machine`` on
     :data:`SEEDED_RUN_AT` at ``run``, from the shipped table, and
@@ -3274,7 +3275,7 @@ def _slice_cells(name: str, placed) -> dict:
 def slices_world(directory) -> dict:
     """The slices' world, made in ``directory``, which must not be there or
     must be an empty directory (``NBTError`` otherwise):
-    ``fixtures/v26_4/``'s ``level.dat`` and region, padded with finished
+    ``fixtures/v26_4_1/``'s ``level.dat`` and region, padded with finished
     air chunks (:data:`SEEDED_PADDING`) and saved; then, loaded afresh,
     each slice of the catalog -- its sample, ``catalog.samples`` -- written
     by ``Builder.machine`` at the default ``proof=`` on its floor block of
@@ -3521,7 +3522,7 @@ def _machine_cells(name: str, placed, rule) -> dict:
 def machines_world(directory) -> dict:
     """The machines' world, made in ``directory``, which must not be there
     or must be an empty directory (``NBTError`` otherwise):
-    ``fixtures/v26_4/``'s ``level.dat`` and region, padded with finished
+    ``fixtures/v26_4_1/``'s ``level.dat`` and region, padded with finished
     air chunks (:data:`SEEDED_PADDING`) and saved; then, loaded afresh, the
     item sorter of :data:`MACHINES_KINDS` kinds and the 2x2 piston door --
     each its catalog sample (:func:`_machine_rule`) -- written by
@@ -3820,7 +3821,7 @@ def _clock_cells(name: str, placed, rule) -> dict:
 def clocks_world(directory) -> dict:
     """The clocks' world, made in ``directory``, which must not be there or
     must be an empty directory (``NBTError`` otherwise):
-    ``fixtures/v26_4/``'s ``level.dat`` and region, padded with finished
+    ``fixtures/v26_4_1/``'s ``level.dat`` and region, padded with finished
     air chunks (:data:`SEEDED_PADDING`) and saved; then, loaded afresh, the
     switched lights of four lamps, the repeater clock at delays (4, 4), the
     hopper clock of five items, the night lights of five lamps and the
@@ -4327,7 +4328,7 @@ def _check_sites(save, planned, world: str) -> None:
 def doors_world(directory) -> dict:
     """The doors' world, made in ``directory``, which must not be there or
     must be an empty directory (``NBTError`` otherwise):
-    ``fixtures/v26_4/``'s ``level.dat`` and region, padded with finished
+    ``fixtures/v26_4_1/``'s ``level.dat`` and region, padded with finished
     air chunks (:data:`SEEDED_PADDING`) and saved; then, loaded afresh, the
     iron hatch of width 1, the hidden door, the 3x3 piston door and the
     combination lock at dial 0 and key 0 -- each its catalog sample
@@ -4586,7 +4587,7 @@ def _farm_cells(name: str, placed, rule) -> dict:
 def farms_world(directory) -> dict:
     """The farms' world, made in ``directory``, which must not be there or
     must be an empty directory (``NBTError`` otherwise):
-    ``fixtures/v26_4/``'s ``level.dat`` and region, padded with finished
+    ``fixtures/v26_4_1/``'s ``level.dat`` and region, padded with finished
     air chunks (:data:`SEEDED_PADDING`) and saved; then, loaded afresh, the
     smelter array of three units, the cane farm of three columns and the
     pumpkin farm of one unit -- each its catalog sample (:func:`_farm_rule`)
@@ -5008,7 +5009,7 @@ def _flyer_cells(placed, rule) -> dict:
 def flyers_world(directory) -> dict:
     """The flyers' world, made in ``directory``, which must not be there or
     must be an empty directory (``NBTError`` otherwise):
-    ``fixtures/v26_4/``'s ``level.dat`` and region, padded with finished
+    ``fixtures/v26_4_1/``'s ``level.dat`` and region, padded with finished
     air chunks (:data:`FLYERS_PADDING`) and saved; then a worksite,
     :data:`FLYERS_WORKSITE`, opened over the padding, and through its
     ``site.builder()`` the level flyer of distance 3 in slime, the upright
@@ -5358,7 +5359,7 @@ def _passage_finding(line: str, machine) -> str | None:
 def passages_world(directory) -> dict:
     """The passages' world, made in ``directory``, which must not be there
     or must be an empty directory (``NBTError`` otherwise):
-    ``fixtures/v26_4/``'s ``level.dat`` and region, padded with finished
+    ``fixtures/v26_4_1/``'s ``level.dat`` and region, padded with finished
     air chunks (:data:`SEEDED_PADDING`) and saved; then, loaded afresh, the
     Jeb door, the vault door, the painting door, the book key's door and
     the book key's lamp at a wrong page -- each its rule of
@@ -5749,7 +5750,7 @@ def _lamps_box(cells) -> tuple:
 def memories_world(directory) -> dict:
     """The memories' world, made in ``directory``, which must not be there
     or must be an empty directory (``NBTError`` otherwise):
-    ``fixtures/v26_4/``'s ``level.dat`` and region, padded with finished
+    ``fixtures/v26_4_1/``'s ``level.dat`` and region, padded with finished
     air chunks (:data:`MEMORIES_PADDING`) and saved; then, loaded afresh,
     the flip-flop, a latch row of three, the RAM and the calculator --
     each its rule of :func:`memory_rule` -- written by ``Builder.machine``
@@ -6050,7 +6051,7 @@ def memories_command(directory, made) -> str:
 #: with the floor block it stands on, unturned. The two lifts are one rule
 #: whose circuits share a name, so each is written under a label of its
 #: own, which ``finish()`` names it by. Every one floats in air over the
-#: padding north of the 26.4 fixture's ground (:data:`LIFTS_PADDING`): each
+#: padding north of the 26.4.1 fixture's ground (:data:`LIFTS_PADDING`): each
 #: box lies at z 19 to 25, in chunks the fixture does not hold, at y 67 or
 #: more; each stands 16 blocks or more inside the chunks the copy stores,
 #: since the writer reads that far round a machine whose lever or button a
@@ -6160,7 +6161,7 @@ def _lift_cells(label: str, placed, rule) -> dict:
 def lifts_world(directory) -> dict:
     """The lifts' world, made in ``directory``, which must not be there or
     must be an empty directory (``NBTError`` otherwise):
-    ``fixtures/v26_4/``'s ``level.dat`` and region, padded with finished
+    ``fixtures/v26_4_1/``'s ``level.dat`` and region, padded with finished
     air chunks (:data:`LIFTS_PADDING`) and saved; then a worksite,
     :data:`LIFTS_WORKSITE`, opened over the padding, and through its
     ``site.builder()`` the piston elevator of rise 3, the one of rise 8 and
@@ -6440,7 +6441,7 @@ def lifts_command(directory, made, measures) -> str:
 #: worked, by the label it is written under (``Builder.machine(name=)``),
 #: with the floor block it stands on, unturned -- for the farm, which writes
 #: nothing at ``up=-1``, the block under column 0's east hopper. Every one
-#: floats in air over the padding south of the 26.4 fixture's ground
+#: floats in air over the padding south of the 26.4.1 fixture's ground
 #: (:data:`SHOWS_PADDING`): each box lies at z 19 to 35, in chunks the
 #: fixture does not hold, at y 71 or more; each stands 16 blocks or more
 #: inside the chunks the copy stores, since the writer reads that far round
@@ -6528,7 +6529,7 @@ def _show_cells(label: str, placed, rule) -> dict:
 def shows_world(directory) -> dict:
     """The shows' world, made in ``directory``, which must not be there or
     must be an empty directory (``NBTError`` otherwise):
-    ``fixtures/v26_4/``'s ``level.dat`` and region, padded with finished
+    ``fixtures/v26_4_1/``'s ``level.dat`` and region, padded with finished
     air chunks (:data:`SHOWS_PADDING`) and saved; then, loaded afresh, the
     note sequencer's sample tune, the firework show's sample show and the
     bamboo farm of three units -- each its rule of :func:`show_rule` --
@@ -6866,7 +6867,7 @@ def shows_command(directory, made, measures) -> str:
 #: nothing at ``up=-1``, the block under plant 0's soul sand. The two lifts
 #: are one rule whose circuits share a name, and so are the two rows, so
 #: each is written under a label of its own, which ``finish()`` names it
-#: by. Every one floats in air over the padding south of the 26.4
+#: by. Every one floats in air over the padding south of the 26.4.1
 #: fixture's ground (:data:`HARVESTS_PADDING`): each box lies at z 18 to
 #: 42, in chunks the fixture does not hold, at y 72 or more; each stands 16
 #: blocks or more inside the chunks the copy stores, since the writer reads
@@ -6986,7 +6987,7 @@ def _harvest_cells(label: str, placed, rule) -> dict:
 def harvests_world(directory) -> dict:
     """The harvests' world, made in ``directory``, which must not be there
     or must be an empty directory (``NBTError`` otherwise):
-    ``fixtures/v26_4/``'s ``level.dat`` and region, padded with finished
+    ``fixtures/v26_4_1/``'s ``level.dat`` and region, padded with finished
     air chunks (:data:`HARVESTS_PADDING`) and saved; then, loaded afresh,
     the dropper elevator of 2 units and of 5 and the piston harvester of 3
     plants and of 6 -- each its rule of :func:`harvest_rule` -- written by
@@ -7416,7 +7417,7 @@ def _stall_finding(line: str, machine) -> str | None:
 def stalls_world(directory) -> dict:
     """The stalls' world, made in ``directory``, which must not be there or
     must be an empty directory (``NBTError`` otherwise):
-    ``fixtures/v26_4/``'s ``level.dat`` and region, padded with finished
+    ``fixtures/v26_4_1/``'s ``level.dat`` and region, padded with finished
     air chunks (:data:`STALLS_PADDING`) and saved; then, loaded afresh, the
     cart station of 3 units and of 6 and the trading hall of the twelve and
     a librarian row of 5 -- each its rule of :func:`stall_rule` -- written
@@ -7786,7 +7787,7 @@ def _cargo_cells(label: str, placed, rule) -> dict:
 def cargo_world(directory) -> dict:
     """The cargo world, made in ``directory``, which must not be there or
     must be an empty directory (``NBTError`` otherwise):
-    ``fixtures/v26_4/``'s ``level.dat`` and region, padded with finished
+    ``fixtures/v26_4_1/``'s ``level.dat`` and region, padded with finished
     air chunks (:data:`CARGO_PADDING`) and saved; then, loaded afresh, the
     unload station of 3 units and of 6 and the storage hall of 3 kinds and
     of 5 -- each its rule of :func:`cargo_rule` -- written by
@@ -8104,7 +8105,7 @@ def _stream_cells(label: str, placed, rule) -> dict:
 def streams_world(directory) -> dict:
     """The streams' world, made in ``directory``, which must not be there or
     must be an empty directory (``NBTError`` otherwise):
-    ``fixtures/v26_4/``'s ``level.dat`` and region, padded with finished
+    ``fixtures/v26_4_1/``'s ``level.dat`` and region, padded with finished
     air chunks (:data:`STREAMS_PADDING`) and saved; then, loaded afresh, the
     item stream of 3 units and of 5 and the bubble lift of rise 3 and of
     rise 8 -- each its rule of :func:`stream_rule` -- written by

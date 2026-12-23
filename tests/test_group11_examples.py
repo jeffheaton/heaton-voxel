@@ -13,17 +13,17 @@ patched. Every session here stands at ``--at 8 8``, facing south.
 
 The station (:class:`UnloadStationExampleTests`): three units are ``run,
 26.4`` and a dry run leaves the world's files byte for byte; four are
-``tiled, 26.4``, saved, accepted and read back at rest, and laid again with
+``tiled, 26.4.1``, saved, accepted and read back at rest, and laid again with
 ``--y`` one above the box's low corner write nothing, while with no ``--y``
 the session stands on the home end block and is refused.
 
 The hall (:class:`StorageHallExampleTests`): the sample's three kinds are
-``run, 26.4``; a fourth kind the load never sends is ``tiled, 26.4``,
+``run, 26.4.1``; a fourth kind the load never sends is ``tiled, 26.4.1``,
 written, read back, laid again with ``--y`` the box's low corner writing
 nothing, and refused with no ``--y``.
 
 The bomber (:class:`BomberExampleTests`), over a pit dug under its landing
-so that rule S holds: distance 3 is ``run, 26.4``, distance 6 ``tiled,
+so that rule S holds: distance 3 is ``run, 26.4.1``, distance 6 ``tiled,
 26.4``; refused where rule S fails -- no pit -- and from any builder but a
 worksite's, and over a drop with a floor 13 cells down, whose blast meets
 the session's protected ring, while one 14 down is laid; its first line
@@ -83,8 +83,8 @@ AIR = "minecraft:air"
 LEVER = "minecraft:lever"
 
 #: What the shipped table says of a session, first in its proof.
-RUN = "run, 26.4"
-TILED = "tiled, 26.4"
+RUN = "run, 26.4.1"
+TILED = "tiled, 26.4.1"
 
 #: What a dry run says last.
 DRY = "dry run: nothing was saved"
@@ -341,7 +341,7 @@ class UnloadStationExampleTests(_SessionCase, MachineSceneCase):
 
     def test_four_units_are_tiled_and_laid_again_write_nothing(self):
         """``--count 4``, a count of the tiling the game did not run, is
-        written at ``tiled, 26.4``, saved, accepted and read back at rest,
+        written at ``tiled, 26.4.1``, saved, accepted and read back at rest,
         its cart at home; laid again with ``--y`` one above the box's low
         corner it writes nothing, the cart left as it stands; with no
         ``--y`` it is refused."""
@@ -495,11 +495,11 @@ class StorageHallExampleTests(_SessionCase, MachineSceneCase):
                                   *ItemSorter.SAMPLE[1::-1],
                                   ItemSorter.SAMPLE[2])
         self.assertEqual((code, err), (0, ""), said)
-        self.assertIn("proof: equivalent, 26.4: ", said)
+        self.assertIn("proof: equivalent, 26.4.1: ", said)
 
     def test_four_kinds_are_tiled_and_laid_again_write_nothing(self):
         """A fourth kind the load never sends is a hall of the tiling the
-        game did not run: written at ``tiled, 26.4``, saved, accepted and
+        game did not run: written at ``tiled, 26.4.1``, saved, accepted and
         read back at rest; laid again with ``--y`` the box's low corner it
         writes nothing, the cart and the bays left as they stand; with no
         ``--y`` it is refused."""
@@ -774,7 +774,7 @@ class BomberExampleTests(_SessionCase, MachineSceneCase):
 
     def test_six_is_tiled_laid_again_writes_nothing_and_a_spent_one_rearms(
             self):
-        """The default distance, 6, is written at ``tiled, 26.4``, saved,
+        """The default distance, 6, is written at ``tiled, 26.4.1``, saved,
         accepted and read back at rest. Laid again while its worksite
         stands, its blast box meets that worksite's box and it is refused;
         with that worksite retired, laid again with ``--y`` it writes

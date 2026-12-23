@@ -1,7 +1,7 @@
 """How each block state holds, powers, lights and spawns, from the game. GENERATED.
 
-Written by tools/probe_block_shapes.py from Minecraft 26.4 (DataVersion
-5136). Regenerate rather than edit.
+Written by tools/probe_block_shapes.py from Minecraft 26.4.1 (DataVersion
+5141). Regenerate rather than edit.
 
 Every block the game keeps attached to another -- a button, a torch, a
 ladder, a lantern, a sign -- is kept only while the face it hangs on
@@ -61,8 +61,8 @@ from typing import NamedTuple
 from ..block_defaults import BLOCK_DEFAULTS, default_properties
 from .block_registry import BLOCK_IDS, FLUIDS, WATER_FLUIDS
 
-GAME_VERSION = "26.4"
-DATA_VERSION = 5136
+GAME_VERSION = "26.4.1"
+DATA_VERSION = 5141
 
 #: Face order of every mask: bit ``i`` is ``FACES[i]``.
 FACES = ("down", "up", "north", "south", "west", "east")
