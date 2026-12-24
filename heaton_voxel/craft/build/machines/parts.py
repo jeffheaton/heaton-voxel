@@ -163,7 +163,16 @@ direction by intent, and a raw property keyword (``facing=``, ``face=``,
   (``EatBlockGoal``, javap 26.4.1) -- but the circuit does not know it as
   turf, so its cell found dirt is not taken as at rest. A schematic keeps
   its turf as ``Turf`` in its intent; a circuit read off a world, which
-  has none, reads every grass block as a plain block.
+  has none, reads every grass block as a plain block;
+* ``Part.hive(at, front=)``: ``minecraft:beehive`` at ``honey_level`` 0,
+  facing ``front``, the side its bees fly in and out by, holding the empty
+  beehive's block entity. What fills it is play: its bees and their flower
+  are read as the empty hive (``Contents.read``), and its level is the
+  bees' and the shears'. A bee nest, the same class, is refused;
+* ``Part.sapling(at, tree="birch")``: a sapling of :data:`SAPLINGS`,
+  ``minecraft:birch_sapling[stage=0]``, which stands to its tree as a crop
+  does to its plant: its cell grows the sapling at any stage and the
+  trunk's log without being told.
 
 A piston is written retracted, at rest, always: no argument names its
 ``extended``, and no part writes a piston's arm or a moving piston. Its arm
@@ -199,7 +208,16 @@ own plant, at any age (:attr:`~.circuit.Circuit.grows`) -- lets a stroke's
 arm enter its cell and cut it (:meth:`~.circuit.Circuit.cuts`), and reads
 the cell empty, the row after a harvest, as at rest. Its ``age`` is the
 age the writer plants it at; what it grows to after is play.
-TNT is the other: a charge is primed where a signal reaches the cell it is
+A sapling is planted the same way and taken away twice over: the tree puts
+its log in the sapling's cell, and what fells the tree empties it. So its
+cell found empty is at rest, said ``cut:`` and planted again by the writer;
+found holding the log, or the sapling at its next stage, it is grown and
+left as it stands. It declares no light: a sapling survives in the dark,
+and only its growth asks for light (``SaplingBlock.randomTick``, javap
+26.4.1), which the rule brings. Only its own cell is its part's to name: the
+trunk, the leaves and wherever a rule pushes the logs are the rule's, by
+``Circuit(grows=)``.
+TNT is another: a charge is primed where a signal reaches the cell it is
 set down in (``TntBlock.onPlace`` and ``neighborChanged`` call ``prime``
 and remove the block, javap 26.4), and a primed charge is an entity, no
 block. So its cell found empty is the charge spent, as a crop's cell found
@@ -315,7 +333,9 @@ bubble column, which no rig holds and which meet the game in group 12's
 rules, the stream in ``ItemStream`` and ``BubbleLift`` and the column in
 ``BubbleLift``; and for lava and turf, which no rig holds and which meet
 the game in group 14's rules, the lava in ``ChickenCooker`` and the turf in
-``ShearStation``.
+``ShearStation``; and for the hive and the sapling, which no rig holds and
+which meet the game in group 15's rules, the hive in ``HoneyStation`` and
+the sapling in ``TreeFarm``.
 
 A part read off a world or a schematic is the part its state is, with its
 contents where its block keeps a block entity (:func:`_inferred`), and an
@@ -358,7 +378,7 @@ from ...style import FROM_PALETTE
 from .._common import _derived, _empty
 from .casing import rows as _role_rows
 
-__all__ = ["CROPS", "PART_KINDS", "Part"]
+__all__ = ["CROPS", "PART_KINDS", "Part", "SAPLINGS"]
 
 #: Every kind of part, in the order :meth:`Circuit.describe` counts them.
 #: Append-only: a later phase adds a kind at the end.
@@ -376,7 +396,8 @@ PART_KINDS = ("block", "dust", "repeater", "torch", "lever", "button",
               "rail", "villager",
               "tnt",
               "stream", "bubbles",
-              "lava", "turf")
+              "lava", "turf",
+              "hive", "sapling")
 
 #: What a torch stands or hangs on: the block below it, or one beside it.
 _TORCH_ON = ("down", "north", "south", "east", "west")
@@ -601,6 +622,15 @@ _TAKES = {
         "a part writes turf as a grass block with no snow on it, which has "
         "no side to aim",
         None),
+    "hive": (
+        "front=, the side its bees fly in and out by",
+        "a beehive's facing is the side its bees fly in and out by, which "
+        "front= names",
+        "front="),
+    "sapling": (
+        "tree=, the tree it grows into",
+        "a sapling stands on the block below it and has no side to aim",
+        "tree="),
 }
 
 #: Each intent argument at the default a part's repr leaves out: the rest
@@ -640,6 +670,7 @@ _REST = {
     ("rail", "kind"): "plain",
     ("rail", "powered"): False,
     ("bubbles", "drag"): False,
+    ("sapling", "tree"): "birch",
 }
 
 #: The default of an intent argument :data:`_REST` names none for: equal
@@ -696,6 +727,7 @@ _CONTENTS_CLASSES = MappingProxyType({
     "ComparatorBlock": "comparator",
     "DaylightDetectorBlock": "detector",
     "LecternBlock": "lectern",
+    "BeehiveBlock": "hive",
 })
 
 #: A moving piston's class: a travel in progress, which no circuit holds
@@ -723,6 +755,11 @@ _DETECTOR = "minecraft:daylight_detector"
 
 #: The block :meth:`Part.lectern` writes.
 _LECTERN = "minecraft:lectern"
+
+#: The block :meth:`Part.hive` writes, and its own class, which a bee nest
+#: shares and no part writes: known apart by id.
+_HIVE = "minecraft:beehive"
+_HIVE_CLASS = "BeehiveBlock"
 
 #: The own class of the four waxed copper bulbs, the blocks
 #: :meth:`Part.bulb` writes: by the own class only, since the four that are
@@ -838,6 +875,69 @@ CROPS = MappingProxyType({
     "minecraft:potatoes": _Crop(7, "minecraft:farmland"),
     "minecraft:beetroots": _Crop(3, "minecraft:farmland"),
 })
+
+
+class _Sapling(tuple):
+    """What a tree of :data:`SAPLINGS` is: ``(sapling, log, leaves, soil,
+    trunk)``, its blocks by id, the block a rule plants it on, and the
+    fewest and most logs its trunk stands."""
+
+    __slots__ = ()
+
+    def __new__(cls, sapling: str, log: str, leaves: str, soil: str,
+                trunk: tuple):
+        return tuple.__new__(cls, (sapling, log, leaves, soil, trunk))
+
+    @property
+    def sapling(self) -> str:
+        """The sapling's block: what ``Part.sapling`` plants."""
+        return self[0]
+
+    @property
+    def log(self) -> str:
+        """The trunk's block, which the tree puts in the sapling's cell."""
+        return self[1]
+
+    @property
+    def leaves(self) -> str:
+        """The foliage's block."""
+        return self[2]
+
+    @property
+    def soil(self) -> str:
+        """The block a rule plants it on: one the tree does not turn to
+        dirt and no grass spreads to."""
+        return self[3]
+
+    @property
+    def trunk(self) -> tuple:
+        """``(fewest, most)``: how many logs its trunk stands, the one in
+        the sapling's cell among them."""
+        return self[4]
+
+    def __repr__(self) -> str:
+        return (f"Sapling(sapling={self[0]!r}, log={self[1]!r}, "
+                f"leaves={self[2]!r}, soil={self[3]!r}, trunk={self[4]!r})")
+
+
+#: The trees :meth:`Part.sapling` plants, by the word ``tree=`` takes:
+#: birch alone, on coarse dirt, which the tree keeps where it turns grass
+#: to dirt. ``TreeGrower.BIRCH`` (javap 26.4.1) grows one of two features,
+#: ``birch``, or ``birch_bees_005`` where a flower stands within 2 across
+#: and 1 up or down of the sapling. Each is one straight trunk of 5 to 7
+#: logs (``straight_trunk_placer``, ``base_height`` 5 and ``height_rand_a``
+#: 2, in the jar's ``data/minecraft/worldgen/feature/``), and the second
+#: carries a bee nest one time in 20, so a rule keeps flowers away. Every
+#: other sapling stays a plain block, one whose tree no rule here fells.
+SAPLINGS = MappingProxyType({
+    "birch": _Sapling("minecraft:birch_sapling", "minecraft:birch_log",
+                      "minecraft:birch_leaves", "minecraft:coarse_dirt",
+                      (5, 7)),
+})
+
+#: Each tree's word by its sapling's block, the other way round.
+_SAPLING_TREES = MappingProxyType({tree.sapling: word
+                                   for word, tree in SAPLINGS.items()})
 
 #: The signal readers a later phase brings a part for, by a class in each
 #: one's chain: the part and the phase. A plain and a powered rail have
@@ -1073,9 +1173,10 @@ def _keeper(name: str, classes) -> str | None:
     a. a moving piston: a travel in progress, which no circuit holds;
     b. a trapped chest, a signal source while it is open, whose part comes
        with M4;
-    c. a block a part here writes, by its own class
+    c. a bee nest, which shares a beehive's own class and no part writes;
+    d. a block a part here writes, by its own class
        (:data:`_CONTENTS_CLASSES`), named by the part to use;
-    d. any other, which no part writes yet."""
+    e. any other, which no part writes yet."""
     if _MOVING_PISTON in classes:
         return ("a moving piston is a travel in progress, never a block a "
                 "circuit holds")
@@ -1085,10 +1186,26 @@ def _keeper(name: str, classes) -> str | None:
     if own == _TRAPPED_CHEST:
         return ("a trapped chest is a signal source while it is open: a part "
                 "for it comes with M4")
+    if own == _HIVE_CLASS and name != _HIVE:
+        return (f"no part writes a bee nest: a machine's hive is {_HIVE}, "
+                f"Part.hive")
     part = _CONTENTS_CLASSES.get(own)
     if part is not None:
         return f"use Part.{part}"
     return "it holds a block entity, and no part writes one for it yet"
+
+
+def _contents_part(name: str, classes) -> str | None:
+    """The part that writes block ``name``, which keeps a block entity, by
+    its own class (:data:`_CONTENTS_CLASSES`), or None where none does: a
+    moving piston, a bee nest, a trapped chest, a jukebox -- what
+    :func:`_keeper` says of each."""
+    if _MOVING_PISTON in classes:
+        return None
+    own = classes[0] if classes else None
+    if own == _HIVE_CLASS and name != _HIVE:
+        return None
+    return _CONTENTS_CLASSES.get(own)
 
 
 def _weathering(name: str, classes) -> str | None:
@@ -1151,10 +1268,10 @@ def _plain(state) -> str | None:
     2. ``minecraft:structure_void``;
     3. a block that keeps a block entity (:func:`_keeper`): a moving
        piston, a travel in progress; a trapped chest, whose part
-       comes with M4; a block a part here writes -- a hopper, a dropper, a
-       dispenser, a chest, a barrel, a furnace, a smoker, a blast furnace,
-       a comparator, a daylight detector, a lectern -- named by the part
-       to use; and any other, which no part writes yet;
+       comes with M4; a bee nest; a block a part here writes -- a hopper, a
+       dropper, a dispenser, a chest, a barrel, a furnace, a smoker, a blast
+       furnace, a comparator, a daylight detector, a lectern, a beehive --
+       named by the part to use; and any other, which no part writes yet;
     4. a state that holds fluid, a waterlogged one included
        (:func:`_wet`): still water sent to :meth:`Part.water`, a bubble
        column to :meth:`Part.bubbles`, and lava, flowing water and every
@@ -1165,7 +1282,8 @@ def _plain(state) -> str | None:
        a part writes a piston retracted, and a copper trapdoor or a copper
        bulb that is not waxed told, by its own class and before the part is
        looked up through its chain, why no part writes it
-       (:func:`_weathering`), and a crop of :data:`CROPS`, by its id;
+       (:func:`_weathering`), and a crop of :data:`CROPS` and a sapling of
+       :data:`SAPLINGS`, by its id;
        a plain or a powered rail, by its id, sent to :meth:`Part.rail`,
        TNT, by its class, sent to :meth:`Part.tnt`, and an activator or a
        detector rail, by its id, refused as no rule here builds one yet;
@@ -1206,6 +1324,8 @@ def _plain(state) -> str | None:
         return weathers
     if name in CROPS:
         return "use Part.crop"
+    if name in _SAPLING_TREES:
+        return "use Part.sapling"
     if name in _RAIL_KINDS:
         return "use Part.rail"
     if name in _RAILS_LATER.values():
@@ -1295,7 +1415,8 @@ class Part:
     :meth:`trapdoor`, :meth:`water`, :meth:`lectern`, :meth:`bulb`,
     :meth:`painting`, :meth:`note`, :meth:`crop`, :meth:`rail`,
     :meth:`villager`, :meth:`tnt`, :meth:`stream`, :meth:`bubbles`,
-    :meth:`lava` and :meth:`turf` -- each writing
+    :meth:`lava`, :meth:`turf`, :meth:`hive` and :meth:`sapling` -- each
+    writing
     exactly one cell, ``at``, a local ``(across, up, out)`` of the circuit,
     with one complete canonical state, or, for :meth:`frame`,
     :meth:`painting`, :meth:`cart` and :meth:`villager`, putting one entity
@@ -1345,7 +1466,8 @@ class Part:
                         "Part.trapdoor, Part.water, Part.lectern, "
                         "Part.bulb, Part.painting, Part.note, Part.crop, "
                         "Part.rail, Part.villager, Part.tnt, Part.stream, "
-                        "Part.bubbles, Part.lava or Part.turf")
+                        "Part.bubbles, Part.lava, Part.turf, Part.hive or "
+                        "Part.sapling")
 
     def __setattr__(self, name, value):
         raise AttributeError("a Part is immutable")
@@ -1408,7 +1530,8 @@ class Part:
     def contents(self) -> Contents | None:
         """What its block entity holds, a
         :class:`~heaton_voxel.craft.contents.Contents`: a container's
-        items, a hopper's at ``TransferCooldown`` 0, a comparator's output.
+        items, a hopper's at ``TransferCooldown`` 0, a comparator's output,
+        an empty beehive's nothing.
         None for a part whose block keeps no block entity, and for an
         entity part."""
         return self._contents
@@ -1580,6 +1703,11 @@ class Part:
             return f"lava source at {at}"
         if kind == "turf":
             return f"turf at {at}"
+        if kind == "hive":
+            return (f"beehive at {at} front {intent['front']}, "
+                    f"{self._contents.describe()}")
+        if kind == "sapling":
+            return f"{intent['tree']} sapling at {at}"
         return f"{_bare(intent['state'])} at {at}, as found"
 
     def __repr__(self) -> str:
@@ -2661,6 +2789,62 @@ class Part:
         cell = _cell(at, "a part's cell")
         return _made("turf", cell, _TURF_STATE, {})
 
+    @classmethod
+    def hive(cls, at, *, front=_NEEDED, **raw) -> "Part":
+        """A beehive at ``at`` whose front faces ``front``, one of the four
+        compass words, the side its bees fly in and out by, whose cell a
+        rule keeps clear: ``minecraft:beehive[facing=..., honey_level=0]``,
+        holding what an empty one holds.
+
+        It is laid empty and at level 0, and no argument names either: the
+        bees are the owner's to bring, and what they make of it is play.
+        A hive with bees in it, or with the flower they last worked, reads
+        as the empty one (``Contents.read``), so the writer leaves a hive
+        standing with its bees, and its level changes as a bee comes home
+        and as shears cut it (``BeehiveBlock``, javap 26.4.1). Read back as
+        a part, a hive is this one only at level 0.
+
+        Refused: a ``front`` that is no side of the four (``NBTError``),
+        and any other keyword, ``honey_level=`` and ``facing=`` among them
+        (``TypeError``). A bee nest is no part's: :meth:`block` refuses it,
+        naming this one."""
+        if "honey_level" in raw:
+            raise TypeError("Part.hive takes no honey_level=: a hive is laid "
+                            "at level 0, and what fills it is its bees'")
+        _refuse_raw("hive", raw)
+        _needed(front, "hive", "front", "the side its bees fly in and out by")
+        cell = _cell(at, "a part's cell")
+        front = _side(front, "hive", "front", _FOUR,
+                      "the side its bees fly in and out by")
+        state = BlockState(_HIVE, {"facing": front,
+                                   "honey_level": "0"}).canonical()
+        return _made("hive", cell, state, {"front": front},
+                     contents=Contents.empty(_HIVE))
+
+    @classmethod
+    def sapling(cls, at, tree: str = "birch", **raw) -> "Part":
+        """A sapling at ``at`` that grows into ``tree``, a word of
+        :data:`SAPLINGS`: ``minecraft:birch_sapling[stage=0]``.
+
+        A circuit holding one lets its cell grow the sapling at any stage
+        and the tree's log, reads the cell empty as at rest, the tree
+        felled, and the writer plants it again (the module docstring). A
+        part knows one cell: the soil under it, the room the tree asks
+        round it, its light, and what may stand in the cells its trunk and
+        leaves reach are the rule's to lay and to name. No light is
+        declared as a need: a sapling survives in the dark.
+
+        Refused: a tree the table lacks (``NBTError``); ``stage=`` and any
+        other keyword, ``facing=`` among them (``TypeError``)."""
+        _refuse_raw("sapling", raw)
+        cell = _cell(at, "a part's cell")
+        if not isinstance(tree, str) or tree not in SAPLINGS:
+            raise NBTError(f"Part.sapling's tree is one of "
+                           f"{', '.join(SAPLINGS)} -- a tree a machine here "
+                           f"fells -- not {tree!r}")
+        state = BlockState(SAPLINGS[tree].sapling, {"stage": "0"}).canonical()
+        return _made("sapling", cell, state, {"tree": tree})
+
 
 def _rail_joins(joins) -> tuple:
     """``joins``, two different sides of the compass, as a tuple, or the
@@ -2696,6 +2880,19 @@ def _turf_rests(found) -> bool:
     if found is None:
         return False
     return as_state(found).name in (_TURF, _BITTEN)
+
+
+def _planted(part: "Part") -> tuple:
+    """The block ids that may stand in the cell of ``part``, a plant its
+    machine's own work takes away, the one it plants first: a crop's own
+    plant, and a sapling and its tree's log. ``()`` for any other part. Its
+    cell grows them without being told, and found empty it is at rest."""
+    if part.kind == "crop":
+        return (part.intent["plant"],)
+    if part.kind == "sapling":
+        tree = SAPLINGS[part.intent["tree"]]
+        return (tree.sapling, tree.log)
+    return ()
 
 
 def _listed_crops() -> str:
@@ -2936,8 +3133,8 @@ def _named_part(cell, state: BlockState, classes) -> Part | None:
 
 def _unwritten(part: str, properties) -> str | None:
     """Why a state of a contents part's block is none that part writes --
-    a double chest, a waterlogged one, an open barrel, a lit furnace -- or
-    None for one it does."""
+    a double chest, a waterlogged one, an open barrel, a lit furnace, a
+    hive with honey in it -- or None for one it does."""
     if part == "chest":
         if properties.get("type") != "single":
             return "a double chest: a part for one comes with M4"
@@ -2955,6 +3152,10 @@ def _unwritten(part: str, properties) -> str | None:
         return ("a powered lectern: a page turn powers one and schedules the "
                 "tick that clears it, and one stored powered with no tick "
                 "scheduled stays powered; a part writes one unpowered")
+    if part == "hive" and properties.get("honey_level") != "0":
+        return (f"a hive at honey_level {properties.get('honey_level')}: "
+                f"what fills one is its bees', which is play, and a part "
+                f"writes one at 0")
     return None
 
 
@@ -3027,6 +3228,8 @@ def _read_back(part: str, cell, state: BlockState,
                              power=int(p["power"]))
     if part == "lectern":
         return Part.lectern(cell, contents=contents, reader=p["facing"])
+    if part == "hive":
+        return Part.hive(cell, front=p["facing"])
     return Part.comparator(cell, toward=OPPOSITE[p["facing"]],
                            mode=p["mode"], powered=p["powered"] == "true",
                            output=contents.output)
@@ -3035,8 +3238,7 @@ def _read_back(part: str, cell, state: BlockState,
 def _kept(cell, state: BlockState, classes, contents) -> Part:
     """The contents part ``state`` (canonical) is at ``cell``, read with
     ``contents``, or the refusal of it: :func:`_inferred`'s first rule."""
-    part = (None if _MOVING_PISTON in classes
-            else _CONTENTS_CLASSES.get(classes[0] if classes else None))
+    part = _contents_part(state.name, classes)
     if part is None:
         raise NBTError(f"{cell} holds {state}, which is no part: "
                        f"{_keeper(state.name, classes)}")
@@ -3076,18 +3278,20 @@ def _inferred(at, state, contents=None) -> Part:
     1. a block that keeps a block entity: the part that writes its block
        (a hopper, a dropper, a dispenser, a single dry chest, a closed
        barrel, an unlit furnace, smoker or blast furnace, a comparator, a
-       daylight detector, an unpowered lectern),
+       daylight detector, an unpowered lectern, a beehive at level 0,
+       whatever bees are in it),
        its intent read off the state and its items, output or book off
        ``contents``, taken only where that part writes ``state`` and
        ``contents`` exactly -- and refused otherwise, never kept as found:
        a double chest, a waterlogged one, an open barrel, a lit furnace, a
-       powered lectern and one whose ``has_book`` disagrees with what it
-       holds (:func:`_book_said`) are no part's; a hopper is read only at
+       powered lectern, one whose ``has_book`` disagrees with what it
+       holds (:func:`_book_said`) and a hive with honey in it are no
+       part's; a hopper is read only at
        ``TransferCooldown`` 0, the value a part writes and the game's
        first tick sets; nothing read
        with it, a raw value and another kind's block entity are refused;
        and a block no part writes -- a moving piston, a trapped chest, a
-       jukebox -- is refused in :func:`_plain`'s words for it;
+       bee nest, a jukebox -- is refused in :func:`_plain`'s words for it;
     2. dust: :meth:`Part.dust`, a dot where all four of its sides are
        ``none``. Its sides and power are the circuit's to settle.
     3. a piston with its arm out (``extended=true``) and a piston's arm:
@@ -3115,7 +3319,10 @@ def _inferred(at, state, contents=None) -> Part:
         (``circuit._read_part``), not here, and flowing lava they refuse.
     10b. a crop of :data:`CROPS`, by its block id and never its class:
         :meth:`Part.crop` at the age it stands at. A torchflower crop and a
-        pitcher crop are no crop of the table, and stay what they were.
+        pitcher crop are no crop of the table, and stay what they were. And
+        a sapling of :data:`SAPLINGS`, by its block id, at stage 0:
+        :meth:`Part.sapling`. One at its next stage, which no part writes,
+        is kept as found, and any other sapling is a plain block.
     10c. a plain or a powered rail, by its block id, lying flat and dry:
         :meth:`Part.rail` joining the two sides its shape names, a powered
         rail at the ``powered`` it stands at. A sloping rail is no part's,
@@ -3153,6 +3360,8 @@ def _inferred(at, state, contents=None) -> Part:
         return Part.water(cell)
     if state.name in CROPS:
         return Part.crop(cell, state.name, age=int(state.properties["age"]))
+    if state.name in _SAPLING_TREES and state.properties["stage"] == "0":
+        return Part.sapling(cell, _SAPLING_TREES[state.name])
     if "RedstoneWireBlock" in classes:
         properties = state.properties
         return Part.dust(cell, dot=all(properties[side] == "none"

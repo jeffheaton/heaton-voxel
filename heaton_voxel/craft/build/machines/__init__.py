@@ -40,7 +40,9 @@ bomber of its eleventh, :class:`UnloadStation`, :class:`StorageHall` and
 the field the water harvests of its thirteenth, :class:`BubbleElevator`
 and :class:`WaterHarvestField`, and the chicken cooker, the cramming pen
 and the shear station of its fourteenth, :class:`ChickenCooker`,
-:class:`CrammingPen` and :class:`ShearStation`)
+:class:`CrammingPen` and :class:`ShearStation`, and the honey station and
+the tree farm of its fifteenth, :class:`HoneyStation` and
+:class:`TreeFarm`)
 and the proof levels -- are
 exported from here; the rest is imported from its module:
 
@@ -140,6 +142,11 @@ exported from here; the rest is imported from its module:
 * ``shears`` -- a sheep on a block of turf, an observer watching it, and a
   dispenser of shears that shears the sheep each time it eats:
   ``ShearStation``.
+* ``apiary`` -- a beehive a comparator reads, and a dispenser of shears
+  that cuts its comb into a chest each time the bees have filled it:
+  ``HoneyStation``.
+* ``timber`` -- a birch whose grown trunk switches a bank of pistons that
+  push it whole into a rack beside it: ``TreeFarm``.
 
 Where each design came from
 ---------------------------
@@ -728,11 +735,36 @@ Where each design came from
 |                        | dispenser, and the hopper cart under the turf;     |
 |                        | fixture ``fixtures/machines/shears.json``          |
 +------------------------+----------------------------------------------------+
+| ``HoneyStation``       | a comparator on a beehive with a dispenser of      |
+|                        | shears is a standard mechanism (the game's         |
+|                        | ``ShearDispenseBehavior``, ``BeehiveBlock``,       |
+|                        | ``BeehiveBlockEntity``, ``ComparatorBlock``,       |
+|                        | ``RedstoneWireBlock``), no grid of it consulted;   |
+|                        | ours: the line of five dusts whose last holds the  |
+|                        | hive's level less four, so the dispenser fires at  |
+|                        | level 5 and at none below, the hopper and the      |
+|                        | chest under the hive, and the twin's line one dust |
+|                        | too long; fixture                                  |
+|                        | ``fixtures/machines/apiaries.json``                |
++------------------------+----------------------------------------------------+
+| ``TreeFarm``           | a bank of pistons pushing a trunk aside is a       |
+|                        | standard mechanism of the game's tree farms (the   |
+|                        | game's ``SaplingBlock``, ``TreeGrower``,           |
+|                        | ``TreeFeature``, ``PistonBaseBlock``,              |
+|                        | ``RepeaterBlock``, ``ComparatorBlock``), no grid   |
+|                        | of it consulted; ours: the grown trunk as the      |
+|                        | switch between two repeaters, the six logs beside  |
+|                        | it that a tree grows beside and sticky pistons     |
+|                        | push, the pulse that brings the bank home over a   |
+|                        | full rack, and the rack three trunks deep; fixture |
+|                        | ``fixtures/machines/timbers.json``                 |
++------------------------+----------------------------------------------------+
 """
 
 from . import catalog  # noqa: F401
 from .adders import Calculator  # noqa: F401
 from .amenities import LampSwitch, NightLights, SwitchedLights  # noqa: F401
+from .apiary import HoneyStation  # noqa: F401
 from .bamboo import BambooFarm  # noqa: F401
 from .bolts import PistonBolt  # noqa: F401
 from .bomber import Bomber  # noqa: F401
@@ -778,6 +810,7 @@ from .stations import CartStation  # noqa: F401
 from .standing import played  # noqa: F401
 from .storage import StorageHall  # noqa: F401
 from .streams import ItemStream  # noqa: F401
+from .timber import TreeFarm  # noqa: F401
 from .timing import DaylightClock, RepeaterClock  # noqa: F401
 from .unload import UnloadStation  # noqa: F401
 
@@ -789,7 +822,8 @@ __all__ = ["BambooFarm", "Bomber", "BookKey", "BubbleElevator",
            "DaylightClock", "DropperElevator", "FireworkShow", "Flight",
            "FlyingMachine",
            "Found", "GourdFarm",
-           "HAND", "HatchEntrance", "HiddenDoor", "HopperClock", "HopperRun",
+           "HAND", "HatchEntrance", "HiddenDoor", "HoneyStation",
+           "HopperClock", "HopperRun",
            "ItemSorter", "ItemStream", "JebDoor", "Joined", "LAYOUT_FORMAT",
            "LampSwitch",
            "MemoryArray",
@@ -803,7 +837,7 @@ __all__ = ["BambooFarm", "Bomber", "BookKey", "BubbleElevator",
            "SmelterArray",
            "StorageHall", "Stroke",
            "SwitchedLights", "TFlipFlop", "Tiled", "Tiles", "Track",
-           "TradingHall", "UnloadStation",
+           "TradingHall", "TreeFarm", "UnloadStation",
            "VOLUMES",
            "VaultDoor", "WaterHarvestField",
            "casing_class", "casing_members", "catalog", "played", "proof_of"]

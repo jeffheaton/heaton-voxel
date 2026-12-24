@@ -4760,9 +4760,10 @@ them:
    rule lets grow (`placed.world_grows()`, from the circuit as handed,
    since no growth travels in a schematic) holding what grows there -- a
    cane over a farm's first, a fruit in a stem's sweep, an attached stem
-   in its stem's cell -- is left as it stands, a void in the paste, and
+   in its stem's cell, a tree's log in its sapling's -- is left as it
+   stands, a void in the paste, and
    counted in `MachineResult.grown`, asked before `dig=` and `overwrite=`
-   are: cane, a pumpkin and a melon are vegetation to `dig=`, and asked
+   are: cane, a pumpkin, a melon and a tree are what `dig=` takes, and asked
    the other way round a second write over a farm would take its harvest.
    A crop's cell (`Part.crop`) is a part's cell like any other: found
    holding its plant at another age it is left as it stands -- a young
@@ -4775,6 +4776,9 @@ them:
    cell empty and every plant is walled in: by hand, the gutter's glass
    wall beside a plant is broken, the plant set on the soul sand through
    the gutter and the glass put back (`PistonHarvester.describe()`).
+   A sapling's cell (`Part.sapling`) is read the same way: found holding
+   its tree's log, or the sapling at its next stage, it is left and counted
+   in `grown`, and found empty, the tree felled, it is planted again.
    Then every other cell: each holds its block already, which is left as
    it stands -- a running machine's lit lamp and thrown lever stay as they
    are, compared modulo play -- or air. `dig=True` takes what an earthwork
@@ -4878,19 +4882,26 @@ them:
     finding its faults (`motion.check`, claimed the circuit's `claim()`,
     popping only what grows: each cell of `world_grows()` holding a block
     its rule lets grow there, which a farm's piston cuts as the rule's own
-    work -- a crop's plant among them, which a stroke enters to cut --
-    while a pop of anything else, or anywhere else, stays a fault):
+    work -- a crop's plant among them, which a stroke enters to cut, and a
+    sapling -- while a pop of anything else, or anywhere else, stays a
+    fault):
     a travel the game does not make, one that writes a
     cell the machine does not claim, and one that pops a block, each a fault
     opened `stroke '<name>': ` for a declared stroke. What its own cell
     holds is read first: nothing readable, or a moving piston, is named as
     not judged, and any block but the rule's piston is a fault, the model
     asked nothing. Then what only a declaration can say: a block the
-    extension pushes that is no block of the machine; for a declared stroke
+    extension pushes that is no block of the machine, nor, since the later
+    track's fifteenth group, one its rule lets grow where it stands -- the
+    very cells a pop is let in, so **a pushed block that grew there is no
+    stranger**: a tree's trunk beside the rams that fell it, with its rack
+    emptied, is the rule's own work, while a stone in the trunk's place, or
+    another tree's log, stays a fault, and a declared stroke is held to its
+    `moves` all the same; for a declared stroke
     a push set other than its `moves`, the cells the extension leaves other
     than `world_pose(name)`, a block the return pulls back that the
     extension did not move, and, with `returns`, the stroke's cells after it
-    other than the rest -- each crop's cell the stroke cuts
+    other than the rest -- each crop's or sapling's cell the stroke cuts
     (`world_cuts(name)`) expected empty, the rest having the plant there,
     so **a cutting stroke comes back with its cut cell empty and is still a
     stroke that returns**; declared `returns=False` instead, gate 8 would
@@ -5074,7 +5085,7 @@ machine the session wrote again, and lists what a later write did to one.
 | `.strokes` | how each declared stroke stood at the write, `((name, pose), ...)` in name order -- `"rest"`, or `"out"` for one found out and left as it stands -- and empty for a circuit declaring none |
 | `.flights` | where a flying machine's engine stood at the write (`standing.flight_poses`): `("rest", 0)`, or `(flight name, k)` for an engine found `k` cycles along a flight and left as it stands -- told apart by `k`, 0 only at rest, since a flight may be named `"rest"` -- and empty for a circuit declaring no flight; `describe()` says `flights: at rest` or `flights: the engine stands <k> blocks out along '<name>', left as it stands` |
 | `.carts` | where each track's cart stood at the write (`Circuit.tracks`), `((cell, how), ...)` in its tracks' order, `how` one of `"written"` (none was on the track, and the rule's was written at its stop, `cell`), `"left at its stop"` and `"left at its other stop"` (`cell` the stop it rests in), and empty for a circuit with no track; a cart mid-trip -- between its stops, moving, or carrying a passenger -- or two on one track refused the write |
-| `.grown` | how many cells it found holding what its rule lets grow there (`Circuit.grows`) and left as they stand: a cane over a farm's first, a fruit in a stem's sweep, an attached stem in its stem's cell; counted nowhere else, and 0 for a circuit that grows nothing |
+| `.grown` | how many cells it found holding what its rule lets grow there (`Circuit.grows`) and left as they stand: a cane over a farm's first, a fruit in a stem's sweep, an attached stem in its stem's cell, a tree's trunk and leaves, its log or next stage in its sapling's cell; counted nowhere else, and 0 for a circuit that grows nothing |
 | `.livestock` | how many animals it found standing in its pens (`Circuit.pens`) of the kind each holds -- the owner's stock, each left as it stands and never held to anything -- and 0 for a circuit with none; `describe()` says `livestock, left as they stand: <n> animals in its pens` where there are any. For a circuit with pens `unjudged` names what its animals do, and for one holding lava what a later hand does to its box, whatever the proof and never a fault |
 | `.unjudged` | `"<cell or aspect>: <why>"` for everything the static checks read and did not judge -- never empty: what a control powers inside the machine beyond its declared nets is not judged until phase 4; where it holds a hopper, a dropper or a dispenser, where items go outside its declared item nets and when a hopper moves them; where it holds an entity, what its entities do once the game loads them; where it holds a piston, what a stroke does to whatever stands in its way that is no block -- a player, a mob, a cart, an item -- and the order strokes fire in; where it holds a daylight detector, the detector's cell -- its power is the sky's -- and what the sky and the clock give it, rain and thunder reading as dusk; where it is a clock -- a loop the model finds among its cells, or a daylight detector -- each chunk border the box of its cells crosses (`it crosses the chunk border x=<16k>: ...`); where it flies, what starts each travel, each chunk border its cells and flight volume cross, and entities and a rider (check 13); each hand port nobody walks to (check 14); where it has a track, each chunk border its rails cross (`it crosses the chunk border x=<16k> along its track: ...`, opened as a clock's is, so `examples/lamp_switch.crossings` reads it) and a cart a player logged out riding, which the game saves with the player and the writer cannot see; where it has a stall, what each villager offers -- no trade is run -- and what comes for its villagers, a baby zombie through a gap a block high, a zombie siege and a raid; each of the last four whatever the proof and never a fault; where it holds a `Part.stream` or a `Part.bubbles`, below `run`, `equivalent` and `tiled`, the ride -- what its water carries from where an item is put in to the hopper, and when -- and at every proof, never a fault, each chunk border the box of its water cells and of the cell over each hopper an items net starts from crosses (`it crosses the chunk border x=<16k> in its water: ...`, opened as a clock's is, so `examples/lamp_switch.crossings` reads it), since an item stops where a chunk does not tick entities -- and, since the later track's thirteenth group, where the ride is a body's, a circuit with an `entity_in` port and no items net, as `BubbleElevator` is, both in a body's words: `the ride: what its water carries from one opening to the other, and when -- nothing here follows a body in water, and the proof line says the game has not run this layout`, and each border's line, opened as before, saying `what rides it stops where a chunk nobody is near does not tick entities -- a player's own chunks tick -- so a ride across it by anything else is not judged`; where a dispenser holds a water bucket (`stock.WATER_BUCKET`), below `run`, `equivalent` and `tiled` and once, `the flood: where the water its dispensers lay runs, what it breaks and carries, and that they take it back -- nothing here fires a dispenser`; and `declared nets: none` only for a circuit holding a signal source or a `power_in` port that declares no net, since one with nothing to drive a net has none to declare |
 | `.reach` / `.pasted` | the walk to its controls and back (None where nothing was walked); the lower tier's result of each paste, in the order written |
@@ -5107,8 +5118,9 @@ other cells held as in play; **a crop's cell found empty** (`Part.crop`),
 the row after a harvest, likewise at rest, one line in cell order among
 the grown, as `verify(at_rest=True)` says it (`"machine '<name>': not at
 rest: cut: (x, y, z) is empty, where its rule plants
-minecraft:nether_wart"`), the cell neither compared nor asked for; **a flying machine away from its rest dock**
-likewise, by the whole pose its engine stands in, one line, `"machine
+minecraft:nether_wart"`), the cell neither compared nor asked for, and a
+sapling's (`Part.sapling`), its tree felled, the same way; **a flying
+machine away from its rest dock** likewise, by the whole pose its engine stands in, one line, `"machine
 '<name>': not at rest: flight 'out': the engine stands 3 blocks out along
 'out'"`, or `its engine is mid-flight, a moving piston at (x, y, z)`, its
 cells and volume not compared with the rest; **a track's cart away from
@@ -5689,10 +5701,10 @@ on `craft` too.
 | module | what it holds |
 | --- | --- |
 | `layout` | the layout text every verdict is pinned to, and its digest |
-| `parts` | `Part`, one cell named by what it does, and `PART_KINDS` |
+| `parts` | `Part`, one cell named by what it does, and `PART_KINDS`; `CROPS` and `SAPLINGS`, the plants `Part.crop` and `Part.sapling` lay |
 | `casing` | the roles a casing plays, and whether a block fits one: the one home of a casing's fitness |
 | `circuit` | `Circuit` and its `Port`, `Net` (`NET_KINDS`), `Stroke`, `Flight` and provenance values; `casing_class`, `casing_members` |
-| `stock` | the item ids the rules and rigs carry, and one entity type, `RIDER`, the rider of BubbleElevator's scenario: the one hand-written machine file that names them |
+| `stock` | the item ids the rules and rigs carry, and the entity types they name: `RIDER`, the rider of BubbleElevator's scenario, `HEN`, `COW` and `SHEEP`, the livestock, and `BEE`, which HoneyStation's pens name; the one hand-written machine file that names them |
 | `analog` | the comparator's arithmetic as a machine is built on it |
 | `catalog` | every machine the plan was asked for, and each written rule's entry |
 | `rigs` | each part's rig, and the twin built to fail beside it |
@@ -5809,6 +5821,8 @@ property keyword -- `facing=`, `face=`, `axis=`, `rotation=`,
 | `Part.bubbles(at, *, drag=False)` | a bubble column, `minecraft:bubble_column[drag=false]` pushing up, or `drag=true` with `drag`, dragging down, written itself, since a column's state is its floor's alone (`BubbleColumnBlock.getColumnState`, javap 26.4): soul sand under a column that pushes up, a magma block under one that drags down, or another column of its own drag. What it stands over is the rule's to lay; the part reads no floor. Read back, a column is this part by its class, `BubbleColumnBlock`, at the drag it stands at, and `Part.block` handed one points here. Refused: a `drag` that is not True or False (`NBTError`), a raw property and any other keyword (`TypeError`). It meets the game in `BubbleLift`, and a column that drags, over magma, in `BubbleElevator`, which carries a body down one, no rig of its own |
 | `Part.lava(at)` | still lava, one source, `minecraft:lava[level=0]`, in a cell of its own -- a cooker's blade, which burns what stands in it -- with no side to aim and no intent; since the later track's fourteenth group, the only way a circuit holds lava: `Part.block` refuses lava naming this part, and `Circuit.read` and `from_schematic` read a source as this part and refuse flowing lava, which runs. A circuit holding one needs `("box", cell)` where it stands (`Circuit.needs`): lava runs where a side lets it and sets fire to what it reaches at its random tick (`LavaFluid.randomTick`), so the writer passes its cell at check 2 only where the circuit's own cells wall it in on its four sides and under it (`ecology.unwalled`), and judges its box over the plan laid over the world at check 11 (`ecology.lava_faults`), whatever the proof. Refused: `level=` and any other keyword, `facing=` among them (`TypeError`). It meets the game in `ChickenCooker`, no rig of its own |
 | `Part.turf(at)` | turf, `minecraft:grass_block[snowy=false]`, the grass a sheep bites, with no side to aim and no intent. A sheep's bite turns it to the other block of its pair, `minecraft:dirt` (`EatBlockGoal`, javap 26.4.1), and the grass round it grows it back (`SpreadingSnowyBlock.randomTick`), so its cell found as dirt is the turf bitten, at rest -- as a crop's cell found empty is the plant cut -- which `verify(at_rest=True)` and `finish()`'s `machines_not_at_rest` say in one line, `bitten: <cell> is dirt, where its rule lays grass`, and the writer lays again as grass. A part knows one cell: the light that regrows it and what stands round it are the rule's to lay. A grass block laid by `Part.block` is bitten all the same, since the game asks the block alone, but the circuit does not know it as turf, so its cell found dirt is no rest. A schematic names turf as `Turf` (below); a circuit holding turf reads the world's `mob_griefing` at the writer's check 4. Refused: `snowy=` and any other keyword, `facing=` among them (`TypeError`). It meets the game in `ShearStation`, no rig of its own |
+| `Part.hive(at, *, front)` | `minecraft:beehive[facing=<front>, honey_level=0]` holding the empty beehive's block entity (`Contents.empty("minecraft:beehive")`), `front` one of the four sides: the side its bees fly in and out by, which is the game's own `facing`, and whose cell a rule keeps clear. Its words are `beehive at (0, 1, 3) front south, empty`. It is laid empty and at level 0, and no argument names either: the bees are the owner's to bring, and a hive they live in reads as the empty one (`Contents.read`), so the writer leaves it standing with its bees, byte for byte. Its `honey_level` changes as a bee comes home and as shears cut it (`BeehiveBlock`, javap 26.4.1), and is play to the writer and `verify` (`proven.PLAYED`, since the family `apiaries`' run of 2026-12-23). No rest rule judges a beehive, so a circuit holding one is refused at `proof="static"`. Read back, a beehive at level 0 is this part, whatever bees are in it, and one at any other level is refused, never kept as found; a bee nest, the same class, is no part's, and `Part.block` refuses it naming this one. Refused: `front` left out, `honey_level=`, `facing=` and any other keyword (`TypeError`), and a `front` that is no side of the four (`NBTError`). It meets the game in `HoneyStation`, no rig of its own |
+| `Part.sapling(at, tree="birch")` | a sapling that grows into `tree`, a word of `parts.SAPLINGS`: `minecraft:birch_sapling[stage=0]`. `SAPLINGS` maps each word to its `sapling`, `log`, `leaves` and `soil`, block ids -- the soil the block a rule plants it on, one the tree does not turn to dirt -- and its `trunk`, the fewest and the most logs it stands, the one in the sapling's cell among them; it holds one tree, `"birch"`: `minecraft:birch_sapling`, `minecraft:birch_log`, `minecraft:birch_leaves`, `minecraft:coarse_dirt`, `(5, 7)`. A sapling stands to its tree as a crop to its plant: **its cell grows the sapling, at any stage, and the tree's log without being told** (`Circuit.grows`), and holding the log or the sapling's next stage it is grown and left as it stands; **found empty, the tree felled, it is at rest**, said `cut: <cell> is empty, where its rule plants minecraft:birch_sapling`, and the writer plants it again. A part knows one cell: the soil under it, the room the tree asks round it, its light, and what may stand in the cells its trunk and leaves reach and wherever a rule pushes the logs are the rule's to lay and to name, by `Circuit(grows=)`. It declares no light need, since a sapling survives in the dark and only its growth asks for light (`SaplingBlock.randomTick`, javap 26.4.1). Its words are `birch sapling at (0, 0, 0)`. Read back, a birch sapling at stage 0 is this part and one at stage 1 is kept as found; `Part.block` refuses a birch sapling naming this part, and any other sapling is a plain block, one whose tree no rule here fells. Refused: a tree the table lacks (`NBTError`), and `stage=` and any other keyword, `facing=` among them (`TypeError`). It meets the game in `TreeFarm`, no rig of its own |
 
 `on=` is the block a part stands or hangs on. `handle=` is which way a lever
 or button on a floor or ceiling lies, north when left out (its block's own
@@ -5846,7 +5860,8 @@ is why it refuses one: any of the game's airs (a cell kept empty is volume);
 `minecraft:structure_void`; a block that keeps a block entity -- a moving
 piston, a travel in progress; a block a contents part writes, sent
 to that part by the block's own class (a hopper to `Part.hopper`, a smoker
-to `Part.furnace`); a trapped chest, whose part comes with M4; or any other,
+to `Part.furnace`, a beehive to `Part.hive`); a trapped chest, whose part
+comes with M4; a bee nest, a beehive's class and no part's; or any other,
 a block no part writes yet; a state that holds fluid, a waterlogged one
 included -- still water, a source, sent to `Part.water`, a bubble column
 sent to `Part.bubbles`, and lava, flowing water (which runs, and is play,
@@ -5861,8 +5876,8 @@ and a lectern and a waxed copper bulb to `Part.lectern` and `Part.bulb`, a
 copper bulb that is not waxed told by its own class as the trapdoor is; any
 other block that reads a signal -- a door, TNT, a rail --
 named with the part and phase that bring it where one is planned, a
-note block to `Part.note`, and a crop of `parts.CROPS`, by its block id,
-to `Part.crop`; a signal
+note block to `Part.note`, and a crop of `parts.CROPS` and a sapling of
+`parts.SAPLINGS`, each by its block id, to `Part.crop` and `Part.sapling`; a signal
 source the game aims (a lightning rod, a tripwire hook); a
 target holding the power a hit leaves it, which only a scheduled tick takes
 away again, so a target is written at power 0; a sticky block no part
@@ -5890,7 +5905,11 @@ that is not waxed, turned away by its own class before a part is looked up.
 A crop of `parts.CROPS` reads back as `Part.crop` at the age it stands at,
 known **by its block id**, never its class: `CropBlock` is also the class
 of the torchflower crop, which is no crop of the table, and it and the
-pitcher crop stay what they were. A plain or a powered rail, by its block
+pitcher crop stay what they were. A sapling of `parts.SAPLINGS`, by its
+block id, reads back as `Part.sapling` at stage 0, and is kept as found at
+its next stage; and a beehive reads back as `Part.hive` at `honey_level` 0,
+whatever bees are in it, and is refused at any other. A plain or a powered
+rail, by its block
 id, lying flat and dry, reads back as `Part.rail` joining the two sides its
 shape names, a powered one at the `powered` it stands at; a sloping rail,
 an activator and a detector rail are kept as found; and a waterlogged rail
@@ -5908,7 +5927,8 @@ to infer: a level alone does not say which capture made it, so
 "barrel", "furnace", "comparator", "frame", "cart", "piston", "slime",
 "honey", "observer", "detector", "trapdoor", "water", "lectern", "bulb",
 "painting", "note", "crop", "rail", "villager", "tnt", "stream",
-"bubbles")`, append-only. A part has `.kind`, `.at`, `.cells` (`{at: state}`,
+"bubbles", "lava", "turf", "hive", "sapling")`, append-only. A part
+has `.kind`, `.at`, `.cells` (`{at: state}`,
 empty for an entity part), `.casing`, `.role` (the casing role named, None
 for `casing=True`, for no casing and for every other kind), `.intent` (as
 given and defaulted, a role kept as `intent["role"]` only where one is
@@ -5984,9 +6004,10 @@ one piston; a move that is no block cell of it, named twice or the piston
 itself; more than `block_facts.MAX_PUSH_DEPTH` moves; `returns` not a bool;
 and the **closure** rule -- with `f` the step of the piston's facing, the
 cell `piston + f` and each `move + f` must be a move, a volume cell kept
-for `sweep` or the cell of a crop (`Part.crop`), which the stroke cuts --
-and a crop's cell among the moves, since a stroke cuts a crop and never
-moves one, a value that is no `Stroke` being a `TypeError`. Whether the
+for `sweep` or the cell of a crop (`Part.crop`) or a sapling
+(`Part.sapling`), which the stroke cuts -- and such a cell among the moves,
+since a stroke cuts a crop or a sapling and never moves one, a value
+that is no `Stroke` being a `TypeError`. Whether the
 game would move those blocks is not asked here: that is the writer's motion
 check, against the model, so a twin whose stroke cannot happen is still a
 circuit. **A piston with no stroke is allowed**, since a circuit read off a
@@ -5994,7 +6015,7 @@ world cannot know its strokes; the writer names each such piston as not
 judged. `.strokes` is the strokes in name order, each one's moves sorted;
 `.stroke(name)` one of them; `.stroke_cells(name)` the piston, the cell its
 arm enters, each move and the cell it lands in, sorted; **`.cuts(name)`**
-the cells of crops the stroke enters, sorted -- each its arm or a block it
+the cells of crops and saplings the stroke enters, sorted -- each its arm or a block it
 moves goes into, which its extension cuts and its return leaves empty --
 `()` for a stroke that cuts nothing, intent no digest reads; and
 **`.pose(*out)`** `{local cell: state}` -- its blocks with the named strokes
@@ -6139,7 +6160,10 @@ and (2, 1, 0)`. **A crop's cell grows its own plant without being told**
 `grows` naming anything else there -- another block, or its plant beside
 another -- is refused, an `NBTError` naming the cell and the plant. Since a
 tiling's text says its growth, the crop's plant moves a tiling digest as
-the crop's part does, and no layout digest.
+the crop's part does, and no layout digest. **A sapling's cell grows the
+sapling and its tree's log** the same way (`Part.sapling`): `.grows` names
+both, `('minecraft:birch_log', 'minecraft:birch_sapling')`, and a caller's
+`grows` naming there anything but the two together is refused.
 
 **Tracks and stalls: what a cart and a villager claim.** A minecart
 standing in a rail part's cell makes a **track**, `Track(cart, rails,
@@ -6322,7 +6346,8 @@ a cell's needs by kind, and local cells; `()` for a circuit holding no
 detector and no farmland crop and spending no charge. A light need is a
 kind of its own, never the detector's `sky`: nothing about it is the
 sky's or the clock's to give, and nether wart, on soul sand, asks no light
-and needs nothing. `world_needs()` is the same in world cells, which the
+and needs nothing, and neither does a sapling, which survives in the dark.
+`world_needs()` is the same in world cells, which the
 writer judges ("Lighting and clocks", below). A world answer of
 an unplaced circuit is an `NBTError`; a state the turn cannot turn is
 `Refused`, in any frame that turns.
@@ -6837,9 +6862,16 @@ size with no tiling: `RuleEntry("ChickenCooker", "cooker", "cookers",
 farms",))`, which takes no parameter; and `RuleEntry("ShearStation",
 "shears", "shears", ((("casing", "minecraft:stone"), ("shears", 1)),),
 "F", ("cow and sheep farms",))`, the pen and the station answering that
-row together ("Chickens, cows and sheep", below). Every row of both
+row together ("Chickens, cows and sheep", below). The later track's
+fifteenth group adds two, each in a family of its own, one size with no
+tiling, its one sample the rule with no keyword:
+`RuleEntry("HoneyStation", "apiary", "apiaries", ((),), "F for harvest; bee
+production S", ("honey and bee farms",))`, the harvest half of its row; and
+`RuleEntry("TreeFarm", "timber", "timbers", ((),), "F", ("tree farm",))`, the
+row's piston form, its `TreeFarm(tnt)` not written ("Honey and timber",
+below). Every row of the three
 groups names its class, so `ANSWERS` gains nothing. `RULES` holds
-forty-eight entries, and they answer thirty-eight of the catalog's fifty
+fifty entries, and they answer forty of the catalog's fifty
 rows. `rule_class(entry)` and
 `samples(entry)` reach a rule's module only when asked. A value among a
 sample's keyword arguments may be an `Own(name)`, a value its rule holds
@@ -6981,10 +7013,10 @@ dispensers hold at rest and once they have fired, and `WHEAT`,
 `WHEAT_SEEDS`, `CARROT`, `POTATO` and `POISONOUS_POTATO` what its chest
 gathers -- the items, never the crops' own block ids, wheat's excepted,
 whose item and crop share their id. The module holds item ids, one a
-name, and one entity type, `RIDER`, a pig, the one entity id a machine
-scenario names: BubbleElevator's `ride` composes its spawn's tag from it,
-and `tests/test_block_ids.py` lets `stock.py` alone name an entity for it.
-Since the later track's fourteenth group it names three more, `HEN`,
+name, and five entity types, and of the hand-written machine files
+`tests/test_block_ids.py` lets `stock.py` alone name an entity. `RIDER`, a
+pig, is what BubbleElevator's `ride` composes its spawn's tag from. Since
+the later track's fourteenth group it names three more, `HEN`,
 `COW` and `SHEEP`, the livestock by entity type (`contents.LIVESTOCK`),
 which a scenario spawns from an occupant's `summon()` and the owner
 brings, since no part lays one; and the items `EGG`, what a hen lays and
@@ -6994,6 +7026,12 @@ and `LEATHER`, a cow's, 1 to 3 and 0 to 2 (`entities/cow.json`); `WOOL`,
 `minecraft:white_wool`, a white sheep's shearing, 1 to 3
 (`shearing/sheep/white.json`); and `SHEARS` -- the items, never the
 entities' own ids, which a chicken's shares with its raw meat.
+Since the fifteenth it names `BEE`, the entity type HoneyStation's pens
+name: the owner brings the bees, no part lays one and no scenario spawns
+one; and the item `HONEYCOMB`, what that station's chest gathers, exactly
+3 each time a dispenser holding `SHEARS` cuts a full hive
+(`loot_table/harvest/beehive.json`, 26.4.1), which stacks to 64 and shares
+its id with no block.
 The trio as a tuple is `ItemSorter.SAMPLE`, and the filter's custom name
 `ItemSorter.FILTER_NAME`.
 
@@ -7574,9 +7612,10 @@ Tiling(counts, placed, fillings)}`, "The tiled path", below), written
 wherever a record carries a tiling. As it ships -- written on 2026-12-22
 by `python tools/probe_machines.py --version 26.4.1 --all --heap 24G`,
 which ran all forty families at 26.4.1, 1,340,041 bytes, and recomposed
-that night by the later track's thirteenth group's runs to 1,385,896 bytes
-(below) -- it names 26.4.1 at DataVersion 5141 and holds 1,964 verdicts
-over 487 layouts. The `--all`'s 1,900 over 479 are 26.4's verdicts over
+since by the later track's thirteenth, fourteenth and fifteenth groups'
+runs, to 1,452,546 bytes
+(below) -- it names 26.4.1 at DataVersion 5141 and holds 2,044 verdicts
+over 497 layouts. The `--all`'s 1,900 over 479 are 26.4's verdicts over
 26.4's layouts with every outcome and measure as it was:
 only the game, the seamed residues, which each run plans anew, and what is
 chance moved -- eleven NightLights twins' first failure at `midnight` and
@@ -7620,11 +7659,17 @@ and on 2026-12-22, at 26.4.1, by the thirteenth group's, `--family
 elevators` and `--family fields --heap 24G`, to 1,385,896 bytes and 1,964
 verdicts over 487 layouts: `elevators`' 32 over 4 and `fields`' 32 over 4,
 `TILINGS` twenty-six, the elevator's new, and none of the 1,900 moved
-under them.
-`PLAYED` holds twenty-two entries, a note
+under them; and on 2026-12-23 by the fourteenth group's, `--family pens`,
+`--family shears` and `--family cookers`, to 1,426,446 bytes and 2,012
+verdicts over 493 layouts, 16 over 2 each, `STAGED` new, two pins, and
+none of the 1,964 moved under them; and the same day by the fifteenth
+group's, `--family apiaries` to 1,438,987 bytes and `--family timbers` to
+1,452,546, 16 over 2 each, and none of the 2,012 moved under them.
+`PLAYED` holds twenty-three entries, a note
 block's `powered` and a dispenser's `triggered` the eighth group's, nether
-wart's `age` H1's, from `bench.grow_until_state`, and a powered rail's
-`powered` the tenth group's, `CLASSES` two classes and `TILINGS`
+wart's `age` H1's, from `bench.grow_until_state`, a powered rail's
+`powered` the tenth group's, and a beehive's `honey_level` the fifteenth
+group's, from the family `apiaries`, `CLASSES` two classes and `TILINGS`
 twenty-six tilings, the elevator's, the bolt's, the bamboo farm's, the
 lift's, the row's, the cart station's, the librarian row's, the unloading
 station's, the storage hall's, the bomber's, the item stream's, the
@@ -8040,7 +8085,8 @@ cells are read first (`standing.stroke_poses(placed, view)`, `{stroke name:
 (pose, cell or None)}`): `moving` where a cell holds a moving piston, with
 that cell; else `rest` where every cell holds what the rule lays there, as
 it may stand in play, and every other cell of it is empty -- a crop's cell
-at rest empty, the row after a harvest, or holding its plant at any age;
+at rest empty, the row after a harvest, or holding its plant at any age,
+and a sapling's empty, or holding the sapling or its tree's log;
 else `out` where
 every cell holds what the stroke's pose (`world_pose(name)`) has there;
 else `neither`, with the first cell that holds neither. Geometry against
@@ -8096,7 +8142,9 @@ any age is the rule's. **A crop's cell found empty**, the row after a
 harvest, is no complaint either: with `at_rest=True` it is one line, `"cut:
 (x, y, z) is empty, where its rule plants minecraft:nether_wart"`, and with
 `at_rest=False` nothing; its plant at another age is a growth, the line
-above.
+above. **A sapling's cell** is read the same way: empty, its tree felled,
+the `cut:` line naming `minecraft:birch_sapling`, and holding its tree's
+log, or the sapling at its next stage, a growth.
 
 **A machine with a track or a stall is read by its cart and its
 villagers**, as the writer's check 9 reads them. A track's cart
@@ -13419,8 +13467,8 @@ under the lighting and clocks); and three lines the writer says, never a
 fault, of a body that rides water and of the water a dispenser lays (the
 `unjudged` row of `MachineResult`). Stock: `stock.WATER_BUCKET`,
 `BUCKET`, `WHEAT`, `WHEAT_SEEDS`, `CARROT`, `POTATO` and
-`POISONOUS_POTATO`, and `RIDER`, a pig, the one entity id a machine
-scenario names (under the parts' stock).
+`POISONOUS_POTATO`, and `RIDER`, a pig, the entity type its `ride`
+scenario spawns (under the parts' stock).
 
 #### `BubbleElevator`
 
@@ -14252,8 +14300,13 @@ driver asked nothing new:
   words, and so are a TNT (`scenario.EXPLOSIVES`' blocks), which a signal
   beside it primes as it is placed and protocol 1, with no fuse guard,
   would let burst, and a block that keeps a block entity, which the
-  driver's write makes empty; a place at a cell in no `--box`, or at a
-  press's cell, is refused before anything is seeded;
+  driver's write makes empty -- but for a `minecraft:beehive` where the
+  world already stores one, which keeps what it holds through a change of
+  its state alone (the grove's world, below). A place at a cell in no
+  `--box`, or at a press's cell, is refused before anything is seeded, and
+  so is a beehive's (`placed_hives`) where the world stores another block,
+  a bee nest among them, or nothing that can be read, or where a place
+  before it wrote another block over the hive;
 * **`--entities-in NAME TYPE LOW HIGH X0 Y0 Z0 X1 Y1 Z1`**: the read `NAME`
   holds `LOW` to `HIGH` entities of `TYPE`, both counted, whose `Pos` lies
   in the box, each counted once -- a herd, where `--entity-in` counts
@@ -14300,6 +14353,324 @@ bytes, 63 events and 24 snapshots, `first`, `cooker_fed`,
 holds the two options, their faults, the world and its command with no
 game, and `tests/test_group14_runs.py`'s `SeededHerdsTests` judges the
 vendored file again over the world `herds_world` makes now.
+
+### Honey and timber: the later track's fifteenth group
+
+Two rules, the second pair of tranche D, each exported from `machines` as
+well as its module: `HoneyStation(casing="minecraft:stone", shears=1)`
+(`machines/apiary.py`, family `apiaries`,
+`fixtures/machines/apiaries.json`), a beehive a comparator reads and a
+dispenser of shears that cuts the comb from it each time its bees have
+filled it, the harvest half of the catalog's "honey and bee farms"; and
+`TreeFarm(casing="minecraft:stone")` (`machines/timber.py`, family
+`timbers`, `fixtures/machines/timbers.json`), a birch on one spot whose own
+trunk, once grown, switches a bank of pistons that push it whole into a
+rack beside it, the catalog's "tree farm" in its piston form. The row's TNT
+form, `TreeFarm(tnt)`, is not written and stays open. Each is fixed in
+size, with no tiling.
+
+Built on the driver H1 froze, used as frozen: nothing here asks it a new
+step, and nothing is queued for it. No case holds a mob and nothing spawns,
+so neither rule declares stages, real growth among them: random ticks need
+no mob and no player, so trees grew at every hash class. Each rule is a
+value in `ItemSorter`'s mold -- `circuit()`, `twin()`, `scenarios()`,
+`twin_scenarios()`, `cases()`, `at(x, y, z)` and `turned(frame)`,
+`measures()` and `arithmetic()`, `describe()` and `use()` -- immutable and
+hashable.
+
+```python
+from heaton_voxel.craft.build.machines import HoneyStation, TreeFarm
+
+HoneyStation()                               # on stone, one pair of shears: run
+HoneyStation(shears=9)                       # 1 to 9 pairs, one a slot
+HoneyStation("minecraft:glass")              # NBTError: it carries no signal
+TreeFarm()                                   # on stone: run
+```
+
+The groundwork they stand on, each under its own heading elsewhere in this
+file: `Part.hive` and `Part.sapling` (under "Parts"); a hive's bees, play to
+`Contents.read` (under "items, and what a block or an entity holds"); a
+sapling's cell, which grows its tree's log without being told and is at rest
+empty (under `Circuit` and `Circuit.verify`); and **a pushed block that grew
+there, no stranger to the motion check** (the writer's check 13). Stock:
+`stock.HONEYCOMB`, and `stock.BEE`, the entity the station's pens name.
+
+#### `HoneyStation`
+
+`HoneyStation(casing="minecraft:stone", shears=1)`: 19 blocks in a box 3 by
+2 by 5, `(0, 0, 0)` to `(2, 1, 4)`, local `(across, up, out)` designed
+facing south, nothing written at `up=-1`. Every casing cell plays role
+`line`; `shears` is how many pairs the dispenser holds, 1 to 9, one a slot,
+one pair being 238 cuts.
+
+| cells | part |
+| --- | --- |
+| `(0, 1, 3)` (`HIVE`) | `Part.hive`, its front south |
+| `(0, 0, 3)`; `(0, 0, 4)` (`HOPPER`, `CHEST`) | a hopper into south; the chest, its front south |
+| `(0, 1, 2)` (`COMPARATOR`) | a comparator toward north, compare |
+| `(0, 1, 1)`; `(2, 1, 3)` (`K`, `B`) | casing: K, which the comparator powers; B, which powers the dispenser |
+| `(0..2, 1, 0)`, `(2, 1, 1)`, `(2, 1, 2)` (`LINE`) | five dusts from K to B, the last of them `LAST` |
+| `(1, 1, 3)` (`DISPENSER`) | the dispenser, firing west into the hive, holding the shears |
+| `(0..2, 0, 0)`, `(0, 0, 1..2)`, `(2, 0, 1..2)` (`BED`) | casing under the dust, K and the comparator |
+
+**Why it works.** A comparator reads a hive's `honey_level`, 0 to 5, and
+powers K at that level `n`; the five dusts carry it on, one less a cell, so
+the last holds `n - 4`: 1 at level 5 and 0 at every level below. A dispenser
+holding shears asks the cell before it for a hive at level 5
+(`ShearDispenseBehavior.tryShearBeehive`, javap 26.4.1): exactly 3 honeycomb
+drop in the hive's own cell, the level goes to 0, and the bees are let out
+with no player named, so none is angered and no campfire is wanted. A hive is
+of the game's tag `does_not_block_hoppers`, so the hopper under it takes the
+comb through it.
+
+**Ports**: `comb`, by hand on the chest from its stand `(0, -1, 5)`; `bees`,
+`entity_in`, on the hive's front; `shears`, by hand at the dispenser's south
+side, which nobody walks to (`walked=False`). Kept `clear`: `(0, 1, 4)`
+(`DOOR`), the cell before the hive's front, and `(1, 2, 3)`, over the
+dispenser. **Pens** (`PEN`): bees, in every open cell of the claim -- the two
+kept clear, the five dusts' and the comparator's -- so a later session
+leaves a bee it finds there and counts it (`MachineResult.livestock`). **No
+net and no stroke** is declared.
+
+**A bee beside the station refuses a second session.** The surroundings rule
+lets no entity of the world's stand within a block of where a hopper takes
+items, or beside or under a container, and no pen outside the claim can lift
+it: a bee over the hive is refused by name, nothing written. The rule is
+every machine's and is left alone, so `describe()`, `use()` and the example
+say to **run a second session at night**, when every bee is in.
+
+**Out of shears, it stops until its line is broken.** A dispenser fires as
+its signal rises, and an empty one is left `triggered` with the hive full
+and the line lit, so fresh shears alone change nothing: 32 copies of 32 of a
+development run stood stuck 400 ticks after a pair was put in, and cut 4
+ticks after the last dust (`LAST`) was taken out and laid back. So
+`describe()`, `use()` and the example say to add a pair before the last one
+breaks, and otherwise to put a pair in, break that dust and lay it back.
+
+**Refused as made**, with nothing read: a casing refused as every `line`
+casing is; and, as an `NBTError` naming why, one that carries no signal, one
+of either bubble column tag, and blue ice, the last two kept out as
+`ChickenCooker` keeps them; for `shears`, anything that is no whole number
+(`TypeError`) and a number outside 1 to 9 (`NBTError`).
+
+**The twin** (`twin()`) is K a dust: the line is one dust too long and level
+5 is worth 0 at its end. No static check follows a hive's level, so none
+refuses it for that; it fails `fills` at `armed_1` in every copy.
+
+**Scenario `fills`**: `Snapshot("rest")`, `Wake()`, `Unchanged("rest")`; the
+hive placed at each level 1 to 4, and 12 ticks on still at it, the dispenser
+not triggered and the last dust at 0 (`quiet_<n>`); then twice placed at 5,
+the dispenser triggered (`armed_<r>`), the hive at 0 (`cut_<r>`), the last
+dust at 0 (`dark_<r>`), and 3 and then 6 honeycomb in the chest
+(`comb_<r>`); last the shears still there and `Unchanged("rest")`. The game
+gave `armed` 2, `cut` 6, `dark` 8 and `comb` 30 ticks after each `Place`, in
+every copy of every frame, one trace a frame. **Proof**: it holds dust, so
+it ran at all 256 hash classes and 16 seamed residues, 2,720 copies a frame:
+`run` on stone with one pair alone; `proof="static"` writes none, since no
+rest rule judges a hive.
+
+**Not run**, and said in `describe()` and by the example: **bees**. By the
+bytecode a bee coming home full raises the level by one, by two one time in
+a hundred, through `setBlockAndUpdate`, the write a scenario's `Place`
+makes, so that a returning bee moves the comparator rests on the two writes
+being one. Bees stay in at night and while it rains **anywhere in the
+overworld**, the desert included, since the hive and the bee both read
+`BEES_STAY_IN_HIVE`, which the weather sets for the whole level. The station
+cuts honeycomb and fills no bottles, and brings no lamp.
+
+#### `TreeFarm`
+
+`TreeFarm(casing="minecraft:stone")`: 86 blocks in a box 9 by 10 by 7 with
+what it keeps clear, `(-4, -1, -2)` to `(4, 8, 4)`, designed facing south,
+the frame's origin the soil itself, so **its floor course is written into
+the floor**. Every casing cell plays role `line` and must carry a signal;
+the soil, the rams, the pistons, the glass, the lamp, the source and the
+obsidian are the mechanism's.
+
+| cells | part |
+| --- | --- |
+| `(0, 0, 0)`; `(0, -1, 0)` (`SAPLING`, `SOIL`) | `Part.sapling`, birch; coarse dirt |
+| `(0, 0, -2)`; `(0, 0, -1)` (`SOURCE`, `FEEDER`) | a block of redstone; a repeater toward south, always lit, facing the sapling's cell |
+| `(0, 0, 1)` (`RECEIVER`) | a repeater toward south, delay 2, on the trunk's other side |
+| `(1, 0, 2)`; `(1, 0, 3)` (`PULSE`, `LATE`) | a comparator toward east, subtract; a repeater toward north, delay 4 |
+| `(0, 0, 2..4)`, `(1, 0, 4)` (`LATE_LINE`) | dust to the late copy |
+| `(2, 0, 2)`, `(2, 0, 1)`, `(3, 0, 2)`, `(4, 0, 2)`, `(4, 0, 1)`, `(4, 1, 0)`, `(3, 2, 0)`, `(4, 3, 0)`, `(3, 4, 0)`, `(4, 5, 0)`, `(3, 6, 0)` (`BANK_LINE`) | dust to the bank, climbing beside it |
+| `(1, 0, 0)`; `(2, k, 0)`, `k` 1 to 6 (`PISTONS`) | the base piston, plain; six sticky pistons, all pushing west |
+| `(1, k, 0)`, `k` 1 to 6 (`RAMS`) | the rams, crimson stem |
+| `(2, 0, 0)`, `(3, 1, 0)`, `(4, 0, 0)` (`FEEDS`) | casing the dust powers, which feeds the lowest pistons |
+| `(4, 2, 0)`, `(3, 3, 0)`, `(4, 4, 0)`, `(3, 5, 0)` (`STEPS`); `(1, 0, -1)` (`LAMP`) | glass, the line's steps; glowstone |
+| `(-1..-3, 0..6, 0)` (`RACK`); `(-4, 0..6, 0)` (`WALL`) | the rack's three columns, kept clear; obsidian, its end |
+| the rest of the floor course (`FLOOR`) | casing, 36 cells, 24 of them round the soil |
+
+**What a tree asks of its neighbors.** Before it places anything a birch
+wants its own cell and then the 3 by 3 round its trunk, from one over the
+sapling to one over its top, each cell air, a block of
+`#replaceable_by_trees` or a **log** (`TreeFeature.getMaxFreeTreeHeight`,
+javap 26.4.1). One piston or observer in that room and the sapling stays a
+sapling. So what stands beside this trunk is six logs, the rams, each pushed
+and pulled back by a sticky piston behind it. Any other log would do and is
+not run; crimson stem looks like no birch and does not burn.
+
+**The trunk is the switch.** A sapling conducts nothing and a log does. The
+grown base log hands the feeder's signal to the receiver; the comparator
+gives that signal less a copy that comes 8 ticks late, one pulse; and all
+seven pistons go out in one tick. The rams push rows 1 to 6 one column west
+and the base piston the base log, whose cell its arm takes, so the receiver
+goes dark; the pulse over, every piston comes home and the sapling's cell is
+empty. Each piston moves its own row alone, so no order among them changes
+anything. Planting and the sapling's own next stage fire nothing.
+
+**The rack holds three trunks**, each row filling by itself. With the next
+trunk's rows full the pistons cannot push, the pulse ends as ever and the
+tree stands with every piston home: that is at rest. A trunk taller than
+those stored still puts its top logs in, into rows they left empty, and the
+rest of it stands (`full`). **To start it again**
+take every log out of the rack, break the standing trunk's lowest log and
+set one back, which is what `full` asks, or fell the tree by hand.
+
+**Growth** (`Circuit.grows`): the log in the sapling's cell, by its part; the
+log and leaves in the trunk's column (`TRUNK`) and the rack; leaves wherever
+else a birch of 5 to 7 hangs them (`FOLIAGE`). What stands there a later
+session leaves and counts in `MachineResult.grown`, and with the rack emptied
+under a standing tree the motion check lets the rams push its trunk, since a
+block that grew where its rule lets it is no stranger. **Kept clear**: the 3
+by 3 in rows 1 to 8, every leaf's cell, and rows 0 and 1 within 2 of the
+sapling, against flowers, one of which there gives the tree a bee nest one
+time in twenty (`TreeGrower.hasFlowers`), which no piston moves; the row
+under those is floor in all 25 cells. **Port**: `plant`, by hand at the
+sapling from its stand `(-1, -1, -1)`, whose two cells are `access`. The
+glowstone gives 12 in the cell over the sapling, which wants 9 to grow, so
+it grows at night and under a roof, and no monster spawns in the farm. **No
+net and no stroke** is declared: the pistons go out and back on one pulse,
+so no still pose shows one out, and the scenarios' `Expect`s are the proof.
+
+**Refused as made**: a casing refused as every `line` casing is, and, as an
+`NBTError`, one that carries no signal. **The twin** (`twin()`) is the
+receiver turned round: the trunk stands and nothing fires, and it fails
+`fells` at `out_0` in every copy.
+
+| scenario | after `Snapshot("rest")`, `Wake()`, `Unchanged("rest")` | the game gave, in every copy of every frame |
+| --- | --- | --- |
+| `fells` | trunks of 5, 7 and 6 set from the top, the base log last, the first with the leaves of the bank's own plane; each: the pistons out, the trunk in the rack, the sapling's cell empty, the rams home, and all of it still so 40 on; the rack cleared, a sapling placed, and 40 on `Unchanged("rest")` | `out` 6, `stored` 8, `cut` 12 and `home` 14 ticks after each base log, one trace a frame |
+| `full` | three trunks of 5, then one of 7, which stands: 40 on rows 0 to 4 where they were, its top two logs in the rack, every piston home and the line dark; the rack cleared, 20 on nothing has moved; the base log broken and, 40 on, set again | the first three as in `fells`; `freed` 8, one trace a frame |
+| `grows` | three times: `Grow` the sapling's cell for up to 400 ticks until it holds the log, `Wait(440)`, rows 0 to 4 of the trunk in the rack, the column empty and the bank home, a sapling placed | 65,280 trees grown and felled |
+
+No scenario reads a leaf, since two reads of one leaf would put its
+`distance` in the play table. **Proof**: at all 256 hash classes and 16
+seamed residues, 2,720 copies a frame: `run` on stone alone;
+`proof="static"` writes none, since the static checks judge neither what
+starts a piston nor a block of redstone. `UseItem` planting ran only in the
+design's development run (`tree2b`): a player in a positional case would
+force a stage to show the game's own planting.
+
+`describe()` and `use()` say: bone meal grows the tree in a few uses, and
+left alone it takes about a quarter of an hour at `random_tick_speed` 3, the
+game's own, and three times that at 1; plant from the floor at the
+corner between the rack and the block of redstone; keep flowers at least
+three blocks from the sapling; put no block within one of the trunk up to
+eight over the sapling; leaves the bank does not break hang on, since its own
+rams are logs, and never stop the next tree; and **pick up whatever lies in
+the farm before a second session**, a sapling a broken leaf dropped among
+it, or wait five minutes, since the writer lays no machine over an item.
+
+#### The runs
+
+On 2026-12-23, through the game lock, at 26.4.1 on the frozen driver
+(`65a6f7373fb8`), the steward's digests of the tree before and after each
+run finding only the files that run writes changed; the development runs
+wrote nothing (`tools/README.md` has each, with its time):
+
+* **`--family apiaries`**, 298 s: 16 cases, 2,720 copies each, `fills`
+  2,720 of 2,720 in every frame and its twin 0;
+  `fixtures/machines/apiaries.json`, 314,218 bytes.
+* **`--family timbers --heap 24G`**, 1,179 s: 32 cases, 2,720 copies each,
+  `fells`, `full` and `grows` 2,720 of 2,720 in every frame and the twin 0,
+  no `overdue` tick; `fixtures/machines/timbers.json`, 2,526,837 bytes.
+
+Every case left one trace a frame, `grows` among them, though a rerun may
+differ: which tick a tree grows on is chance, and the trace holds only what
+the scenario asked. `proven.py` came out at 1,452,546 bytes: 2,044 verdicts
+over 497 layouts, the 2,012 before them each as it was, `apiaries`' 16 over 2
+and `timbers`' 16 over 2, `fells`, `full` and `grows` one verdict a frame;
+`PLAYED` twenty-three entries, a beehive's `honey_level` new; and `CLASSES`,
+`TILINGS` and `STAGED` as they were.
+
+#### The examples
+
+**`examples/honey_station.py <world> --at X Z [--y Y] [--facing F]
+[--mirrored] [--name N] [--write]`** and **`examples/tree_farm.py`** with
+the same arguments each lay their machine through `lamp_switch.lay`,
+worksites `honey-station` and `tree-farm`, no `--proof` and no `--casing`,
+since the game ran each on stone alone, and no `--shears`, more pairs going
+into the dispenser by hand. `--at` is the column of the station's local
+`(0, 0, 0)`, the north-west corner of its box, with `--y` the floor block
+under it; and of the farm's sapling, with `--y` the floor block its coarse
+dirt takes the place of. Both print `proof: run, 26.4.1`. The station's first
+line ends saying it is laid empty, no bee written, and to bring up to three
+bees and plant flowers near. Each says after its result, by world cell, how
+it is worked, the `--y` a second session names, and then `describe()`: the
+station where the bees go in, the cell more shears are given from and the
+chest; the farm where to plant from, the rack, how a full rack is started
+again, to keep flowers away and to pick up loose saplings.
+
+**A second session names `--y`** under another `--name`: one under the low
+corner of the box for the station, and the low corner itself for the farm,
+whose lowest row is the floor. With no `--y` each refuses in its own words
+before anything is opened, exit 2 and nothing written: the station where one
+of any facing and either hand stands at `--at`, naming its floor and, where
+the session asked for another turn, the turn it has (`laid_before`); the
+farm where a birch stands at `--at`, the ground there being the top of its
+trunk, naming the floor under its lowest log (`standing_trunk`). With no tree
+standing the ground at `--at` is still the farm's coarse dirt, and a second
+session needs none. `tests/test_group15_examples.py` lays each at `--at 8 8`
+over the 26.4.1 stone scene, the station at hash class 0 and the farm at 11;
+lays the station again over bees at home and one at its door, which writes
+nothing and leaves both, and the farm over a standing tree with its rack
+full, emptied and part emptied; and refuses the station at the seamed `--at 8
+-2` and the farm at `--at 8 -1`, the first line naming the shifts.
+
+#### In place: the grove's world
+
+`tools/bench_machine.py --make-grove DIR` (`grove_world`) makes a copy of
+`fixtures/v26_4_1/` padded as the herds' world is (`GROVE_PADDING`), holding
+the later track's fifteenth group's two catalog samples and no bee, each
+written by `Builder.machine` at `run`, the default `proof=`'s, in air and
+apart (`GROVE_AT`), at an interior hash class asked before anything is
+written: the honey station at 14 and the tree farm at 0. The command it
+prints (`grove_command`, `grove_steps`, `grove_measures`) works them in
+turn, the driver asked nothing new:
+
+* the station's hive is placed at level 5 twice (`--then place`), as its
+  bees would fill it, and read 70 ticks after each, the latest its vendored
+  record gives for the comb in the chest and 40 more: 3 and then 6
+  honeycomb in the chest, the hopper empty, the shears still in the
+  dispenser, the hive at level 0 and the line dark;
+* the farm's sapling is given random ticks until a birch log stands in its
+  cell, 400 at most (`--then grow`), and the farm read 440 ticks after: rows
+  0 to 4 of the trunk in the rack, the sapling's cell and the trunk's column
+  air, the bank's logs home and every piston in. Then a sapling is placed
+  and a second birch felled the same way into the next column.
+
+The leaves are not asked, and no sameness is, since the chest and the rack
+fill. A leaf the bank breaks drops a sapling or a stick now and then, so the
+run's last wait, 6,040 ticks, outlasts an item's life, 6,000, and nothing
+lies in the last read by chance. Its `--vendor` is
+`fixtures/machines/seeded/grove.json`, written by that command on
+2026-12-23 over a world made in 0.49 s: one launch through the game lock,
+the server 5.6 s and 6.16 s for the whole command, 2 boxes over the one
+region file it seeded, 13 steps after no puts and the last wait, its 6
+`--holds-at` and 67 `--expect` holding -- 49,254 bytes, 22 events and 12
+snapshots, `first`, the four reads its steps name and `last` of each of the
+2 boxes. `finish()` finds nothing in the world
+and leaves 11 findings not judged, which the run asks of the game: that
+each machine declares no net, its one cell with no rest rule, the hive and
+the farm's block of redstone, and the farm's seven pistons, which declare
+no stroke.
+`tests/test_group15_seeded.py` holds the place of a hive, its refusals, the
+world and its command with no game, and `tests/test_group15_runs.py`'s
+`SeededGroveTests` judges the vendored file again over the world
+`grove_world` makes now, by what the command asked and never by its bytes:
+how tall each birch grew and which leaves it left are the level's random.
 
 ## `heaton_voxel.craft.contents` — items, and what a block or an entity holds
 
@@ -14459,7 +14830,7 @@ which no value here writes.
 | `.missing(data_version)` | the item checks' refusal of each id it names that the game of `data_version` lacks -- its kind, each stack's item, each component -- as text, each once; `()` where none |
 | `.nbt(data_version)` | the block entity as the game stores it at `data_version`, less the position a paste supplies (`x`, `y`, `z`, `keepPacked`): the game's own empty block entity of its kind at that version with each intent key laid over it, keys in the order `to_snbt` writes them |
 | `.signal()` | what a comparator reads of it by the game's arithmetic: a container's fill; 0 for an empty crafter or chiseled bookshelf; for a lectern holding a book, its page by the game's float32 arithmetic, `floor(14 f) + 1`, `f` the page over one under the pages -- a 15-page book reads page `p` as `p + 1` -- which its block gives only where its state is `has_book=true`; None for a kind no comparator reads that way (a comparator, a lectern with no book, a bell, a daylight detector, a beehive, a head) and for a raw value. A chest's is one block's: a double chest is the world's to pair |
-| `Contents.read(tag, data_version)` | the value a stored block entity holds, its position set aside: typed where its kind is one of `KINDS`, the version was read from the game, and the game's own empty block entity overlaid with what it holds is the tag exactly (but for what a furnace, a smoker or a blast furnace keeps of what it has burned -- `lit_total_time`, `cooking_total_time`, `RecipesUsed` and, from 26.3, `speed_multiplier`, which it sets as it works and never sets back at rest -- each held to the type the game's own empty block entity holds there at that version, `RecipesUsed` a compound of ints, and not compared, so a furnace the game has played and left at rest reads as what it holds, while one still burning, or with cooking progress left, reads raw); otherwise **raw** (`.raw`), kept as stored with its DataVersion -- never dropped and never converted, and refused only as the readers' refusals below say, so a world's jukebox inside a box is kept |
+| `Contents.read(tag, data_version)` | the value a stored block entity holds, its position set aside: typed where its kind is one of `KINDS`, the version was read from the game, and the game's own empty block entity overlaid with what it holds is the tag exactly (but for what a furnace, a smoker or a blast furnace keeps of what it has burned -- `lit_total_time`, `cooking_total_time`, `RecipesUsed` and, from 26.3, `speed_multiplier`, which it sets as it works and never sets back at rest -- each held to the type the game's own empty block entity holds there at that version, `RecipesUsed` a compound of ints, and not compared, so a furnace the game has played and left at rest reads as what it holds, while one still burning, or with cooking progress left, reads raw; and but for a beehive's or a bee nest's bees, play as well: `bees`, those at home, held to a list of compounds, and `flower_pos`, the flower they last fed at, stored only once they have one, held to an int array of three, neither compared, so a hive bees live in reads equal to the empty hive it was laid as and `.nbt` writes that empty one, never the bees, while a hive storing anything else reads raw, its bees kept with the rest); otherwise **raw** (`.raw`), kept as stored with its DataVersion -- never dropped and never converted, and refused only as the readers' refusals below say, so a world's jukebox inside a box is kept |
 
 The game adds more than a position when it saves a block entity --
 `components:{}`, `Items:[]`, `speed_multiplier` -- and 26.2 and 26.3 type a
@@ -15760,7 +16131,12 @@ a smoker or a blast furnace keeps a record of what it has burned --
 sets back (`AbstractFurnaceBlockEntity.serverTick` and `setItem`), so
 `Contents.read` holds each to its type and does not compare it, while
 `lit_time_remaining` and `cooking_time_spent` it compares: one still
-burning, or with cooking progress left, reads raw. And a machine in another
+burning, or with cooking progress left, reads raw. A beehive or a bee nest keeps
+the bees at home, `bees`, and, once they have one, the flower they last
+fed at, `flower_pos` (`BeehiveBlockEntity.saveAdditional`, javap, 26.4.1),
+which come and go as the bees work: `Contents.read` holds each to its
+type and compares neither, so a hive the owner's bees moved into still reads as the
+empty one its rule laid. And a machine in another
 casing than the one the game ran is another layout: `equivalent` where its
 casing class is open (phase 3's class path, under "Proof: what the game was asked" above),
 `static` otherwise, and it earns `run` through one bench run

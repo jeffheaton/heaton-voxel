@@ -32,9 +32,10 @@ declares:
 * its **growth** (``grows``): for a cell it keeps clear or one of its own
   blocks, the blocks that may stand there besides what the rule lays, by
   block id whatever their properties -- the cane that grows into a farm's
-  clear cells, the attached stem the game swaps a stem for, and a crop's
-  own plant in its cell (:meth:`~.parts.Part.crop`), which the circuit
-  names itself;
+  clear cells, the attached stem the game swaps a stem for, a crop's
+  own plant in its cell (:meth:`~.parts.Part.crop`), and a sapling and its
+  tree's log in a sapling's (:meth:`~.parts.Part.sapling`), which the
+  circuit names itself;
 * its **tiles** (:class:`Tiles`): the copies of one unit it is made of,
   each a step on from the last, between a head and a tail.
 
@@ -275,10 +276,10 @@ from .._common import _derived, _empty
 from .casing import ROLES, unfit as _unfit_as
 from .layout import (CONTENTS_FORMAT, LAYOUT_FORMAT, layout_digest,
                      layout_format, layout_text, state_text)
-from .parts import (_bare, _CART_WORDS, _cell, _CONTENTS_CLASSES,
+from .parts import (_bare, _CART_WORDS, _cell, _contents_part,
                     _entity_part, _inferred, _keeper, _LAVA, _LAVA_SOURCE,
-                    _rebuilt_part, _stacks_said, _TURF_STATE, _WATER, Part,
-                    PART_KINDS)
+                    _planted, _rebuilt_part, _stacks_said, _TURF_STATE,
+                    _WATER, Part, PART_KINDS)
 
 __all__ = ["Circuit", "Flight", "Found", "HAND", "Joined", "LAYOUT_FORMAT",
            "Net", "NET_KINDS", "Port", "PORT_KINDS", "Stroke", "Tiled",
@@ -408,6 +409,8 @@ _KIND_WORDS = {
     "bubbles": ("bubble column", "bubble columns"),
     "lava": ("lava source", "lava sources"),
     "turf": ("turf block", "turf blocks"),
+    "hive": ("beehive", "beehives"),
+    "sapling": ("sapling", "saplings"),
 }
 
 #: The memo entries that do not depend on where a circuit is placed, which
@@ -999,6 +1002,8 @@ def _noun(part: Part, state: BlockState) -> str:
         return "a lava source"
     if part.kind == "turf":
         return "turf"
+    if part.kind == "sapling":
+        return f"a {part.intent['tree']} sapling"
     if part.contents is not None:
         return noun(part.contents.kind)
     article = "an" if part.kind[0] in "aeiou" else "a"
@@ -1676,10 +1681,11 @@ def _strokes(strokes, blocks: dict, space, name: str,
     than a piston pushes (``MAX_PUSH_DEPTH``); ``returns`` not a bool; and
     the closure: with ``f`` the step of the piston's ``facing``, the cell
     ``piston + f`` and each ``move + f`` is a cell of the moves, a volume
-    cell kept for ``sweep`` or a crop's cell (``crops``), which the stroke
-    cuts; and a crop's cell among the moves, since a stroke cuts a crop and
-    never moves one. Nothing here asks whether the game would move those
-    blocks: that is the writer's check, against the motion model."""
+    cell kept for ``sweep`` or a plant's cell (``crops``,
+    :func:`_crop_cells`), which the stroke cuts; and a plant's cell among
+    the moves, since a stroke cuts a crop or a sapling and never moves one.
+    Nothing here asks whether the game would move those blocks: that is the
+    writer's check, against the motion model."""
     found: dict = {}
     owned: dict = {}
     for stroke in _iterated(strokes, f"the strokes of circuit {name!r}"):
@@ -1732,10 +1738,11 @@ def _strokes(strokes, blocks: dict, space, name: str,
                 raise NBTError(f"circuit {name!r} has stroke {label!r} move "
                                f"{cell} twice")
             if cell in crops:
+                word = _plant_word(crops[cell])
                 raise NBTError(f"circuit {name!r} has stroke {label!r} move "
-                               f"{cell}, which holds {blocks[cell]}, a crop: "
-                               f"a stroke cuts a crop and never moves one, "
-                               f"so leave it out of the moves")
+                               f"{cell}, which holds {blocks[cell]}, a "
+                               f"{word}: a stroke cuts a {word} and never "
+                               f"moves one, so leave it out of the moves")
             moves.append(cell)
         if len(moves) > MAX_PUSH_DEPTH:
             raise NBTError(f"circuit {name!r} has stroke {label!r} move "
@@ -1790,8 +1797,8 @@ def _stroke_cells(stroke: Stroke, blocks) -> tuple:
 
 
 def _cuts(stroke: Stroke, blocks, crops) -> tuple:
-    """The crop cells ``stroke`` enters, sorted: each of ``crops`` that its
-    arm or a block it moves goes into, which the extension cuts. No crop
+    """The plants' cells ``stroke`` enters, sorted: each of ``crops`` that
+    its arm or a block it moves goes into, which the extension cuts. None
     is among the moves: :func:`_strokes` refuses one."""
     step = _facing_step(blocks[stroke.piston])
     entered = {_plus(cell, step) for cell in (stroke.piston, *stroke.moves)}
@@ -1799,10 +1806,19 @@ def _cuts(stroke: Stroke, blocks, crops) -> tuple:
 
 
 def _crop_cells(parts) -> dict:
-    """``{local cell: plant id}`` of every crop among ``parts``, in cell
-    order."""
-    return dict(sorted((part.at, part.intent["plant"]) for part in parts
-                       if part.kind == "crop"))
+    """``{local cell: (block id, ...)}`` of every plant among ``parts`` a
+    machine's own work takes away, in cell order: what may stand in its
+    cell, the block it plants first (:func:`~.parts._planted`) -- a crop's
+    plant alone, or a sapling and then its tree's log."""
+    return {cell: ids for cell, ids in sorted(
+        (part.at, _planted(part)) for part in parts) if ids}
+
+
+def _plant_word(ids) -> str:
+    """What the plant of a cell of :func:`_crop_cells` is called, by what
+    may stand there: ``crop``, which grows itself alone, or ``sapling``,
+    which grows into another block."""
+    return "crop" if len(ids) == 1 else "sapling"
 
 
 #: Each unit step, a flight's ``step`` one block along one axis.
@@ -2244,9 +2260,10 @@ def _growth(grows, blocks: dict, space, name: str, crops=None):
     :class:`~heaton_voxel.craft.errors.IllegalBlock`, which names the
     nearest real ones; a value that is no block id is a ``TypeError``.
 
-    Each crop's cell (``crops``, ``{cell: plant id}``) grows its own plant
-    without being told, so a caller need not name it, and one naming
-    anything else there -- another block, or its plant beside another --
+    Each plant's cell (``crops``, :func:`_crop_cells`: a crop's own plant,
+    or a sapling and its tree's log) grows those without being told, so a
+    caller need not name them, and one naming anything else there --
+    another block, or its plant beside another, or a sapling with no log --
     is refused (``NBTError``)."""
     crops = crops or {}
     if grows is None:
@@ -2305,15 +2322,22 @@ def _growth(grows, blocks: dict, space, name: str, crops=None):
                                f"{_NEVER_GROWN[whole]}")
             held.add(whole)
         found[cell] = tuple(sorted(held))
-    for cell, plant in crops.items():
+    for cell, ids in crops.items():
         named = found.get(cell)
-        if named is not None and named != (plant,):
+        grown = tuple(sorted(ids))
+        if named is not None and named != grown:
+            if _plant_word(ids) == "crop":
+                holds = (f"a crop of {ids[0]}: a crop's cell grows its own "
+                         f"plant and nothing else, and the circuit names it "
+                         f"there itself")
+            else:
+                holds = (f"{ids[0]}: a sapling's cell grows the sapling and "
+                         f"its tree's log, {ids[1]}, and nothing else, and "
+                         f"the circuit names both there itself")
             raise NBTError(f"circuit {name!r} names {', '.join(named)} among "
-                           f"the blocks that grow at {cell}, which holds a "
-                           f"crop of {plant}: a crop's cell grows its own "
-                           f"plant and nothing else, and the circuit names "
-                           f"it there itself")
-        found[cell] = (plant,)
+                           f"the blocks that grow at {cell}, which holds "
+                           f"{holds}")
+        found[cell] = grown
     return MappingProxyType(dict(sorted(found.items())))
 
 
@@ -2982,7 +3006,8 @@ def _block_entity_read(state: BlockState, tag, at, version: int,
     * its type is not the one ``state``'s block keeps, or that block keeps
       none: a stale block entity, ``loss`` saying what becomes of it;
     * ``state``'s block is one no part writes -- a moving piston, whose
-      block entity is a stroke caught midway, a trapped chest, a jukebox --
+      block entity is a stroke caught midway, a trapped chest, a bee nest,
+      a jukebox --
       in :meth:`~.parts.Part.block`'s words for it;
     * ``version`` is one no block entity was read from the game at
       (:func:`~heaton_voxel.craft.contents.version_fault`);
@@ -2997,8 +3022,7 @@ def _block_entity_read(state: BlockState, tag, at, version: int,
     if own is None or own != kind:
         return None, f"{at} holds {state} with {said} stored, {loss}"
     classes = classes_of(state.name)
-    if (_MOVING_PISTON in classes
-            or (classes[0] if classes else None) not in _CONTENTS_CLASSES):
+    if _contents_part(state.name, classes) is None:
         return None, (f"{at} holds {state} with {said} stored: "
                       f"{_keeper(state.name, classes)}")
     unread = version_fault(version, noun(kind))
@@ -3494,7 +3518,7 @@ class Circuit:
         found = _ports(ports, blocks, occupants, name)
         declared = _nets(nets, blocks, occupants, found, name)
         crops = _crop_cells(kept)
-        stated = _strokes(strokes, blocks, space, name, frozenset(crops))
+        stated = _strokes(strokes, blocks, space, name, crops)
         charges = frozenset(part.at for part in kept if part.kind == "tnt")
         flown = _flights(flights, blocks, space, found, name, charges)
         grown = _growth(grows, blocks, space, name, crops)
@@ -3749,9 +3773,10 @@ class Circuit:
         return _stroke_cells(self.stroke(name), self._blocks)
 
     def cuts(self, name: str) -> tuple:
-        """The local cells of crops (:meth:`~.parts.Part.crop`) stroke
-        ``name`` enters, sorted: each its arm or a block it moves goes
-        into, which its extension cuts and its return leaves empty. Intent,
+        """The local cells of crops (:meth:`~.parts.Part.crop`) and
+        saplings (:meth:`~.parts.Part.sapling`) stroke ``name`` enters,
+        sorted: each its arm or a block it moves goes into, which its
+        extension cuts and its return leaves empty. Intent,
         as the stroke is: no digest reads it, though the crop's part is in
         a tiling's text. ``()`` for a stroke that cuts nothing; an
         ``NBTError`` for a name it has no stroke of."""
@@ -3845,7 +3870,8 @@ class Circuit:
         besides what the rule lays, each by its id whatever its properties.
         Intent, as a stroke is: no layout digest reads it, though a
         tiling's text says it (:meth:`tiling_text`), so a crop's own plant,
-        which it names, moves a tiling digest as the crop's part does.
+        which it names, moves a tiling digest as the crop's part does. A
+        sapling's cell names the sapling and its tree's log.
         Read-only, and empty for a circuit where nothing grows."""
         return self._grows
 
@@ -3897,7 +3923,9 @@ class Circuit:
         (``CropBlock.canSurvive``, javap 26.4): a kind of its own, never the
         detector's ``sky``, since nothing about it is the sky's or the
         clock's to give, and the writer judges it by open sky over the crop.
-        Nether wart, on soul sand, asks no light and needs nothing.
+        Nether wart, on soul sand, asks no light and needs nothing, and
+        neither does a sapling, which survives in the dark: the light its
+        growth asks for is the rule's to bring.
         ``("box", cell)`` for each lava source (:meth:`~.parts.Part.lava`):
         its box closed round it and nothing within its reach for fire to
         take, a kind of its own, which the writer judges. And nothing else
@@ -5721,6 +5749,10 @@ class Circuit:
             word = "note block"
         elif part.kind == "crop":
             word = _bare(part.intent["plant"])
+        elif part.kind == "sapling":
+            word = f"{part.intent['tree']} sapling"
+        elif part.kind == "hive":
+            word = "beehive"
         elif part.kind == "stream":
             word = "flowing water"
         elif part.kind == "bubbles":
@@ -6100,7 +6132,9 @@ class Circuit:
         row after a harvest, is at rest: with ``at_rest=True`` one line,
         ``"cut: <cell> is empty, where its rule plants <plant>"``, and
         otherwise nothing, as its plant at another age is one ``grown:``
-        line or nothing.
+        line or nothing. A sapling's cell (:meth:`~.parts.Part.sapling`) is
+        read the same way: empty, its tree felled, it is the ``cut:`` line,
+        and holding its tree's log or its next stage a ``grown:`` one.
 
         Each cell an entity of the rule stands or hangs in
         (:meth:`world_entities`) must hold no block, and exactly one entity

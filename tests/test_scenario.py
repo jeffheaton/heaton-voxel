@@ -122,12 +122,16 @@ def shipped(name: str):
 #: a field the water harvests, added; and ``cookers.json``, ChickenCooker
 #: and its twin, ``pens.json``, CrammingPen and its twin, and
 #: ``shears.json``, ShearStation and its twin, which the later track's
-#: fourteenth group, chickens, cows and sheep, added. The capture fixture
+#: fourteenth group, chickens, cows and sheep, added; and
+#: ``apiaries.json``, HoneyStation and its twin, and ``timbers.json``,
+#: TreeFarm and its twin, which the later track's fifteenth group, honey
+#: and timber, added. The capture fixture
 #: the twelfth group's water was read off, ``captured/captures.json``, is
 #: none of these: it stands in a directory of its own, and no capture is a
 #: verdict.
 #: A phase that vendors a family adds it here.
-FAMILY_FILES = ("adders.json", "amenities.json", "bamboos.json", "bench.json",
+FAMILY_FILES = ("adders.json", "amenities.json", "apiaries.json",
+                "bamboos.json", "bench.json",
                 "bolts.json", "bombers.json", "bookkeys.json", "bubbles.json",
                 "canes.json", "clocks.json", "cookers.json", "displays.json",
                 "doors.json", "doors3.json", "doors4.json", "droppers.json",
@@ -139,7 +143,7 @@ FAMILY_FILES = ("adders.json", "amenities.json", "bamboos.json", "bench.json",
                 "pistons.json", "rams.json", "sensors.json", "shears.json",
                 "shows.json", "smelters.json",
                 "sorters.json", "stations.json", "stores.json", "streams.json",
-                "unloads.json", "vaults.json")
+                "timbers.json", "unloads.json", "vaults.json")
 
 
 def shipped_names() -> list:
@@ -3802,12 +3806,12 @@ class VerdictTests(unittest.TestCase):
         PistonDoor4, PistonBolt, NoteSequencer, FireworkShow, BambooFarm,
         DropperElevator, PistonHarvester, CartStation, TradingHall,
         UnloadStation, StorageHall, Bomber, ItemStream, BubbleLift,
-        BubbleElevator, WaterHarvestField, ChickenCooker, CrammingPen and
-        ShearStation -- so a fixture lost, or the whole directory, fails
-        here rather than reading as nothing to hold: silence is never
-        approval. A phase that vendors a family adds it
-        to the list. The capture fixture under ``captured/`` is none of
-        them, and no capture layout is a verdict here."""
+        BubbleElevator, WaterHarvestField, ChickenCooker, CrammingPen,
+        ShearStation, HoneyStation and TreeFarm -- so a fixture lost, or the
+        whole directory, fails here rather than reading as nothing to hold:
+        silence is never approval. A phase that vendors a family adds it to
+        the list. The capture fixture under ``captured/`` is none of them,
+        and no capture layout is a verdict here."""
         self.assertEqual(sc.verdicts("0" * 64), tuple(proven.VERDICTS.get("0" * 64, ())))
         for pin, found in proven.VERDICTS.items():
             for verdict in found:

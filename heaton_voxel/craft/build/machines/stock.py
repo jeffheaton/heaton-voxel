@@ -1,13 +1,16 @@
 """The items the machine rules and rigs carry, each named by what it is for,
-and the one entity a scenario of theirs spawns.
+and the entity types they name: what a scenario of theirs spawns and what
+the owner brings.
 
 Every item id a hand-written machine file or example names is named here,
 so one file holds the allowance to name items (``tests/test_block_ids.py``,
 whose scan holds each id below to the game's item registry): a rule, a rig,
 a sample or an example imports these names and spells no item id itself.
-It names one entity type as well, :data:`RIDER`, and the same scan lets it
-name entities for that one alone: a scenario composes its spawn's tag from
-the name, so no other file spells the id.
+It names five entity types as well, and the same scan lets it name
+entities for those: :data:`RIDER`, :data:`HEN`, :data:`COW` and
+:data:`SHEEP`, whose spawn a scenario composes from the name, and
+:data:`BEE`, which a rule's pens name, so no other hand-written machine
+file spells an entity's id.
 
 * :data:`CARGO`, what HopperRun carries: an item that stacks to 64 and that
   no block shares its id with, so a count of it in a chest is items moved
@@ -90,17 +93,24 @@ the name, so no other file spells the id.
   shearing gives, 1 to 3 (``shearing/sheep/white.json``); and
   :data:`SHEARS`, what a dispenser shears a sheep with -- the items, never
   the entities' own ids, which a chicken's shares with its raw meat.
+* :data:`HONEYCOMB`, what HoneyStation's chest gathers: a dispenser holding
+  :data:`SHEARS` before a full hive drops exactly 3
+  (``loot_table/harvest/beehive.json``, 26.4.1), an item that stacks to 64
+  and that no block shares its id with; and :data:`BEE`, the entity type
+  that station's pens name: the owner brings the bees, no part lays one
+  and no scenario spawns one, and a hive they live in reads as the empty
+  one the rule laid (``contents.Contents.read``).
 
 Imports nothing. Part of :mod:`heaton_voxel.craft.build.machines`.
 """
 
-__all__ = ["BAMBOO", "BEEF", "BOOK", "BUCKET", "CARGO", "CARROT",
+__all__ = ["BAMBOO", "BEE", "BEEF", "BOOK", "BUCKET", "CARGO", "CARROT",
            "COOKED_CHICKEN", "COUNTER", "COW", "DISPENSED", "EGG", "FEATHER",
-           "FILTER", "FRAMED", "FUEL", "HELD", "HEN", "LEATHER", "PAINTING",
-           "POISONOUS_POTATO", "POTATO", "RIDER", "ROCKET", "SHEARS", "SHEEP",
-           "SMELTABLE", "SMELTED", "SMELTS", "SORTED_FIRST", "SORTED_SECOND",
-           "SORTED_THIRD", "STRAY", "STRAY_ELSE", "WART", "WATER_BUCKET",
-           "WHEAT", "WHEAT_SEEDS", "WOOL"]
+           "FILTER", "FRAMED", "FUEL", "HELD", "HEN", "HONEYCOMB", "LEATHER",
+           "PAINTING", "POISONOUS_POTATO", "POTATO", "RIDER", "ROCKET",
+           "SHEARS", "SHEEP", "SMELTABLE", "SMELTED", "SMELTS", "SORTED_FIRST",
+           "SORTED_SECOND", "SORTED_THIRD", "STRAY", "STRAY_ELSE", "WART",
+           "WATER_BUCKET", "WHEAT", "WHEAT_SEEDS", "WOOL"]
 
 #: What HopperRun carries: stacks to 64, and no block shares its id.
 CARGO = "minecraft:iron_ingot"
@@ -196,8 +206,7 @@ POTATO = "minecraft:potato"
 #: What a ripe potato plant drops one of in fifty: a poisonous potato.
 POISONOUS_POTATO = "minecraft:poisonous_potato"
 
-#: The entity type BubbleElevator's scenario spawns and rides: a pig, the
-#: one entity id a machine scenario names.
+#: The entity type BubbleElevator's scenario spawns and rides: a pig.
 RIDER = "minecraft:pig"
 
 #: The chicken a rule's scenario spawns and the owner brings, by entity
@@ -233,3 +242,10 @@ WOOL = "minecraft:white_wool"
 #: What a dispenser shears a sheep with: shears, damaged by 1 at each
 #: sheep it shears.
 SHEARS = "minecraft:shears"
+
+#: What a dispenser holding :data:`SHEARS` cuts from a full hive, 3 at a
+#: time, and HoneyStation's chest gathers: a honeycomb.
+HONEYCOMB = "minecraft:honeycomb"
+
+#: The bee HoneyStation's pens name and the owner brings, by entity type.
+BEE = "minecraft:bee"

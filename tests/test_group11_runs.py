@@ -40,7 +40,8 @@ never written.
 * ``TiledTests``: a station of 6, a hall of 5 kinds and a bomber at
   distance 7, which no run made, ``tiled`` under the shipped tables in all
   eight frames at an interior site, the bomber through its shelled subject.
-* ``PlayTests``: the play table still at twenty-two entries.
+* ``PlayTests``: the play table still at twenty-two entries before the beehive
+  the later track's group 15 taught it.
 * ``EarlierTests``: the thirty-seven families vendored before the group
   standing as they were in the shipped table.
 * ``SeededCargoTests``: ``fixtures/machines/seeded/cargo.json``, the seeded
@@ -1101,8 +1102,10 @@ class PlayTests(unittest.TestCase):
         """``proven.PLAYED`` holds the twenty-two entries group 10 left: the
         group's passing records played only a lever's ``powered`` -- the
         bomber's launch and recall -- which phase 1 taught it; the station
-        and the hall played nothing."""
-        self.assertEqual(len(proven.PLAYED), 22)
+        and the hall played nothing. The later track's group 15 added a
+        twenty-third after it, the beehive's ``honey_level``, which this pin
+        sets aside."""
+        self.assertEqual(len(set(proven.PLAYED) - {"minecraft:beehive"}), 22)
         self.assertEqual(set(proven.PLAYED),
                          group3.PLAYED_BEFORE | {group3.CANE} | group3.PLAYED_LATER)
         played: dict = {}
@@ -1122,18 +1125,19 @@ class EarlierTests(unittest.TestCase):
     def test_the_thirty_seven_families_before_stand_as_they_were(self):
         """The thirty-seven families named before the group are the
         committed families but the group's three, the later track's group
-        12's two, its group 13's two and its group 14's three, each fixture
-        there and naming 26.4; their verdicts are the 1,732 over 458 the
-        table held after group 10, each group's families adding what its own
-        pins count, no layout of theirs pinned by a family of the group; and
-        each of their verdicts is one its own family's fixture still
-        records."""
+        12's two, its group 13's two, its group 14's three and its group
+        15's two, each fixture there and naming 26.4; their verdicts are the
+        1,732 over 458 the table held after group 10, each group's families
+        adding what its own pins count, no layout of theirs pinned by a
+        family of the group; and each of their verdicts is one its own
+        family's fixture still records."""
         before = probe_tests.FAMILIES_BEFORE_GROUP11
         self.assertEqual(len(before), 37)
         self.assertEqual(before, set(probe_tests.FAMILIES) - set(FAMILIES)
                          - set(probe_tests.GROUP12_FAMILIES)
                          - set(probe_tests.GROUP13_FAMILIES)
-                         - set(probe_tests.GROUP14_FAMILIES))
+                         - set(probe_tests.GROUP14_FAMILIES)
+                         - set(probe_tests.GROUP15_FAMILIES))
         families = probe_tests.shipped_families()
         self.assertLessEqual(set(probe_tests.FAMILIES), set(families))
         counted: dict = {}

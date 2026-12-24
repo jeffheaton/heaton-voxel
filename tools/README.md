@@ -735,7 +735,10 @@ PistonDoor4`, `--rule PistonBolt`, and its eighth, `--rule NoteSequencer`,
 DropperElevator`, `--rule PistonHarvester`, `--rule CartStation`, `--rule
 TradingHall`, and its eleventh, `--rule UnloadStation`, `--rule
 StorageHall`, `--rule Bomber`, and its twelfth, `--rule ItemStream` and
-`--rule BubbleLift`), or every case whose rule id is NAME (a part or
+`--rule BubbleLift`, its thirteenth, `--rule BubbleElevator` and `--rule
+WaterHarvestField`, its fourteenth, `--rule ChickenCooker`, `--rule
+CrammingPen` and `--rule ShearStation`, and its fifteenth, `--rule
+HoneyStation` and `--rule TreeFarm`), or every case whose rule id is NAME (a part or
 piston rig, `bench.lamp_line`, `lamp_switch`), `--facing` and `--mirrored`
 narrowing its frames; `--family` of a catalog family runs that family
 (`adders`, `amenities`, `bamboos`, `canes`, `bolts`, `bookkeys`, `clocks`,
@@ -745,8 +748,8 @@ narrowing its frames; `--family` of a catalog family runs that family
 `pistons`, `rams`, `sensors`, `shows`, `smelters`, `sorters`, `stations`,
 `vaults`, and the later track's eleventh and twelfth groups' `bombers`,
 `bubbles`, `stores`, `streams` and `unloads`, its thirteenth's
-`elevators` and `fields`, and its fourteenth's `cookers`, `pens` and
-`shears`), vendoring it alone where it
+`elevators` and `fields`, its fourteenth's `cookers`, `pens` and
+`shears`, and its fifteenth's `apiaries` and `timbers`), vendoring it alone where it
 is not a development run: it composes `proven.py` from every committed
 fixture with the family it ran, and gate 5 meets no committed record for a
 new family, so `--family doors` and `--family sorters` each wrote their
@@ -795,7 +798,10 @@ byte for byte, since the thirteenth group used it as frozen too, and on
 `--family pens`, `--family shears --heap 24G` and `--family cookers --heap
 24G`, in that order, theirs, each leaving every other family fixture
 byte for byte, the forty-four committed before them among them, since
-the fourteenth group used the driver as frozen too. **A driver
+the fourteenth group used the driver as frozen too, and later that day
+`--family apiaries` and then `--family timbers --heap 24G`, theirs, leaving
+the forty-seven before them byte for byte, since the fifteenth group did as
+well. **A driver
 change is vendored in that order**: `--family` cannot vendor until every
 other fixture names the driver it runs (`prelaunch_faults`), so after a
 change to `Bench.java` the committed families go first, together, by
@@ -1244,6 +1250,18 @@ captured table holds its trough's unit (`Part.stream` refuses its flow
 naming the captures run), and its family is refused before its launch
 unless the capture fixture names the run's game and driver
 (`capture_reader_faults`), so `--family captures` runs first.
+**The families `apiaries` and `timbers`**, the later track's fifteenth
+group's, are HoneyStation on stone with one pair of shears and its twin,
+asked `fills`, 16 cases; and TreeFarm on stone, asked `fells`, `full` and
+`grows`, and its twin, asked `fells`, 32 cases; both positional, at all 256
+classes and 16 seamed residues an execution, with no plan, no stage and no
+tiling. `grows` gives one cell random ticks until a birch stands in it, at
+every class, which wants no mob and no player. The farm's three scenarios
+are handed to the planner together, frame by frame, so that no batch holds
+two `grows`: 1,360 farms growing at once beside 1,360 of another scenario,
+and no `overdue` tick in the vendoring run. A `Grow` frees a case's trace
+on a rerun (`trace_by_chance`); `grows` left one trace a frame all the
+same, since it reads only at fixed waits and never the tick a tree grew.
 
 Before any launch it refuses a case the protocol cannot run -- a layout
 brought in at another DataVersion than the running game's; a layout holding
@@ -1798,6 +1816,22 @@ nothing.
 | `--family cookers --heap 24G` | 1,002.73 s | two launches of 485.4 s and 471.1 s under bounds of 2,588 s and 2,586 s, 9 batches each, 24,741 and 24,673 chunks: 56 cases, `fires` and `loaded` 2,720 of 2,720 in every frame, one trace a frame, `first_fire` 5 and 4, `fed` 179 and `thrown` 189 and 188, `lays`, `cooks`, `brood` and `boxed` 10 of 10, `fired` 13, `on_slab` 9 and `gone` 392 after it, `brood` leaving a cooked chicken in every copy, every wake 0, the only play a dispenser's `triggered`, and its twin 0, failing at `first_fire`; `gate 9: 32 cases contained, 0 tripped as built`, `gate 11: 8 staged frames, 32 stages`; wrote `fixtures/machines/cookers.json` (707,397 bytes) and `proven.py`, then 1,426,446 bytes: 2,012 verdicts over 493 layouts, the 1,964 before the group each as it was, `PLAYED` twenty-two entries, `CLASSES` two classes, `TILINGS` twenty-six and `STAGED` two pins of eight frames each |
 | `bench_machine.py --make-herds`, then its `--seeded` with `--vendor` | 0.40 s and 6.55 s | the world made, `finish()` finding nothing and leaving 8 nets not judged, the cooker at hash class 14 and the station at 3; then one launch, the server 5.8 s, 3 boxes over 2 seeded files, 1 put and 44 steps after it and a wait of 40 ticks, its 6 `--holds-at`, 4 `--holds-between`, 3 `--expect`, 2 `--entity-at`, 1 `--entity-in` and 1 `--entities-in` holding; wrote `fixtures/machines/seeded/herds.json`, 73,948 bytes, 63 events and 24 snapshots |
 
+The later track's fifteenth group's runs, on 2026-12-23, each through the
+game lock at `--version 26.4.1` on the frozen driver (`65a6f7373fb8`), used
+as frozen and nothing queued for it: `--family apiaries`, then `--family
+timbers --heap 24G`, each family vendored by its own run, and the grove's
+seeded run; the steward's digests of the tree before and after each finding
+only the files that run writes changed, at loads of about 3 to 6; the
+development runs wrote nothing.
+
+| run | took | what ran |
+| --- | --- | --- |
+| `--family apiaries --quick` | 24.4 s of server | one launch, 1 batch, 686 chunks: 16 cases, 16 classes and 16 residues, 32 copies, the station 32 of 32 in every frame, `armed` 2, `cut` 6, `dark` 8 and `comb` 30, its twin 0; nothing written |
+| `--family timbers --quick` | 61.7 s | one launch of 58.3 s, 1 batch, 1,896 chunks: 32 cases, 32 copies each, the first run of the farm's 86 blocks by the probe, `fells`, `full` and `grows` 32 of 32 in every frame, `out` 6, `stored` 8, `cut` 12, `home` 14 and `freed` 8, its twin 0; nothing written |
+| `--family apiaries` | 298 s | two launches of 134.4 s and 151.0 s under bounds of 2,289 s, 3 batches each, 15,767 and 15,780 chunks, no players: 16 cases, 2,720 copies each at all 256 classes and 16 seams, `fills` 2,720 of 2,720 in every frame, one trace a frame, `armed` 2, `cut` 6, `dark` 8 and `comb` 30 at both cuts, every wake 0, its play a hive's `honey_level` and a dispenser's `triggered`, and its twin 0, failing at `armed_1`; wrote `fixtures/machines/apiaries.json` (314,218 bytes) and `proven.py`, `PLAYED` twenty-three entries, the hive's new |
+| `--family timbers --heap 24G` | 1,179 s | two launches of 539.3 s and 536.9 s under bounds of 3,518 s and 3,519 s, 16 batches each, 54,587 and 54,610 chunks, no players: 32 cases, 2,720 copies each at all 256 classes and 16 seams, `fells`, `full` and `grows` 2,720 of 2,720 in every frame, 65,280 trees grown and felled, one trace a frame, `out` 6, `stored` 8, `cut` 12, `home` 14 and `freed` 8, every wake 0, no `overdue` tick, its play the pistons' `extended`, and its twin 0, failing at `out_0`; wrote `fixtures/machines/timbers.json` (2,526,837 bytes) and `proven.py`, then 1,452,546 bytes: 2,044 verdicts over 497 layouts, the 2,012 before the group each as it was, `CLASSES` two classes, `TILINGS` twenty-six and `STAGED` two pins |
+| `bench_machine.py --make-grove`, then its `--seeded` with `--vendor` | 0.49 s and 6.16 s | the world made, `finish()` finding nothing and leaving 11 findings not judged, the station at hash class 14 and the farm at 0; then one launch, the server 5.6 s, 2 boxes over 1 region file, 13 steps after no puts and a wait of 6,040 ticks, its 6 `--holds-at` and 67 `--expect` holding; wrote `fixtures/machines/seeded/grove.json`, 49,254 bytes, 22 events and 12 snapshots |
+
 ### `bench_machine.py`
 
 ```bash
@@ -1842,6 +1876,7 @@ python tools/bench_machine.py --make-cargo DIR
 python tools/bench_machine.py --make-streams DIR
 python tools/bench_machine.py --make-floods DIR
 python tools/bench_machine.py --make-herds DIR
+python tools/bench_machine.py --make-grove DIR
 ```
 
 The shipped verdict table holds the layouts `probe_machines.py` vendored. A
@@ -2982,9 +3017,15 @@ at another value. A state that does not parse, or that the game does not
 have, is a parser error, in `check_state`'s words, and so are a TNT
 (`scenario.EXPLOSIVES`' blocks), which a signal beside it primes as it is
 placed and protocol 1, with no fuse guard, would let burst, and a block
-that keeps a block entity, which the driver's write makes empty; a place
+that keeps a block entity, which the driver's write makes empty -- but for
+a `minecraft:beehive` where the world already stores one: the game keeps
+a block entity through a change of its block's state alone, so the hive
+keeps what it holds and only its state moves, its `honey_level` as a bee
+coming home moves it. A place
 at a cell in no `--box`, or at a press's cell, is refused before anything
-is seeded; and
+is seeded, and so is a beehive's (`placed_hives`) where the world stores
+another block, a bee nest among them, or nothing that can be read, or
+where a place before it wrote another block over the hive; and
 **`--entities-in NAME TYPE LOW HIGH X0 Y0 Z0 X1 Y1 Z1`**, the read `NAME`
 holding `LOW` to `HIGH` entities of `TYPE`, both counted, whose `Pos`
 lies in the box, each counted once -- a herd where `--entity-in` counts
@@ -3018,12 +3059,48 @@ time it is gone, 401 from the spawn (its `gone`, 392, is counted from the
 ticks, after the turf is placed dirt, which the latest `shorn`, 6, must
 not pass (every copy of `fixtures/machines/cookers.json`'s `cooks` and
 `fixtures/machines/shears.json`'s `shears` gave its measures alike). Its `--vendor` is `fixtures/machines/seeded/herds.json`.
+`--make-grove DIR` (`grove_world(directory)`) makes a copy of
+`fixtures/v26_4_1/` padded as the herds' world is (`GROVE_PADDING`), and
+writes, by `Builder.machine` at the default `proof=`, in air and apart
+(`GROVE_AT`), the later track's fifteenth group's two catalog samples and
+no bee: the honey station, at hash class 14, and the tree farm, at 0, both
+at `run` and each class asked before anything is written. The command it
+prints (`grove_command`, `grove_steps`, `grove_measures`) places the hive
+at level 5 twice (`--then place`), as its bees would fill it, and after
+each reads 3 and then 6 honeycomb in the chest, the hopper under the hive
+empty and the shears still in the dispenser (`--holds-at`), the hive at
+level 0, and the dispenser, the comparator and the line's last dust at
+rest (`--expect`). Then twice it gives the sapling's cell random ticks
+until a birch log stands there (`--then grow`), `GROVE_GROW`, 400, at most,
+and reads `GROVE_GROWN`, 440, ticks after: rows 0 to 4 of the trunk, which
+every birch has, in the next column of the rack, the sapling's cell and
+the trunk's column over it air, the logs of the bank home, every piston in
+and the line dark; a sapling is placed between the two. The leaves are not
+asked. The station's wait is the latest its vendored record gives for the
+comb in the chest and `GROVE_SETTLE`, 40, more, 70 in all; the farm's are
+its scenario `grows`' own, and one that waits otherwise is refused. A leaf
+the bank breaks drops a sapling or a stick now and then, which would lie in
+the last read by chance, so the run's last wait, `GROVE_LAST_WAIT`, 6,040
+ticks, outlasts an item's life, 6,000. No sameness is asked, since the
+chest and the rack fill, and the driver is asked nothing new. The world is
+made in 0.49 s, `finish()` finding nothing and leaving 11 findings not
+judged, the station's 2 and the farm's 9: that each machine declares no
+net, its one cell with no rest rule, the hive and the block of redstone,
+and the farm's seven pistons, which declare no stroke. Two development runs of the command
+on 2026-12-23, their `--vendor` sent to scratch, each took one launch, the
+server 6.6 s, 2 boxes over the one region file it seeded, 13 steps after no
+puts and the last wait, every one of its 6 `--holds-at` and 67 `--expect`
+holding, 22 events and 12 snapshots. Its `--vendor` is
+`fixtures/machines/seeded/grove.json`, written by that command later that
+day, one launch, the server 5.6 s, as asked and holding alike, 49,254
+bytes; a run over another world made the same way writes other bytes, since
+how tall each birch grows and which leaves it leaves are the level's random.
 `--make-seeded` and `--make-slices` go with no other mode, and never with a
 world argument that exists and is not empty; `--make-machines`,
 `--make-clocks`, `--make-doors`, `--make-farms`, `--make-flyers`,
 `--make-passages`, `--make-memories`, `--make-lifts`, `--make-shows`,
 `--make-harvests`, `--make-stalls`, `--make-cargo`, `--make-streams`,
-`--make-floods` and `--make-herds` go
+`--make-floods`, `--make-herds` and `--make-grove` go
 with nothing else at all, a world argument included.
 
 **Exit** 0: every case passed, the model agrees with the game wherever it
@@ -3032,7 +3109,7 @@ read and planned; seeded, nothing found; `--make-seeded`, `--make-slices`,
 `--make-machines`, `--make-clocks`, `--make-doors`, `--make-farms`,
 `--make-flyers`, `--make-passages`, `--make-memories`, `--make-lifts`, `--make-shows`,
 `--make-harvests`, `--make-stalls`, `--make-cargo`, `--make-streams`,
-`--make-floods` or `--make-herds`, the
+`--make-floods`, `--make-herds` or `--make-grove`, the
 world made. 1: a case whose verdict is not a
 pass, a disagreement (its reproduction written), a fault gate 8 found, or a
 case `--record` did not write; seeded, what `seeded_faults` found, nothing
@@ -3042,7 +3119,7 @@ after the run, as above; `--make-seeded`, `--make-slices`,
 `--make-machines`, `--make-clocks`, `--make-doors`, `--make-farms`,
 `--make-flyers`, `--make-passages`, `--make-memories`, `--make-lifts`,
 `--make-shows`, `--make-harvests`, `--make-stalls`, `--make-cargo`,
-`--make-streams`, `--make-floods` or `--make-herds`, a directory that is there and holds
+`--make-streams`, `--make-floods`, `--make-herds` or `--make-grove`, a directory that is there and holds
 something, or a
 refusal while the world
 was made, the partial world named, and for `--make-machines`,

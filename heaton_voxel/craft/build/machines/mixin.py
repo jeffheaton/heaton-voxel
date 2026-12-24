@@ -115,7 +115,7 @@ from .standing import _NEAR as _WITHIN_TWO
 from .standing import (_FRAMES, _TRAVELS, _TRIP_WORDS, _as_ruled, _at,
                        _beings, _called, _conserved, _crops, _delivery_sinks,
                        _entity_word, _flight_kind, _held_as, _hung_in,
-                       _bitten_line, _laid_at_rest, _occupants_said,
+                       _bitten_line, _cut_line, _laid_at_rest, _occupants_said,
                        _penned_beings,
                        _rests, _spent_rest, _stops_words, _track_carts,
                        _track_words, _turfs,
@@ -1665,9 +1665,9 @@ class MachineResult:
     neither is counted among the rule's. ``grown`` counts the cells found
     holding what the rule lets grow there (``Circuit.grows``: a cane over
     its first, a fruit in a stem's sweep, an attached stem in its stem's
-    cell), each left as it stands and counted nowhere else -- the growth
-    is the circuit's own, as it was handed, since none of it travels in a
-    schematic. ``proof`` is the
+    cell, a tree's trunk and leaves), each left as it stands and counted
+    nowhere else -- the growth is the circuit's own, as it was handed,
+    since none of it travels in a schematic. ``proof`` is the
     :class:`~.proof.Proof` it was written at.
     ``unjudged`` names, as ``"<cell or aspect>: <why>"``, everything the
     static checks read and did not judge -- always at least what a control
@@ -2073,7 +2073,8 @@ class MachineMixin:
            Then each cell its rule lets grow (``placed.world_grows()``,
            from the circuit as handed: no growth travels in a schematic)
            holding what grows there -- a cane over its first, a fruit in a
-           stem's sweep, an attached stem in its stem's cell -- is left as
+           stem's sweep, an attached stem in its stem's cell, a tree's log
+           in its sapling's -- is left as
            it stands, a void in the paste, and counted grown
            (``MachineResult.grown``), asked before ``dig=`` and
            ``overwrite=`` are, which would take the harvest.
@@ -3194,10 +3195,12 @@ class MachineMixin:
         circuit's own ``world_grows()``, as it was handed: none of it
         travels in a schematic) holding one of its blocks -- a volume cell
         a plant has grown into, or a part's cell holding another block its
-        rule lets stand there, a stem's attached stem -- is left as it
-        stands and counted grown, asked before ``dig=`` and ``overwrite=``
-        are: cane, a pumpkin and a melon are what ``dig=True`` takes, and a
-        second write would take the harvest.
+        rule lets stand there, a stem's attached stem, a log in its
+        sapling's -- is left as it stands and counted grown, asked before
+        ``dig=`` and ``overwrite=`` are: cane, a pumpkin, a melon and a tree
+        are what ``dig=True`` takes, and a second write would take the
+        harvest. A sapling's cell found empty is planted again, as a
+        crop's is.
 
         A cart on a track (``tracked``, :func:`~.standing._track_carts`)
         stands in its rail's cell, which the block loop writes. It is read
@@ -3861,7 +3864,9 @@ class MachineMixin:
         read it, and is said the way ``verify(at_rest=True)`` says it: one
         ``not_at_rest`` entry, ``"cut: <cell> is empty, where its rule
         plants <plant>"``, in cell order among the grown, the cell neither
-        compared nor asked for. A turf's cell (``Part.turf``) found dirt,
+        compared nor asked for; a sapling's cell (``Part.sapling``) found
+        empty, its tree felled, is said the same way, and holding its
+        tree's log is grown. A turf's cell (``Part.turf``) found dirt,
         the turf a sheep has bitten (``parts._turf_rests``), is at rest the
         same way: one ``not_at_rest`` entry, ``"bitten: <cell> is dirt,
         where its rule lays grass"``, among the grown. An animal standing
@@ -4027,11 +4032,11 @@ class MachineMixin:
                 continue
             found = self._peek(cell)
             if found is not None and cell in crops and _empty(found):
-                # A crop's cell after a harvest: at rest, and its plant
-                # neither compared nor asked for.
+                # A crop's cell after a harvest, or a sapling's after its
+                # tree is felled: at rest, and its plant neither compared
+                # nor asked for.
                 grown.add(cell)
-                said.append((cell, f"cut: {cell} is empty, where its rule "
-                                   f"plants {crops[cell]}"))
+                said.append((cell, _cut_line(cell, crops[cell])))
                 continue
             if (found is None or found.name not in ids
                     or (cell in cells and _same_standing(

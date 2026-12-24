@@ -168,13 +168,15 @@ class TntPartTests(Words, unittest.TestCase):
         self.assertEqual(Part.tnt([0, 1, 0]), part)
 
     def test_the_kind_is_appended(self):
-        self.assertEqual(PART_KINDS[-5], "tnt")
-        self.assertEqual(PART_KINDS[-7:-5], ("rail", "villager"),
+        self.assertEqual(PART_KINDS[-7], "tnt")
+        self.assertEqual(PART_KINDS[-9:-7], ("rail", "villager"),
                          "appended after group 10's two")
-        self.assertEqual(PART_KINDS[-4:-2], ("stream", "bubbles"),
+        self.assertEqual(PART_KINDS[-6:-4], ("stream", "bubbles"),
                          "group 12's two, appended after it")
-        self.assertEqual(PART_KINDS[-2:], ("lava", "turf"),
+        self.assertEqual(PART_KINDS[-4:-2], ("lava", "turf"),
                          "group 14's two, appended after those")
+        self.assertEqual(PART_KINDS[-2:], ("hive", "sapling"),
+                         "group 15's two, appended after those")
         self.assertEqual(parts._PART_CLASSES["TntBlock"], "tnt")
         self.assertNotIn("TntBlock", parts._READERS_PLANNED,
                          "TNT's part has come")

@@ -158,9 +158,11 @@ class Words:
 
 class KindTests(unittest.TestCase):
     def test_the_two_kinds_are_appended(self):
-        self.assertEqual(PART_KINDS[-2:], ("lava", "turf"))
-        self.assertEqual(PART_KINDS[-4:-2], ("stream", "bubbles"),
+        self.assertEqual(PART_KINDS[-4:-2], ("lava", "turf"))
+        self.assertEqual(PART_KINDS[-6:-4], ("stream", "bubbles"),
                          "group 12's two, before them")
+        self.assertEqual(PART_KINDS[-2:], ("hive", "sapling"),
+                         "group 15's two, after them")
 
 
 class LavaTests(Words, unittest.TestCase):
@@ -703,11 +705,36 @@ class PenTests(Words, unittest.TestCase):
                         "gives pen cell (0, 1, 0) no Kind")
 
 
+#: Group 14's own three families.
+GROUP14 = ("cookers", "pens", "shears")
+
+
+def shipped_by_group14(verdicts) -> tuple:
+    """What a verdict table holds of the families named up to group 14,
+    since a later group's own runs add to it: ``(before, own, distinct)``,
+    how many verdicts of the families before the group, how many of each of
+    its own three, and how many of both by pin, frame and placed digest."""
+    # Imported here: the module is the largest of the suite.
+    from tests.test_probe_machines import FAMILIES_BEFORE_GROUP14
+    named = FAMILIES_BEFORE_GROUP14 | set(GROUP14)
+    counted = [(pin, verdict) for pin, found in verdicts.items()
+               for verdict in found if verdict.family in named]
+    families = [verdict.family for _, verdict in counted]
+    return (sum(family not in GROUP14 for family in families),
+            {family: families.count(family) for family in GROUP14},
+            len({(pin, verdict.facing, verdict.mirrored, verdict.placed)
+                 for pin, verdict in counted}))
+
+
 class CommittedPinTests(unittest.TestCase):
     """Every committed layout recomputed and equal: what the shipped table
     holds -- each verdict's pin, frame and placed digest -- is what the
     committed rules, rigs and self-tests compile to, and every captured
     unit is a capture rule's."""
+
+    #: The families before the group, as the thirteenth left them, and the
+    #: group's own 48, 16 each of its three families.
+    COUNTED = (1964, {"cookers": 16, "pens": 16, "shears": 16}, 1964 + 48)
 
     @classmethod
     def setUpClass(cls):
@@ -726,18 +753,25 @@ class CommittedPinTests(unittest.TestCase):
         shipped = {(pin, verdict.facing, verdict.mirrored, verdict.placed)
                    for pin, verdicts in proven.VERDICTS.items()
                    for verdict in verdicts}
-        # The families before the group, as the thirteenth left them, and
-        # the group's own 48, 16 each of its three families, counted apart.
-        group = {"cookers", "pens", "shears"}
-        families = [verdict.family for verdicts in proven.VERDICTS.values()
-                    for verdict in verdicts]
-        self.assertEqual(sum(f not in group for f in families), 1964)
-        self.assertEqual({f: families.count(f) for f in sorted(group)},
-                         {"cookers": 16, "pens": 16, "shears": 16})
-        self.assertEqual(len(shipped), 1964 + 48)
+        self.assertEqual(shipped_by_group14(proven.VERDICTS), self.COUNTED)
+        # Every verdict the table holds, a later family's among them.
         self.assertEqual(sorted(shipped - compiled), [])
         self.assertEqual(sorted(set(proven.VERDICTS)
                                 - {case.pin for case in self.cases}), [])
+
+    def test_a_later_family_moves_no_count(self):
+        from heaton_voxel.craft.build.machines import proven
+        some = next(iter(proven.VERDICTS.values()))[0]
+        for family, rule in (("apiaries", "HoneyStation"),
+                             ("timbers", "TreeFarm")):
+            with self.subTest(family=family):
+                later = some._replace(family=family, rule=rule)
+                self.assertEqual(shipped_by_group14(
+                    {**proven.VERDICTS, "f" * 64: (later,)}), self.COUNTED)
+        # One more of a family it counts moves it.
+        more = some._replace(family="pens", placed="f" * 64)
+        self.assertNotEqual(shipped_by_group14(
+            {**proven.VERDICTS, "f" * 64: (more,)}), self.COUNTED)
 
     def test_every_captured_unit_is_recomputed(self):
         from heaton_voxel.craft.build.machines import captured

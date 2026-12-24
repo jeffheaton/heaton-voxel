@@ -592,7 +592,11 @@ full update, as a scenario's ``Place`` writes one; it is found where it
 left no event, unless the driver stopped first, and where the game holds
 another block there after it, or a property the state names at another
 value. A place at a cell in no box, or at a press's cell, is refused before
-anything is seeded, and so is a state that keeps a block entity.
+anything is seeded, and so is a state that keeps a block entity -- but for
+a ``minecraft:beehive`` where the world stores one already and no place
+before it took it away: the game keeps a block entity through a change of
+its block's state alone, so the hive keeps what it holds and only its
+``honey_level`` moves, as a bee coming home moves it.
 ``--entities-in`` holds that the read ``NAME`` has ``LOW`` to ``HIGH``
 entities of ``TYPE``, both counted, whose ``Pos`` lies in the box, each
 counted once and each one whose text reads; a box inside no one box its
@@ -621,6 +625,24 @@ wait is :data:`HERDS_SETTLE` or more, the run's last among them, so the
 cooker's box is at rest past the lava's fluid tick. No sameness is asked:
 every box's chest fills. This is the command
 ``fixtures/machines/seeded/herds.json`` is vendored by.
+
+**Making the grove's world** (``--make-grove DIR``, :func:`grove_world`):
+a copy of ``fixtures/v26_4_1/`` padded as the herds' world is
+(:data:`GROVE_PADDING`). It holds the honey station and the tree farm,
+each its catalog sample written by ``Builder.machine`` at ``run`` at an
+interior hash class, asked before anything is written, in air and apart,
+and no bee. The printed command (:func:`grove_command`,
+:func:`grove_steps`) places the hive at level 5 twice (``--then place``),
+as bees fill it, and reads 3 and then 6 honeycomb in the chest
+(``--holds-at``), the hive at 0 and the line dark (``--expect``); then
+twice gives the sapling's cell random ticks until a birch stands there
+(``--then grow``), reads the trunk's rows 0 to 4 in the rack, the trunk's
+column empty and the bank home, a sapling placed between the two. A leaf
+the bank breaks drops a sapling or a stick now and then, which would lie
+in the last read by chance, so the run's last wait outlasts an item's
+life (:data:`GROVE_LAST_WAIT`). No sameness is asked: the chest and the
+rack fill. This is the command ``fixtures/machines/seeded/grove.json`` is
+vendored by.
 
 Usage::
 
@@ -665,6 +687,7 @@ Usage::
     python tools/bench_machine.py --make-streams DIR
     python tools/bench_machine.py --make-floods DIR
     python tools/bench_machine.py --make-herds DIR
+    python tools/bench_machine.py --make-grove DIR
 
 Exit 0: every scenario held in every copy and the model agrees with the game
 where it judges (seeded: nothing found); 1: a disagreement (its reproduction
@@ -675,8 +698,8 @@ nothing judged (``--make-seeded``, ``--make-slices``, ``--make-machines``,
 ``--make-clocks``, ``--make-doors``, ``--make-farms``, ``--make-flyers``,
 ``--make-passages``, ``--make-memories``, ``--make-lifts``,
 ``--make-shows``, ``--make-harvests``, ``--make-stalls``, ``--make-cargo``,
-``--make-streams``, ``--make-floods``, ``--make-herds``: a directory that is
-there and holds something, or a
+``--make-streams``, ``--make-floods``, ``--make-herds``, ``--make-grove``: a
+directory that is there and holds something, or a
 refusal while the world was made).
 
 Development tooling, as the probes beside it: it needs the game installed,
@@ -726,6 +749,7 @@ from heaton_voxel.craft.build.machines.halls import TradingHall  # noqa: E402
 from heaton_voxel.craft.build.machines.harvester import PistonHarvester  # noqa: E402
 from heaton_voxel.craft.build.machines.itemways import HopperRun, ItemSorter  # noqa: E402
 from heaton_voxel.craft.build.machines.memory import MemoryArray  # noqa: E402
+from heaton_voxel.craft.build.machines.parts import SAPLINGS  # noqa: E402
 from heaton_voxel.craft.build.machines.pistons import (  # noqa: E402
     PistonDoor, RetractableBridge)
 from heaton_voxel.craft.build.machines.ram import (  # noqa: E402
@@ -1739,6 +1763,10 @@ def stand_of(boxes) -> tuple:
 #: them and ``--then`` spells them.
 THEN_VERBS = ("use", "wait", "read", "time", "grow", "press", "drop", "place",
               "spawn", "discard")
+#: The one block keeping a block entity a ``("place", ...)`` step may
+#: write, and only where one stands: a beehive, whose level a place moves
+#: as a bee coming home does (:func:`place_step`).
+HIVE_BLOCK = "minecraft:beehive"
 #: The entity type a ``("drop", ...)`` step spawns: an item entity.
 DROP_TYPE = "minecraft:item"
 #: The word of a ``--then spawn`` that asks the entity spawned with no free
@@ -1810,7 +1838,7 @@ def _end_only(boxes, ends, name, cell) -> bool:
 
 
 def seeded_steps(boxes, *, puts=(), then=(), wait=SEEDED_WAIT, player=None,
-                 buttons=None, ends=()) -> list:
+                 buttons=None, ends=(), hives=()) -> list:
     """The protocol-1 steps of a seeded run, every cell absolute: each box's
     chunks forced (``force_abs``), a mock player stood at ``player``
     (:func:`stand_of` where None, ``player_abs``), each box awaited until its
@@ -1846,7 +1874,9 @@ def seeded_steps(boxes, *, puts=(), then=(), wait=SEEDED_WAIT, player=None,
     meets the box ``low..high`` taken out of the level
     (:func:`discard_step`, ``discard_abs``); and ``("place", (cell,
     state))`` the state written at the cell with a full update, as a
-    player's placement settles it (:func:`place_step`, ``place_abs``);
+    player's placement settles it (:func:`place_step`, ``place_abs``),
+    ``hives`` the cells the world stores a beehive at, where alone one may
+    be placed, and there only until a place of another block takes it away;
     ``wait`` ticks; then a
     snapshot ``last_<i>`` and an entity read of each box again.
 
@@ -1871,6 +1901,7 @@ def seeded_steps(boxes, *, puts=(), then=(), wait=SEEDED_WAIT, player=None,
                 + [{"op": "entities_abs", "from": list(low), "to": list(high)}
                    for _, (low, high) in taken])
 
+    standing = {tuple(cell) for cell in hives}
     for verb, value in then:
         if verb == "wait" and not (type(value) is int and value >= 1):
             raise NBTError(f"a seeded run's wait is a whole number of ticks, 1 or "
@@ -1901,7 +1932,9 @@ def seeded_steps(boxes, *, puts=(), then=(), wait=SEEDED_WAIT, player=None,
         if verb == "discard":
             discard_step(value)
         if verb == "place":
-            place_step(value)
+            step = place_step(value, standing)
+            if BlockState.parse(step["state"]).name != HIVE_BLOCK:
+                standing.discard(tuple(step["at"]))
     named = [value for verb, value in then if verb == "read"]
     for name in named:
         if not _read_name(str(name)) or name in SEEDED_READS or named.count(name) > 1:
@@ -1931,7 +1964,7 @@ def seeded_steps(boxes, *, puts=(), then=(), wait=SEEDED_WAIT, player=None,
         elif verb == "discard":
             steps.append(discard_step(value))
         elif verb == "place":
-            steps.append(place_step(value))
+            steps.append(place_step(value, hives))
         else:
             raise NBTError(f"a seeded run's step is one of {', '.join(THEN_VERBS)}, "
                            f"not {verb!r}")
@@ -2121,7 +2154,7 @@ def discard_step(value) -> dict:
     return {"op": "discard_abs", "type": kind, "from": list(low), "to": list(high)}
 
 
-def place_step(value) -> dict:
+def place_step(value, hives=()) -> dict:
     """The protocol-1 ``place_abs`` step of a seeded run's ``("place",
     (cell, state))``: the state written at ``cell`` with a full update
     (``Level.setBlock`` with ``Block.UPDATE_ALL``), as a player's placement
@@ -2134,8 +2167,12 @@ def place_step(value) -> dict:
     ``cell`` three whole numbers; ``state`` a state's text the game has
     (``check_state``, whose ``IllegalBlock`` names what it lacks), kept as
     given, and of a block that keeps no block entity, since the driver's
-    write makes one empty and nothing here would say what it then holds,
-    nor one of ``scenario.EXPLOSIVES``' blocks, which a signal beside it
+    write makes one empty and nothing here would say what it then holds --
+    but for a :data:`HIVE_BLOCK` at a cell of ``hives``, the cells one
+    stands at, since a change of state alone keeps the block entity there
+    (``LevelChunk.setBlockState`` takes it away only with its block): the
+    honey station's hive at another level, as its scenario ``fills`` places
+    it -- nor one of ``scenario.EXPLOSIVES``' blocks, which a signal beside it
     primes as it is placed and protocol 1, with no fuse guard, would let
     burst (:func:`spawn_step` refuses the entities). Refused (``NBTError``)
     otherwise, in words, a text that does not parse among it."""
@@ -2155,11 +2192,49 @@ def place_step(value) -> dict:
     if state.name in sc.EXPLOSIVES["blocks"]:
         raise NBTError(f"a seeded run's place of {state.name}: it explodes, and "
                        f"protocol 1 has no fuse guard")
-    if kind_of(state.name) is not None:
+    if state.name == HIVE_BLOCK:
+        if tuple(cell) not in {tuple(at) for at in hives}:
+            raise NBTError(f"a seeded run's place of {state} at {tuple(cell)}: no "
+                           f"{HIVE_BLOCK} stands there, and a place changes the state "
+                           f"of one that does, which keeps what it holds; one "
+                           f"written new would be the driver's, empty")
+    elif kind_of(state.name) is not None:
         raise NBTError(f"a seeded run's place of {state}: it keeps a block entity, "
                        f"which the driver's write makes empty, and a place writes "
                        f"a block alone")
     return {"op": "place_abs", "at": list(cell), "state": str(state)}
+
+
+def placed_hives(save, then, *, dimension=None) -> tuple:
+    """``(hives, faults)``: the cells of ``then`` a beehive is placed at
+    where the world stores one, a set, which :func:`seeded_steps` takes; and
+    each place of one, in words, where the world stores another block, or
+    nothing that can be read, and where a place before it in ``then`` wrote
+    another block over the hive, which took its block entity away. A bee
+    nest is no beehive: placing one for the other changes the block."""
+    hives, faults, gone = set(), [], {}
+    for verb, value in then:
+        if verb != "place":
+            continue
+        cell, text = tuple(value[0]), value[1]
+        state = check_state(text)
+        if state.name != HIVE_BLOCK:
+            gone[cell] = state
+            continue
+        said = f"--then place of {text} at {cell}"
+        if cell in gone:
+            faults.append(f"{said}: the place of {gone[cell]} before it takes the hive "
+                          f"there away, and what it holds with it")
+            continue
+        standing = save.get_block(*cell, dimension=dimension)
+        if standing is None or standing.name != HIVE_BLOCK:
+            stored = ("nothing that can be read" if standing is None else str(standing))
+            faults.append(f"{said}: the world stores {stored} there, and a place "
+                          f"changes the state of a hive that stands, which keeps what "
+                          f"it holds; one written new would be the driver's, empty")
+            continue
+        hives.add(cell)
+    return hives, faults
 
 
 def button_hold(button) -> int:
@@ -2254,7 +2329,8 @@ def press_steps(cell, button) -> list:
 
 
 def seeded_case(boxes, *, puts=(), then=(), wait=SEEDED_WAIT, dimension=None,
-                data_version=None, buttons=None, ends=()) -> game_harness.Case:
+                data_version=None, buttons=None, ends=(),
+                hives=()) -> game_harness.Case:
     """The protocol-1 case of a seeded run: a token structure of air the
     test server places and fences wherever it draws, the bench's test
     environment, and :func:`seeded_steps`, its ticks bounded by every
@@ -2265,10 +2341,11 @@ def seeded_case(boxes, *, puts=(), then=(), wait=SEEDED_WAIT, dimension=None,
     ``buttons`` names the button the world stores at each press's cell, and
     each press's hold is among the waits that bound it. ``ends`` are boxes
     read whole only at ``first`` and ``last`` (:func:`seeded_steps`), each
-    awaited as every box is."""
+    awaited as every box is. ``hives`` names the cells the world stores a
+    beehive at that the steps place one over (:func:`placed_hives`)."""
     version = proven.DATA_VERSION if data_version is None else data_version
     steps = seeded_steps(boxes, puts=puts, then=then, wait=wait, buttons=buttons,
-                         ends=ends)
+                         ends=ends, hives=hives)
     waited = sum(step["ticks"] for step in steps if step["op"] == "wait") - wait
     grown = sum(value[2] for verb, value in then if verb == "grow")
     return game_harness.Case(
@@ -9705,6 +9782,343 @@ def herds_command(directory, made, measures) -> str:
 
 
 # --------------------------------------------------------------------------
+# The grove's world: honey and timber
+# --------------------------------------------------------------------------
+
+#: Where each machine of the grove's world stands, by label, in the order
+#: written and worked: the floor block of each frame's origin, the tree
+#: farm's its soil. Each is in air, in one chunk, at an interior hash class
+#: (14 and 0), and the two stand apart.
+GROVE_AT = (("station", (-509, 72, 4)),
+            ("farm", (-488, 72, 6)))
+#: The rule each label writes, by its catalog name: each its catalog sample,
+#: which the game ran, on stone, the station with one pair of shears.
+GROVE_RULES = {"station": "HoneyStation", "farm": "TreeFarm"}
+#: The proof each machine is written at, by label.
+GROVE_LEVELS = {"station": "run", "farm": "run"}
+#: What ``finish()`` may leave not judged of each machine, by kind
+#: (:func:`_grove_finding`): each its saying it declares no net and one cell
+#: with no rest rule, the station's hive and the farm's block of redstone;
+#: and the farm's seven pistons, which declare no stroke. The seeded run
+#: asks each of the game.
+GROVE_LEFT = {"station": ("nets", "unruled"), "farm": ("nets", "unruled", "piston")}
+#: The finished air chunks the grove's world is padded with round the
+#: fixture's own: as the herds' world's.
+GROVE_PADDING = HERDS_PADDING
+#: How many times the hive is filled, and the honeycomb one cut drops
+#: (``loot_table/harvest/beehive``): 3 in the chest, then 6.
+GROVE_CUTS = 2
+GROVE_COMB = 3
+#: The level a hive is full at, where the shears cut.
+GROVE_FULL = 5
+#: The ticks the run waits past the latest its vendored record measured the
+#: comb in the chest, as the station's scenario waits after each cut.
+GROVE_SETTLE = 40
+#: How many birches are grown, a sapling placed after each but the last:
+#: the writer lays the first.
+GROVE_TREES = 2
+#: The random ticks the sapling's cell is given a tree, at most, and the
+#: ticks waited from there, which outlast them and the felling: the farm's
+#: scenario ``grows``' own (:func:`grove_measures` holds both to it). No
+#: tree in 400 has chance about 1 in 10^25.
+GROVE_GROW = 400
+GROVE_GROWN = 440
+#: The rows of the rack every birch fills: the shortest trunk's, 5 logs.
+GROVE_ROWS = 5
+#: The run's last wait. A leaf the bank breaks drops a sapling or a stick
+#: now and then, an item that would lie in the last read, where the world
+#: stores none, by chance; an item 6,000 ticks old is gone
+#: (``ItemEntity.tick``, ``LIFETIME``, javap 26.4.1; two that merge keep the
+#: younger's age), and the last leaf broken is broken before this wait
+#: begins.
+GROVE_LAST_WAIT = 6000 + GROVE_SETTLE
+#: Where the grove's world's seeded run is vendored, from the repository's
+#: root.
+GROVE_VENDOR = "fixtures/machines/seeded/grove.json"
+
+
+def grove_rule(label: str) -> tuple:
+    """``(entry, rule)``: the catalog entry of the rule ``label`` writes
+    (:data:`GROVE_RULES`), and the rule, the entry's first sample. Refused
+    (``NBTError``): a rule the catalog has no entry for, or one with no
+    sample."""
+    rule_name = GROVE_RULES[label]
+    entry = next((entry for entry in catalog.RULES if entry.rule == rule_name), None)
+    if entry is None:
+        raise NBTError(f"the catalog has no entry for {rule_name}, which the "
+                       f"grove's world writes as its {label}")
+    found = catalog.samples(entry)
+    if not found:
+        raise NBTError(f"the catalog has no sample of {rule_name} the grove's world "
+                       f"could write as its {label}")
+    return entry, found[0]
+
+
+def _grove_cells(label: str, placed, rule) -> dict:
+    """The world cells of a placed machine of the grove's world its seeded
+    run names, by role. The station's: ``hive``, ``hopper``, ``chest``,
+    ``comparator``, ``dispenser`` and ``last``, the line's last dust. The
+    farm's: ``sapling``; ``trunk``, the column over it a birch's logs stand
+    in; ``rack``, its three columns, the one a trunk is pushed into first,
+    each from row 0; ``rams`` and ``pistons``; ``receiver``; and ``line``,
+    the bank's first dust. And of each ``unruled``, the one cell the rest
+    model has no rule for: the hive, and the farm's block of redstone."""
+    if label == "station":
+        local = {"hive": rule.HIVE, "hopper": rule.HOPPER, "chest": rule.CHEST,
+                 "comparator": rule.COMPARATOR, "dispenser": rule.DISPENSER,
+                 "last": rule.LAST, "unruled": (rule.HIVE,)}
+    else:
+        # The trunk's top row is a leaf's alone, over the tallest birch.
+        local = {"sapling": rule.SAPLING, "trunk": rule.TRUNK[:-1],
+                 "rams": rule.RAMS, "pistons": rule.PISTONS,
+                 "receiver": rule.RECEIVER, "line": rule.BANK_LINE[0],
+                 "unruled": (rule.SOURCE,)}
+    found = {role: (placed.world_cell(cells) if isinstance(cells[0], int)
+                    else tuple(placed.world_cell(cell) for cell in cells))
+             for role, cells in local.items()}
+    if label == "farm":
+        found["rack"] = tuple(tuple(placed.world_cell(cell) for cell in column)
+                              for column in rule.RACK)
+    return found
+
+
+def _grove_finding(line: str, machine) -> str | None:
+    """The kind of ``line``, a finding ``finish()`` left not judged, where
+    it is ``machine``'s own: the kinds :func:`_door_finding` names, and
+    ``unruled``, its one cell the rest model has no rule for. None
+    otherwise."""
+    found = _door_finding(line, machine)
+    if found is not None:
+        return found
+    prefix = f"machine {machine['label']!r}: not judged: "
+    if line.startswith(prefix) and any(
+            line[len(prefix):].startswith(f"{cell} ") and ": no rest rule for " in line
+            for cell in machine["cells"]["unruled"]):
+        return "unruled"
+    return None
+
+
+def grove_world(directory) -> dict:
+    """The grove's world, made in ``directory``, which must not be there or
+    must be an empty directory (``NBTError`` otherwise):
+    ``fixtures/v26_4_1/``'s ``level.dat`` and region, padded with finished
+    air chunks (:data:`GROVE_PADDING`) and saved; then, loaded afresh, the
+    honey station and the tree farm -- each its catalog sample
+    (:func:`grove_rule`) -- written by ``Builder.machine`` at the default
+    ``proof=`` on its floor block of :data:`GROVE_AT`, unturned, under its
+    label (``name=``), its walk left out; the session finished, and saved.
+    No bee is written: the run places the hive full. Both hold dust, so
+    each stands at an interior hash class, asked before anything is written
+    (:func:`_check_sites`).
+
+    Gives ``{label: machine}`` in :data:`GROVE_AT` order, each machine a
+    dict: ``label``, ``rule``, ``family`` its catalog family, ``placed`` the
+    placed circuit, ``result`` the writer's result, ``box`` the placed
+    circuit's box, volume and all, which the run reads at every read,
+    ``cells`` the world cells its seeded run names (:func:`_grove_cells`),
+    ``positional`` whether it holds dust or a piston, ``site`` its site's
+    hash class, and ``unjudged`` what ``finish()`` left not judged of it,
+    each finding in words, of the kinds :data:`GROVE_LEFT` names.
+
+    Refused as the writer refuses, and, as an ``NBTError``, before any
+    machine is written: one at a seamed site, naming the shifts onto an
+    interior one, one whose box overlaps the other's, reaches a chunk the
+    copy does not store or holds anything but air there
+    (:func:`_check_sites`); then a machine written at another level than
+    :data:`GROVE_LEVELS` names, naming the family to vendor; and anything
+    ``finish()`` found but what it leaves not judged of a kind
+    :data:`GROVE_LEFT` names: a block the game will not keep, a machine
+    fault, one not at rest, and any other finding not judged. A refusal
+    leaves what was made before it in ``directory``, and no machine
+    saved."""
+    fault = _not_new(directory, "the grove's world")
+    if fault is not None:
+        raise NBTError(fault)
+    rules = {label: grove_rule(label) for label, _ in GROVE_AT}
+    planned = [(label, at, rules[label][1].at(*at)) for label, at in GROVE_AT]
+    region = os.path.join(directory, "dimensions", "minecraft", "overworld", "region")
+    os.makedirs(region)
+    shutil.copyfile(os.path.join(_MODERN, "level.dat"),
+                    os.path.join(directory, "level.dat"))
+    shutil.copyfile(os.path.join(_MODERN, "r.-1.0.mca"),
+                    os.path.join(region, "r.-1.0.mca"))
+    save = MinecraftSave.load(directory)
+    save.create_chunks(*GROVE_PADDING, dimension=OVERWORLD)
+    save.save()
+    save = MinecraftSave.load(directory)
+    _check_sites(save, planned, "the grove's world")
+    b = Builder(save, dimension=OVERWORLD)
+    made = {}
+    for label, at, placed in planned:
+        entry, rule = rules[label]
+        result = b.machine(placed, walk=False, name=label)
+        wanted = GROVE_LEVELS[label]
+        if result.proof.level != wanted:
+            raise NBTError(f"the {label} machine was written at {result.proof}, and the "
+                           f"grove's seeded run asks it of the game only written at "
+                           f"{wanted}: vendor its family first (python "
+                           f"tools/probe_machines.py --version {proven.GAME_VERSION} "
+                           f"--family {entry.family})")
+        positional, site = _site_of(placed)
+        made[label] = {"label": label, "rule": rule, "family": entry.family,
+                       "placed": placed, "result": result, "box": placed.box(),
+                       "cells": _grove_cells(label, placed, rule),
+                       "positional": positional, "site": site, "unjudged": []}
+    finished = b.finish()
+    found = [*(f"the game will not keep {fault}" for fault in finished.unsupported),
+             *(f"a machine fault: {fault}" for fault in finished.machines),
+             *(f"not at rest: {fault}" for fault in finished.machines_not_at_rest)]
+    for line in (str(fault) for fault in finished.machines_unjudged):
+        owner = next((label for label, _ in GROVE_AT
+                      if _grove_finding(line, made[label]) in GROVE_LEFT[label]), None)
+        if owner is None:
+            found.append(f"not judged: {line}")
+        else:
+            made[owner]["unjudged"].append(line)
+    if found:
+        raise NBTError("finish() found what a grove's world must not hold: "
+                       + "; ".join(str(line) for line in found))
+    save.save()
+    for machine in made.values():
+        machine["unjudged"] = tuple(machine["unjudged"])
+    return made
+
+
+def grove_measures(made) -> dict:
+    """``{label: {measure: ticks}}``: the ticks the grove's run waits. The
+    station's: ``comb_1`` and ``comb_2``, the latest any copy of its
+    vendored record of ``fills`` gave from the hive placed full to the comb
+    in the chest (:func:`_vendored_spans`), and ``comb_read``, the later of
+    the two and :data:`GROVE_SETTLE`. The farm's: ``grow``,
+    :data:`GROVE_GROW`, and ``grown_read``, :data:`GROVE_GROWN`, the random
+    ticks its scenario ``grows`` gives a sapling and the ticks it waits from
+    there, whose record at the turn and hand it stands at must be a pass.
+
+    Refused (``NBTError``): a family not vendored, as
+    :func:`machine_measures` refuses; and a scenario ``grows`` that gives
+    its sapling other ticks, or waits others, than the run does."""
+    station, farm = made["station"], made["farm"]
+    (fills,) = (s for s in station["rule"].scenarios() if s.name == "fills")
+    names = tuple(f"comb_{cut}" for cut in range(1, GROVE_CUTS + 1))
+    spans = _vendored_spans("station", station["placed"], fills, station["family"],
+                            names)
+    combs = {name: spans[name][1] for name in names}
+    (grows,) = (s for s in farm["rule"].scenarios() if s.name == "grows")
+    _vendored_record("farm", farm["placed"], grows, farm["family"])
+    at = next(i for i, step in enumerate(grows.steps) if isinstance(step, Grow))
+    asked = (grows.steps[at].ticks, grows.steps[at + 1].ticks)
+    if asked != (GROVE_GROW, GROVE_GROWN):
+        raise NBTError(f"the farm's scenario grows gives its sapling {asked[0]} ticks "
+                       f"and waits {asked[1]}, and its seeded run gives {GROVE_GROW} "
+                       f"and waits {GROVE_GROWN}, which its record says nothing of")
+    return {"station": {**combs, "comb_read": max(combs.values()) + GROVE_SETTLE},
+            "farm": {"grow": GROVE_GROW, "grown_read": GROVE_GROWN}}
+
+
+def _honey_steps(machine, measures, then, counts, expects) -> None:
+    """The station's steps: twice its hive placed at level 5 (``--then
+    place``), as its bees fill it, the measures' ``comb_read`` waited and a
+    read ``station_cut_<n>`` -- the chest holding 3 and then 6 honeycomb,
+    the hopper nothing and the dispenser its shears (``--holds-at``), the
+    hive at level 0, the dispenser untriggered, and the comparator and the
+    line's last dust dark (``--expect``). Refused (``NBTError``): the
+    station turned or mirrored."""
+    label, placed, rule = machine["label"], machine["placed"], machine["rule"]
+    _unturned(label, placed)
+    cells = machine["cells"]
+    laid = placed.world_cells()[cells["hive"]]
+    full = check_state(f"{laid.name}[facing={laid.properties['facing']},"
+                       f"honey_level={GROVE_FULL}]")
+    for cut in range(1, GROVE_CUTS + 1):
+        name = f"{label}_cut_{cut}"
+        then += [("place", (cells["hive"], str(full))),
+                 ("wait", measures["comb_read"]), ("read", name)]
+        counts += [(name, cells["chest"], stock.HONEYCOMB, GROVE_COMB * cut),
+                   (name, cells["hopper"], None, 0),
+                   (name, cells["dispenser"], stock.SHEARS, rule.shears)]
+        expects += [(name, cells[role], _herd_state(placed, cells[role], props))
+                    for role, props in (("hive", {"honey_level": "0"}),
+                                        ("dispenser", {"triggered": "false"}),
+                                        ("comparator", {"powered": "false"}),
+                                        ("last", {"power": "0"}))]
+
+
+def _timber_steps(machine, measures, then, expects) -> None:
+    """The farm's steps, :data:`GROVE_TREES` times: random ticks given the
+    sapling's cell until its birch stands there (``--then grow``), the
+    measures' ``grown_read`` waited, which outlasts them, and a read
+    ``farm_felled_<n>`` -- ``n`` columns of the rack holding logs in rows 0
+    to 4, the sapling's cell and the trunk's column over it air, every ram
+    in its cell, every piston in, the receiver and the bank's line dark
+    (``--expect``), the leaves not asked; and between two trees a sapling
+    placed as the rule lays it (``--then place``). Refused (``NBTError``):
+    the farm turned or mirrored."""
+    label, placed = machine["label"], machine["placed"]
+    _unturned(label, placed)
+    cells = machine["cells"]
+    laid = placed.world_cells()
+    sapling = cells["sapling"]
+    grove_log = SAPLINGS["birch"].log
+    log, air = check_state(grove_log), check_state("minecraft:air")
+    for tree in range(1, GROVE_TREES + 1):
+        name = f"{label}_felled_{tree}"
+        if tree > 1:
+            then.append(("place", (sapling, str(laid[sapling]))))
+        then += [("grow", (sapling, sapling, measures["grow"], (sapling, grove_log))),
+                 ("wait", measures["grown_read"]), ("read", name)]
+        expects += [(name, cell, log) for column in cells["rack"][:tree]
+                    for cell in column[:GROVE_ROWS]]
+        expects += [(name, cell, air) for cell in (sapling, *cells["trunk"])]
+        expects += [(name, cell, check_state(laid[cell].name)) for cell in cells["rams"]]
+        expects += [(name, cell, _herd_state(placed, cell, {"extended": "false"}))
+                    for cell in cells["pistons"]]
+        expects += [(name, cells["receiver"],
+                     _herd_state(placed, cells["receiver"], {"powered": "false"})),
+                    (name, cells["line"],
+                     _herd_state(placed, cells["line"], {"power": "0"}))]
+
+
+def grove_steps(made, measures) -> SimpleNamespace:
+    """The grove's run, in the forms the bench's readers give
+    (:func:`_then`, :func:`_holds_at`, :func:`_expects`): ``then``,
+    ``counts`` and ``expects`` -- the station's hive filled and cut twice
+    (:func:`_honey_steps`) and the farm's two birches grown and felled
+    (:func:`_timber_steps`), in :data:`GROVE_AT` order. Refused
+    (``NBTError``) as those refuse."""
+    found = SimpleNamespace(then=[], counts=[], expects=[])
+    _honey_steps(made["station"], measures["station"], found.then, found.counts,
+                 found.expects)
+    _timber_steps(made["farm"], measures["farm"], found.then, found.expects)
+    return found
+
+
+def grove_boxes(made) -> list:
+    """The boxes of the grove's run, each machine's whole box, read at every
+    read, in :data:`GROVE_AT` order."""
+    return [made[label]["box"] for label, _ in GROVE_AT]
+
+
+def grove_command(directory, made, measures) -> str:
+    """The ``--seeded`` command of the grove's run over the world in
+    ``directory`` (:func:`grove_world` gave ``made``; :func:`grove_measures`
+    ``measures``): the boxes of :func:`grove_boxes`; the steps of
+    :func:`grove_steps` with their ``--holds-at``s and ``--expect``s; a last
+    wait of :data:`GROVE_LAST_WAIT`, past which nothing a broken leaf
+    dropped lies there; vendored at :data:`GROVE_VENDOR`. The driver is
+    asked nothing new, and no sameness is asked: the chest and the rack
+    fill."""
+    steps = grove_steps(made, measures)
+    words = _then_words(steps.then)
+    words += ["--wait", GROVE_LAST_WAIT]
+    for name, cell, item, count in steps.counts:
+        words += ["--holds-at", name, *cell, "any" if item is None else item, count]
+    for name, cell, state in steps.expects:
+        words += ["--expect", name, *cell, str(state)]
+    words += ["--vendor", GROVE_VENDOR]
+    return _seeded_command(directory, grove_boxes(made), *words)
+
+
+# --------------------------------------------------------------------------
 # The command line
 # --------------------------------------------------------------------------
 #
@@ -9918,6 +10332,12 @@ def _parser() -> argparse.ArgumentParser:
                              "cooker and cooks a chick in it, stocks the cramming "
                              "pen past its count and counts the herd, and shears "
                              "the shear station's sheep in place")
+    parser.add_argument("--make-grove", metavar="DIR",
+                        help="make the grove's world in DIR, a new directory, and "
+                             "print the --seeded command that fills the honey "
+                             "station's hive twice and counts its comb, and grows "
+                             "two birches in the tree farm and reads each felled "
+                             "into the rack in place")
     parser.add_argument("--make-stalls", metavar="DIR",
                         help="make the stalls' world in DIR, a new directory, and "
                              "print the --seeded command that sends the two cart "
@@ -10012,7 +10432,9 @@ def _then(values, parser) -> list:
     lacks or of more than a stack of it (:func:`drop_step`), a spawn of a
     type :func:`spawn_step` refuses or with NBT it refuses, and a discard
     of a type :func:`discard_step` refuses, and a place of a state
-    :func:`place_step` refuses, each named. A spawn's words are
+    :func:`place_step` refuses, each named -- a place of a beehive passes
+    here, whatever stands at its cell, which :func:`run_seeded` asks the
+    world (:func:`placed_hives`). A spawn's words are
     ``X Y Z TYPE [NBT] [no-free-will]``, read from the end: the last word
     :data:`NO_FREE_WILL` or not, then NBT where one word is left after
     TYPE."""
@@ -10150,7 +10572,7 @@ def _then(values, parser) -> list:
                 parser.error(f"--then place takes whole numbers for its cell, not "
                              f"{shown}")
             try:
-                step = place_step((cell, rest[3]))
+                step = place_step((cell, rest[3]), hives=(cell,))
             except NBTError as error:
                 parser.error(f"--then place: {error}")
             found.append(("place", (cell, step["state"])))
@@ -11422,6 +11844,68 @@ def run_make_herds(args, parser) -> int:
     return 0
 
 
+def run_make_grove(args, parser) -> int:
+    """``--make-grove DIR``: the grove's world made in ``DIR``
+    (:func:`grove_world`), each machine's box, the cells its run works, its
+    site and its ticks printed, and the ``--seeded`` command that fills the
+    station's hive twice and grows the farm two birches in place
+    (:func:`grove_command`), from the repository's root, its waits
+    :func:`grove_measures`'. It goes with no other mode or option."""
+    for action in parser._actions:
+        if action.dest in ("help", "make_grove"):
+            continue
+        if getattr(args, action.dest) != parser.get_default(action.dest):
+            given = (action.dest if not action.option_strings
+                     else action.option_strings[0])
+            parser.error(f"--make-grove makes a world and goes with nothing else, "
+                         f"not {given}")
+    directory = args.make_grove
+    fault = _not_new(directory, "the grove's world")
+    if fault is not None:
+        return _refused([fault])
+    try:
+        made = grove_world(directory)
+    except (NBTError, Refused) as error:
+        print(f"refused: {error}")
+        print(f"what was made before the refusal is in {directory}; nothing "
+              f"else written")
+        return 2
+    try:
+        measures = grove_measures(made)
+        command = grove_command(directory, made, measures)
+    except (NBTError, Refused) as error:
+        print(f"refused: {error}")
+        print(f"the grove's world is made and saved in {directory}, both machines "
+              f"in it; only the --seeded command, whose ticks are the machines' "
+              f"waits, is not printed")
+        return 2
+    levels = ", ".join(f"the {label} at {made[label]['result'].proof.level}"
+                       for label, _ in GROVE_AT)
+    left = sum(len(made[label]["unjudged"]) for label, _ in GROVE_AT)
+    print(f"made the grove's world in {directory}: {levels}; finish() found "
+          f"nothing, and left {_count(left, 'finding', 'findings')} not judged, "
+          f"which the run asks of the game")
+    for label, _ in GROVE_AT:
+        machine = made[label]
+        low, high = machine["box"]
+        cells = machine["cells"]
+        box = f"--box {' '.join(str(v) for v in (*low, *high))}"
+        if label == "station":
+            print(f"  the {label}: {box}; its hive {cells['hive']} placed at level "
+                  f"{GROVE_FULL} {GROVE_CUTS} times, its chest {cells['chest']} read "
+                  f"{measures[label]['comb_read']} ticks after each; hash class "
+                  f"{machine['site']}")
+        else:
+            print(f"  the {label}: {box}; its sapling's cell {cells['sapling']} given "
+                  f"{measures[label]['grow']} random ticks or fewer {GROVE_TREES} "
+                  f"times, its rack read {measures[label]['grown_read']} ticks after "
+                  f"each, from {cells['rack'][0][0]} west; hash class "
+                  f"{machine['site']}")
+    print("run it in the game's test server, from the repository's root:")
+    print(f"  {command}")
+    return 0
+
+
 def run_seeded(args, parser) -> int:
     """``--seeded``: the world's files seeded into the test world, every box
     read back in place (:func:`seeded_case`), and the result held by
@@ -11606,6 +12090,9 @@ def run_seeded(args, parser) -> int:
                     faults.append(f"--then press at {value}: the observer at {watcher} "
                                   f"watches the button's cell, and the press's stand-in "
                                   f"lever changes it more often than a press would")
+        # Each place of a beehive moves the level of one the world stores.
+        hives, hive_faults = placed_hives(save, then, dimension=dimension)
+        faults += hive_faults
         faults += mover_faults(save, boxes, movers, dimension=dimension, ends=ends)
         faults += emptied_faults(save, boxes, emptied, dimension=dimension, ends=ends)
     except NBTError as error:
@@ -11613,7 +12100,8 @@ def run_seeded(args, parser) -> int:
     if faults:
         return _refused(faults)
     case = seeded_case(boxes, puts=puts, then=then, wait=wait, dimension=dimension,
-                       data_version=data_version, buttons=buttons, ends=ends)
+                       data_version=data_version, buttons=buttons, ends=ends,
+                       hives=hives)
     files = seed_files(save, every, dimension)
     ended = f" ({len(ends)} read only first and last)" if ends else ""
     print(f"seeded: {_count(len(every), 'box', 'boxes')}{ended} in {dimension}, "
@@ -11794,6 +12282,8 @@ def main(argv=None) -> int:
         return run_make_floods(args, parser)
     if args.make_herds is not None:
         return run_make_herds(args, parser)
+    if args.make_grove is not None:
+        return run_make_grove(args, parser)
     if args.seeded:
         return run_seeded(args, parser)
     _check_arguments(args, parser)

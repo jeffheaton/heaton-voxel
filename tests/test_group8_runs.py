@@ -941,15 +941,19 @@ class PlayTests(unittest.TestCase):
         more: the note block's ``powered``, which every sequencer record
         played, and the dispenser's ``triggered``, which every show record
         played -- both in ``group3.PLAYED_LATER`` -- and the union of what
-        the three families' passing records played is in the table; the
-        farm played only what the table held before, a lever's, a piston's
-        and a dust's. Harness H1's cascade added a twenty-first, nether
-        wart's ``age``, which its self-test ``bench.grow_until_state``
-        played and no machine record did. The later track's group 10 added a
+        the three families' passing records played is in the table; the farm
+        played only what the table held before, a lever's, a piston's and a
+        dust's. Harness H1's cascade added a twenty-first, nether wart's
+        ``age``, which its self-test ``bench.grow_until_state`` played and
+        no machine record did. The later track's group 10 added a
         twenty-second after them, the powered rail's ``powered``, which its
-        cart station's runs played and this pin sets aside."""
-        self.assertIn("minecraft:powered_rail", group3.PLAYED_LATER)
-        self.assertEqual(len(set(proven.PLAYED) - {"minecraft:powered_rail"}), 21)
+        cart station's runs played, and its group 15 a twenty-third, the
+        beehive's ``honey_level``, its honey station's; this pin sets both
+        aside."""
+        self.assertLessEqual({"minecraft:powered_rail", "minecraft:beehive"},
+                             group3.PLAYED_LATER)
+        self.assertEqual(len(set(proven.PLAYED) - {"minecraft:powered_rail",
+                                                   "minecraft:beehive"}), 21)
         self.assertEqual(proven.PLAYED[WART], frozenset({"age"}))
         self.assertIn(WART, group3.PLAYED_LATER)
         bench = probe_tests.shipped_case(probe_tests.shipped("bench.json"),
@@ -1053,14 +1057,14 @@ class EarlierTests(unittest.TestCase):
 
     def test_the_thirty_families_before_stand_as_they_were(self):
         """The thirty families named before the group are the committed
-        families but the group's three, the later track's group 9's two,
-        its group 10's two, its group 11's three, its group 12's two, its
-        group 13's two and its group 14's three, each fixture there and
-        naming 26.4;
-        their verdicts are the 1,421 over 357 the table held after group 7,
-        each group's families adding what its own pins count, no layout of
-        theirs pinned by a family of the group; and each of their verdicts
-        is one its own family's fixture still records."""
+        families but the group's three, the later track's group 9's two, its
+        group 10's two, its group 11's three, its group 12's two, its group
+        13's two, its group 14's three and its group 15's two, each fixture
+        there and naming 26.4; their verdicts are the 1,421 over 357 the
+        table held after group 7, each group's families adding what its own
+        pins count, no layout of theirs pinned by a family of the group; and
+        each of their verdicts is one its own family's fixture still
+        records."""
         before = probe_tests.FAMILIES_BEFORE_GROUP8
         self.assertEqual(len(before), 30)
         self.assertEqual(before, set(probe_tests.FAMILIES) - set(FAMILIES)
@@ -1069,7 +1073,8 @@ class EarlierTests(unittest.TestCase):
                          - set(probe_tests.GROUP11_FAMILIES)
                          - set(probe_tests.GROUP12_FAMILIES)
                          - set(probe_tests.GROUP13_FAMILIES)
-                         - set(probe_tests.GROUP14_FAMILIES))
+                         - set(probe_tests.GROUP14_FAMILIES)
+                         - set(probe_tests.GROUP15_FAMILIES))
         families = probe_tests.shipped_families()
         self.assertEqual(set(families), set(probe_tests.FAMILIES))
         counted: dict = {}

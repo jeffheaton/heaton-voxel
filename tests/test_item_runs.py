@@ -322,7 +322,14 @@ STAYS_PRESSED = 20
 #: already held, and the passing records of the pen, of the station's two
 #: stages and of the cooker's ``cooks`` and ``brood`` keep no trace -- what
 #: their mobs do and drop is chance -- so they are let by, judged of
-#: nothing (``tests/test_group14_runs.py``).
+#: nothing (``tests/test_group14_runs.py``). The fifteenth group's,
+#: ``apiaries`` and ``timbers``, are walked too and show none of the three:
+#: the honey station's hopper, under its hive, is never locked, and the
+#: tree farm holds none, and neither holds a dropper or a button. What
+#: their traces show played is a beehive's ``honey_level``, which that
+#: group taught the table, and a dispenser's ``triggered`` and a piston's
+#: and a sticky piston's ``extended``, which the table already held
+#: (``tests/test_group15_runs.py``).
 TAUGHT = {
     ("minecraft:hopper", "enabled"): frozenset(
         {("part_hopper_locked", "south", False)}

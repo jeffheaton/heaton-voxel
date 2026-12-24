@@ -167,7 +167,7 @@ from ...survey import _fragile, contained, unsupported
 from .._common import (_empty, _same_crown, _same_standing, _spill,
                        _state_matches)
 from . import proven
-from .parts import _BITTEN, _turf_rests
+from .parts import _BITTEN, _planted, _turf_rests
 
 __all__ = ["MotionCheck", "SignalCheck", "flight_poses", "motion_check",
            "played", "signal_check", "stroke_poses", "verify"]
@@ -1539,11 +1539,15 @@ def _held_as(found, want) -> bool:
 
 
 def _crops(placed) -> dict:
-    """``{world cell: plant id}`` of every crop of the placed circuit
-    ``placed`` (``Part.crop``), in cell order: the cells its own work
-    cuts, which stand at rest empty or holding their plant at any age."""
-    return dict(sorted((placed.world_cell(part.at), part.intent["plant"])
-                       for part in placed.parts if part.kind == "crop"))
+    """``{world cell: (block id, ...)}`` of every crop and sapling of the
+    placed circuit ``placed`` (``Part.crop``, ``Part.sapling``), in cell
+    order: the cells its own work empties, each with what may stand in it,
+    the block its rule plants first (``parts._planted``) -- a crop's plant
+    alone, or a sapling and then its tree's log -- and each at rest empty
+    or holding one of them, whatever its age or stage."""
+    return {cell: ids for cell, ids in sorted(
+        (placed.world_cell(part.at), _planted(part))
+        for part in placed.parts) if ids}
 
 
 def _bitten_line(cell) -> str:
@@ -1573,11 +1577,20 @@ def _penned_beings(placed, beings: dict) -> frozenset:
                      if being.ident == kind)
 
 
-def _cut_or_grown(found, plant) -> bool:
-    """Whether ``found`` -- as the game loads a crop's cell, or None where
-    it could not be read -- stands there at rest: empty, the cell after a
-    harvest, or holding the crop's ``plant`` at any age."""
-    return found is not None and (_empty(found) or found.name == plant)
+def _cut_line(cell, ids) -> str:
+    """The line ``verify(at_rest=True)`` and ``finish()``'s
+    ``machines_not_at_rest`` say of a plant's cell (:func:`_crops`) found
+    empty, which is at rest: the harvest taken, or the tree felled."""
+    return f"cut: {cell} is empty, where its rule plants {ids[0]}"
+
+
+def _cut_or_grown(found, ids) -> bool:
+    """Whether ``found`` -- as the game loads a plant's cell
+    (:func:`_crops`), or None where it could not be read -- stands there at
+    rest: empty, the cell after a harvest or a felling, or holding one of
+    its ``ids``, a crop's plant at any age, or a sapling at any stage or
+    its tree's log."""
+    return found is not None and (_empty(found) or found.name in ids)
 
 
 def _exactly(found, want) -> bool:
@@ -1611,7 +1624,8 @@ def stroke_poses(placed, view) -> dict:
       (``world_cells()``), as it may stand in play (``_same_standing``
       with :func:`played`), and every other cell of it is empty -- a
       crop's cell (``Part.crop``) at rest empty, the row after a harvest,
-      or holding its plant at any age;
+      or holding its plant at any age, and a sapling's (``Part.sapling``)
+      empty, or holding the sapling or its tree's log;
     * else ``"out"`` where every cell holds what the stroke's pose
       (``world_pose(name)``) has there, the same way;
     * else ``"neither"``, with the first cell that holds neither -- or,
@@ -1961,8 +1975,9 @@ def motion_check(placed, save=None, *, overlay=None, block_entities=None,
     no stroke that would not move. Where the extension does not happen its
     return is not judged. Then what only a declaration can say:
 
-    * a block the extension pushes that is no block of the machine, a
-      fault;
+    * a block the extension pushes that is no block of the machine, nor
+      one its rule lets grow where it stands -- the same cells a pop is let
+      in, a trunk grown beside a ram -- a fault;
     * for a declared stroke, a push set other than ``stroke.moves``, a
       fault; and where they agree, the cells the extension leaves other
       than ``world_pose(name)`` over the stroke's cells, state for state,
@@ -2087,12 +2102,12 @@ def motion_check(placed, save=None, *, overlay=None, block_entities=None,
                    _motion.Travel(piston, False))
         replayed = _motion.replay(laid, travels)
         pushed = replayed[0].result
-        # What stands grown where the rule lets it grow is popped by the
-        # rule's own work; a pop of anything else, or anywhere else, stays
-        # a fault.
-        pops = [cell for cell, ids in grows.items()
-                if getattr(laid.state(cell), "name", None) in ids]
-        for fault in _motion.check(laid, travels, claimed=claim, pops=pops):
+        # What stands grown where the rule lets it grow is popped, or
+        # pushed, by the rule's own work; a pop or a push of anything else,
+        # or anywhere else, stays a fault.
+        rooted = [cell for cell, ids in grows.items()
+                  if getattr(laid.state(cell), "name", None) in ids]
+        for fault in _motion.check(laid, travels, claimed=claim, pops=rooted):
             if fault.travel and not isinstance(pushed, _motion.PushSet):
                 continue                    # no extension, nothing to return
             if fault.kind == "unjudged":
@@ -2114,7 +2129,8 @@ def motion_check(placed, save=None, *, overlay=None, block_entities=None,
         if isinstance(back, _motion.PushSet):
             mine.update(back.swept())
         touched.append((label, mine))
-        strangers = [cell for cell in pushed.to_push if cell not in planned]
+        strangers = [cell for cell in pushed.to_push
+                     if cell not in planned and cell not in rooted]
         for cell in sorted(strangers):
             faults.append(f"{label} would move {laid.state(cell)} at {cell}, "
                           f"which is not the machine's")
@@ -2157,7 +2173,7 @@ def motion_check(placed, save=None, *, overlay=None, block_entities=None,
             continue
         home = replayed[1].view
         if stroke.returns:
-            # A crop the extension cut is gone: the stroke comes back with
+            # A plant the extension cut is gone: the stroke comes back with
             # its cell empty, and every other cell as the rest has it.
             cut = set(placed.world_cuts(name))
             for cell in cells:
@@ -2828,7 +2844,9 @@ def verify(circuit, save, *, overlay=None, block_entities=None, entities=(),
       is no complaint either: with ``at_rest=True`` it is one line, ``"cut:
       <cell> is empty, where its rule plants <plant>"``, and with
       ``at_rest=False`` nothing; its plant at another age is a growth, the
-      line above;
+      line above. A sapling's cell (``Part.sapling``) is read the same way:
+      empty, its tree felled, the ``cut:`` line naming the sapling, and
+      holding its tree's log, or the sapling at its next stage, a growth;
     * a turf's cell (``Part.turf``) found dirt, the other block of its pair
       (``parts._turf_rests``), the turf a sheep has bitten, is no complaint
       either: with ``at_rest=True`` it is one line, ``"bitten: <cell> is
@@ -2988,8 +3006,7 @@ def verify(circuit, save, *, overlay=None, block_entities=None, entities=(),
             complaints.append(nothing)
         elif cell in crops and _empty(found):
             if at_rest:
-                complaints.append(f"cut: {cell} is empty, where its rule "
-                                  f"plants {crops[cell]}")
+                complaints.append(_cut_line(cell, crops[cell]))
         elif (cell in turfs and found.name == _BITTEN
               and _turf_rests(found)):
             # Turf a sheep has bitten: at rest, and laid again as grass.

@@ -154,9 +154,10 @@ class NotePartTests(unittest.TestCase):
                          "group 9's crop, appended after it")
         self.assertEqual(PART_KINDS[note + 2:],
                          ("rail", "villager", "tnt", "stream", "bubbles",
-                          "lava", "turf"),
+                          "lava", "turf", "hive", "sapling"),
                          "and group 10's two, group 11's one, group 12's "
-                         "two and group 14's two after that")
+                         "two, group 14's two and group 15's two after "
+                         "that")
         self.assertEqual(parts._PART_CLASSES["NoteBlock"], "note")
         self.assertNotIn("NoteBlock", parts._READERS_PLANNED,
                          "a note block's part has come")

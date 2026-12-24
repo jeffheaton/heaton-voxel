@@ -3844,9 +3844,10 @@ class RuleEntryTests(unittest.TestCase):
         and the station, in the catalog's order of their rows; with them
         the catalog holds 48 entries."""
         names = [entry.rule for entry in RULES]
-        self.assertEqual(names[names.index("WaterHarvestField") + 1:],
+        start = names.index("WaterHarvestField") + 1
+        self.assertEqual(names[start:start + 3],
                          ["ChickenCooker", "CrammingPen", "ShearStation"])
-        self.assertEqual(len(RULES), 48)
+        self.assertEqual(start + 3, 48)
 
     def test_the_cooker_and_station_entries(self):
         """The cooker and the station, each in a family no other entry
@@ -4022,7 +4023,8 @@ class RuleEntryTests(unittest.TestCase):
         before its wake, which the rule of a start from rest takes as it
         takes the station's ``ridden``."""
         names = [entry.rule for entry in RULES]
-        ours = RULES[names.index("ChickenCooker"):]
+        ours = RULES[names.index("ChickenCooker"):
+                     names.index("ShearStation") + 1]
         standing = [(rule, scenario) for entry in ours
                     for instance in samples(entry)
                     for rule, _, scenarios, _ in instance.cases()
@@ -4065,7 +4067,7 @@ class RuleEntryTests(unittest.TestCase):
                          {case.pin for case in ours})
         found = [entry.family for entry in RULES]
         start = found.index("fields") + 1
-        self.assertEqual(found[start:], list(families))
+        self.assertEqual(found[start:start + 3], list(families))
 
     def test_the_package_exports_the_cooker_and_the_station(self):
         """The machines package imports the cooker and the station and
@@ -4126,7 +4128,7 @@ class RuleEntryTests(unittest.TestCase):
             with self.subTest(words=words):
                 self.assertIn(words, doc)
         group = doc[doc.index("The later track's group 14"):
-                    doc.index(":data:`ANSWERS` is where a written rule")]
+                    doc.index("The later track's group 15")]
         self.assertEqual(
             group.count(":data:`ANSWERS` gains nothing for it: its row names "
                         "its class"), 3)
@@ -4135,6 +4137,341 @@ class RuleEntryTests(unittest.TestCase):
                         doc.index("The same group adds ``CrammingPen``"))
         self.assertLess(doc.index("The same group adds ``CrammingPen``"),
                         doc.index("And it adds ``ShearStation``"))
+
+    #: The later track's group 15 honey station (its design, sections 4.1
+    #: and 5): in the module ``apiary`` and the family ``apiaries``, one
+    #: sample, the rule with no keyword.
+    APIARIES = RuleEntry("HoneyStation", "apiary", "apiaries", ((),),
+                         "F for harvest; bee production S",
+                         ("honey and bee farms",))
+
+    #: The sha256 of ``repr`` of the forty-eight entries that stood before
+    #: the fifteenth group, read off ``git archive a1ff2fb``'s catalog.
+    BEFORE_GROUP_15 = ("260efe4c400388c44b435d09ca33f9cb"
+                       "1e20067fe131c8181951688e9eaeeabb")
+
+    def test_no_entry_before_the_fifteenth_group_moved(self):
+        """The forty-eight entries before the fifteenth group's are as they
+        stood at a1ff2fb, samples and all, and the honey station follows
+        them."""
+        import hashlib
+
+        names = [entry.rule for entry in RULES]
+        start = names.index("ShearStation") + 1
+        self.assertEqual(start, 48)
+        self.assertEqual(
+            hashlib.sha256(repr(RULES[:start]).encode()).hexdigest(),
+            self.BEFORE_GROUP_15)
+        self.assertEqual(names[start], "HoneyStation")
+
+    def test_the_honey_station_entry(self):
+        """The honey station, in a family no other entry writes to,
+        answering "honey and bee farms", whose row names it, so
+        :data:`ANSWERS` gains nothing; the row is as the plan wrote it and
+        the entry's depth is the row's, since no case holds a bee. Its one
+        sample is the rule with no keyword: stone, one pair of shears."""
+        from heaton_voxel.craft.build.machines.apiary import HoneyStation
+
+        entry, = [found for found in RULES if found.rule == "HoneyStation"]
+        self.assertEqual(entry, self.APIARIES)
+        self.assertEqual([found.rule for found in RULES
+                          if found.family == "apiaries"], ["HoneyStation"])
+        self.assertEqual([found.rule for found in RULES
+                          if "honey and bee farms" in found.requested],
+                         ["HoneyStation"])
+        self.assertNotIn("HoneyStation", ANSWERS)
+        self.assertIs(rule_class(entry), HoneyStation)
+        self.assertEqual(
+            row("HoneyStation"),
+            CatalogRow(CATEGORIES[2], "honey and bee farms",
+                       ("HoneyStation",), ("M5",),
+                       "F for harvest; bee production S", "included"))
+        self.assertEqual(entry.depth, row("HoneyStation").depth)
+        self.assertEqual(samples(entry),
+                         (HoneyStation("minecraft:stone", shears=1),))
+
+    def test_the_honey_station_cases_take_the_rules_own(self):
+        """What the probe runs of the honey station is its own ``cases()``:
+        the station to pass and its twin, its line one dust too long, to
+        fail, each asked ``fills``. So the family is 16 cases in eight
+        frames over two layouts, every one positional, none a stage, tiled,
+        explosive or alone in its batch, and no layout of it is pinned by a
+        case of another family."""
+        probe = _probe()
+        sample, = samples(self.APIARIES)
+        made = sample.cases()
+        self.assertEqual(
+            [(case, expect, tuple(found.name for found in scenarios))
+             for case, _, scenarios, expect in made],
+            [("honey_station", "pass", ("fills",)),
+             ("honey_station_twin", "fail", ("fills",))])
+        for case, circuit, scenarios, expect in made:
+            with self.subTest(case=case):
+                self.assertIsNone(circuit.tiles)
+                if expect == "fail":
+                    self.assertEqual(scenarios, sample.twin_scenarios())
+                    self.assertEqual(circuit.layout_digest(),
+                                     sample.twin().layout_digest())
+                else:
+                    self.assertEqual(scenarios, sample.scenarios())
+                    self.assertEqual(circuit.layout_digest(),
+                                     sample.circuit().layout_digest())
+        compiled = _compiled()
+        ours = [case for case in compiled if case.family == "apiaries"]
+        self.assertEqual(len(ours), 16)
+        self.assertEqual(len({case.pin for case in ours}), 2)
+        self.assertEqual(
+            Counter((case.rule, case.local.name, case.expect)
+                    for case in ours),
+            {("honey_station", "fills", "pass"): 8,
+             ("honey_station_twin", "fills", "fail"): 8})
+        self.assertEqual(len({(case.facing, case.mirrored)
+                              for case in ours}), 8)
+        self.assertTrue(all(case.positional for case in ours))
+        self.assertFalse(any(probe.is_stage(case) for case in ours))
+        self.assertFalse(any(case.plan.explosive for case in ours))
+        self.assertFalse(any(probe._alone(case) for case in ours))
+        self.assertEqual(
+            {case.pin for case in ours}
+            & {case.pin for case in compiled if case.family != "apiaries"},
+            set())
+
+    def test_the_honey_station_plans_at_every_class_and_residue(self):
+        """The family is planned at 272 copies an execution, 256 hash
+        classes and 16 seamed residues, as ``--family apiaries --dry-run``
+        plans it; nothing is launched."""
+        probe = _probe()
+        ours = [case for case in _compiled() if case.family == "apiaries"]
+        self.assertEqual(probe.stage_faults(ours), [])
+        _, plan = probe.plan_launch(ours, 1, repeats=1, reach=None,
+                                    classes=None, seams=16)
+        self.assertEqual(Counter(len(planned.runs[0])
+                                 for planned in plan["cases"].values()),
+                         {272: 16})
+
+    def test_the_package_exports_the_honey_station(self):
+        """The machines package imports the honey station and exports it,
+        and its docstring lists its module with its rule."""
+        self.assertIn("HoneyStation", machines.__all__)
+        self.assertIs(machines.HoneyStation, importlib.import_module(
+            "heaton_voxel.craft.build.machines.apiary").HoneyStation)
+        doc = " ".join(machines.__doc__.split())
+        self.assertRegex(doc, r"\* ``apiary`` -- [^*]*``HoneyStation``")
+        self.assertRegex(doc, r"the honey station[^.]* of its fifteenth, "
+                              r":class:`HoneyStation` and :class:`TreeFarm`")
+
+    def test_the_module_docstring_says_what_the_honey_station_answers(self):
+        """What the honey station answers and for which half, its one
+        sample, that its cases are the rule's own, what its twin is and
+        where it fails, that every case is positional, at what proof it is
+        written, and that ANSWERS gains nothing for it."""
+        doc = " ".join(catalog.__doc__.split())
+        for words in (
+                "The later track's group 15 adds ``HoneyStation``, in the "
+                "module ``apiary`` and the family ``apiaries``, which answers "
+                '"honey and bee farms" for its harvest',
+                "no case holds a bee, and the owner brings them",
+                "Its one sample is the rule with no keyword, cased in stone "
+                "with one pair of shears",
+                "so the line is one dust too long",
+                "which fails at ``armed_1``",
+                "every case of it is positional, run at all 256 hash classes "
+                "and 16 seamed residues, and none is a stage",
+                "It is written at ``run`` alone, ``proof=\"static\"`` writing "
+                "none, since no rest rule judges a hive"):
+            with self.subTest(words=words):
+                self.assertIn(words, doc)
+        station = doc[doc.index("The later track's group 15 adds "
+                                "``HoneyStation``"):
+                      doc.index("no other casing ``equivalent``.",
+                                doc.index("The later track's group 15"))]
+        self.assertEqual(
+            station.count(":data:`ANSWERS` gains nothing for it: its row "
+                          "names its class"), 1)
+
+    #: The later track's group 15 tree farm (its design, sections 4.2 and
+    #: 5): in the module ``timber`` and the family ``timbers``, one sample,
+    #: the rule with no keyword.
+    TIMBERS = RuleEntry("TreeFarm", "timber", "timbers", ((),), "F",
+                        ("tree farm",))
+
+    def test_the_fifteenth_group_makes_fifty_entries_and_forty_rows(self):
+        """The honey station and the tree farm are the forty-ninth and
+        fiftieth entries, and with them the entries answer forty of the
+        plan's fifty rows, where they answered thirty-eight before."""
+        self.assertEqual([entry.rule for entry in RULES[48:50]],
+                         ["HoneyStation", "TreeFarm"])
+        self.assertEqual(len(CATALOG), 50)
+        for count, answered in ((48, 38), (50, 40)):
+            with self.subTest(entries=count):
+                self.assertEqual(
+                    len({requested for entry in RULES[:count]
+                         for requested in entry.requested}), answered)
+
+    def test_the_tree_farm_entry(self):
+        """The tree farm, in a family no other entry writes to, answering
+        "tree farm", whose row names it twice, by its piston form and its
+        TNT form, so :data:`ANSWERS` gains nothing; the row is as the plan
+        wrote it. Its one sample is the rule with no keyword, cased in
+        stone, and neither it nor any case of it holds a charge: the TNT
+        form is not written."""
+        from heaton_voxel.craft.build.machines.timber import TreeFarm
+
+        entry, = [found for found in RULES if found.rule == "TreeFarm"]
+        self.assertEqual(entry, self.TIMBERS)
+        self.assertEqual([found.rule for found in RULES
+                          if found.family == "timbers"], ["TreeFarm"])
+        self.assertEqual([found.rule for found in RULES
+                          if "tree farm" in found.requested], ["TreeFarm"])
+        self.assertNotIn("TreeFarm", ANSWERS)
+        self.assertIs(rule_class(entry), TreeFarm)
+        self.assertEqual(
+            row("TreeFarm"),
+            CatalogRow(CATEGORIES[2], "tree farm",
+                       ("TreeFarm(pistons)", "TreeFarm(tnt)"),
+                       ("M5", "M8"), "F", "replanting by a player"))
+        self.assertEqual(entry.depth, row("TreeFarm").depth)
+        self.assertEqual(samples(entry), (TreeFarm("minecraft:stone"),))
+        self.assertFalse([part for part in TreeFarm().circuit().parts
+                          if part.kind == "tnt"])
+
+    def test_the_tree_farm_cases_take_the_rules_own(self):
+        """What the probe runs of the tree farm is its own ``cases()``: the
+        farm asked ``fells``, ``full`` and ``grows``, to pass, and its
+        twin, its receiver turned round, asked ``fells`` alone, to fail. So
+        the family is 32 cases in eight frames over two layouts, every one
+        positional, none a stage, tiled, explosive or alone in its batch,
+        and no layout of it is pinned by a case of another family; only a
+        ``grows``, which draws on the level's random, has a trace that is
+        chance."""
+        probe = _probe()
+        sample, = samples(self.TIMBERS)
+        made = sample.cases()
+        self.assertEqual(
+            [(case, expect, tuple(found.name for found in scenarios))
+             for case, _, scenarios, expect in made],
+            [("tree_farm", "pass", ("fells", "full", "grows")),
+             ("tree_farm_twin", "fail", ("fells",))])
+        for case, circuit, scenarios, expect in made:
+            with self.subTest(case=case):
+                self.assertIsNone(circuit.tiles)
+                if expect == "fail":
+                    self.assertEqual(scenarios, sample.twin_scenarios())
+                    self.assertEqual(circuit.layout_digest(),
+                                     sample.twin().layout_digest())
+                else:
+                    self.assertEqual(scenarios, sample.scenarios())
+                    self.assertEqual(circuit.layout_digest(),
+                                     sample.circuit().layout_digest())
+        compiled = _compiled()
+        ours = [case for case in compiled if case.family == "timbers"]
+        self.assertEqual(len(ours), 32)
+        self.assertEqual(len({case.pin for case in ours}), 2)
+        self.assertEqual(
+            Counter((case.rule, case.local.name, case.expect)
+                    for case in ours),
+            {("tree_farm", "fells", "pass"): 8,
+             ("tree_farm", "full", "pass"): 8,
+             ("tree_farm", "grows", "pass"): 8,
+             ("tree_farm_twin", "fells", "fail"): 8})
+        self.assertEqual(len({(case.facing, case.mirrored)
+                              for case in ours}), 8)
+        self.assertTrue(all(case.positional for case in ours))
+        self.assertFalse(any(probe.is_stage(case) for case in ours))
+        self.assertFalse(any(case.plan.explosive for case in ours))
+        self.assertFalse(any(probe._alone(case) for case in ours))
+        self.assertEqual({case.local.name for case in ours
+                          if probe.trace_by_chance(case)}, {"grows"})
+        self.assertEqual(
+            {case.pin for case in ours}
+            & {case.pin for case in compiled if case.family != "timbers"},
+            set())
+
+    def test_no_batch_of_the_tree_farm_holds_two_that_grow(self):
+        """Planned as ``--family timbers`` runs it, each of its two
+        launches of five repeats, every execution of every case stands 272
+        copies, 256 hash classes and 16 seamed residues, and no batch holds
+        two ``grows``: farms are felled at ticks of their own, and the
+        design argues that two such cases at once would stay inside a
+        tick's scheduled ticks, which no run has shown. Nothing is
+        launched. Not held of nothing: every ``grows`` shares its batch
+        with a case that does not grow."""
+        probe = _probe()
+        ours = [case for case in _compiled() if case.family == "timbers"]
+        self.assertEqual(probe.stage_faults(ours), [])
+        names = {case.id: case.local.name for case in ours}
+        for launch in (1, 2):
+            with self.subTest(launch=launch):
+                _, plan = probe.plan_launch(
+                    ours, launch, repeats=5, reach=probe.PLAYER_REACH,
+                    classes=None, seams=16)
+                self.assertEqual(
+                    Counter(len(run) for planned in plan["cases"].values()
+                            for run in planned.runs), {272: 160})
+                growing = [Counter(names[case] == "grows" for case in batch)
+                           for batch in plan["batches"].values()]
+                self.assertEqual(sum(batch[True] for batch in growing), 8)
+                self.assertEqual(max(batch[True] for batch in growing), 1)
+                self.assertTrue(all(batch[False] for batch in growing
+                                    if batch[True]))
+
+    def test_the_groups_two_families_are_48_cases_over_4_layouts(self):
+        """The fifteenth group's catalog adds two families, ``apiaries``
+        and ``timbers``, appended after the fourteenth group's in that
+        order: 16 and 32 cases, 48 in all, over 2 layouts each, 4 in all --
+        the counts the group's design gives its runs."""
+        families = ("apiaries", "timbers")
+        ours = [case for case in _compiled() if case.family in families]
+        self.assertEqual(Counter(case.family for case in ours),
+                         {"apiaries": 16, "timbers": 32})
+        self.assertEqual(len({case.pin for case in ours}), 4)
+        found = [entry.family for entry in RULES]
+        self.assertEqual(found[48:50], list(families))
+
+    def test_the_package_exports_the_tree_farm(self):
+        """The machines package imports the tree farm and exports it, and
+        its docstring lists its module with its rule."""
+        self.assertIn("TreeFarm", machines.__all__)
+        self.assertIs(machines.TreeFarm, importlib.import_module(
+            "heaton_voxel.craft.build.machines.timber").TreeFarm)
+        doc = " ".join(machines.__doc__.split())
+        self.assertRegex(doc, r"\* ``timber`` -- [^*]*``TreeFarm``")
+
+    def test_the_module_docstring_says_what_the_tree_farm_answers(self):
+        """What the tree farm answers and in which form, that the TNT form
+        stays open, its one sample, what its cases ask and where its twin
+        fails, that every case is positional and none a stage, that no
+        batch holds two that grow, at what proof it is written, and that
+        ANSWERS gains nothing for it."""
+        doc = " ".join(catalog.__doc__.split())
+        farm = doc[doc.index("The same group adds ``TreeFarm``"):
+                   doc.index(":data:`ANSWERS` is where a written rule")]
+        for words in (
+                "in the module ``timber`` and the family ``timbers``, which "
+                'answers "tree farm" in its piston form, the row\'s '
+                "``TreeFarm(pistons)``",
+                "The row's other form, ``TreeFarm(tnt)``, is not written and "
+                "stays open",
+                "its one sample is the rule with no keyword, cased in stone",
+                "asked ``fells``, trunks of 5, 7 and 6 set by hand, "
+                "``full``,",
+                "and ``grows``, three trees grown by random ticks",
+                "its receiver turned round, asked ``twin_scenarios()``, "
+                "which fails at ``out_0``",
+                "every case of it is positional, run at all 256 hash classes "
+                "and 16 seamed residues",
+                "so none is a stage",
+                "no batch of a launch holds two ``grows``",
+                "It is written at ``run`` on stone alone, "
+                "``proof=\"static\"`` writing none"):
+            with self.subTest(words=words):
+                self.assertIn(words, farm)
+        self.assertEqual(
+            farm.count(":data:`ANSWERS` gains nothing for it: its row names "
+                       "its class"), 1)
+        self.assertLess(doc.index("The later track's group 15 adds "
+                                  "``HoneyStation``"),
+                        doc.index("The same group adds ``TreeFarm``"))
 
     def test_a_request_an_entry_answers_names_its_rule(self):
         """Each request an entry says it answers is a row of the catalog

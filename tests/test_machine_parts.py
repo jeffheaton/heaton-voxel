@@ -219,7 +219,7 @@ CONTENTS_CLASSES = {"HopperBlock": "hopper", "DropperBlock": "dropper",
                     "SmokerBlock": "furnace", "BlastFurnaceBlock": "furnace",
                     "ComparatorBlock": "comparator",
                     "DaylightDetectorBlock": "detector",
-                    "LecternBlock": "lectern"}
+                    "LecternBlock": "lectern", "BeehiveBlock": "hive"}
 
 #: _plain's third reason, in its words, for the blocks that keep a block
 #: entity and that no part writes.
@@ -228,6 +228,12 @@ MOVING_PISTON_WORDS = ("a moving piston is a travel in progress, never a "
 TRAPPED_CHEST_WORDS = ("a trapped chest is a signal source while it is "
                        "open: a part for it comes with M4")
 NO_PART_WORDS = "it holds a block entity, and no part writes one for it yet"
+
+#: The one block a contents part's class names and no part writes: a bee
+#: nest, which has the beehive's own class.
+BEE_NEST = "minecraft:bee_nest"
+BEE_NEST_WORDS = ("no part writes a bee nest: a machine's hive is "
+                  "minecraft:beehive, Part.hive")
 
 #: _plain's fourth reason, in its words, for every state that holds fluid
 #: and is not still water: lava, a flow, and water in any other block, each
@@ -679,6 +685,28 @@ def every_turf_part(at=AT):
     yield Part.turf(at), "minecraft:grass_block[snowy=false]"
 
 
+#: The saplings a part writes, by id, written out here: every other sapling
+#: is a plain block.
+SAPLING_IDS = ("minecraft:birch_sapling",)
+
+
+def every_hive_part(at=AT):
+    """A beehive facing each of the four sides, with the state the parts
+    module's docstring says it writes, at level 0, and what it holds: the
+    empty hive's block entity."""
+    for front in SIDES:
+        yield (Part.hive(at, front=front),
+               f"minecraft:beehive[facing={front},honey_level=0]",
+               Contents.empty("minecraft:beehive"))
+
+
+def every_sapling_part(at=AT):
+    """The one tree :meth:`Part.sapling` plants, with the state the parts
+    module's docstring says it writes: stage 0."""
+    yield (Part.sapling(at, tree="birch"),
+           "minecraft:birch_sapling[stage=0]")
+
+
 def every_entity_part(at=AT):
     """One part for every value of every intent argument of the two
     entity parts, with the occupant it puts in its cell, built here from
@@ -852,6 +880,18 @@ class ConstructorTests(unittest.TestCase):
                 self.assertIs(part.cells[AT].canonical(), part.cells[AT])
                 self.assertEqual(dict(part.intent), {})
                 self.assertIsNone(part.contents)
+                self.assertIsNone(part.occupant)
+                self.assertFalse(part.casing)
+        for part, state, contents in (
+                *every_hive_part(),
+                *((part, state, None)
+                  for part, state in every_sapling_part())):
+            with self.subTest(part=part):
+                seen.add(part.kind)
+                self.assertEqual(list(part.cells), [AT])
+                self.assertEqual(str(part.cells[AT]), state)
+                self.assertIs(part.cells[AT].canonical(), part.cells[AT])
+                self.assertEqual(part.contents, contents)
                 self.assertIsNone(part.occupant)
                 self.assertFalse(part.casing)
         self.assertEqual(seen, set(PART_KINDS) - {"found"})
@@ -1038,29 +1078,32 @@ class ConstructorTests(unittest.TestCase):
             "rail", "villager",
             "tnt",
             "stream", "bubbles",
-            "lava", "turf"))
-        self.assertEqual(PART_KINDS[-19:-16], ("piston", "slime", "honey"),
+            "lava", "turf",
+            "hive", "sapling"))
+        self.assertEqual(PART_KINDS[-21:-18], ("piston", "slime", "honey"),
                          "phase 3's three, appended")
-        self.assertEqual(PART_KINDS[-16:-14], ("observer", "detector"),
+        self.assertEqual(PART_KINDS[-18:-16], ("observer", "detector"),
                          "group 1's two, appended after them")
-        self.assertEqual(PART_KINDS[-14:-13], ("trapdoor",),
+        self.assertEqual(PART_KINDS[-16:-15], ("trapdoor",),
                          "group 2's one, appended after those")
-        self.assertEqual(PART_KINDS[-13:-12], ("water",),
+        self.assertEqual(PART_KINDS[-15:-14], ("water",),
                          "group 3's one, appended after that")
-        self.assertEqual(PART_KINDS[-12:-9], ("lectern", "bulb", "painting"),
+        self.assertEqual(PART_KINDS[-14:-11], ("lectern", "bulb", "painting"),
                          "group 5's three, appended after that")
-        self.assertEqual(PART_KINDS[-9:-8], ("note",),
+        self.assertEqual(PART_KINDS[-11:-10], ("note",),
                          "group 8's one, appended after those")
-        self.assertEqual(PART_KINDS[-8:-7], ("crop",),
+        self.assertEqual(PART_KINDS[-10:-9], ("crop",),
                          "group 9's one, appended after that")
-        self.assertEqual(PART_KINDS[-7:-5], ("rail", "villager"),
+        self.assertEqual(PART_KINDS[-9:-7], ("rail", "villager"),
                          "group 10's two, appended after that")
-        self.assertEqual(PART_KINDS[-5:-4], ("tnt",),
+        self.assertEqual(PART_KINDS[-7:-6], ("tnt",),
                          "group 11's one, appended after those")
-        self.assertEqual(PART_KINDS[-4:-2], ("stream", "bubbles"),
+        self.assertEqual(PART_KINDS[-6:-4], ("stream", "bubbles"),
                          "group 12's two, appended after that")
-        self.assertEqual(PART_KINDS[-2:], ("lava", "turf"),
+        self.assertEqual(PART_KINDS[-4:-2], ("lava", "turf"),
                          "group 14's two, appended after those")
+        self.assertEqual(PART_KINDS[-2:], ("hive", "sapling"),
+                         "group 15's two, appended after those")
         self.assertEqual(PHASE1_KINDS,
                          PART_KINDS[:PART_KINDS.index("found") + 1])
 
@@ -1566,6 +1609,8 @@ class RefusalTests(unittest.TestCase):
             "bubbles": lambda **k: Part.bubbles(AT, **k),
             "lava": lambda **k: Part.lava(AT, **k),
             "turf": lambda **k: Part.turf(AT, **k),
+            "hive": lambda **k: Part.hive(AT, front="north", **k),
+            "sapling": lambda **k: Part.sapling(AT, **k),
         }
         intent = {"block": "casing=", "dust": "dot=", "repeater": "toward=",
                   "torch": "on=", "lever": "on=", "button": "on=",
@@ -1582,7 +1627,8 @@ class RefusalTests(unittest.TestCase):
                   "crop": "age=", "rail": "kind=", "villager": "type=",
                   "tnt": "its cell alone", "stream": "unit=",
                   "bubbles": "drag=", "lava": "its cell alone",
-                  "turf": "its cell alone"}
+                  "turf": "its cell alone", "hive": "front=",
+                  "sapling": "tree="}
         self.assertEqual(set(calls), set(PART_KINDS) - {"found"})
         for kind, call in calls.items():
             for raw in ("facing", "face", "axis", "rotation", "orientation",
@@ -2235,7 +2281,9 @@ class RefusalTests(unittest.TestCase):
                 ("minecraft:daylight_detector[inverted=true,power=9]",
                  "detector"),
                 ("minecraft:lectern", "lectern"),
-                ("minecraft:lectern[facing=east,has_book=true]", "lectern")):
+                ("minecraft:lectern[facing=east,has_book=true]", "lectern"),
+                ("minecraft:beehive", "hive"),
+                ("minecraft:beehive[honey_level=5]", "hive")):
             with self.subTest(block=block):
                 self.assertRefusedIn(
                     NBTError, lambda: Part.block(AT, block),
@@ -2248,6 +2296,8 @@ class RefusalTests(unittest.TestCase):
                 ("minecraft:trapped_chest", TRAPPED_CHEST_WORDS),
                 ("minecraft:copper_chest", NO_PART_WORDS),
                 ("minecraft:waxed_oxidized_copper_chest", NO_PART_WORDS),
+                (BEE_NEST, BEE_NEST_WORDS),
+                ("minecraft:bee_nest[honey_level=5]", BEE_NEST_WORDS),
                 ("minecraft:jukebox", NO_PART_WORDS),
                 ("minecraft:crafter", NO_PART_WORDS),
                 ("minecraft:spawner", NO_PART_WORDS)):
@@ -2428,7 +2478,8 @@ def _independently_refused(name: str) -> bool:
         or family_of(name) is not None
         or (facts.source and aimed & set(properties_of(name)))
         or facts.sticky
-        or name in CROP_AGES)
+        or name in CROP_AGES
+        or name in SAPLING_IDS)
 
 
 #: ``_plain``'s fifth reason: the classes a phase-1, a phase-3, a group-1 or
@@ -2500,6 +2551,8 @@ class PlainTests(unittest.TestCase):
             elif block_entity_of(name) is not None:
                 if classes[0] == "TrappedChestBlock":
                     want = TRAPPED_CHEST_WORDS
+                elif name == BEE_NEST:
+                    want = BEE_NEST_WORDS
                 elif classes[0] in CONTENTS_CLASSES:
                     want = f"use Part.{CONTENTS_CLASSES[classes[0]]}"
                 else:
@@ -2523,8 +2576,9 @@ class PlainTests(unittest.TestCase):
                 want = weathering_words(name)
             elif classes[0] == "WeatheringCopperBulbBlock":
                 want = weathering_bulb_words(name)
-            elif name in CROP_AGES:
-                want = "use Part.crop"
+            elif name in CROP_AGES or name in SAPLING_IDS:
+                want = ("use Part.crop" if name in CROP_AGES
+                        else "use Part.sapling")
                 if said != want:
                     wrong.append(f"{name}: {said!r} wants {want!r}")
                 continue
@@ -2567,7 +2621,7 @@ class PlainTests(unittest.TestCase):
                     parts._PISTON_HEAD, parts._PISTON_BASE, parts._TARGET,
                     parts._TRAPDOOR, parts._WEATHERING_TRAPDOOR,
                     parts._BULB_CLASS, parts._WEATHERING_BULB,
-                    parts._BUBBLE_CLASS})
+                    parts._BUBBLE_CLASS, parts._HIVE_CLASS})
         self.assertEqual(sorted(named - known), [])
         self.assertEqual(set(parts._PART_CLASSES), PART_CLASSES,
                          "the classes phase 1's, phase 3's, group 1's, "
@@ -2619,7 +2673,7 @@ class PlainTests(unittest.TestCase):
                                 - {"block", "found", "frame", "cart",
                                    "painting", "water", "crop", "rail",
                                    "villager", "stream", "bubbles", "lava",
-                                   "turf"}),
+                                   "turf", "sapling"}),
                          "every part that writes a block is sent a block "
                          "by its class: still water is sent to Part.water "
                          "by its state, a source, which no class names, "
@@ -2629,6 +2683,8 @@ class PlainTests(unittest.TestCase):
                          "stream's capture, "
                          "a crop to Part.crop by its id, since "
                          "CropBlock is the torchflower crop's class too, "
+                         "and a birch sapling to Part.sapling by its id, "
+                         "since SaplingBlock is every sapling's, "
                          "a rail to Part.rail by its id, since "
                          "PoweredRailBlock is the activator rail's class "
                          "too, lava to no part, Part.block refusing it and "
@@ -2640,7 +2696,8 @@ class PlainTests(unittest.TestCase):
         block that part writes, and keeps a block entity of the kind the
         part's contents are: so "use Part.chest" is never said of a block
         Part.chest cannot write. A copper chest's chain holds ChestBlock,
-        and it is sent to no part."""
+        and it is sent to no part, and so is a bee nest, whose own class is
+        the beehive's."""
         written = {"hopper": {"minecraft:hopper"},
                    "dropper": {"minecraft:dropper"},
                    "dispenser": {"minecraft:dispenser"},
@@ -2649,13 +2706,14 @@ class PlainTests(unittest.TestCase):
                    "furnace": {f"minecraft:{kind}" for kind in FURNACE_KINDS},
                    "comparator": {"minecraft:comparator"},
                    "detector": {DETECTOR},
-                   "lectern": {LECTERN}}
+                   "lectern": {LECTERN},
+                   "hive": {"minecraft:beehive"}}
         sent: dict = {part: set() for part in written}
         for name in sorted(BLOCK_IDS):
             # A block of the game's plain Block class names no class.
             own = classes_of(name)[:1]
             part = CONTENTS_CLASSES.get(own[0]) if own else None
-            if part is not None:
+            if part is not None and name != BEE_NEST:
                 sent[part].add(name)
                 self.assertIsNotNone(block_entity_of(name), name)
         self.assertEqual(sent, written)
@@ -2673,7 +2731,8 @@ class PlainTests(unittest.TestCase):
                        "detector": lambda: Part.detector(AT),
                        "lectern": lambda: Part.lectern(
                            AT, contents=Contents.empty(LECTERN),
-                           reader="north")}[part]()
+                           reader="north"),
+                       "hive": lambda: Part.hive(AT, front="north")}[part]()
                 self.assertEqual(one.cells[AT].name, name)
                 self.assertEqual(one.contents.kind, block_entity_of(name)[0])
         # The copper chests by their class, never by a run of their names.
@@ -3078,6 +3137,10 @@ def _commuting_parts():
         yield part
     for part, _ in (*every_lava_part(), *every_turf_part()):
         yield part
+    for part, _, _ in every_hive_part():
+        yield part
+    for part, _ in every_sapling_part():
+        yield part
     for block in TURNING:
         for casing in FLAGS:
             yield Part.block(AT, block, casing=casing)
@@ -3109,9 +3172,10 @@ def _one(part: Part) -> Circuit:
 #: The intent arguments that name a direction, which a frame turns:
 #: where a signal leaves, what a part hangs on, how a floor lever lies,
 #: where a hopper sends, where a dropper or a dispenser fires, where a
-#: chest's or a furnace's front faces, where a barrel's lid is, where a
-#: piston's arm pushes out, the side an observer watches, the side an
-#: open trapdoor stands against and the side a lectern's reader stands on.
+#: chest's, a furnace's or a hive's front faces, where a barrel's lid is,
+#: where a piston's arm pushes out, the side an observer watches, the side
+#: an open trapdoor stands against and the side a lectern's reader stands
+#: on.
 DIRECTIONS = ("toward", "on", "handle", "into", "firing", "front", "lid",
               "pushing", "watching", "against", "reader")
 
@@ -3280,12 +3344,13 @@ class CommutationTests(unittest.TestCase):
         a lever's, a button's or an item frame's on, a floor lever's handle
         left out and so north, a plain block's facing or axis, a piston's
         pushing, an observer's watching, a trapdoor's against, a lectern's
-        reader, a painting's on -- the same words placed unturned
+        reader, a painting's on, a hive's front -- the same words placed
+        unturned
         write another state, or hang the item frame or the painting another
         way; and every kind with a direction meets such a frame, while a
         minecart, a slime block, a honey block, a daylight detector, a
-        copper bulb, a note block and a crop, which face nothing, never
-        do."""
+        copper bulb, a note block, a crop and a sapling, which face
+        nothing, never do."""
         moved = set()
         for part in _commuting_parts():
             base = None
@@ -3309,7 +3374,7 @@ class CommutationTests(unittest.TestCase):
                                  "button", "hopper", "dropper", "dispenser",
                                  "chest", "barrel", "furnace", "comparator",
                                  "frame", "piston", "observer", "trapdoor",
-                                 "lectern", "painting", "rail"})
+                                 "lectern", "painting", "rail", "hive"})
         # A floor lever's handle, left out, is the north the frame turns.
         lever = Part.lever(AT, on="down")
         west = FRAMES[1]
@@ -3535,6 +3600,11 @@ ONE_OF_EACH = (
      "lava source at (6, 0, 1)"),
     (lambda: Part.turf((6, 0, 2)), "Part.turf((6, 0, 2))",
      "turf at (6, 0, 2)"),
+    (lambda: Part.hive((6, 0, 3), front="west"),
+     "Part.hive((6, 0, 3), front='west')",
+     "beehive at (6, 0, 3) front west, empty"),
+    (lambda: Part.sapling((6, 0, 4)), "Part.sapling((6, 0, 4))",
+     "birch sapling at (6, 0, 4)"),
 )
 
 
@@ -5233,17 +5303,17 @@ class RigTests(unittest.TestCase):
         # The observer, the daylight detector, the trapdoor, still water,
         # the lectern, the waxed copper bulb, the painting, the note block,
         # the crop, the rail, the villager, TNT, the stream, the bubble
-        # column, lava and turf have no rig at all: they meet the game in
-        # the catalog rules SLICE_MET names, so that no rig sends these 146
-        # to the game again (core set, groups 1 to 3, and groups 5, 8, 9,
-        # 10, 11, 12 and 14).
+        # column, lava, turf, the hive and the sapling have no rig at all:
+        # they meet the game in the catalog rules SLICE_MET names, so that
+        # no rig sends these 146 to the game again (core set, groups 1 to
+        # 3, and groups 5, 8, 9, 10, 11, 12, 14 and 15).
         motion = {"piston", "slime", "honey"}
         sliced = set(SLICE_MET)
         self.assertEqual(sliced, {"observer", "detector", "trapdoor",
                                   "water", "lectern", "bulb", "painting",
                                   "note", "crop", "rail", "villager",
                                   "tnt", "stream", "bubbles", "lava",
-                                  "turf"})
+                                  "turf", "hive", "sapling"})
         self.assertEqual({case.part for case in self.cases},
                          set(PART_KINDS) - {"found"} - motion - sliced)
         self.assertEqual({case.part for case in self.cases
@@ -6055,22 +6125,23 @@ class RigTests(unittest.TestCase):
 
 class StockTests(unittest.TestCase):
     """``machines/stock.py``, the one hand-written machine file that names
-    item ids, and the one entity type a machine scenario spawns: each item
-    id one the game's item registry holds at every game it was read at, the
-    entity type one the game saves at each of them, what each is for held to
-    the registry's own facts, and a file that imports nothing."""
+    item ids, and the entity types a machine scenario spawns or a rule's
+    pens name: each item id one the game's item registry holds at every game
+    it was read at, each entity type one the game saves at each of them, what
+    each is for held to the registry's own facts, and a file that imports
+    nothing."""
 
     NAMES = ("BAMBOO", "BEEF", "BOOK", "BUCKET", "CARGO", "CARROT",
              "COOKED_CHICKEN", "COUNTER", "DISPENSED", "EGG", "FEATHER",
-             "FILTER", "FRAMED", "FUEL", "HELD", "LEATHER", "PAINTING",
-             "POISONOUS_POTATO", "POTATO", "ROCKET", "SHEARS", "SMELTABLE",
-             "SMELTED", "SMELTS", "SORTED_FIRST", "SORTED_SECOND",
-             "SORTED_THIRD", "STRAY", "STRAY_ELSE", "WART", "WATER_BUCKET",
-             "WHEAT", "WHEAT_SEEDS", "WOOL")
+             "FILTER", "FRAMED", "FUEL", "HELD", "HONEYCOMB", "LEATHER",
+             "PAINTING", "POISONOUS_POTATO", "POTATO", "ROCKET", "SHEARS",
+             "SMELTABLE", "SMELTED", "SMELTS", "SORTED_FIRST",
+             "SORTED_SECOND", "SORTED_THIRD", "STRAY", "STRAY_ELSE", "WART",
+             "WATER_BUCKET", "WHEAT", "WHEAT_SEEDS", "WOOL")
 
     #: The names that are entity types, not items: held by
     #: :func:`check_entity`, never through the item registry.
-    ENTITIES = ("COW", "HEN", "RIDER", "SHEEP")
+    ENTITIES = ("BEE", "COW", "HEN", "RIDER", "SHEEP")
 
     #: The entity names whose id an item shares: a hen is
     #: ``minecraft:chicken``, which is raw chicken's item id too. Each is

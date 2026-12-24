@@ -47,7 +47,8 @@ Nothing here starts the game; the fixtures, ``captured.py`` and
   families named up to the group, the captures' none of them.
 * ``TiledTests``: a stream of 4 and a lift of rise 6, which no run made,
   ``tiled`` under the shipped tables in all eight frames.
-* ``PlayTests``: the play table still at twenty-two entries.
+* ``PlayTests``: the play table still at twenty-two entries before the beehive
+  the later track's group 15 taught it.
 * ``EarlierTests``: the forty families vendored before the group standing
   as they were in the shipped table.
 * ``SeededStreamsTests``: ``fixtures/machines/seeded/streams.json``, the
@@ -1124,8 +1125,10 @@ class PlayTests(unittest.TestCase):
         """``proven.PLAYED`` holds the twenty-two entries group 11 left: the
         group's passing records played nothing -- the water carried the
         stack, and nothing of the build changed -- and the captures played
-        nothing either."""
-        self.assertEqual(len(proven.PLAYED), 22)
+        nothing either. The later track's group 15 added a twenty-third
+        after it, the beehive's ``honey_level``, which this pin sets
+        aside."""
+        self.assertEqual(len(set(proven.PLAYED) - {"minecraft:beehive"}), 22)
         self.assertEqual(set(proven.PLAYED),
                          group3.PLAYED_BEFORE | {group3.CANE} | group3.PLAYED_LATER)
         played = {}
@@ -1144,17 +1147,18 @@ class EarlierTests(unittest.TestCase):
 
     def test_the_forty_families_before_stand_as_they_were(self):
         """The forty families named before the group are the committed
-        families but the group's two, the later track's group 13's two and
-        its group 14's three, each fixture there and naming 26.4;
-        their verdicts are the 1,836 over 471 the table held after group
-        11, each group's families adding what its own pins count, no layout
-        of theirs pinned by a family of the group; and each of their
-        verdicts is one its own family's fixture still records."""
+        families but the group's two, the later track's group 13's two, its
+        group 14's three and its group 15's two, each fixture there and
+        naming 26.4; their verdicts are the 1,836 over 471 the table held
+        after group 11, each group's families adding what its own pins
+        count, no layout of theirs pinned by a family of the group; and each
+        of their verdicts is one its own family's fixture still records."""
         before = probe_tests.FAMILIES_BEFORE_GROUP12
         self.assertEqual(len(before), 40)
         self.assertEqual(before, set(probe_tests.FAMILIES) - set(FAMILIES)
                          - set(probe_tests.GROUP13_FAMILIES)
-                         - set(probe_tests.GROUP14_FAMILIES))
+                         - set(probe_tests.GROUP14_FAMILIES)
+                         - set(probe_tests.GROUP15_FAMILIES))
         families = probe_tests.shipped_families()
         self.assertLessEqual(set(probe_tests.FAMILIES), set(families))
         counted: dict = {}
@@ -1168,7 +1172,8 @@ class EarlierTests(unittest.TestCase):
             else:
                 self.assertLessEqual(names, set(FAMILIES)
                                      | set(probe_tests.GROUP13_FAMILIES)
-                                     | set(probe_tests.GROUP14_FAMILIES), pin)
+                                     | set(probe_tests.GROUP14_FAMILIES)
+                                     | set(probe_tests.GROUP15_FAMILIES), pin)
         self.assertEqual((sum(n for n, _ in counted.values()),
                           len({pin for _, pins in counted.values() for pin in pins})), BEFORE)
         for groups in (probe_tests.GROUP1_FAMILIES, probe_tests.GROUP2_FAMILIES,

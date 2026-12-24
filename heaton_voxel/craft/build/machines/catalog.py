@@ -756,6 +756,46 @@ other casing ``equivalent``.
 
 So the row "cow and sheep farms" is answered by both of its rules.
 
+The later track's group 15 adds ``HoneyStation``, in the module ``apiary``
+and the family ``apiaries``, which answers "honey and bee farms" for its
+harvest: a beehive a comparator reads, and a dispenser of shears beside it
+that a line of five dusts fires at honey level 5 and at no level below,
+the honeycomb falling through a hopper into a chest. The row names it, so
+:data:`ANSWERS` gains nothing for it: its row names its class. It is one
+size with no tiling, so its entry's depth is the row's, "F for harvest;
+bee production S": no case holds a bee, and the owner brings them. Its one
+sample is the rule with no keyword, cased in stone with one pair of
+shears. Its cases are the rule's own ``cases()``: the station asked
+``fills``, the hive placed at each level from 1 to 4 and left alone, then
+twice at 5 and cut, and its twin, the block its comparator powers a dust,
+so the line is one dust too long, asked ``twin_scenarios()``, which fails
+at ``armed_1``. It holds dust, so every case of it is positional, run at
+all 256 hash classes and 16 seamed residues, and none is a stage. It is
+written at ``run`` alone, ``proof="static"`` writing none, since no rest
+rule judges a hive, and with no cross-run no other casing ``equivalent``.
+
+The same group adds ``TreeFarm``, in the module ``timber`` and the family
+``timbers``, which answers "tree farm" in its piston form, the row's
+``TreeFarm(pistons)``: a birch on one spot whose grown trunk is itself the
+switch, carrying an always-lit repeater's signal on where a sapling carries
+none, so that seven pistons push the whole trunk one column west into a
+rack three trunks deep and go home, and a player plants the next. The row's
+other form, ``TreeFarm(tnt)``, is not written and stays open. The row names
+the rule, so :data:`ANSWERS` gains nothing for it: its row names its class.
+It is one size with no tiling, so its entry's depth is the row's "F"; its
+one sample is the rule with no keyword, cased in stone. Its cases are the
+rule's own ``cases()``: the farm asked ``fells``, trunks of 5, 7 and 6 set
+by hand, ``full``, a fourth tree over a full rack left standing with every
+piston home and the farm then started again, and ``grows``, three trees
+grown by random ticks; and its twin, its receiver turned round, asked
+``twin_scenarios()``, which fails at ``out_0``. It holds dust and pistons,
+so every case of it is positional, run at all 256 hash classes and 16
+seamed residues, its real growth among them: random ticks need no mob and
+no player, so none is a stage. The three scenarios of a frame are handed to
+the probe together, so no batch of a launch holds two ``grows``. It is
+written at ``run`` on stone alone, ``proof="static"`` writing none, and
+with no cross-run no other casing ``equivalent``.
+
 :data:`ANSWERS` is where a written rule answers a row that writes it under
 another name: :data:`CATALOG` is the plan's text and does not move, so a
 class a row does not name says there which of the row's expressions it is,
@@ -1195,6 +1235,10 @@ RULES = (
     RuleEntry("ShearStation", "shears", "shears",
               ((("casing", "minecraft:stone"), ("shears", 1)),), "F",
               ("cow and sheep farms",)),
+    RuleEntry("HoneyStation", "apiary", "apiaries", ((),),
+              "F for harvest; bee production S", ("honey and bee farms",)),
+    # The row's piston form; its TreeFarm(tnt) is not written and stays open.
+    RuleEntry("TreeFarm", "timber", "timbers", ((),), "F", ("tree farm",)),
 )
 
 #: A written rule's class where a row of the plan writes it under another

@@ -84,11 +84,12 @@ cell it stands, which way it faces and whether the game has turned it
 round are play state, held to their types and not compared, and so is what
 a furnace, a smoker or a blast furnace keeps of what it has burned, which
 its ticker never sets back (``AbstractFurnaceBlockEntity.serverTick``,
-javap, 26.3 and 26.2), and the wear of the shears in a dispenser, which
-each sheep it shears adds to (``ShearDispenseBehavior``, javap, 26.4.1).
-Any other difference from what the value would
-write reads raw: kept as stored with its DataVersion, never refused, never
-dropped and never converted.
+javap, 26.3 and 26.2), the wear of the shears in a dispenser, which
+each sheep it shears adds to (``ShearDispenseBehavior``, javap, 26.4.1),
+and the bees a hive holds and the flower they last fed at
+(``BeehiveBlockEntity``, javap, 26.4.1). Any other difference from what
+the value would write reads raw: kept as stored with its DataVersion, never
+refused, never dropped and never converted.
 
 **A villager is written unemployed** (:meth:`Occupant.villager`): of a type
 the game has, level 1 with no profession, and able to pick up what lies
@@ -509,6 +510,18 @@ _INTENT_KEYS = MappingProxyType({
 #: reads raw.
 _BURN_RECORD = ("RecipesUsed", "cooking_total_time", "lit_total_time",
                 "speed_multiplier")
+
+_HIVE = "minecraft:beehive"
+
+#: What a beehive or a bee nest keeps of the bees that live in it, which
+#: come and go as they work: each bee at home (``bees``, a list of
+#: compounds, ``Occupant.LIST_CODEC``) and the flower they last fed at
+#: (``flower_pos``, an int array of three, ``BlockPos.CODEC``), which its
+#: block entity saves only once it has one (``storeNullable``;
+#: ``BeehiveBlockEntity.saveAdditional``, javap, 26.2, 26.3, 26.4 and
+#: 26.4.1). Both are play state: each held to that type and never compared,
+#: so a hive bees have moved into reads as the empty one it was laid as.
+_HIVE_RECORD = ("bees", "flower_pos")
 
 _DISPENSER = "minecraft:dispenser"
 
@@ -2076,12 +2089,24 @@ def _burn_kept(found, template) -> bool:
     return True
 
 
+def _hive_kept(key: str, found) -> bool:
+    """Whether ``found``, the ``key`` of :data:`_HIVE_RECORD` a hive
+    stores, is of the type the game saves there: for ``bees`` a list of
+    compounds, an empty one among them, and for ``flower_pos`` an int array
+    of three."""
+    if key == "bees":
+        return isinstance(found, TagList) and all(
+            isinstance(bee, TagCompound) for bee in found)
+    return isinstance(found, TagIntArray) and len(found) == 3
+
+
 def _typed_contents(stored: TagCompound, kind: str, data_version: int,
                     facts) -> "Contents | None":
     """The typed value ``stored`` holds at ``data_version``, or None where
     the game's own empty block entity overlaid with that value's intent is
     not ``stored`` exactly, but for what a furnace keeps of what it has
-    burned (:data:`_BURN_RECORD`), taken as stored where it is of its type
+    burned (:data:`_BURN_RECORD`) and a hive of its bees
+    (:data:`_HIVE_RECORD`), each taken as stored where it is of its type
     and never compared."""
     if kind not in KINDS or data_version not in facts.PROBED_VERSIONS:
         return None
@@ -2119,6 +2144,10 @@ def _typed_contents(stored: TagCompound, kind: str, data_version: int,
         for key in _BURN_RECORD:
             if key in written and key in stored and _burn_kept(stored[key],
                                                                written[key]):
+                written[key] = stored[key]
+    if kind == _HIVE:
+        for key in _HIVE_RECORD:
+            if key in stored and _hive_kept(key, stored[key]):
                 written[key] = stored[key]
     return made if to_snbt(written) == to_snbt(stored) else None
 
@@ -2618,6 +2647,15 @@ class Contents:
         dispenser holding a worn pair reads as holding the shears it was
         laid with (:data:`_DISPENSER_WEARS`). The same stack anywhere else,
         or carrying anything beside its damage, reads raw.
+
+        And but for the bees of a beehive or a bee nest, which come and go
+        as they work: those at home and the flower they last fed at
+        (``bees``, ``flower_pos``; ``BeehiveBlockEntity``, javap, 26.4.1).
+        Each is play state, held to its type and not compared, so a hive
+        bees live in reads as the empty hive it was laid as, equal to it,
+        and writes back that empty hive, never the bees: whoever keeps a
+        hive that stands leaves its block entity alone. A hive storing
+        anything else reads raw, its bees kept with the rest.
 
         Refused: a tag that is no compound, or that names no type in
         ``id``; a DataVersion that is no whole number (``TypeError``)."""
