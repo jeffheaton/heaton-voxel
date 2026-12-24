@@ -155,7 +155,7 @@ same day), which a caller's checker reads as they are. The world mixins share
 `MinecraftSave`'s own state through `world/_state.py`, a class that declares it
 for the checker and is empty at run time.
 
-The suite is 10,442 tests, 2 of them skipped from Python 3.13 on and 4
+The suite is 10,451 tests, 2 of them skipped from Python 3.13 on and 4
 before it, where the two that hold the device table to `ntpath.isreserved`
 skip: phase 2's `6af1d6b` held 4,779, the commits after it added 6 for
 copper bars, 10 for a structure's entities and riders and 34 for worksite
@@ -207,7 +207,9 @@ group, a water elevator and a field the water harvests, added 220
 and the release checks of `5f398e3` added 34, which made 10,084. The
 later track's fourteenth group, chickens, cows and sheep, added 358
 (unittest's own loader over `git archive 5f398e3`, `git archive 799ca7a`
-and the checkout, on 2026-12-23), which made 10,442.
+and the checkout, on 2026-12-23), which made 10,442, and the size checks on
+schematic files added 9 (over `git archive 9846598` and the checkout, the
+same day), which made 10,451.
 `6af1d6b`'s 4,779 took 190.7 s by unittest's own
 clock, measured on 2026-11-28 on 18 cores beside `4739fa6`'s 3,711 tests at
 182.9 s, the best matched of seven pairs run alternately under a runner that also
@@ -3840,6 +3842,25 @@ reads `run, 26.4.1` at interior sites of classes 0, 137 and 255 in every
 turn of a 26.4.1 world, and `static` at a seamed residue it did not run at,
 naming the shifts. In a 26.4 world, older than the verdicts, it reads `static` at
 those interior sites too, reason `older_world`.
+
+**A schematic's size is the file's word.** Width, height and length are three
+numbers in the file, and both twins set memory aside for them before looking
+at the blocks. Run at `9846598` on 2026-12-23, a 139-byte `.schem` claiming
+500x256x500 took either twin 512 MB before it was refused, and one claiming
+4096x1024x1024, whose cells come to 0 in an `int`, opened in the C# as a box
+of that size holding no blocks. So a reader holds the claim against the file
+first: a `.schem`'s against the length of its block data, an entry being one
+to five bytes (`_read_varints`), a litematic's regions against their longs,
+and what costs the file nothing -- the blocks a structure leaves out, the
+space between regions -- against a ceiling of 2**28 cells (`_check_cells`).
+Cells a file holds have no ceiling, and unpacking stops by default at the
+longest array .NET makes, so what the C# saves both twins open, but for a
+structure file made from more explicit voids than the ceiling. `max_bytes`
+and `max_cells` are for a caller reading files from strangers, and neither
+bounds memory by itself: a list of empty compounds took 88 times its size
+once decoded. World files are read as they were, a chunk unpacked whole. All
+639 files on hand (18 `.schem`, 8 `.litematic`, 613 `.nbt`) read the same
+before and after, in both twins.
 
 **A paste's box is not its cells.** A paste leaves every `structure_void`
 cell as the world has it, yet `_write_paste` journaled a paste with its air

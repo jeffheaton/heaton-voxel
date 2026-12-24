@@ -22,11 +22,52 @@ namespace HeatonVoxel.Schem
         /// <summary>Width/Height/Length are unsigned shorts in the format.</summary>
         internal const int MaxEdge = 0xFFFF;
 
+        // A schematic comes from anywhere, so the size one claims is held
+        // against what is in the file before memory is set aside for it.
+
+        /// <summary>The longest array .NET makes: the most NBT a file may
+        /// unpack to unless its caller says otherwise, and the most cells a
+        /// schematic can have here.</summary>
+        internal const int MaxArray = 0x7FFFFFC7;
+
+        /// <summary>Cells of a box with no block in the file.</summary>
+        internal const long MaxLeftOut = 1L << 28;
+
+        /// <summary>Refuse a box of more cells than the caller's
+        /// <paramref name="maxCells"/> or, where the caller gave none, one
+        /// that leaves out more than 2**28 beyond the <paramref
+        /// name="held"/> cells the file has a block for. A structure's
+        /// missing blocks and the space between a litematic's regions cost
+        /// the file nothing, so without a ceiling a hundred bytes could ask
+        /// for any amount.</summary>
+        public static void CheckCells(long cells, long held, long? maxCells, string path)
+        {
+            if (maxCells is long most)
+            {
+                if (cells > most)
+                    throw new NbtException(
+                        $"'{path}' is a box of {cells} cells, and at most {most} are "
+                        + "allowed");
+            }
+            else if (cells - held > MaxLeftOut)
+            {
+                throw new NbtException(
+                    $"'{path}' is a box of {cells} cells and holds blocks for {held} of "
+                    + $"them, and at most {MaxLeftOut} may be left out");
+            }
+        }
+
         /// <summary>Decode the .schem format's LEB128-style varints: 7 data
         /// bits per byte, low group first, high bit means continue, at most
         /// 5 bytes per value.</summary>
         public static int[] ReadVarints(ReadOnlySpan<sbyte> raw, int expected, string what)
         {
+            // An entry takes one to five bytes, so a box the array has nothing
+            // like the blocks for is told by its length, before anything is
+            // set aside for it.
+            if (raw.Length < expected || raw.Length > 5L * expected)
+                throw new NbtException(
+                    $"{what}: {expected} entries cannot take {raw.Length} bytes");
             var values = new List<int>(expected);
             uint value = 0;
             int shift = 0;

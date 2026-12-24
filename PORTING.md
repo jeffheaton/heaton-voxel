@@ -250,6 +250,11 @@ map** — see the first trap below; `Dictionary<K,V>` does not qualify.
   enumeration order is unspecified — use an insertion-ordered map (a
   list-backed dictionary), or every NBT conformance case fails and, worse,
   nearly passes.
+- **A schematic's size is a claim.** Hold it against the blocks in the file
+  before setting memory aside for it, reserving no list by it either: a
+  139-byte `.schem` claiming 500x256x500 took both twins 512 MB before either
+  refused it, and one claiming 2**32 cells opened in the C# holding none
+  (`claimed_sizes`).
 - **A written list's element type comes from its first item** when the list
   is non-empty; the declared type only survives for empty lists. Keep that
   rule, and reject mixed-type lists with a clear error as the reference
@@ -367,6 +372,7 @@ world:
 | `(base - r) % 16` (sign `rotation` under mirror) | floored modulo | `((v % 16) + 16) % 16` |
 | `((yaw + 180) % 360) - 180` (entity yaw wrap, **float** `%`) | result follows divisor sign | `((v % 360) + 540) % 360 - 180` |
 | bit packing/unpacking | unbounded ints, mask after shift | do all field math in `ulong`; never shift signed words |
+| `width * height * length` (a schematic's cells) | never overflows | count in `long` and refuse what one array cannot hold: 4096x1024x1024 is 0 in an `int` |
 | chunk/region coordinates | `>> 4`, `& 15` floor for negatives | arithmetic shift and mask translate directly — never use `/ 16` |
 
 One simplification runs the other way: modified UTF-8 encodes UTF-16 code
@@ -533,7 +539,13 @@ an attached entity's `block_pos` or `TileX/Y/Z` from its `blockPos`, a bed, an
 old `Leash {X, Y, Z}` and a rider taken back by the corner, the stored `Pos`
 less `pos`; a rider's own entry, whose `nbt` the game leaves empty, skipped,
 and its vehicle keeping it in `Passengers`), writing it back to
-`written_sha256`, and refusing the cases marked `refused`; replay `derived_states.json` and `transforms.json` — states, facing
+`written_sha256`, and refusing the cases marked `refused`; load each of its
+`claimed_sizes` -- the uncompressed root, written to a file as it is --
+refusing the cases marked `refused` without setting memory aside for the box
+they claim, holding the others to their cells, loading those under a
+`max_bytes` and a `max_cells` of exactly what they take, bare, gzipped and
+zlib-compressed, and refusing them under one less of either, and hold the rule
+for cells left out to its `left_out` rows; replay `derived_states.json` and `transforms.json` — states, facing
 bytes, geometry, the yaw-wrap vectors and the negative-rotation
 equivalences — through the ported rules; and read every `snbt.json` string,
 checking a refusal as a refusal (never its message), and otherwise the hex of

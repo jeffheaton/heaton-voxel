@@ -21,12 +21,16 @@ from ..nbt import (
     TagList,
     TagShort,
     TagString,
+    _gzip_decompress,
+    _zlib_decompress,
     atomic_write,
     decode,
     encode,
 )
 from .support import (
+    _MAX_BYTES,
     _MAX_EDGE,
+    _check_cells,
     _copy_tag,
     _read_varints,
     _unsigned_short,
@@ -96,6 +100,7 @@ class Schematic:
         data_version: int,
         *,
         offset: tuple[int, int, int] = (0, 0, 0),
+        _unfilled: bool = False,
     ):
         for name, value in (("width", width), ("height", height), ("length", length)):
             if not (1 <= int(value) <= _MAX_EDGE):
@@ -117,7 +122,9 @@ class Schematic:
         air = BlockState("minecraft:air")
         self._palette: list[BlockState] = [air]
         self._lookup: dict[BlockState, int] = {air: 0}
-        self._blocks: list[int] = [0] * (self._width * self._height * self._length)
+        # A reader leaves the cells unfilled until its file has shown it holds
+        # them: the size is only the file's word.
+        self._blocks: list[int] = [] if _unfilled else [0] * self.volume
 
         self.block_entities: dict[tuple[int, int, int], TagCompound] = {}
         self.entities: list[TagCompound] = []
@@ -564,7 +571,13 @@ class Schematic:
     # -- files -------------------------------------------------------------
 
     @classmethod
-    def load(cls, path: str | os.PathLike) -> "Schematic":
+    def load(
+        cls,
+        path: str | os.PathLike,
+        *,
+        max_bytes: int = _MAX_BYTES,
+        max_cells: int | None = None,
+    ) -> "Schematic":
         """Read a schematic: a Sponge ``.schem`` (container version 2 or 3),
         a vanilla structure ``.nbt``
         (:mod:`~heaton_voxel.schem.structure`), or a Litematica
@@ -583,26 +596,38 @@ class Schematic:
         column where the game now wants one per 4x4x4 cell, and inventing
         the vertical dimension would be a guess. Version 3 biome data is
         carried in full.
+
+        The size a file claims is held against the blocks in it before
+        memory is set aside for them. ``max_bytes`` is the most NBT a file
+        may unpack to, 2 GB unless given. ``max_cells`` is the most cells its
+        box may have; unless given, that is as many as the file holds blocks
+        for, and 268,435,456 (2**28) more that a structure or a litematic may
+        leave out. A small file can still unpack to the whole of
+        ``max_bytes``, and NBT can take some 90 times its size once decoded,
+        so give both to read files from strangers.
         """
         path = os.fspath(path)
         with open(path, "rb") as handle:
             blob = handle.read()
+        payload: bytes | None
         if blob[:2] == b"\x1f\x8b":
-            payload = gzip.decompress(blob)
+            payload = _gzip_decompress(blob, max_bytes)
         elif blob[:1] == b"\x0a":
-            payload = blob
+            payload = blob if len(blob) <= max_bytes else None
         else:
             try:
-                payload = zlib.decompress(blob)
+                payload = _zlib_decompress(blob, max_bytes)
             except zlib.error:
                 raise NBTError(
                     f"{path!r} is not gzip, zlib or bare NBT; not a .schem file"
                 ) from None
+        if payload is None:
+            raise NBTError(f"{path!r} unpacks to more than {max_bytes} bytes")
         root_name, root = decode(payload)
         if is_structure(root):
-            return read_structure(cls, root, path)
+            return read_structure(cls, root, path, max_cells=max_cells)
         if is_litematic(root):
-            return read_litematic(cls, root, path)
+            return read_litematic(cls, root, path, max_cells=max_cells)
 
         body = root.get("Schematic")
         if not isinstance(body, TagCompound):
@@ -634,7 +659,10 @@ class Schematic:
         height = int(body.get("Height", TagShort(0))) & 0xFFFF
         length = int(body.get("Length", TagShort(0))) & 0xFFFF
 
-        schematic = cls(width, height, length, int(body["DataVersion"]))
+        schematic = cls(width, height, length, int(body["DataVersion"]),
+                        _unfilled=True)
+        # A .schem holds every cell, or is refused when its block data is read.
+        _check_cells(schematic.volume, schematic.volume, max_cells, path)
         schematic.source_version = version
         schematic.source_format = "sponge"
 

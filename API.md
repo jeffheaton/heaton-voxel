@@ -1066,6 +1066,16 @@ one from the extension (`.nbt`, `.litematic`, anything else `.schem`) or
 version 1, Litematica before version 5, any file without a `DataVersion`, and
 any `DataVersion` older than 1.18.
 
+**Limits.** The size a file claims is held against the blocks in it before
+memory is set aside for them, so a small file claiming a huge box is refused
+at once. A box may have as many cells as the file holds blocks for, and
+268,435,456 (2**28) more that a structure or a litematic may leave out, and a
+file may unpack to 2 GB of NBT. To read files from strangers, give limits of
+your own: `max_bytes`, the most NBT a file may unpack to, and `max_cells`, the
+most cells its box may have. Neither is a bound on memory by itself: 2 MB of
+gzip can unpack to 2 GB, and NBT made for the purpose takes some 90 times its
+size once decoded.
+
 **Structure voids.** A paste leaves every `structure_void` cell as the world
 has it -- the block's meaning: the game never saves one into a structure, and
 places nothing where a structure leaves a cell out -- and counts them in
@@ -1182,6 +1192,7 @@ hands the pasted box's lighting back to the game and reports it as
 
 ```python
 Schematic.load(path)                    # .schem v2/v3, structure .nbt, .litematic
+Schematic.load(path, max_bytes=2**28, max_cells=2**25)  # a file from a stranger
 schematic.save(path, version=3, format=None)  # format from the extension;
                                         # deterministic bytes; v2, .nbt and
                                         # .litematic refuse biomes

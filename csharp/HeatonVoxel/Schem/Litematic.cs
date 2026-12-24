@@ -42,14 +42,21 @@ namespace HeatonVoxel.Schem
             return (Tag.AsInt(c["x"]), Tag.AsInt(c["y"]), Tag.AsInt(c["z"]));
         }
 
+        /// <summary>Refuse a long array too short for count values of bits
+        /// bits.</summary>
+        private static void CheckLongs(long[] longs, long count, int bits)
+        {
+            long needed = (count * bits + 63) / 64;
+            if (longs.Length < needed)
+                throw new NbtException($"block data holds {longs.Length} longs, {needed} needed");
+        }
+
         /// <summary>count values of bits bits each packed end to end across
         /// a long array, straddling two longs on a seam --
         /// LitematicaBitArray.</summary>
         public static int[] UnpackTight(long[] longs, int count, int bits)
         {
-            long needed = ((long)count * bits + 63) / 64;
-            if (longs.Length < needed)
-                throw new NbtException($"block data holds {longs.Length} longs, {needed} needed");
+            CheckLongs(longs, count, bits);
             var output = new int[count];
             ulong mask = (1UL << bits) - 1;
             for (int index = 0; index < count; index++)
@@ -91,16 +98,27 @@ namespace HeatonVoxel.Schem
             {
                 if (count[axis] == 0)
                     throw new NbtException($"{what}: a region of size 0 along axis {"xyz"[axis]}");
-                int end = start[axis] + (count[axis] > 0 ? count[axis] - 1 : count[axis] + 1);
-                low[axis] = Math.Min(start[axis], end);
+                if (Math.Abs((long)count[axis]) > Support.MaxEdge)
+                    throw new NbtException(
+                        $"{what}: a region of size {count[axis]} along axis {"xyz"[axis]}, past "
+                        + $"{Support.MaxEdge}");
+                long end = (long)start[axis] + (count[axis] > 0 ? count[axis] - 1 : count[axis] + 1);
+                if (end < int.MinValue || end > int.MaxValue)
+                    throw new NbtException(
+                        $"{what}: a region reaching {end} along axis {"xyz"[axis]}, past what an "
+                        + "int holds");
+                low[axis] = Math.Min(start[axis], (int)end);
                 dims[axis] = Math.Abs(count[axis]);
             }
             return ((low[0], low[1], low[2]), (dims[0], dims[1], dims[2]));
         }
 
+        private static long[] Longs(TagCompound region) =>
+            region.Get("BlockStates") is TagLongArray stored ? stored.Values : new long[0];
+
         /// <summary>The Schematic a Litematica file holds, its regions in
         /// one box -- the twin of read_litematic.</summary>
-        public static Schematic ReadLitematic(TagCompound root, string path)
+        public static Schematic ReadLitematic(TagCompound root, string path, long? maxCells = null)
         {
             int version = Tag.AsInt(root["Version"]);
             if (version < OldestVersion || version > LitematicVersion)
@@ -115,6 +133,7 @@ namespace HeatonVoxel.Schem
                 throw new NbtException($"'{path}' holds no regions");
             var boxes = new List<(string Name, (int X, int Y, int Z) Position,
                                    (int X, int Y, int Z) Low, (int X, int Y, int Z) Dims)>();
+            long held = 0;
             foreach (var pair in regions)
             {
                 string what = $"'{path}' region '{pair.Key}'";
@@ -122,22 +141,29 @@ namespace HeatonVoxel.Schem
                 var position = Vector(region.Get("Position"), $"{what} Position");
                 var size = Vector(region.Get("Size"), $"{what} Size");
                 var (low0, dims0) = RegionBox(position, size, what);
+                if (!(region.Get("BlockStatePalette") is TagList palette) || palette.Count == 0)
+                    throw new NbtException($"{what}: no BlockStatePalette");
+                long count = (long)dims0.X * dims0.Y * dims0.Z;
+                CheckLongs(Longs(region), count, Bits(palette.Count));
                 boxes.Add((pair.Key, position, low0, dims0));
+                held += count;
             }
             var low = (X: boxes.Min(b => b.Low.X), Y: boxes.Min(b => b.Low.Y), Z: boxes.Min(b => b.Low.Z));
             var high = (X: boxes.Max(b => b.Low.X + b.Dims.X - 1), Y: boxes.Max(b => b.Low.Y + b.Dims.Y - 1),
                         Z: boxes.Max(b => b.Low.Z + b.Dims.Z - 1));
-            var schematic = new Schematic(high.X - low.X + 1, high.Y - low.Y + 1, high.Z - low.Z + 1,
-                                          Tag.AsInt(root["MinecraftDataVersion"]), (low.X, low.Y, low.Z))
+            var schematic = new Schematic((long)high.X - low.X + 1, (long)high.Y - low.Y + 1,
+                                          (long)high.Z - low.Z + 1,
+                                          Tag.AsInt(root["MinecraftDataVersion"]), (low.X, low.Y, low.Z),
+                                          unfilled: true)
             {
                 SourceFormat = "litematic",
                 SourceVersion = version,
             };
+            Support.CheckCells(schematic.Volume, held, maxCells, path);
             schematic.Metadata = root.Get("Metadata") is TagCompound metadata
                 ? (TagCompound)Support.CopyTag(metadata) : null;
             int voidSlot = schematic.InternState(new BlockState(Structure.StructureVoid));
-            int[] cells = schematic.Indices();
-            Array.Fill(cells, voidSlot);
+            int[] cells = schematic.Fill(voidSlot);
 
             foreach (var box in boxes)
             {
@@ -145,14 +171,10 @@ namespace HeatonVoxel.Schem
                 var region = (TagCompound)regions[box.Name];
                 int ox = box.Low.X - low.X, oy = box.Low.Y - low.Y, oz = box.Low.Z - low.Z;
                 var (sx, sy, sz) = box.Dims;
-                if (!(region.Get("BlockStatePalette") is TagList palette) || palette.Count == 0)
-                    throw new NbtException($"{what}: no BlockStatePalette");
                 var slots = new List<int>();
-                foreach (var entry in palette)
+                foreach (var entry in (TagList)region["BlockStatePalette"])
                     slots.Add(schematic.InternState(BlockState.FromNbt(entry)));
-                long[] longs = region.Get("BlockStates") is TagLongArray stored
-                    ? stored.Values : new long[0];
-                int[] values = UnpackTight(longs, sx * sy * sz, Bits(slots.Count));
+                int[] values = UnpackTight(Longs(region), sx * sy * sz, Bits(slots.Count));
                 int index = 0;
                 for (int y = 0; y < sy; y++)
                 {

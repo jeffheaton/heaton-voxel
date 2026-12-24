@@ -56,7 +56,11 @@ namespace HeatonVoxel.Nbt
 
         // -- zlib (RFC 1950) over DeflateStream ---------------------------
 
-        public static byte[] ZlibDecompress(byte[] blob)
+        public static byte[] ZlibDecompress(byte[] blob) => ZlibDecompress(blob, null)!;
+
+        /// <summary>ZlibDecompress, or null as soon as the payload passes
+        /// <paramref name="limit"/> bytes, where one is given.</summary>
+        public static byte[]? ZlibDecompress(byte[] blob, long? limit)
         {
             if (!HasZlibHeader(blob))
                 throw new NbtException("invalid zlib header");
@@ -68,7 +72,8 @@ namespace HeatonVoxel.Nbt
             using var body = new MemoryStream(blob, 2, blob.Length - 6);
             using var inflate = new DeflateStream(body, CompressionMode.Decompress);
             using var output = new MemoryStream();
-            inflate.CopyTo(output);
+            if (!CopyWithin(inflate, output, limit))
+                return null;
             byte[] raw = output.ToArray();
 
             uint stored = (uint)((blob[^4] << 24) | (blob[^3] << 16)
@@ -120,13 +125,40 @@ namespace HeatonVoxel.Nbt
 
         // -- gzip ----------------------------------------------------------
 
-        public static byte[] GzipDecompress(byte[] blob)
+        public static byte[] GzipDecompress(byte[] blob) => GzipDecompress(blob, null)!;
+
+        /// <summary>GzipDecompress, or null as soon as the payload passes
+        /// <paramref name="limit"/> bytes, where one is given: deflate packs
+        /// up to 1,032 bytes into one, so the size of a file says nothing of
+        /// what it unpacks to.</summary>
+        public static byte[]? GzipDecompress(byte[] blob, long? limit)
         {
             using var input = new MemoryStream(blob);
             using var gunzip = new GZipStream(input, CompressionMode.Decompress);
             using var output = new MemoryStream();
-            gunzip.CopyTo(output);
-            return output.ToArray();
+            return CopyWithin(gunzip, output, limit) ? output.ToArray() : null;
+        }
+
+        /// <summary>Copy a stream to its end, or stop short and say so once
+        /// it has given more than <paramref name="limit"/> bytes.</summary>
+        private static bool CopyWithin(Stream from, Stream to, long? limit)
+        {
+            if (!(limit is long most))
+            {
+                from.CopyTo(to);
+                return true;
+            }
+            var part = new byte[81920];
+            long size = 0;
+            int count;
+            while ((count = from.Read(part, 0, part.Length)) > 0)
+            {
+                size += count;
+                if (size > most)
+                    return false;
+                to.Write(part, 0, count);
+            }
+            return true;
         }
 
         public static byte[] GzipCompress(byte[] raw)

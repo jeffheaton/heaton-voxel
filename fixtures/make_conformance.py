@@ -79,7 +79,8 @@ from heaton_voxel.nbt import (
     encode,
 )
 from heaton_voxel.schem import Schematic, _map_state, _properties_rotated_cw
-from heaton_voxel.schem.structure import read_structure, structure_root
+from heaton_voxel.schem.structure import STRUCTURE_VOID, read_structure, structure_root
+from heaton_voxel.schem.support import _MAX_LEFT_OUT, _check_cells
 from heaton_voxel.snbt import parse_snbt, to_snbt
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -757,6 +758,160 @@ def structure_capture_cases():
     return {"why": structure_capture_cases.__doc__.split("\n\n")[0], "cases": cases}
 
 
+def _sponge_root(version, size, data):
+    """A ``.schem`` root of ``size`` whose block data is ``data``, whatever
+    the size asks for."""
+    body = TagCompound({"Version": TagInt(version), "DataVersion": TagInt(5023)})
+    for name, edge in zip(("Width", "Height", "Length"), size):
+        body[name] = TagShort(edge - 0x10000 if edge > 0x7FFF else edge)
+    palette = TagCompound({"minecraft:stone": TagInt(0), "minecraft:dirt": TagInt(1)})
+    if version == 2:
+        body["Palette"] = palette
+        body["BlockData"] = TagByteArray(data)
+        return body
+    body["Blocks"] = TagCompound({"Palette": palette, "Data": TagByteArray(data)})
+    return TagCompound({"Schematic": body})
+
+
+def _litematic_root(*regions):
+    """A litematic of ``(position, size, longs)`` regions, each with a palette
+    of air and stone, two bits a cell."""
+    def vector(values):
+        return TagCompound({k: TagInt(v) for k, v in zip("xyz", values)})
+    return TagCompound({
+        "MinecraftDataVersion": TagInt(5023),
+        "Version": TagInt(7),
+        "Metadata": TagCompound({"Name": TagString("claims")}),
+        "Regions": TagCompound({
+            f"region {i}": TagCompound({
+                "Position": vector(position),
+                "Size": vector(size),
+                "BlockStatePalette": TagList(
+                    [TagCompound({"Name": TagString(name)})
+                     for name in ("minecraft:air", "minecraft:stone")],
+                    element_type=nbt.TAG_COMPOUND),
+                "BlockStates": TagLongArray(longs),
+            }) for i, (position, size, longs) in enumerate(regions)}),
+    })
+
+
+def _structure_file_root(size, *cells):
+    """A structure file of ``size`` with a stone block at each of ``cells``."""
+    return TagCompound({
+        "DataVersion": TagInt(5023),
+        "size": TagList([TagInt(v) for v in size], element_type=nbt.TAG_INT),
+        "palette": TagList([TagCompound({"Name": TagString("minecraft:stone")})],
+                           element_type=nbt.TAG_COMPOUND),
+        "blocks": TagList([TagCompound({
+            "state": TagInt(0),
+            "pos": TagList([TagInt(v) for v in cell], element_type=nbt.TAG_INT),
+        }) for cell in cells], element_type=nbt.TAG_COMPOUND),
+        "entities": TagList(element_type=nbt.TAG_COMPOUND),
+    })
+
+
+def claimed_size_cases():
+    """Files whose size is held against the blocks in them.
+
+    A schematic's size is three numbers in its file, so a hundred bytes can
+    ask for any box. A port decodes ``nbt`` (the uncompressed root, hex) into
+    a file of its own, as it is, and loads it: ``refused`` cases must raise
+    the port's NBT error without setting memory aside for the box -- the
+    smallest claims 64,000,000 cells, and two claim 2**32, which 32-bit
+    arithmetic makes none -- and the others must hold the ``size`` and
+    ``offset`` given and exactly the ``blocks``, every cell that is not
+    ``structure_void``. Those must load under a ``max_bytes`` of the root's
+    own length and a ``max_cells`` of the box's own volume, gzipped and
+    zlib-compressed as well, and be refused under one less of either.
+
+    ``left_out`` is the rule for the cells a structure or a litematic leaves
+    out, too large to build: a box of ``cells`` with blocks for ``held``,
+    under ``max_cells`` (null where none is given).
+    """
+    # 270,400,000 cells: just past what may be left out, and well within
+    # what an array holds, so nothing but the rule refuses it
+    far = (650, 640, 650)
+    cases = []
+    for name, root in (
+        ("version 2, one block in a box of 500x256x500", _sponge_root(2, (500, 256, 500), [0])),
+        ("version 3, one block in a box of 500x256x500", _sponge_root(3, (500, 256, 500), [0])),
+        ("version 3, no blocks in a box of 2**32 cells", _sponge_root(3, (4096, 1024, 1024), [])),
+        ("version 2, one block in the largest box", _sponge_root(2, (65535, 65535, 65535), [0])),
+        ("version 3, more blocks than the box", _sponge_root(3, (2, 1, 1), [0] * 11)),
+        ("a litematic region of 1000x1000x1000 with one long",
+         _litematic_root(((0, 0, 0), (1000, 1000, 1000), [0]))),
+        ("a litematic region of 2**32 cells with no longs",
+         _litematic_root(((0, 0, 0), (-4096, 1024, -1024), []))),
+        ("a litematic region longer than any schematic",
+         _litematic_root(((0, 0, 0), (-2147483648, 1, 1), [0]))),
+        ("a litematic region past the last int",
+         _litematic_root(((2147483647, 0, 0), (2, 1, 1), [0]))),
+        ("two litematic regions of one block, 650x640x650 apart",
+         _litematic_root(((0, 0, 0), (1, 1, 1), [1]),
+                         (tuple(v - 1 for v in far), (1, 1, 1), [1]))),
+        ("a structure of 650x640x650 with one block",
+         _structure_file_root(far, (0, 0, 0))),
+        ("a structure of the largest box with no blocks",
+         _structure_file_root((65535, 65535, 65535))),
+        ("version 2, a full box", _sponge_root(2, (3, 1, 2), [0, 1, 1, 0, 1, 0])),
+        ("version 3, a full box", _sponge_root(3, (3, 1, 2), [0, 1, 1, 0, 1, 0])),
+        ("version 2, one block whose entry takes five bytes",
+         _sponge_root(2, (1, 1, 1), [-127, -128, -128, -128, 0])),
+        ("a litematic region ending at the last int",
+         _litematic_root(((2147483646, 0, 0), (2, 1, 1), [0b0100]))),
+        ("two litematic regions of one block, 20x9x14 apart",
+         _litematic_root(((-7, 4, 5), (1, 1, 1), [1]), ((12, 12, 18), (1, 1, 1), [1]))),
+        ("a structure of 30x20x10 with two blocks",
+         _structure_file_root((30, 20, 10), (0, 0, 0), (29, 19, 9))),
+    ):
+        raw = encode(root, "")
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "claims")
+            with open(path, "wb") as handle:
+                handle.write(raw)
+            try:
+                schematic = Schematic.load(path)
+            except nbt.NBTError:
+                cases.append({"name": name, "nbt": raw.hex(), "refused": True})
+                continue
+        cases.append({
+            "name": name,
+            "nbt": raw.hex(),
+            "refused": False,
+            "size": list(schematic.size),
+            "offset": list(schematic.offset),
+            "blocks": [[x, y, z, str(schematic.get_block(x, y, z))]
+                       for y in range(schematic.height)
+                       for z in range(schematic.length)
+                       for x in range(schematic.width)
+                       if schematic.get_block(x, y, z).name != STRUCTURE_VOID],
+        })
+    if [case["refused"] for case in cases] != [True] * 12 + [False] * 6:
+        raise AssertionError("the claimed size cases no longer read as built")
+
+    left_out = []
+    for cells, held, max_cells in (
+        (_MAX_LEFT_OUT, 0, None),
+        (_MAX_LEFT_OUT + 1, 0, None),
+        (_MAX_LEFT_OUT + 1000, 1000, None),
+        (_MAX_LEFT_OUT + 1001, 1000, None),
+        (1 << 31, 1 << 31, None),
+        (10, 40, None),
+        (1000, 1, 1000),
+        (1000, 1000, 999),
+        (_MAX_LEFT_OUT + 1, 0, _MAX_LEFT_OUT + 1),
+    ):
+        try:
+            _check_cells(cells, held, max_cells, "claims")
+            refused = False
+        except nbt.NBTError:
+            refused = True
+        left_out.append({"cells": cells, "held": held, "max_cells": max_cells,
+                         "refused": refused})
+    return {"why": claimed_size_cases.__doc__.split("\n\n")[0], "cases": cases,
+            "left_out": left_out}
+
+
 def schem_goldens(out_dir):
     os.makedirs(out_dir, exist_ok=True)
     schematic = sample_schematic()
@@ -827,6 +982,7 @@ def schem_goldens(out_dir):
                             "is of the uncompressed NBT; a writer verifies "
                             "itself by re-reading its own output.",
         "captured_entities": structure_capture_cases(),
+        "claimed_sizes": claimed_size_cases(),
         "files": {
             "sample_v3.schem": dict(describe(Schematic.load(v3)),
                                     payload_sha256=payload_digest(v3),

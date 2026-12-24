@@ -29,10 +29,35 @@ from ..nbt import fresh_uuid as _fresh_uuid
 
 _MAX_EDGE = 0xFFFF  # Width/Height/Length are unsigned shorts in the format
 
+# A schematic comes from anywhere, so the size one claims is held against what
+# is in the file before memory is set aside for it.
+_MAX_BYTES = 0x7FFFFFC7  # of NBT, unpacked: the longest byte array .NET makes,
+#                          so nothing the C# twin can write is refused
+_MAX_LEFT_OUT = 1 << 28  # cells of a box with no block in the file
+
+
+def _check_cells(cells: int, held: int, max_cells: int | None, path: str) -> None:
+    """Refuse a box of more cells than the caller's ``max_cells`` or, where
+    the caller gave none, one that leaves out more than ``_MAX_LEFT_OUT``
+    beyond the ``held`` cells the file has a block for. A structure's missing
+    blocks and the space between a litematic's regions cost the file nothing,
+    so without a ceiling a hundred bytes could ask for any amount."""
+    if max_cells is not None:
+        if cells > max_cells:
+            raise NBTError(f"{path!r} is a box of {cells} cells, and at most "
+                           f"{max_cells} are allowed")
+    elif cells - held > _MAX_LEFT_OUT:
+        raise NBTError(f"{path!r} is a box of {cells} cells and holds blocks for "
+                       f"{held} of them, and at most {_MAX_LEFT_OUT} may be left out")
+
 
 def _read_varints(raw, expected: int, what: str) -> list[int]:
     """Decode the format's LEB128-style varints (7 bits per byte, high bit
     means continue). ``raw`` is an NBT byte array, so entries are signed."""
+    # An entry takes one to five bytes, so a box the array has nothing like
+    # the blocks for is told by its length, before anything is unpacked.
+    if not expected <= len(raw) <= 5 * expected:
+        raise NBTError(f"{what}: {expected} entries cannot take {len(raw)} bytes")
     values: list[int] = []
     value = 0
     shift = 0

@@ -60,6 +60,7 @@ from __future__ import annotations
 import copy
 import gzip
 import hashlib
+import io
 import os
 import re
 import stat
@@ -694,6 +695,33 @@ def _compress(scheme: int, raw: bytes) -> bytes:
             ) from exc
         return lz4.block.compress(raw)
     raise NBTError(f"unsupported compression scheme {scheme}")
+
+
+def _gzip_decompress(blob: bytes, limit: int) -> bytes | None:
+    """``gzip.decompress``, or None as soon as the payload passes ``limit``
+    bytes: deflate packs up to 1,032 bytes into one, so the size of a file
+    says nothing of what it unpacks to."""
+    parts = []
+    size = 0
+    with gzip.GzipFile(fileobj=io.BytesIO(blob)) as stream:
+        while part := stream.read(1 << 20):
+            size += len(part)
+            if size > limit:
+                return None
+            parts.append(part)
+    return b"".join(parts)
+
+
+def _zlib_decompress(blob: bytes, limit: int) -> bytes | None:
+    """``zlib.decompress``, or None as soon as the payload passes ``limit``
+    bytes."""
+    stream = zlib.decompressobj()
+    payload = stream.decompress(blob, min(limit + 1, sys.maxsize))
+    if len(payload) > limit:
+        return None
+    if not stream.eof:
+        raise zlib.error("incomplete or truncated stream")
+    return payload
 
 
 def _digest(data: bytes) -> bytes:

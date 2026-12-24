@@ -125,17 +125,20 @@ namespace HeatonVoxel.Schem
 
         /// <summary>The Schematic a structure file holds -- the twin of
         /// read_structure.</summary>
-        public static Schematic ReadStructure(TagCompound root, string path)
+        public static Schematic ReadStructure(TagCompound root, string path, long? maxCells = null)
         {
             if (!root.ContainsKey("DataVersion"))
                 throw new NbtException(
                     $"'{path}' has no DataVersion, so there is no telling which "
                     + "Minecraft its block names belong to; refusing to guess.");
             int[] size = Ints(root.Get("size"), 3, $"'{path}' size");
-            var schematic = new Schematic(size[0], size[1], size[2], Tag.AsInt(root["DataVersion"]))
+            var schematic = new Schematic(size[0], size[1], size[2], Tag.AsInt(root["DataVersion"]),
+                                          default, unfilled: true)
             {
                 SourceFormat = "structure",
             };
+            var blocks = (TagList)root["blocks"];
+            Support.CheckCells(schematic.Volume, blocks.Count, maxCells, path);
 
             TagList paletteTag;
             if (root.Get("palettes") is Tag palettesTag)
@@ -155,12 +158,11 @@ namespace HeatonVoxel.Schem
                 states.Add(BlockState.FromNbt(entry));
 
             int voidSlot = schematic.InternState(new BlockState(StructureVoid));
-            int[] cells = schematic.Indices();
-            Array.Fill(cells, voidSlot);
+            int[] cells = schematic.Fill(voidSlot);
             var slots = new List<int>();
             foreach (var state in states)
                 slots.Add(schematic.InternState(state));
-            foreach (var item in (TagList)root["blocks"])
+            foreach (var item in blocks)
             {
                 var entry = (TagCompound)item;
                 int[] pos = Ints(entry.Get("pos"), 3, $"'{path}' block pos");

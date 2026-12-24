@@ -62,6 +62,7 @@ internal static class Program
         Run("chunk_creation", () => VerifyChunkCreation(corpus));
         Run("schem goldens", () => VerifySchemGoldens(corpus));
         Run("structure captures", () => VerifyStructureCaptures(corpus));
+        Run("claimed sizes", () => VerifyClaimedSizes(corpus));
 
         Console.WriteLine();
         Console.WriteLine(_failures == 0
@@ -3844,6 +3845,148 @@ internal static class Program
                   $"{name}: read again as it was read");
         }
         Check(seen > 0, "structure captures: the corpus holds cases");
+    }
+
+    // Files whose size is held against the blocks in them. A refused case
+    // must raise, never its message, without memory set aside for the box it
+    // claims, the smallest of which is 256 MB here; the others hold the
+    // reference's cells, and load under limits of exactly their own length
+    // and volume, however they are packed, and under nothing less.
+    private static void VerifyClaimedSizes(string corpus)
+    {
+        using var doc = Load(corpus, "schem/expected.json");
+        var claims = doc.RootElement.GetProperty("claimed_sizes");
+        string temp = Path.Combine(Path.GetTempPath(), "hv-claims-" + Guid.NewGuid().ToString("N"));
+        // The schematic, or null where it is refused, and the bytes set aside.
+        (Schematic? Read, long Taken) Try(byte[] blob, Func<Schematic> load)
+        {
+            File.WriteAllBytes(temp, blob);
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            Schematic? read = null;
+            try
+            {
+                read = load();
+            }
+            catch (NbtException)
+            {
+            }
+            return (read, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+        try
+        {
+            int refused = 0, loaded = 0;
+            foreach (var item in claims.GetProperty("cases").EnumerateArray())
+            {
+                string name = item.GetProperty("name").GetString()!;
+                byte[] raw = FromHex(item.GetProperty("nbt").GetString()!);
+                var (schematic, taken) = Try(raw, () => Schematic.Load(temp));
+                if (item.GetProperty("refused").GetBoolean())
+                {
+                    refused++;
+                    Check(schematic is null, $"{name}: read, where it is refused");
+                    Check(taken < 1_000_000, $"{name}: refused after {taken} bytes were set aside");
+                    continue;
+                }
+                loaded++;
+                Check(schematic != null, $"{name}: refused, where it is read");
+                if (schematic is null)
+                    continue;
+                var size = item.GetProperty("size");
+                var offset = item.GetProperty("offset");
+                Check(schematic.Size == (size[0].GetInt32(), size[1].GetInt32(), size[2].GetInt32()),
+                      $"{name}: size, got {schematic.Size}");
+                Check(schematic.Offset == (offset[0].GetInt32(), offset[1].GetInt32(), offset[2].GetInt32()),
+                      $"{name}: offset, got {schematic.Offset}");
+                var want = item.GetProperty("blocks").EnumerateArray().ToDictionary(
+                    b => (b[0].GetInt32(), b[1].GetInt32(), b[2].GetInt32()), b => b[3].GetString()!);
+                int wrong = 0;
+                for (int x = 0; x < schematic.Width; x++)
+                {
+                    for (int y = 0; y < schematic.Height; y++)
+                    {
+                        for (int z = 0; z < schematic.Length; z++)
+                        {
+                            if (schematic.GetBlock(x, y, z).ToString()
+                                != want.GetValueOrDefault((x, y, z), Structure.StructureVoid))
+                                wrong++;
+                        }
+                    }
+                }
+                Check(wrong == 0, $"{name}: {wrong} of {schematic.Volume} cells differ");
+                foreach (var (how, blob) in new[]
+                         { ("bare", raw), ("gzip", Compression.GzipCompress(raw)),
+                           ("zlib", Compression.ZlibCompress(raw)) })
+                {
+                    int cells = schematic.Volume;
+                    Check(Try(blob, () => Schematic.Load(temp, raw.Length, cells)).Read != null,
+                          $"{name}, {how}: loads under its own length and volume");
+                    Check(Try(blob, () => Schematic.Load(temp, raw.Length - 1)).Read is null,
+                          $"{name}, {how}: refused under a byte less");
+                    Check(Try(blob, () => Schematic.Load(temp, raw.Length, cells - 1)).Read is null,
+                          $"{name}, {how}: refused under a cell less");
+                }
+            }
+            Check(refused > 0 && loaded > 0, "claimed sizes: the corpus holds both kinds");
+
+            foreach (var item in claims.GetProperty("left_out").EnumerateArray())
+            {
+                long cells = item.GetProperty("cells").GetInt64(), held = item.GetProperty("held").GetInt64();
+                var limit = item.GetProperty("max_cells");
+                long? maxCells = limit.ValueKind == JsonValueKind.Null ? (long?)null : limit.GetInt64();
+                bool stopped = false;
+                try
+                {
+                    Support.CheckCells(cells, held, maxCells, "claims");
+                }
+                catch (NbtException)
+                {
+                    stopped = true;
+                }
+                Check(stopped == item.GetProperty("refused").GetBoolean(),
+                      $"a box of {cells} holding {held} under {maxCells?.ToString() ?? "no limit"}: "
+                      + (stopped ? "refused" : "passed"));
+            }
+
+            // A small file that unpacks to 32 MB is unpacked no further than
+            // the limit, and one of a million entries for two cells is told
+            // by its length.
+            byte[] zeros = Codec.Encode(new TagCompound { ["zeros"] = new TagByteArray(new sbyte[32_000_000]) }, "");
+            foreach (var (how, blob) in new[]
+                     { ("gzip", Compression.GzipCompress(zeros)), ("zlib", Compression.ZlibCompress(zeros)) })
+            {
+                var (read, taken) = Try(blob, () => Schematic.Load(temp, 1_000_000));
+                Check(read is null && taken < 5_000_000,
+                      $"{how}: {blob.Length} bytes unpacked to a limit of 1000000, taking {taken}");
+            }
+            var root = new TagCompound
+            {
+                ["Version"] = new TagInt(2),
+                ["DataVersion"] = new TagInt(5023),
+                ["Width"] = new TagShort(2),
+                ["Height"] = new TagShort(1),
+                ["Length"] = new TagShort(1),
+                ["Palette"] = new TagCompound { ["minecraft:stone"] = new TagInt(0) },
+                ["BlockData"] = new TagByteArray(new sbyte[1_000_000]),
+            };
+            byte[] surplus = Codec.Encode(root, "");
+            Check(Try(surplus, () => Schematic.Load(temp)).Read is null, "a million entries for two cells");
+
+            // An int cannot count this box, whoever asks for it.
+            bool counted = true;
+            try
+            {
+                _ = new Schematic(4096, 1024, 1024, 5023);
+            }
+            catch (NbtException)
+            {
+                counted = false;
+            }
+            Check(!counted, "a schematic of 2**32 cells is refused, not made empty");
+        }
+        finally
+        {
+            File.Delete(temp);
+        }
     }
 
     // -- schem goldens -----------------------------------------------------

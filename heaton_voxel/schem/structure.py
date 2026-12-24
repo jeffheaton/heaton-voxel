@@ -72,7 +72,7 @@ from ..nbt import (
     TagList,
     TagString,
 )
-from .support import _copy_tag, _shift_entity
+from .support import _check_cells, _copy_tag, _shift_entity
 
 __all__ = ["STRUCTURE_VOID", "is_structure"]
 
@@ -162,19 +162,21 @@ def _structure_block_pos(data: TagCompound, pos: list[float]) -> list[int]:
     return [math.floor(v) for v in pos]
 
 
-def read_structure(cls, root: TagCompound, path: str):
+def read_structure(cls, root: TagCompound, path: str, *, max_cells: int | None = None):
     """The :class:`Schematic` a structure file holds; ``cls`` is the class
     to build. Refuses, with its reason, a file with no DataVersion or one
-    from before 1.18, a position outside the size, a state index outside
-    the palette, a block entity with no id, an entity with no id, unless its
-    ``nbt`` is the empty one the game keeps for a rider (skipped), and an
-    entity attached to a block whose entry gives no three-number
-    ``blockPos``."""
+    from before 1.18, a size too large for the blocks it lists
+    (``max_cells``, see :meth:`Schematic.load`), a position outside the
+    size, a state index outside the palette, a block entity with no id, an
+    entity with no id, unless its ``nbt`` is the empty one the game keeps for
+    a rider (skipped), and an entity attached to a block whose entry gives no
+    three-number ``blockPos``."""
     if "DataVersion" not in root:
         raise NBTError(f"{path!r} has no DataVersion, so there is no telling which "
                        f"Minecraft its block names belong to; refusing to guess.")
     width, height, length = _ints(root["size"], 3, f"{path!r} size")
-    schematic = cls(width, height, length, int(root["DataVersion"]))
+    schematic = cls(width, height, length, int(root["DataVersion"]), _unfilled=True)
+    _check_cells(schematic.volume, len(root["blocks"]), max_cells, path)
     schematic.source_format = "structure"
 
     palettes = root.get("palettes")

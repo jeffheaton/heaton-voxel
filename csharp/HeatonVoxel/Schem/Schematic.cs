@@ -78,6 +78,15 @@ namespace HeatonVoxel.Schem
 
         public Schematic(int width, int height, int length, int dataVersion,
                          (int X, int Y, int Z) offset = default)
+            : this(width, height, length, dataVersion, offset, unfilled: false)
+        {
+        }
+
+        /// <summary>The box of a reader, which leaves the cells
+        /// <paramref name="unfilled"/> until its file has shown it holds
+        /// them: the size is only the file's word.</summary>
+        internal Schematic(long width, long height, long length, int dataVersion,
+                           (int X, int Y, int Z) offset, bool unfilled)
         {
             foreach (var (name, value) in new[]
                      { ("width", width), ("height", height), ("length", length) })
@@ -92,16 +101,23 @@ namespace HeatonVoxel.Schem
                     + $"format (needs {ChunkBlocks.MinDataVersion}, Minecraft 1.18); "
                     + "its block names would not mean the same thing in a current "
                     + "world.");
-            _width = width;
-            _height = height;
-            _length = length;
+            // Three such edges can pass what an int counts: 4096x1024x1024
+            // came to no cells at all.
+            long cells = width * height * length;
+            if (cells > Support.MaxArray)
+                throw new NbtException(
+                    $"a schematic can hold {Support.MaxArray} cells, and this one is "
+                    + $"{cells}");
+            _width = (int)width;
+            _height = (int)height;
+            _length = (int)length;
             DataVersion = dataVersion;
             Offset = offset;
 
             var air = new BlockState("minecraft:air");
             _palette = new List<BlockState> { air };
             _lookup = new Dictionary<BlockState, int> { [air] = 0 };
-            _blocks = new int[_width * _height * _length];
+            _blocks = unfilled ? Array.Empty<int>() : new int[Volume];
         }
 
         // -- geometry ------------------------------------------------------
@@ -149,6 +165,15 @@ namespace HeatonVoxel.Schem
         /// array is live storage — treat it as read-only, since writing to
         /// it would bypass palette interning.</summary>
         public int[] Indices() => _blocks;
+
+        /// <summary>Set every cell to one palette entry, for the format
+        /// readers beside this class; returns the live storage.</summary>
+        internal int[] Fill(int slot)
+        {
+            _blocks = new int[Volume];
+            Array.Fill(_blocks, slot);
+            return _blocks;
+        }
 
         private int Intern(BlockState state)
         {
@@ -547,24 +572,38 @@ namespace HeatonVoxel.Schem
         /// A version-2 file's column biome data (BiomeData) is NOTED —
         /// <see cref="Had2dBiomes"/> — but not carried: it stores one biome
         /// per column where the game now wants one per 4x4x4 cell, and
-        /// inventing the vertical dimension would be a guess.</summary>
-        public static Schematic Load(string path)
+        /// inventing the vertical dimension would be a guess.
+        ///
+        /// The size a file claims is held against the blocks in it before
+        /// memory is set aside for them. A box may have as many cells as the
+        /// file holds blocks for, and 268,435,456 (2**28) more that a
+        /// structure or a litematic may leave out, and a file may unpack to 2
+        /// GB of NBT.</summary>
+        public static Schematic Load(string path) => Load(path, Support.MaxArray);
+
+        /// <summary>Load, under the caller's own limits: <paramref
+        /// name="maxBytes"/> is the most NBT a file may unpack to and
+        /// <paramref name="maxCells"/>, where given, the most cells its box
+        /// may have. A small file can still unpack to the whole of
+        /// maxBytes, and NBT takes many times its size once decoded, so give
+        /// both to read files from strangers.</summary>
+        public static Schematic Load(string path, long maxBytes, long? maxCells = null)
         {
             byte[] blob = File.ReadAllBytes(path);
-            byte[] payload;
+            byte[]? payload;
             if (blob.Length >= 2 && blob[0] == 0x1F && blob[1] == 0x8B)
             {
-                payload = Compression.GzipDecompress(blob);
+                payload = Compression.GzipDecompress(blob, maxBytes);
             }
             else if (blob.Length >= 1 && blob[0] == 0x0A)
             {
-                payload = blob;
+                payload = blob.Length <= maxBytes ? blob : null;
             }
             else
             {
                 try
                 {
-                    payload = Compression.ZlibDecompress(blob);
+                    payload = Compression.ZlibDecompress(blob, maxBytes);
                 }
                 catch (NbtException)
                 {
@@ -572,11 +611,13 @@ namespace HeatonVoxel.Schem
                         $"'{path}' is not gzip, zlib or bare NBT; not a .schem file");
                 }
             }
+            if (payload is null)
+                throw new NbtException($"'{path}' unpacks to more than {maxBytes} bytes");
             var (_, root) = Codec.Decode(payload);
             if (Structure.IsStructure(root))
-                return Structure.ReadStructure(root, path);
+                return Structure.ReadStructure(root, path, maxCells);
             if (Litematic.IsLitematic(root))
-                return Litematic.ReadLitematic(root, path);
+                return Litematic.ReadLitematic(root, path, maxCells);
 
             var body = root.Get("Schematic") as TagCompound ?? root;
             if (!body.ContainsKey("Version"))
@@ -609,11 +650,15 @@ namespace HeatonVoxel.Schem
             int length = Dimension(body, "Length");
 
             var schematic = new Schematic(width, height, length,
-                                          Tag.AsInt(body["DataVersion"]))
+                                          Tag.AsInt(body["DataVersion"]), default,
+                                          unfilled: true)
             {
                 SourceVersion = version,
                 SourceFormat = "sponge",
             };
+            // A .schem holds every cell, or is refused when its block data is
+            // read.
+            Support.CheckCells(schematic.Volume, schematic.Volume, maxCells, path);
             if (version == 2)
                 schematic.LoadV2(body, path);
             else

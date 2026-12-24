@@ -52,7 +52,7 @@ from ..nbt import (
     TagString,
 )
 from .structure import STRUCTURE_VOID, full_state_tag
-from .support import _copy_tag, _shift_entity
+from .support import _MAX_EDGE, _check_cells, _copy_tag, _shift_entity
 
 __all__ = ["LITEMATIC_VERSION", "is_litematic"]
 
@@ -81,13 +81,18 @@ def _vector(tag, what: str) -> tuple[int, int, int]:
     return int(tag["x"]), int(tag["y"]), int(tag["z"])
 
 
+def _check_longs(longs, count: int, bits: int) -> None:
+    """Refuse a long array too short for ``count`` values of ``bits`` bits."""
+    needed = (count * bits + 63) // 64
+    if len(longs) < needed:
+        raise NBTError(f"block data holds {len(longs)} longs, {needed} needed")
+
+
 def unpack_tight(longs, count: int, bits: int) -> list[int]:
     """``count`` values of ``bits`` bits each packed end to end across a
     long array, a value straddling two longs where it falls on the seam --
     Litematica's ``LitematicaBitArray``."""
-    needed = (count * bits + 63) // 64
-    if len(longs) < needed:
-        raise NBTError(f"block data holds {len(longs)} longs, {needed} needed")
+    _check_longs(longs, count, bits)
     words = [int(v) & _MASK64 for v in longs]
     mask = (1 << bits) - 1
     out = []
@@ -120,17 +125,25 @@ def _region_box(position, size, what: str):
     for axis, (start, count) in enumerate(zip(position, size)):
         if count == 0:
             raise NBTError(f"{what}: a region of size 0 along axis {'xyz'[axis]}")
+        if abs(count) > _MAX_EDGE:
+            raise NBTError(f"{what}: a region of size {count} along axis "
+                           f"{'xyz'[axis]}, past {_MAX_EDGE}")
         end = start + (count - 1 if count > 0 else count + 1)
+        if not -(1 << 31) <= end < 1 << 31:
+            raise NBTError(f"{what}: a region reaching {end} along axis "
+                           f"{'xyz'[axis]}, past what an int holds")
         low.append(min(start, end))
         dims.append(abs(count))
     return tuple(low), tuple(dims)
 
 
-def read_litematic(cls, root: TagCompound, path: str):
+def read_litematic(cls, root: TagCompound, path: str, *, max_cells: int | None = None):
     """The :class:`Schematic` a Litematica file holds, its regions in one
     box; ``cls`` is the class to build. Refuses a container older than
-    version 5, a file with no regions, a state index outside a palette, and
-    a tile entity or entity with no id."""
+    version 5, a file with no regions, a region with fewer cells than its
+    size, a box too large for what the regions hold (``max_cells``, see
+    :meth:`Schematic.load`), a state index outside a palette, and a tile
+    entity or entity with no id."""
     version = int(root["Version"])
     if not _OLDEST_VERSION <= version <= LITEMATIC_VERSION:
         raise NBTError(f"{path!r} is Litematica version {version}; versions "
@@ -142,16 +155,26 @@ def read_litematic(cls, root: TagCompound, path: str):
     if not isinstance(regions, TagCompound) or not regions:
         raise NBTError(f"{path!r} holds no regions")
     boxes = {}
+    held = 0
     for name, region in regions.items():
         what = f"{path!r} region {name!r}"
         position = _vector(region.get("Position"), f"{what} Position")
         size = _vector(region.get("Size"), f"{what} Size")
-        boxes[name] = (position, *_region_box(position, size, what))
+        corner, (sx, sy, sz) = _region_box(position, size, what)
+        palette = region.get("BlockStatePalette")
+        if not isinstance(palette, TagList) or not palette:
+            raise NBTError(f"{what}: no BlockStatePalette")
+        _check_longs(region.get("BlockStates") or TagLongArray(),
+                     sx * sy * sz, _bits(len(palette)))
+        boxes[name] = (position, corner, (sx, sy, sz))
+        held += sx * sy * sz
     low = tuple(min(box[1][a] for box in boxes.values()) for a in range(3))
     high = tuple(max(box[1][a] + box[2][a] - 1 for box in boxes.values()) for a in range(3))
     width, height, length = (high[a] - low[a] + 1 for a in range(3))
 
-    schematic = cls(width, height, length, int(root["MinecraftDataVersion"]), offset=low)
+    schematic = cls(width, height, length, int(root["MinecraftDataVersion"]), offset=low,
+                    _unfilled=True)
+    _check_cells(schematic.volume, held, max_cells, path)
     schematic.source_format = "litematic"
     schematic.source_version = version
     metadata = root.get("Metadata")
@@ -163,10 +186,8 @@ def read_litematic(cls, root: TagCompound, path: str):
         what = f"{path!r} region {name!r}"
         position, corner, (sx, sy, sz) = boxes[name]
         ox, oy, oz = (corner[a] - low[a] for a in range(3))
-        palette = region.get("BlockStatePalette")
-        if not isinstance(palette, TagList) or not palette:
-            raise NBTError(f"{what}: no BlockStatePalette")
-        slots = [schematic._intern(BlockState.from_nbt(entry)) for entry in palette]
+        slots = [schematic._intern(BlockState.from_nbt(entry))
+                 for entry in region["BlockStatePalette"]]
         cells = unpack_tight(region.get("BlockStates") or TagLongArray(),
                              sx * sy * sz, _bits(len(slots)))
         index = 0
