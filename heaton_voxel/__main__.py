@@ -1,6 +1,7 @@
 """``heaton-voxel`` and ``python -m heaton_voxel`` — dispatch to one of the
 command lines.
 
+    python -m heaton_voxel skill install [--target claude|codex|both]
     python -m heaton_voxel nbt    <file.mca> --verify --check
     python -m heaton_voxel world  <world-path> --fill ...
     python -m heaton_voxel render <world-path> --area X0 Z0 X1 Z1 -o out.png
@@ -22,9 +23,11 @@ from __future__ import annotations
 
 import sys
 
-USAGE = """usage: heaton-voxel {nbt|world|render|schem|worksite|audit|elevation|massing} [args...]
+USAGE = """usage: heaton-voxel {nbt|world|render|schem|worksite|audit|elevation|massing|skill} [args...]
    or: python -m heaton_voxel {the same}
 
+  skill install [--target claude|codex|both] [--project [DIR]] [--dry-run] [--update]
+                      (install Heaton Voxel Craft for Claude Code and Codex)
   nbt    <file.mca|file.dat> [--verify] [--check] [--dump X,Z]
   world  <world-path> [--fill X1 Y1 Z1 X2 Y2 Z2 BLOCK] [--write]
   render <world-path> (--area X0 Z0 X1 Z1 | --plan Y X0 Z0 X1 Z1
@@ -68,6 +71,8 @@ def main(argv: list[str] | None = None) -> int:
         from .nbt import _main as run
     elif command == "world":
         from .world import _main as run
+    elif command == "skill":
+        from .craft.skills import _main as run
     elif command == "render":
         from .craft.render import _main as run
     elif command == "schem":

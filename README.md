@@ -49,6 +49,40 @@ that would run out of its basin, before it writes a block.
 It reads worlds as far back as Minecraft 1.13 and writes the current format,
 1.18 and later. Java Edition only: Bedrock worlds are a different format.
 
+## Heaton Voxel Craft for Claude Code and Codex
+
+Give your coding assistant the Craft building workflow, a terrain survey,
+a cottage preview and a guide to the installed redstone machines. From the
+Python environment where you installed `heaton-voxel`, run
+
+```sh
+heaton-voxel skill install
+```
+
+This installs the same skill for both assistants. In a new session, use
+`/heaton-voxel` in Claude Code or `$heaton-voxel` in Codex. For example,
+
+> Survey the area near my player in “Jeff World” and preview a cottage
+> that fits the village. Show me the renders and leave my save unchanged.
+
+The assistant needs local Python execution and access to the Java Edition
+save. The two included scripts run without a source checkout and never save
+world changes. Close the world in Minecraft before any build or edit.
+
+| Command | Effect |
+| --- | --- |
+| `heaton-voxel skill install --dry-run` | Check both destinations without writing |
+| `heaton-voxel skill install --target claude` | Install only in `~/.claude/skills/heaton-voxel` (honors `CLAUDE_CONFIG_DIR`) |
+| `heaton-voxel skill install --target codex` | Install only in `~/.agents/skills/heaton-voxel` |
+| `heaton-voxel skill install --project .` | Install in this project's `.claude/skills` and `.agents/skills` |
+| `heaton-voxel skill install --update` | Refresh bundled files after a package upgrade, replacing local edits to those files |
+
+Personal installs record the Python interpreter path so the assistant can
+find the package from other directories. Project installs stay portable.
+Use `python -m heaton_voxel skill install` if the console command is outside
+your PATH. Repeating the command leaves identical files untouched. Review
+changes with `--update --dry-run` before replacing customized files.
+
 ## How it's organized
 
 The package has two halves. The lower one edits worlds, and every question

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Heaton Voxel Craft"
+  short_description: "Build, inspect, and repair Minecraft Java worlds"
+  default_prompt: "Use $heaton-voxel to survey my Minecraft village and preview a new building without changing the save."

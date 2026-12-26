@@ -138,6 +138,11 @@ jobs:
           cd "$RUNNER_TEMP"
           smoke/bin/heaton-voxel --help > /dev/null
           smoke/bin/heaton-voxel-nbt --help > /dev/null
+          smoke/bin/heaton-voxel skill install --project .
+          diff -r .agents/skills/heaton-voxel .claude/skills/heaton-voxel
+          for script in inspect_world preview_build; do
+            smoke/bin/python ".agents/skills/heaton-voxel/scripts/$script.py" --help
+          done
           smoke/bin/python -c "import heaton_voxel.craft; from heaton_voxel import version; print(version.VERSION, version.BUILD_DATE, version.BUILD)"
 
       # What deploy-lib.yml tags: the commit these files were built from.

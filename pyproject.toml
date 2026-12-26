@@ -48,6 +48,7 @@ packages = [
     "heaton_voxel.world",
     "heaton_voxel.schem",
     "heaton_voxel.craft",
+    "heaton_voxel.craft.skills",
     "heaton_voxel.craft.build",
     "heaton_voxel.craft.build.machines",
 ]
@@ -56,6 +57,12 @@ packages = [
 # installed package carries.
 [tool.setuptools.package-data]
 heaton_voxel = ["py.typed"]
+"heaton_voxel.craft.skills" = [
+    "heaton-voxel/SKILL.md",
+    "heaton-voxel/agents/*.yaml",
+    "heaton-voxel/references/*.md",
+    "heaton-voxel/scripts/*.py",
+]
 
 # Coverage, as CI measures it for the badge: the package alone, branches
 # included, over the whole suite. Like mypy, pytest and coverage are
