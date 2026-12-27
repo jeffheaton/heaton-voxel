@@ -70,6 +70,7 @@ from heaton_voxel.craft.build.machines import (  # noqa: E402
 from heaton_voxel.craft.build.machines.circuit import Circuit  # noqa: E402
 from heaton_voxel.craft.build.machines.parts import Part  # noqa: E402
 from heaton_voxel.craft.build.machines.scenario import (  # noqa: E402
+    Biome,
     Delay,
     Scenario,
     SetTime,
@@ -4445,7 +4446,7 @@ class RuleEntryTests(unittest.TestCase):
         ANSWERS gains nothing for it."""
         doc = " ".join(catalog.__doc__.split())
         farm = doc[doc.index("The same group adds ``TreeFarm``"):
-                   doc.index(":data:`ANSWERS` is where a written rule")]
+                   doc.index("The later track's group 16")]
         for words in (
                 "in the module ``timber`` and the family ``timbers``, which "
                 'answers "tree farm" in its piston form, the row\'s '
@@ -4472,6 +4473,242 @@ class RuleEntryTests(unittest.TestCase):
         self.assertLess(doc.index("The later track's group 15 adds "
                                   "``HoneyStation``"),
                         doc.index("The same group adds ``TreeFarm``"))
+
+    #: The later track's group 16 (its design, sections 4 and 5): the
+    #: spawner grinder in the module ``grinder`` and the family
+    #: ``grinders``, and the mob tower in the module ``mobtower`` and the
+    #: family ``towers``, one sample each, the rule with no keyword.
+    GRINDERS = RuleEntry("SpawnerGrinder", "grinder", "grinders", ((),), "Y",
+                         ("spawner XP farm",))
+    TOWERS = RuleEntry("MobTower", "mobtower", "towers", ((),), "Y",
+                       ("dark-room platforms",))
+
+    #: The sha256 of ``repr`` of the fifty entries that stood before the
+    #: sixteenth group, read off b306f2f's catalog.
+    BEFORE_GROUP_16 = ("d08b6211b9258acdf52ac69f713f7cbc"
+                       "84ebaffd7f0441d25e3d97232b81e13d")
+
+    def test_the_sixteenth_group_makes_52_entries_and_42_rows(self):
+        """The fifty entries before the sixteenth group's are as they stood
+        at b306f2f, samples and all; the spawner grinder and the mob tower
+        follow them, and with them the entries answer forty-two of the
+        plan's fifty rows, where they answered forty before."""
+        import hashlib
+
+        self.assertEqual(
+            hashlib.sha256(repr(RULES[:50]).encode()).hexdigest(),
+            self.BEFORE_GROUP_16)
+        self.assertEqual(RULES[50:52], (self.GRINDERS, self.TOWERS))
+        for count, answered in ((50, 40), (52, 42)):
+            with self.subTest(entries=count):
+                self.assertEqual(
+                    len({requested for entry in RULES[:count]
+                         for requested in entry.requested}), answered)
+
+    def test_the_spawner_grinder_and_mob_tower_entries(self):
+        """Each in a family no other entry writes to, answering a row that
+        names it, so :data:`ANSWERS` gains nothing; the rows are as the
+        plan wrote them and each entry's depth is its row's. The one sample
+        of each is the rule with no keyword, cased in stone."""
+        from heaton_voxel.craft.build.machines.grinder import SpawnerGrinder
+        from heaton_voxel.craft.build.machines.mobtower import MobTower
+
+        for entry, rule, status in (
+                (self.GRINDERS, SpawnerGrinder, "needs a surveyed spawner"),
+                (self.TOWERS, MobTower, "included")):
+            with self.subTest(rule=entry.rule):
+                requested, = entry.requested
+                self.assertEqual([found for found in RULES
+                                  if found.rule == entry.rule
+                                  or found.family == entry.family
+                                  or requested in found.requested], [entry])
+                self.assertNotIn(entry.rule, ANSWERS)
+                self.assertIs(rule_class(entry), rule)
+                self.assertEqual(
+                    row(entry.rule),
+                    CatalogRow(CATEGORIES[2], requested, (entry.rule,),
+                               ("M5",), "Y", status))
+                self.assertEqual(entry.depth, row(entry.rule).depth)
+                self.assertEqual(samples(entry), (rule("minecraft:stone"),))
+
+    def _holds_the_rules_own_cases(self, sample, expected) -> None:
+        """``sample``'s ``cases()`` are ``expected``, ``(case id, expect,
+        scenario names)`` each, over its own circuit and scenarios and its
+        twin's, neither tiled."""
+        made = sample.cases()
+        self.assertEqual(
+            [(case, expect, tuple(found.name for found in scenarios))
+             for case, _, scenarios, expect in made], expected)
+        for case, circuit, scenarios, expect in made:
+            with self.subTest(case=case):
+                self.assertIsNone(circuit.tiles)
+                if expect == "fail":
+                    self.assertEqual(scenarios, sample.twin_scenarios())
+                    self.assertEqual(circuit.layout_digest(),
+                                     sample.twin().layout_digest())
+                else:
+                    self.assertEqual(scenarios, sample.scenarios())
+                    self.assertEqual(circuit.layout_digest(),
+                                     sample.circuit().layout_digest())
+
+    def test_the_spawner_grinder_cases_take_the_rules_own(self):
+        """What the probe runs of the grinder is its own ``cases()``: the
+        grinder to pass its four scenarios and its twin, its drop two
+        blocks deeper, to fail ``falls``. So the family is 40 cases in
+        eight frames over two layouts. It holds no dust, so none is
+        positional and none a stage, though each spawns or places what
+        makes its mobs and stands a player; none is alone in its batch, and
+        the capture of its water is no sample here."""
+        probe = _probe()
+        sample, = samples(self.GRINDERS)
+        self._holds_the_rules_own_cases(sample, [
+            ("spawner_grinder", "pass",
+             ("falls", "grinds_zombie", "grinds_skeleton", "kept")),
+            ("spawner_grinder_twin", "fail", ("falls",))])
+        self.assertFalse(hasattr(sample, "stages"))
+        ours = [case for case in _compiled() if case.family == "grinders"]
+        self.assertEqual(
+            Counter((case.rule, case.local.name, case.expect)
+                    for case in ours),
+            {("spawner_grinder", "falls", "pass"): 8,
+             ("spawner_grinder", "grinds_zombie", "pass"): 8,
+             ("spawner_grinder", "grinds_skeleton", "pass"): 8,
+             ("spawner_grinder", "kept", "pass"): 8,
+             ("spawner_grinder_twin", "falls", "fail"): 8})
+        self.assertEqual(len({(case.facing, case.mirrored)
+                              for case in ours}), 8)
+        self.assertFalse(any(case.positional for case in ours))
+        self.assertFalse(any(probe.is_stage(case) for case in ours))
+        self.assertFalse(any(case.plan.explosive for case in ours))
+        self.assertFalse(any(probe._alone(case) for case in ours))
+        self.assertTrue(all(case.scenario.players for case in ours))
+        self.assertNotIn(type(sample).sources().layout_digest(),
+                         {case.pin for case in ours})
+
+    def test_the_mob_tower_cases_take_the_rules_own(self):
+        """What the probe runs of the tower is its own ``cases()``: the
+        tower to pass ``flushes`` and the three stages its ``stages()``
+        declares, and its twin, its falling comparator turned round, to
+        fail ``flushes``. So the family is 40 cases in eight frames over
+        two layouts, every one positional and alone in its batch; the three
+        stages, and no case of the twin, are marked stages, and the two
+        yields alone stand a player."""
+        probe = _probe()
+        sample, = samples(self.TOWERS)
+        self._holds_the_rules_own_cases(sample, [
+            ("mob_tower", "pass", ("flushes", "sweeps", "noon", "midnight")),
+            ("mob_tower_twin", "fail", ("flushes",))])
+        self.assertEqual(set(sample.stages()), {"sweeps", "noon", "midnight"})
+        ours = [case for case in _compiled() if case.family == "towers"]
+        self.assertEqual(
+            Counter((case.rule, case.local.name, case.expect,
+                     probe.is_stage(case)) for case in ours),
+            {("mob_tower", "flushes", "pass", False): 8,
+             ("mob_tower", "sweeps", "pass", True): 8,
+             ("mob_tower", "noon", "pass", True): 8,
+             ("mob_tower", "midnight", "pass", True): 8,
+             ("mob_tower_twin", "flushes", "fail", False): 8})
+        self.assertEqual(len({(case.facing, case.mirrored)
+                              for case in ours}), 8)
+        self.assertTrue(all(case.positional for case in ours))
+        self.assertFalse(any(case.plan.explosive for case in ours))
+        self.assertTrue(all(probe._alone(case) for case in ours))
+        self.assertEqual({case.local.name for case in ours
+                          if case.scenario.players}, {"noon", "midnight"})
+
+    def test_the_groups_two_families_are_80_cases_over_4_layouts(self):
+        """Planned as ``--family grinders --dry-run`` and ``--family towers
+        --dry-run`` plan them: 40 cases each, over 2 layouts each that no
+        case of another family pins, with no stage fault. Every grinder
+        case stands one copy an execution, as the tower's 24 stages do, and
+        the tower's 16 signal cases stand 272, 256 hash classes and 16
+        seamed residues. Nothing is launched."""
+        probe = _probe()
+        compiled = _compiled()
+        for family, copies in (
+                ("grinders", {(False, 1): 40}),
+                ("towers", {(True, 1): 24, (False, 272): 16})):
+            with self.subTest(family=family):
+                ours = [case for case in compiled if case.family == family]
+                pins = {case.pin for case in ours}
+                self.assertEqual((len(ours), len(pins)), (40, 2))
+                self.assertEqual(
+                    pins & {case.pin for case in compiled
+                            if case.family != family}, set())
+                self.assertEqual(probe.stage_faults(ours), [])
+                _, plan = probe.plan_launch(
+                    ours, 1, repeats=1, reach=probe.PLAYER_REACH,
+                    classes=None, seams=16)
+                self.assertEqual(
+                    Counter((probe.is_stage(planned.case),
+                             len(planned.runs[0]))
+                            for planned in plan["cases"].values()), copies)
+
+    def test_the_package_exports_the_grinder_and_the_tower(self):
+        """The machines package imports the spawner grinder and the mob
+        tower and exports each, and its docstring lists each module with
+        its rule."""
+        doc = " ".join(machines.__doc__.split())
+        for module, rule in (("grinder", "SpawnerGrinder"),
+                             ("mobtower", "MobTower")):
+            with self.subTest(module=module):
+                self.assertIn(rule, machines.__all__)
+                self.assertIs(getattr(machines, rule), getattr(
+                    importlib.import_module(
+                        f"heaton_voxel.craft.build.machines.{module}"), rule))
+                self.assertRegex(doc, rf"\* ``{module}`` -- [^*]*``{rule}``")
+        self.assertIn("the spawner grinder and the mob tower of its "
+                      "sixteenth, :class:`SpawnerGrinder` and "
+                      ":class:`MobTower`", doc)
+
+    def test_the_module_docstring_says_what_the_sixteenth_group_answers(
+            self):
+        """What the grinder and the tower answer, that the grinder's
+        spawner is a need, their samples, that their cases are the rules'
+        own, what each twin is and where it fails, which are positional and
+        which stages, at what proof each is written, and that ANSWERS gains
+        nothing for either."""
+        doc = " ".join(catalog.__doc__.split())
+        start = doc.index("The later track's group 16 adds "
+                          "``SpawnerGrinder``")
+        middle = doc.index("The same group adds ``MobTower``")
+        end = doc.index(":data:`ANSWERS` is where a written rule")
+        self.assertLess(doc.index("The same group adds ``TreeFarm``"), start)
+        for text, said in (
+                (doc[start:middle], (
+                    "in the module ``grinder`` and the family ``grinders``, "
+                    'which answers "spawner XP farm"',
+                    "The spawner is a need and no part",
+                    "its drop two blocks deeper so that nothing lives",
+                    "which fails at ``landed``",
+                    "no case of it is positional and none is a stage",
+                    "(``spawner_grinder_capture``), which is no sample here",
+                    "It is written at ``run`` on stone, and in another "
+                    "casing at ``proof=\"static\"``")),
+                (doc[middle:end], (
+                    "in the module ``mobtower`` and the family ``towers``, "
+                    'which answers "dark-room platforms"',
+                    "each of the three declared a stage by the rule's "
+                    "``stages()``",
+                    "the comparator of the falling edge turned round",
+                    "which fails at ``back``",
+                    "``flushes`` runs at all 256 hash classes and 16 seamed "
+                    "residues, and its three stages one copy an execution at "
+                    "ten interior classes",
+                    "``flushes`` sets the clock under the ``turning`` "
+                    "environment and awaits none, ``sweeps`` awaits the "
+                    "clock it sets, and ``noon`` and ``midnight`` fill a "
+                    "biome round them, so each stands alone in its batch",
+                    "It is written at ``run, staged`` on stone alone, "
+                    "``proof=\"static\"`` writing none"))):
+            for words in said + (
+                    "its one sample is the rule with no keyword, cased in "
+                    "stone",):
+                with self.subTest(words=words):
+                    self.assertIn(words, text)
+            self.assertEqual(
+                text.count(":data:`ANSWERS` gains nothing for it: its row "
+                           "names its class"), 1)
 
     def test_a_request_an_entry_answers_names_its_rule(self):
         """Each request an entry says it answers is a row of the catalog
@@ -4860,13 +5097,15 @@ def _starts_at_rest(scenario) -> bool:
     ``Snapshot`` and then ``Wake(changes=0)`` -- the machine judged at rest
     before anything works it -- or with a ``SetTime``, which sets the stage
     at the placement tick and is no working of the machine. A format-5
-    ``Stand`` before them sets the stage too, as ``scenario._at_rest_rule``
-    lets it, and works nothing: the cart station's ``ridden`` stands its
-    rider so before its wake."""
+    ``Stand`` or ``Biome`` before them sets the stage too, as
+    ``scenario._at_rest_rule`` lets it, and works nothing: the cart
+    station's ``ridden`` stands its rider so before its wake, and the mob
+    tower's yields fill the ground round it with a biome that spawns
+    nothing."""
     steps = scenario.steps
     if isinstance(steps[0], SetTime):
         return True
-    while steps and isinstance(steps[0], Stand):
+    while steps and isinstance(steps[0], (Biome, Stand)):
         steps = steps[1:]
     return (len(steps) >= 2 and isinstance(steps[0], Snapshot)
             and isinstance(steps[1], Wake) and steps[1].changes == 0)
@@ -4935,7 +5174,9 @@ class CatalogScenarioTests(unittest.TestCase):
         passing = (Scenario("a", [rest, Wake()]),
                    Scenario("b", [SetTime(18000), Wait(21)]),
                    Scenario("c", [SetTime(18000), rest, Wake()]))
-        passing += (Scenario("i", [Stand((1, 0, -1)), rest, Wake()]),)
+        fill = Biome("minecraft:mushroom_fields", (0, 0, 0), (1, 0, 1))
+        passing += (Scenario("i", [Stand((1, 0, -1)), rest, Wake()]),
+                    Scenario("l", [fill, Stand((1, 0, -1)), rest, Wake()]))
         refused = (Scenario("d", [Wait(5), rest, Wake()]),
                    Scenario("e", [Wake(), rest]),
                    Scenario("f", [rest, Wake(changes=1)]),
@@ -4943,7 +5184,9 @@ class CatalogScenarioTests(unittest.TestCase):
                    Scenario("h", [rest]),
                    Scenario("j", [Stand((1, 0, -1)), Wait(1), rest,
                                   Wake()]),
-                   Scenario("k", [rest, Stand((1, 0, -1)), Wake()]))
+                   Scenario("k", [rest, Stand((1, 0, -1)), Wake()]),
+                   Scenario("m", [fill, Wait(1), rest, Wake()]),
+                   Scenario("n", [rest, fill, Wake()]))
         for scenario in passing:
             with self.subTest(scenario=scenario.name):
                 self.assertTrue(_starts_at_rest(scenario))

@@ -137,6 +137,13 @@ charge`` (:func:`_spent_rest`). The writer's own check of what it wrote
 reads its entities through the same helpers (:func:`_beings`,
 :func:`_occupants_said`).
 
+**A machine that catches monsters** (``Circuit.catches``), and no other, is
+found at work: a monster standing in a catch and what a worked farm leaves
+about it are the machine's own, no stranger's, to the surroundings rule, to
+``verify`` and to the writer alike (:func:`_at_work`). And a machine that
+needs a spawner (``Circuit.spawners``) is held to one standing there of a
+kind it names (:func:`_spawner_faults`).
+
 Nothing here writes, and nothing imports ``circuit.py``: a circuit is read
 by what it answers, so the circuit module can import this one.
 
@@ -167,6 +174,7 @@ from ...survey import _fragile, contained, unsupported
 from .._common import (_empty, _same_crown, _same_standing, _spill,
                        _state_matches)
 from . import proven
+from .ecology import LEAVINGS, MONSTERS, spawner_at
 from .parts import _BITTEN, _planted, _turf_rests
 
 __all__ = ["MotionCheck", "SignalCheck", "flight_poses", "motion_check",
@@ -1070,12 +1078,14 @@ def _items_reach(placed, planned: dict, round_: _Round, meets: dict) -> tuple:
     one cart of its id there, as :func:`_occupants_said` reads it: a
     station's cart resting at its far stop over a hopper is play, never a
     stranger's. Two or more there own only the rule's cell, as before, and
-    are :func:`_track_said`'s complaint. Where an ``item_in`` port's face looks
-    into a cell taken from, or an ``item_out`` port's into a cell put into
-    or under a container, what stands there is the world the port meets:
-    named, never a fault, and nothing is named where nothing stands. A
-    cell in a chunk not there to read is the chunk's own fault, said
-    once; entity storage that cannot be read raises its ``NBTError``."""
+    are :func:`_track_said`'s complaint. So, for a circuit that catches
+    monsters and no other, are a monster in a catch and what a worked farm
+    leaves in its claim (:func:`_at_work`). Where an ``item_in`` port's face
+    looks into a cell taken from, or an ``item_out`` port's into a cell put
+    into or under a container, what stands there is the world the port
+    meets: named, never a fault, and nothing is named where nothing stands.
+    A cell in a chunk not there to read is the chunk's own fault, said once;
+    entity storage that cannot be read raises its ``NBTError``."""
     occupants = placed.world_entities()
     owned = {(cell, occupant.kind) for cell, occupant in occupants.items()}
     # The owner's stock in its pens is the machine's to stand there.
@@ -1126,10 +1136,12 @@ def _items_reach(placed, planned: dict, round_: _Round, meets: dict) -> tuple:
               and (math.floor(x), math.floor(y), math.floor(z)) in rails]
         if len(on) == 1:
             owned.add((on[0], kind))
+    work = _at_work(placed, round_.view)
     beings = []
     for ident, x, y, z, tag in read:
         at = (math.floor(x), math.floor(y), math.floor(z))
-        if (at, ident) not in owned:
+        if ((at, ident) not in owned
+                and (work is None or work(at, ident) is None)):
             beings.append((at, ident, (x, y, z), tag))
 
     def near(cell) -> list:
@@ -1575,6 +1587,107 @@ def _penned_beings(placed, beings: dict) -> frozenset:
     return frozenset(id(being) for cell, kind in pens.items()
                      for being in beings.get(cell, ())
                      if being.ident == kind)
+
+
+def _at_work(placed, view, taken=frozenset()):
+    """``word(cell, ident)``, what an entity of the type ``ident`` standing
+    in the world cell ``cell`` is to the placed circuit ``placed`` at its
+    work, or None for a circuit that catches nothing, whose claim holds no
+    entity but its own as before:
+
+    * ``"caught"``: a monster (``ecology.MONSTERS``) in one of its catches
+      (``world_catches()``), where its own work brings them;
+    * ``"left"``: one of ``ecology.LEAVINGS`` -- a loose item, an arrow, an
+      orb of experience, a bat -- in a cell of its claim that stands
+      already as its rule has it, read over ``view``: the block it lays, as
+      it may stand in play, a cell it keeps clear empty, or what its rule
+      lets grow there. A cell of ``taken``, those a write is about to
+      change, does not stand yet: what lies there may be something somebody
+      dropped;
+    * None: anything else, a stranger as before -- a monster in any other
+      cell among them.
+
+    The game's own work puts both there, so the writer leaves and counts
+    them, and neither ``verify`` nor ``finish()`` holds them to
+    anything. Of an entity riding another nothing is said: it is stored in
+    its mount."""
+    catches = frozenset(placed.world_catches())
+    if not catches:
+        return None
+    claim = placed.claim()
+    cells = placed.world_cells()
+    grows = placed.world_grows()
+
+    def stands(cell) -> bool:
+        found = view.state(cell)
+        if found is None:
+            return False
+        if found.name in grows.get(cell, ()):
+            return True
+        want = cells.get(cell)
+        if want is None:
+            return _empty(found)
+        return _same_standing(found, want, played(want.name))
+
+    def word(cell, ident):
+        if ident in MONSTERS and cell in catches:
+            return "caught"
+        if (ident in LEAVINGS and cell in claim and cell not in taken
+                and stands(cell)):
+            return "left"
+        return None
+
+    return word
+
+
+def _worked_beings(placed, beings: dict, view, taken=frozenset()) -> tuple:
+    """``(caught, left)``: the ``id`` of each entity of ``beings``
+    (:func:`_beings`) that is a monster in a catch of ``placed``, and of each
+    that is one of a worked farm's leavings (:func:`_at_work`). Both are
+    empty for a circuit that catches nothing."""
+    word = _at_work(placed, view, taken)
+    if word is None:
+        return frozenset(), frozenset()
+    found: dict = {"caught": set(), "left": set()}
+    for cell, standing in beings.items():
+        for being in standing:
+            said = word(cell, being.ident)
+            if said is not None:
+                found[said].add(id(being))
+    return frozenset(found["caught"]), frozenset(found["left"])
+
+
+def _anothers(kind: str) -> str:
+    """An entity type as whose a spawner is: ``a cave spider's``, ``an
+    enderman's``, one of no vanilla namespace by its whole id."""
+    space, _, bare = kind.partition(":")
+    said = bare.replace("_", " ") if space == "minecraft" else kind
+    return f"{'an' if said[:1] in 'aeiou' else 'a'} {said}'s"
+
+
+def _spawner_faults(placed, save, dimension, view=None) -> list:
+    """What the spawner cells of the placed circuit ``placed``
+    (``world_spawners()``) lack over ``save``, one fault a cell, in cell
+    order: no spawner standing there, one whose mob cannot be said
+    (``ecology.spawner_at``, in its words), or one of a kind the circuit
+    does not name. A spawner is the world's, so it is read off the world
+    alone: with ``view``, a plan laid over it, a spawner cell the plan
+    writes is a fault whatever it writes there. Empty for a circuit that
+    needs none."""
+    faults = []
+    for cell, kinds in placed.world_spawners().items():
+        wants = f"this machine is for {' or '.join(map(_anothers, kinds))}"
+        if view is not None and view.written(cell):
+            faults.append(f"the plan writes {view.state(cell)} at {cell}, "
+                          f"where the world's own spawner must stand: {wants}")
+            continue
+        found = spawner_at(save, cell, dimension=dimension)
+        if found.why is not None:
+            faults.append(f"{found.why} -- {wants}")
+        elif found.mob not in kinds:
+            faults.append(f"the spawner at {cell} is {_anothers(found.mob)}: "
+                          f"{wants}")
+    return faults
 
 
 def _cut_line(cell, ids) -> str:
@@ -2640,7 +2753,8 @@ def _track_said(found: _TrackCart, rule: str) -> str | None:
 
 
 def _occupants_said(placed, beings: dict, save, dimension, *, held=None,
-                    strangers: bool, rule: str, away=None) -> list:
+                    strangers: bool, rule: str, away=None,
+                    worked=frozenset()) -> list:
     """What stands in the claim of the placed circuit ``placed`` that is
     not as its rule says, entity by entity, as complaints in a total order:
     each occupant's cell sorted, then each entity the rule does not hold,
@@ -2683,7 +2797,9 @@ def _occupants_said(placed, beings: dict, save, dimension, *, held=None,
     compared, and only ``"exact"``, the read-back right after the write,
     compares it. An animal standing in a pen (``world_pens()``) of the
     kind the pen holds is the owner's stock (:func:`_penned_beings`):
-    never a stranger, and never held to anything."""
+    never a stranger, and never held to anything. Nor is one of ``worked``,
+    the ``id`` of each entity the machine's own work has caught or left
+    there (:func:`_worked_beings`)."""
     complaints: list = []
     occupants = placed.world_entities()
     blocks = placed.world_cells()
@@ -2697,6 +2813,7 @@ def _occupants_said(placed, beings: dict, save, dimension, *, held=None,
     bins = set(placed.world_bins())
     # The owner's stock in its pens: never a stranger, never held.
     carted |= _penned_beings(placed, beings)
+    carted |= worked
     for cell in sorted(occupants):
         occupant = occupants[cell]
         kind = occupant.kind
@@ -2873,7 +2990,13 @@ def verify(circuit, save, *, overlay=None, block_entities=None, entities=(),
       villagers, where the rule has one"``. An animal standing in a pen
       (``world_pens()``) of the kind the pen holds is the owner's stock,
       never a complaint in either mode, and what a bin's cart
-      (``world_bins()``) holds is play, never compared;
+      (``world_bins()``) holds is play, never compared. Nor, for a circuit
+      that catches monsters (``world_catches()``) and no other, is a
+      monster in a catch, or a loose item, an arrow, an orb or a bat in a
+      cell of the claim that stands as the rule has it: the farm at work
+      (:func:`_at_work`);
+    * each cell a spawner must stand in (``world_spawners()``) holds one of
+      a kind the circuit names, in either mode (:func:`_spawner_faults`);
     * a cart on a track (``world_tracks()``) is read off the whole track,
       by the cell its ``Pos`` falls in and never where in that cell: one
       cart of its id at rest -- ``Motion`` zero, no passenger -- in its
@@ -2903,7 +3026,7 @@ def verify(circuit, save, *, overlay=None, block_entities=None, entities=(),
     In a total order: a flying machine's line where it is moving or in no
     pose, the cells sorted, each cell's complaints together, then each
     stroke found out or moving, by name, and an engine in a pose of a
-    flight, the volume, the expects, the
+    flight, the volume, the expects, the spawners, the
     entities' cells sorted, the entities the rule does not hold, each
     track's cart line in track order, the signals and the motion. An
     unplaced circuit, and a flag that is no bool, are an ``NBTError``;
@@ -3055,6 +3178,8 @@ def verify(circuit, save, *, overlay=None, block_entities=None, entities=(),
             complaints.append(f"{cell}: holds {found}, where the machine "
                               f"expects {want}")
 
+    complaints += _spawner_faults(circuit, save, dimension, view)
+
     occupants = circuit.world_entities()
     for cell in sorted(occupants):
         if cell in planned:
@@ -3073,10 +3198,12 @@ def verify(circuit, save, *, overlay=None, block_entities=None, entities=(),
         held = ({cell: "typed" for cell, occupant in occupants.items()
                  if occupant.villager_type is None} if at_rest else None)
         away: list = []
-        complaints += _occupants_said(circuit, _beings(view, circuit), save,
-                                      dimension, held=held,
-                                      strangers=at_rest, rule="the rule",
-                                      away=away)
+        beings = _beings(view, circuit)
+        caught, left = _worked_beings(circuit, beings, view)
+        complaints += _occupants_said(circuit, beings, save, dimension,
+                                      held=held, strangers=at_rest,
+                                      rule="the rule", away=away,
+                                      worked=caught | left)
         if at_rest:
             complaints += away
 

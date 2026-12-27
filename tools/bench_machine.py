@@ -644,6 +644,27 @@ life (:data:`GROVE_LAST_WAIT`). No sameness is asked: the chest and the
 rack fill. This is the command ``fixtures/machines/seeded/grove.json`` is
 vendored by.
 
+**Making the dungeon's world** (``--make-dungeon DIR``,
+:func:`dungeon_world`): a copy of ``fixtures/v26_4_1/`` padded as the herds'
+world is (:data:`DUNGEON_PADDING`). It holds the mob tower, in air at an
+interior hash class, and the spawner grinder, dug into stone the maker lays
+round a zombie's spawner, each its catalog sample written by
+``Builder.machine`` at the default ``proof=`` -- the tower ``run, staged``,
+the grinder ``run`` -- and no monster. The printed command
+(:func:`dungeon_command`, :func:`dungeon_steps`) spawns eight zombies with
+no free will on the tower's platforms, uses its lever, reads its lanes
+flooded and then dry (``--expect``), its dispensers' buckets emptied and
+filled again (``--holds-at``), no zombie left in it (``--entities-in``) and
+their flesh in its chest (``--holds-between``), and pushes the lever back in
+its second flood; then spawns six zombies in the grinder's room, counts them
+in its window, 6 to 24 of them (``--entities-in``), and takes them away. The
+count is a range, since a spawner that woke would add its own; the machines
+stand so that the run's player is too far off to wake it, or the command is
+refused, since an awake one counts its delay down. The run's last wait
+outlasts an item's life (:data:`DUNGEON_LAST_WAIT`), as the grove's does.
+This is the command ``fixtures/machines/seeded/dungeon.json`` is vendored
+by.
+
 Usage::
 
     python tools/bench_machine.py <world> --box X0 Y0 Z0 X1 Y1 Z1 \\
@@ -688,6 +709,7 @@ Usage::
     python tools/bench_machine.py --make-floods DIR
     python tools/bench_machine.py --make-herds DIR
     python tools/bench_machine.py --make-grove DIR
+    python tools/bench_machine.py --make-dungeon DIR
 
 Exit 0: every scenario held in every copy and the model agrees with the game
 where it judges (seeded: nothing found); 1: a disagreement (its reproduction
@@ -698,8 +720,8 @@ nothing judged (``--make-seeded``, ``--make-slices``, ``--make-machines``,
 ``--make-clocks``, ``--make-doors``, ``--make-farms``, ``--make-flyers``,
 ``--make-passages``, ``--make-memories``, ``--make-lifts``,
 ``--make-shows``, ``--make-harvests``, ``--make-stalls``, ``--make-cargo``,
-``--make-streams``, ``--make-floods``, ``--make-herds``, ``--make-grove``: a
-directory that is there and holds something, or a
+``--make-streams``, ``--make-floods``, ``--make-herds``, ``--make-grove``,
+``--make-dungeon``: a directory that is there and holds something, or a
 refusal while the world was made).
 
 Development tooling, as the probes beside it: it needs the game installed,
@@ -747,7 +769,8 @@ from heaton_voxel.craft.build.machines.bubbles import BubbleLift  # noqa: E402
 from heaton_voxel.craft.build.machines.droppers import DropperElevator  # noqa: E402
 from heaton_voxel.craft.build.machines.halls import TradingHall  # noqa: E402
 from heaton_voxel.craft.build.machines.harvester import PistonHarvester  # noqa: E402
-from heaton_voxel.craft.build.machines.itemways import HopperRun, ItemSorter  # noqa: E402
+from heaton_voxel.craft.build.machines.itemways import (  # noqa: E402
+    HopperClock, HopperRun, ItemSorter)
 from heaton_voxel.craft.build.machines.memory import MemoryArray  # noqa: E402
 from heaton_voxel.craft.build.machines.parts import SAPLINGS  # noqa: E402
 from heaton_voxel.craft.build.machines.pistons import (  # noqa: E402
@@ -3082,6 +3105,7 @@ def _expect_faults(snapshots, boxes, expects, ends=()) -> list:
     (:func:`read_boxes`): a cell only one of them holds, asked of a read
     between, is said so."""
     faults = []
+    read = {}           # each snapshot asked, its cells read once
     for name, cell, state in expects:
         cell = tuple(cell)
         index = _read_index(boxes, ends, name, cell)
@@ -3097,7 +3121,9 @@ def _expect_faults(snapshots, boxes, expects, ends=()) -> list:
         if shot is None:
             continue
         try:
-            held = BlockState.parse(_snapshot_cells(shot)[cell])
+            if (name, index) not in read:
+                read[name, index] = _snapshot_cells(shot)
+            held = BlockState.parse(read[name, index][cell])
         except (KeyError, IndexError, TypeError, ValueError, AttributeError) as error:
             faults.append(f"{cell}: what the game held there in the read {name} does "
                           f"not read: {error}")
@@ -10119,6 +10145,432 @@ def grove_command(directory, made, measures) -> str:
 
 
 # --------------------------------------------------------------------------
+# The dungeon's world: a spawner's grinder and a mob tower
+# --------------------------------------------------------------------------
+
+#: Where each machine of the dungeon's world stands, by label, in the order
+#: written and worked: the block each frame's origin names, the tower's one
+#: of its deck's course. The tower is in air at an interior hash class (0);
+#: the grinder is in one chunk, in the stone the maker lays round it, and a
+#: verdict of it covers every site. The tower stands west, so that the run's
+#: player (:func:`stand_of`) stands far from the spawner
+#: (:data:`DUNGEON_WAKES`).
+DUNGEON_AT = (("tower", (-508, 72, 14)),
+              ("grinder", (-479, 72, 17)))
+#: The rule each label writes, by its catalog name: each its catalog sample,
+#: which the game ran, on stone.
+DUNGEON_RULES = {"tower": "MobTower", "grinder": "SpawnerGrinder"}
+#: The proof each machine is written at, by label: the tower's ``run,
+#: staged``, the grinder's a plain ``run``.
+DUNGEON_LEVELS = {"tower": "run", "grinder": "run"}
+#: What ``finish()`` may leave not judged of each machine, by kind
+#: (:func:`_door_finding`): the tower's saying it declares no net. The
+#: grinder leaves none.
+DUNGEON_LEFT = {"tower": ("nets",), "grinder": ()}
+#: The finished air chunks the dungeon's world is padded with round the
+#: fixture's own: as the herds' world's.
+DUNGEON_PADDING = HERDS_PADDING
+#: What the grinder is dug into, and how far it reaches past the grinder's
+#: box on every side.
+DUNGEON_STONE = "minecraft:stone"
+DUNGEON_MARGIN = 2
+#: What stands in the grinder's spawner cell: a zombie's spawner, as the
+#: game stored the untouched one of a dungeon it had saved at DataVersion
+#: 5141 (read 2026-12-24). Written so, a read of it with no player by is
+#: the same text.
+DUNGEON_SPAWNER = "minecraft:spawner"
+DUNGEON_SPAWNER_NBT = (
+    '{Delay:20s,MaxNearbyEntities:6s,MaxSpawnDelay:800s,MinSpawnDelay:200s,'
+    'RequiredPlayerRange:16s,SpawnCount:4s,SpawnData:{entity:{id:"'
+    + stock.ZOMBIE + '"}},SpawnPotentials:[],SpawnRange:4s,components:{}}')
+#: How near a player wakes that spawner, its ``RequiredPlayerRange``. Awake,
+#: it counts its ``Delay`` down, so no read of it is as the world stores it,
+#: and it may bring a mob between the run's last discard and its last read:
+#: a run whose player would stand so near is refused
+#: (:func:`dungeon_command`).
+DUNGEON_WAKES = 16
+#: Of the ten zombies the tower's scenario ``sweeps`` stands on each
+#: platform, every how many-th the run spawns: four a platform, eight in
+#: all, one or more in every lane.
+DUNGEON_EVERY = 3
+#: The flesh the eight may leave: 0 to 2 each (``loot_table/entities/
+#: zombie``), so at least 1 but one time in 6,561, and 16 at most.
+DUNGEON_FLESH = (1, 16)
+#: How many zombies are spawned in the grinder's room, three from each end
+#: of the ten its scenario ``falls`` spawns: the sweep's far edge, its near
+#: corner and the trench.
+DUNGEON_DROPPED = 6
+#: The most the window may hold at the read: the count past which the game
+#: crowds some to death, its default, which the bench's rules leave as it
+#: is. A range, since a spawner that woke would add its own.
+DUNGEON_MOST = 24
+#: The ticks between a read and each vendored measure it must stand clear
+#: of, on either side.
+DUNGEON_SETTLE = 40
+#: The run's last wait. What a zombie drops may leave the tower by its slit
+#: and lie on the deck, where the last read would find an item the world
+#: does not store, by chance; an item 6,000 ticks old is gone
+#: (``ItemEntity.tick``, ``LIFETIME``). It outlasts too the ticks the tower
+#: takes to come to rest once its lever is back.
+DUNGEON_LAST_WAIT = 6000 + DUNGEON_SETTLE
+#: Where the dungeon's world's seeded run is vendored, from the
+#: repository's root.
+DUNGEON_VENDOR = "fixtures/machines/seeded/dungeon.json"
+
+
+def dungeon_rule(label: str) -> tuple:
+    """``(entry, rule)``: the catalog entry of the rule ``label`` writes
+    (:data:`DUNGEON_RULES`), and the rule, the entry's first sample. Refused
+    (``NBTError``): a rule the catalog has no entry for, or one with no
+    sample."""
+    rule_name = DUNGEON_RULES[label]
+    entry = next((entry for entry in catalog.RULES if entry.rule == rule_name), None)
+    if entry is None:
+        raise NBTError(f"the catalog has no entry for {rule_name}, which the "
+                       f"dungeon's world writes as its {label}")
+    found = catalog.samples(entry)
+    if not found:
+        raise NBTError(f"the catalog has no sample of {rule_name} the dungeon's "
+                       f"world could write as its {label}")
+    return entry, found[0]
+
+
+def _dungeon_cells(label: str, placed, rule) -> dict:
+    """The world cells of a placed machine of the dungeon's world its seeded
+    run names, by role. The tower's: ``lever``, ``chest``, ``hoppers``,
+    ``dispensers``; ``heads``, each lane's cell before its dispenser, where
+    its source is laid; ``ends``, each lane's last cell, where its flow is
+    at its lowest; and ``clock``, the clock's hopper that holds its items at
+    rest. The grinder's: ``spawner``, ``hopper``, ``chest``; and ``window``,
+    two corners, the box the mobs wait at the slit in."""
+    if label == "tower":
+        lanes = sorted({(across, up) for across, up, _ in rule.spawn_cells})
+        last = max(out for _, _, out in rule.spawn_cells)
+        clock = tuple(lever - own + hopper for lever, own, hopper
+                      in zip(rule.LEVER, HopperClock.LEVER, HopperClock.A))
+        local = {"lever": rule.LEVER, "chest": rule.CHEST, "hoppers": rule.hoppers,
+                 "dispensers": rule.dispensers,
+                 "heads": tuple((across, up, 0) for across, up in lanes),
+                 "ends": tuple((across, up, last) for across, up in lanes),
+                 "clock": clock}
+    else:
+        local = {"spawner": rule.SPAWNER, "hopper": rule.HOPPER, "chest": rule.CHEST}
+    found = {role: (placed.world_cell(cells) if isinstance(cells[0], int)
+                    else tuple(placed.world_cell(cell) for cell in cells))
+             for role, cells in local.items()}
+    if label == "grinder":
+        found["window"] = _box(*(placed.world_cell(cell) for cell in rule.WINDOW))
+    return found
+
+
+def _set_in_stone(b, placed, cell) -> None:
+    """The dungeon the grinder is written round, written through ``b``:
+    :data:`DUNGEON_STONE` over ``placed``'s box and :data:`DUNGEON_MARGIN`
+    past it, and in it at the world ``cell`` a zombie's spawner, stamped
+    with the block entity the game stores of one
+    (:data:`DUNGEON_SPAWNER_NBT`)."""
+    low, high = placed.box()
+    b.fill(tuple(v - DUNGEON_MARGIN for v in low),
+           tuple(v + DUNGEON_MARGIN for v in high), DUNGEON_STONE)
+    one = Schematic.new(1, 1, 1, proven.DATA_VERSION)
+    one.set_block(0, 0, 0, DUNGEON_SPAWNER)
+    data = parse_snbt(DUNGEON_SPAWNER_NBT)
+    data["id"] = TagString(kind_of(DUNGEON_SPAWNER))
+    one.set_block_entity(0, 0, 0, data)
+    b.stamp(one, cell)
+
+
+def dungeon_world(directory) -> dict:
+    """The dungeon's world, made in ``directory``, which must not be there or
+    must be an empty directory (``NBTError`` otherwise):
+    ``fixtures/v26_4_1/``'s ``level.dat`` and region, padded with finished
+    air chunks (:data:`DUNGEON_PADDING`) and saved; then, loaded afresh, the
+    mob tower and the spawner grinder -- each its catalog sample
+    (:func:`dungeon_rule`) -- written by ``Builder.machine`` at the default
+    ``proof=`` at its place of :data:`DUNGEON_AT`, unturned, under its label
+    (``name=``), its walk left out, the grinder with ``dig=True`` into stone
+    the maker lays round a zombie's spawner first (:func:`_set_in_stone`);
+    the session finished, and saved. No monster is written: the run spawns
+    each. The tower holds dust, so it stands at an interior hash class,
+    asked before anything is written (:func:`_check_sites`); the grinder
+    holds none, and a verdict of it covers every site.
+
+    Gives ``{label: machine}`` in :data:`DUNGEON_AT` order, each machine a
+    dict: ``label``, ``rule``, ``family`` its catalog family, ``placed`` the
+    placed circuit, ``result`` the writer's result, ``box`` the placed
+    circuit's box, volume and all, which the run reads at every read,
+    ``cells`` the world cells its seeded run names (:func:`_dungeon_cells`),
+    ``positional`` whether it holds dust or a piston, ``site`` its site's
+    hash class, and ``unjudged`` what ``finish()`` left not judged of it,
+    each finding in words, of the kinds :data:`DUNGEON_LEFT` names.
+
+    Refused as the writer refuses -- a spawner that is none of the
+    grinder's, a peaceful world, a rule off -- and, as an ``NBTError``,
+    before anything is written: the tower at a seamed site, naming the
+    shifts onto an interior one, a machine whose box overlaps the other's,
+    reaches a chunk the copy does not store or holds anything but air there
+    (:func:`_check_sites`); then a machine written at another level than
+    :data:`DUNGEON_LEVELS` names, naming the family to vendor; and anything
+    ``finish()`` found but what it leaves not judged of a kind
+    :data:`DUNGEON_LEFT` names: a block the game will not keep, a machine
+    fault, one not at rest, and any other finding not judged. A refusal
+    leaves what was made before it in ``directory``, and no machine
+    saved."""
+    fault = _not_new(directory, "the dungeon's world")
+    if fault is not None:
+        raise NBTError(fault)
+    rules = {label: dungeon_rule(label) for label, _ in DUNGEON_AT}
+    planned = [(label, at, rules[label][1].at(*at)) for label, at in DUNGEON_AT]
+    region = os.path.join(directory, "dimensions", "minecraft", "overworld", "region")
+    os.makedirs(region)
+    shutil.copyfile(os.path.join(_MODERN, "level.dat"),
+                    os.path.join(directory, "level.dat"))
+    shutil.copyfile(os.path.join(_MODERN, "r.-1.0.mca"),
+                    os.path.join(region, "r.-1.0.mca"))
+    save = MinecraftSave.load(directory)
+    save.create_chunks(*DUNGEON_PADDING, dimension=OVERWORLD)
+    save.save()
+    save = MinecraftSave.load(directory)
+    _check_sites(save, planned, "the dungeon's world")
+    b = Builder(save, dimension=OVERWORLD)
+    made = {}
+    for label, at, placed in planned:
+        entry, rule = rules[label]
+        cells = _dungeon_cells(label, placed, rule)
+        if label == "grinder":
+            _set_in_stone(b, placed, cells["spawner"])
+        result = b.machine(placed, walk=False, name=label, dig=label == "grinder")
+        wanted = DUNGEON_LEVELS[label]
+        if result.proof.level != wanted:
+            raise NBTError(f"the {label} machine was written at {result.proof}, and the "
+                           f"dungeon's seeded run asks it of the game only written at "
+                           f"{wanted}: vendor its family first (python "
+                           f"tools/probe_machines.py --version {proven.GAME_VERSION} "
+                           f"--family {entry.family})")
+        positional, site = _site_of(placed)
+        made[label] = {"label": label, "rule": rule, "family": entry.family,
+                       "placed": placed, "result": result, "box": placed.box(),
+                       "cells": cells, "positional": positional, "site": site,
+                       "unjudged": []}
+    finished = b.finish()
+    found = [*(f"the game will not keep {fault}" for fault in finished.unsupported),
+             *(f"a machine fault: {fault}" for fault in finished.machines),
+             *(f"not at rest: {fault}" for fault in finished.machines_not_at_rest)]
+    for line in (str(fault) for fault in finished.machines_unjudged):
+        owner = next((label for label, _ in DUNGEON_AT
+                      if _door_finding(line, made[label]) in DUNGEON_LEFT[label]), None)
+        if owner is None:
+            found.append(f"not judged: {line}")
+        else:
+            made[owner]["unjudged"].append(line)
+    if found:
+        raise NBTError("finish() found what a dungeon's world must not hold: "
+                       + "; ".join(str(line) for line in found))
+    save.save()
+    for machine in made.values():
+        machine["unjudged"] = tuple(machine["unjudged"])
+    return made
+
+
+def dungeon_measures(made) -> dict:
+    """``{label: {measure: ticks}}``: when the dungeon's run reads and works
+    each machine, by its vendored records at the turn and hand it stands at
+    (:func:`_vendored_spans`). The tower's, each counted from its lever's
+    first use: ``flooded_read``, :data:`DUNGEON_SETTLE` past the latest
+    ``far`` of its scenario ``flushes``; ``dry_read``, as long past the
+    latest of that scenario's ``dry`` and ``sweeps``' ``dead``; and
+    ``stop``, when the lever is pushed back, the ticks ``flushes`` runs into
+    its second flood (its last wait before its last use) past the latest
+    ``again``, so the run stops the clock where the record did. The
+    grinder's: ``landed_read``, :data:`DUNGEON_SETTLE` past the latest
+    ``landed`` of its ``falls``, counted from the last zombie spawned: the
+    last mob is counted while it still falls.
+
+    Refused (``NBTError``): a family not vendored, as
+    :func:`machine_measures` refuses; a ``flushes`` with no wait before its
+    last use of the lever; and a read that would not stand
+    :data:`DUNGEON_SETTLE` clear of the flood's ``back`` or of the next
+    one's ``again``."""
+    tower, grinder = made["tower"], made["grinder"]
+    placed, family = tower["placed"], tower["family"]
+    scenarios = {s.name: s for s in tower["rule"].scenarios()}
+    flushes = scenarios["flushes"]
+    spans = _vendored_spans("tower", placed, flushes, family,
+                            ("far", "back", "dry", "again"))
+    dead = _vendored_spans("tower", placed, scenarios["sweeps"], family,
+                           ("dead",))["dead"]
+    last = max(i for i, step in enumerate(flushes.steps) if isinstance(step, Use))
+    before = flushes.steps[last - 1]
+    if not isinstance(before, Wait):
+        raise NBTError(f"the tower's scenario flushes uses its lever last after a "
+                       f"{type(before).__name__}, and its seeded run waits what the "
+                       f"scenario waits there")
+    found = {"flooded_read": spans["far"][1] + DUNGEON_SETTLE,
+             "dry_read": max(spans["dry"][1], dead[1]) + DUNGEON_SETTLE,
+             "stop": spans["again"][1] + before.ticks}
+    for read, measure in (("flooded_read", "back"), ("dry_read", "again")):
+        if found[read] + DUNGEON_SETTLE > spans[measure][0]:
+            raise NBTError(f"fixtures/machines/{family}.json measures the tower's "
+                           f"{measure} at {_span_words(spans[measure])} ticks, and its "
+                           f"run reads at {found[read]}, which must stand "
+                           f"{DUNGEON_SETTLE} or more before it")
+    (falls,) = (s for s in grinder["rule"].scenarios() if s.name == "falls")
+    landed = _vendored_spans("grinder", grinder["placed"], falls, grinder["family"],
+                             ("landed",))["landed"]
+    return {"tower": found,
+            "grinder": {"landed_read": landed[1] + DUNGEON_SETTLE}}
+
+
+def _spawned(rule, scenario: str) -> tuple:
+    """The ``Spawn`` steps of the ``rule``'s ``scenario``, in order: where
+    and as what the game was shown its mobs."""
+    (found,) = (s for s in rule.scenarios() if s.name == scenario)
+    return tuple(step for step in found.steps if isinstance(step, sc.Spawn))
+
+
+def _tower_steps(machine, measures, then, counts, ranges, expects,
+                 entities_counted) -> None:
+    """The tower's steps: eight zombies with no free will spawned on its
+    platforms, every :data:`DUNGEON_EVERY`-th of those its scenario
+    ``sweeps`` stands on each; the lever used, and at the measures'
+    ``flooded_read`` a read ``tower_flooded``, a source at every lane's head
+    and level 7 at its end (``--expect``) and every dispenser holding its
+    emptied bucket (``--holds-at``); at ``dry_read`` a read ``tower_dry``,
+    every one of those cells air, every dispenser untriggered and holding
+    its water bucket again, no zombie anywhere in the tower's box
+    (``--entities-in``) and :data:`DUNGEON_FLESH` rotten flesh in the chest
+    (``--holds-between``); at ``stop`` the lever pushed back. And in the
+    last read, the tower at rest: the lever off, the lanes air, every
+    dispenser untriggered with its water bucket, the clock's hopper holding
+    every item it counts, each hopper of the line empty and the chest
+    holding flesh and nothing else. Refused (``NBTError``): the tower
+    turned or mirrored."""
+    label, placed, rule = machine["label"], machine["placed"], machine["rule"]
+    _unturned(label, placed)
+    cells, (low, high) = machine["cells"], machine["box"]
+    stood = _spawned(rule, "sweeps")
+    for floor in rule.FLOORS:
+        platform = [step for step in stood if step.at[1] == floor + 1]
+        then += [("spawn", (placed.world_cell(step.at), stock.ZOMBIE, step.nbt,
+                            step.free_will)) for step in platform[::DUNGEON_EVERY]]
+    flooded, dry = measures["flooded_read"], measures["dry_read"]
+    then += [("use", cells["lever"]), ("wait", flooded), ("read", "tower_flooded"),
+             ("wait", dry - flooded), ("read", "tower_dry"),
+             ("wait", measures["stop"] - dry), ("use", cells["lever"])]
+    air = check_state("minecraft:air")
+    for role, level in (("heads", 0), ("ends", 7)):
+        expects += [("tower_flooded", cell, check_state(f"minecraft:water[level={level}]"))
+                    for cell in cells[role]]
+    counts += [("tower_flooded", cell, stock.BUCKET, 1) for cell in cells["dispensers"]]
+    for name in ("tower_dry", "last"):
+        expects += [(name, cell, air) for cell in (*cells["heads"], *cells["ends"])]
+        expects += [(name, cell, _herd_state(placed, cell, {"triggered": "false"}))
+                    for cell in cells["dispensers"]]
+        counts += [(name, cell, stock.WATER_BUCKET, 1) for cell in cells["dispensers"]]
+        ranges.append((name, cells["chest"], stock.ROTTEN_FLESH, *DUNGEON_FLESH))
+    entities_counted.append(("tower_dry", stock.ZOMBIE, 0, 0, low, high))
+    expects.append(("last", cells["lever"],
+                    _herd_state(placed, cells["lever"], {"powered": "false"})))
+    held = placed.world_block_entities()[cells["clock"]]
+    counts.append(("last", cells["clock"], stock.COUNTER, held.count()))
+    counts += [("last", cell, None, 0) for cell in cells["hoppers"]]
+    ranges.append(("last", cells["chest"], None, *DUNGEON_FLESH))
+
+
+def _grinder_steps(machine, measures, then, counts, expects, same_blocks,
+                   entities_counted) -> None:
+    """The grinder's steps: :data:`DUNGEON_DROPPED` zombies with no free will
+    spawned in its room, where the first and the last of its scenario
+    ``falls`` are; the measures' ``landed_read`` waited and a read
+    ``grinder_landed``, in which that many or more, to
+    :data:`DUNGEON_MOST`, stand in the window (``--entities-in``) and the
+    spawner still in its cell (``--expect``); then every zombie in its box
+    taken away (``--then discard``). In the last read its chest and hopper
+    hold nothing, and its box is as at first, states and block entities
+    (``--same-blocks``), the spawner's among them. Refused (``NBTError``):
+    the grinder turned or mirrored."""
+    label, placed, rule = machine["label"], machine["placed"], machine["rule"]
+    _unturned(label, placed)
+    cells, (low, high) = machine["cells"], machine["box"]
+    dropped = _spawned(rule, "falls")
+    zombie = next(step for step in dropped
+                  if parse_snbt(step.nbt)["id"] == stock.ZOMBIE)
+    half = DUNGEON_DROPPED // 2
+    then += [("spawn", (placed.world_cell(step.at), stock.ZOMBIE, zombie.nbt,
+                        zombie.free_will))
+             for step in (*dropped[:half], *dropped[-half:])]
+    then += [("wait", measures["landed_read"]), ("read", "grinder_landed"),
+             ("discard", (stock.ZOMBIE, low, high))]
+    entities_counted.append(("grinder_landed", stock.ZOMBIE, DUNGEON_DROPPED,
+                             DUNGEON_MOST, *cells["window"]))
+    expects.append(("grinder_landed", cells["spawner"], check_state(DUNGEON_SPAWNER)))
+    counts += [("last", cells[role], None, 0) for role in ("hopper", "chest")]
+    same_blocks.append(("first", "last", (low, high)))
+
+
+def dungeon_steps(made, measures) -> SimpleNamespace:
+    """The dungeon's run, in the forms the bench's readers give
+    (:func:`_then`, :func:`_holds_at`, :func:`_holds_between`,
+    :func:`_expects`, :func:`_sames`, :func:`_entities_counted`): ``then``,
+    ``counts``, ``ranges``, ``expects``, ``same_blocks`` and
+    ``entities_counted`` -- the tower flooded, dried and stopped
+    (:func:`_tower_steps`), then the grinder's zombies dropped to its window
+    (:func:`_grinder_steps`), in :data:`DUNGEON_AT` order. Refused
+    (``NBTError``) as those refuse."""
+    found = SimpleNamespace(then=[], counts=[], ranges=[], expects=[],
+                            same_blocks=[], entities_counted=[])
+    _tower_steps(made["tower"], measures["tower"], found.then, found.counts,
+                 found.ranges, found.expects, found.entities_counted)
+    _grinder_steps(made["grinder"], measures["grinder"], found.then, found.counts,
+                   found.expects, found.same_blocks, found.entities_counted)
+    return found
+
+
+def dungeon_boxes(made) -> list:
+    """The boxes of the dungeon's run, each machine's whole box, read at every
+    read, in :data:`DUNGEON_AT` order."""
+    return [made[label]["box"] for label, _ in DUNGEON_AT]
+
+
+def dungeon_command(directory, made, measures) -> str:
+    """The ``--seeded`` command of the dungeon's run over the world in
+    ``directory`` (:func:`dungeon_world` gave ``made``;
+    :func:`dungeon_measures` ``measures``): the boxes of
+    :func:`dungeon_boxes`; the steps of :func:`dungeon_steps` with their
+    ``--holds-at``s, ``--holds-between``s, ``--expect``s, ``--same-blocks``
+    and ``--entities-in``s; a last wait of :data:`DUNGEON_LAST_WAIT`;
+    vendored at :data:`DUNGEON_VENDOR`. The driver is asked nothing new, and
+    no sameness is asked of the tower, whose chest fills.
+
+    Refused (``NBTError``): the run's player (:func:`stand_of`) within
+    :data:`DUNGEON_WAKES` of the spawner."""
+    boxes = dungeon_boxes(made)
+    player, spawner = stand_of(boxes), made["grinder"]["cells"]["spawner"]
+    if math.dist(player, spawner) <= DUNGEON_WAKES + 1:
+        raise NBTError(f"the run's player would stand at {player}, within "
+                       f"{DUNGEON_WAKES} blocks or a step of it of the grinder's "
+                       f"spawner at {spawner}: awake, the spawner counts its delay "
+                       f"down and may bring a mob between the run's last discard and "
+                       f"its last read: move the machines apart")
+    steps = dungeon_steps(made, measures)
+    words = _then_words(steps.then)
+    words += ["--wait", DUNGEON_LAST_WAIT]
+    for name, cell, item, count in steps.counts:
+        words += ["--holds-at", name, *cell, "any" if item is None else item, count]
+    for name, cell, item, low, high in steps.ranges:
+        words += ["--holds-between", name, *cell, "any" if item is None else item,
+                  low, high]
+    for name, cell, state in steps.expects:
+        words += ["--expect", name, *cell, str(state)]
+    for name, other, (low, high) in steps.same_blocks:
+        words += ["--same-blocks", name, other, *low, *high]
+    for name, kind, fewest, most, low, high in steps.entities_counted:
+        words += ["--entities-in", name, kind, fewest, most, *low, *high]
+    words += ["--vendor", DUNGEON_VENDOR]
+    return _seeded_command(directory, boxes, *words)
+
+
+# --------------------------------------------------------------------------
 # The command line
 # --------------------------------------------------------------------------
 #
@@ -10338,6 +10790,12 @@ def _parser() -> argparse.ArgumentParser:
                              "station's hive twice and counts its comb, and grows "
                              "two birches in the tree farm and reads each felled "
                              "into the rack in place")
+    parser.add_argument("--make-dungeon", metavar="DIR",
+                        help="make the dungeon's world in DIR, a new directory, and "
+                             "print the --seeded command that floods the mob tower "
+                             "over eight zombies and counts their flesh, and drops "
+                             "six zombies down the spawner grinder and counts them "
+                             "at its window in place")
     parser.add_argument("--make-stalls", metavar="DIR",
                         help="make the stalls' world in DIR, a new directory, and "
                              "print the --seeded command that sends the two cart "
@@ -11906,6 +12364,70 @@ def run_make_grove(args, parser) -> int:
     return 0
 
 
+def run_make_dungeon(args, parser) -> int:
+    """``--make-dungeon DIR``: the dungeon's world made in ``DIR``
+    (:func:`dungeon_world`), each machine's box, the cells its run works, its
+    site and its ticks printed, and the ``--seeded`` command that floods the
+    tower over eight zombies and drops six down the grinder in place
+    (:func:`dungeon_command`), from the repository's root, its waits
+    :func:`dungeon_measures`'. It goes with no other mode or option."""
+    for action in parser._actions:
+        if action.dest in ("help", "make_dungeon"):
+            continue
+        if getattr(args, action.dest) != parser.get_default(action.dest):
+            given = (action.dest if not action.option_strings
+                     else action.option_strings[0])
+            parser.error(f"--make-dungeon makes a world and goes with nothing else, "
+                         f"not {given}")
+    directory = args.make_dungeon
+    fault = _not_new(directory, "the dungeon's world")
+    if fault is not None:
+        return _refused([fault])
+    try:
+        made = dungeon_world(directory)
+    except (NBTError, Refused) as error:
+        print(f"refused: {error}")
+        print(f"what was made before the refusal is in {directory}; nothing "
+              f"else written")
+        return 2
+    try:
+        measures = dungeon_measures(made)
+        command = dungeon_command(directory, made, measures)
+    except (NBTError, Refused) as error:
+        print(f"refused: {error}")
+        print(f"the dungeon's world is made and saved in {directory}, both machines "
+              f"in it; only the --seeded command, whose ticks are the machines' "
+              f"waits, is not printed")
+        return 2
+    levels = ", ".join(f"the {label} at {made[label]['result'].proof.level}"
+                       + (", staged" if made[label]["result"].proof.staged else "")
+                       for label, _ in DUNGEON_AT)
+    left = sum(len(made[label]["unjudged"]) for label, _ in DUNGEON_AT)
+    print(f"made the dungeon's world in {directory}: {levels}; finish() found "
+          f"nothing, and left {_count(left, 'finding', 'findings')} not judged, "
+          f"which the run asks of the game")
+    for label, _ in DUNGEON_AT:
+        machine = made[label]
+        low, high = machine["box"]
+        cells, ticks = machine["cells"], measures[label]
+        box = f"--box {' '.join(str(v) for v in (*low, *high))}"
+        if label == "tower":
+            print(f"  the {label}: {box}; eight zombies on its platforms, its lever "
+                  f"{cells['lever']} used, read flooded {ticks['flooded_read']} ticks "
+                  f"on and dry {ticks['dry_read']}, and pushed back at "
+                  f"{ticks['stop']}; its chest {cells['chest']}; hash class "
+                  f"{machine['site']}")
+        else:
+            window_low, window_high = cells["window"]
+            print(f"  the {label}: {box}; in stone round a zombie's spawner "
+                  f"{cells['spawner']}; {DUNGEON_DROPPED} zombies spawned in its room "
+                  f"and counted in {window_low}..{window_high} "
+                  f"{ticks['landed_read']} ticks on, then taken away; any site alike")
+    print("run it in the game's test server, from the repository's root:")
+    print(f"  {command}")
+    return 0
+
+
 def run_seeded(args, parser) -> int:
     """``--seeded``: the world's files seeded into the test world, every box
     read back in place (:func:`seeded_case`), and the result held by
@@ -12284,6 +12806,8 @@ def main(argv=None) -> int:
         return run_make_herds(args, parser)
     if args.make_grove is not None:
         return run_make_grove(args, parser)
+    if args.make_dungeon is not None:
+        return run_make_dungeon(args, parser)
     if args.seeded:
         return run_seeded(args, parser)
     _check_arguments(args, parser)

@@ -42,7 +42,8 @@ and :class:`WaterHarvestField`, and the chicken cooker, the cramming pen
 and the shear station of its fourteenth, :class:`ChickenCooker`,
 :class:`CrammingPen` and :class:`ShearStation`, and the honey station and
 the tree farm of its fifteenth, :class:`HoneyStation` and
-:class:`TreeFarm`)
+:class:`TreeFarm`, and the spawner grinder and the mob tower of its
+sixteenth, :class:`SpawnerGrinder` and :class:`MobTower`)
 and the proof levels -- are
 exported from here; the rest is imported from its module:
 
@@ -132,8 +133,11 @@ exported from here; the rest is imported from its module:
   body up one and down the other: ``BubbleElevator``.
 * ``fields`` -- a bed of ripe crops the water eight dispensers lay at one
   lever's pull harvests into a chest: ``WaterHarvestField``.
-* ``ecology`` -- what a machine's lava asks of where it stands, the
-  writer's box rule for a lava source: ``lava_faults``.
+* ``ecology`` -- what a machine asks of the lava and the mobs round it: the
+  writer's box rule for a lava source, ``lava_faults``; the spawner a
+  circuit needs where it stands, ``spawner_at``; and the monsters a farm's
+  catches may hold and what a worked farm leaves about, ``MONSTERS`` and
+  ``LEAVINGS``.
 * ``cooker`` -- hens over a hopper, a dispenser throwing their eggs into a
   run of water, and lava over a slab that cooks what hatches once it has
   grown: ``ChickenCooker``.
@@ -147,6 +151,12 @@ exported from here; the rest is imported from its module:
   ``HoneyStation``.
 * ``timber`` -- a birch whose grown trunk switches a bank of pistons that
   push it whole into a rack beside it: ``TreeFarm``.
+* ``grinder`` -- a dungeon's spawner whose mobs a sweep of water drops to
+  within a blow of death, at a slit the owner hits them through:
+  ``SpawnerGrinder``.
+* ``mobtower`` -- two dark platforms in the air that dispensers on a hopper
+  clock flush into a drop that kills, over hoppers and a chest:
+  ``MobTower``.
 
 Where each design came from
 ---------------------------
@@ -759,6 +769,30 @@ Where each design came from
 |                        | full rack, and the rack three trunks deep; fixture |
 |                        | ``fixtures/machines/timbers.json``                 |
 +------------------------+----------------------------------------------------+
+| ``SpawnerGrinder``     | a water sweep over a dungeon's spawner into a      |
+|                        | measured drop is a standard mechanism (Minecraft   |
+|                        | Wiki, its mob farm pages, the name alone; the      |
+|                        | game's ``BaseSpawner``, ``LivingEntity``,          |
+|                        | ``FlowingFluid``, ``HopperBlockEntity``), no grid  |
+|                        | of it consulted; ours: the trench that feeds a     |
+|                        | hole one cell wide, the drop of 22 blocks onto the |
+|                        | hopper, the slit over the chest, the post halfway  |
+|                        | up the ladder and the alcove off it, its water the |
+|                        | game's own from the family ``captures``; fixture   |
+|                        | ``fixtures/machines/grinders.json``                |
++------------------------+----------------------------------------------------+
+| ``MobTower``           | dark platforms flushed by dispensers on a timer    |
+|                        | are a long-standing mob farm (Minecraft Wiki, its  |
+|                        | mob farming tutorials, the name alone; the game's  |
+|                        | ``NaturalSpawner``, ``Monster``,                   |
+|                        | ``DispenserBlock``, ``FlowingFluid``), no grid of  |
+|                        | it copied; ours: the lanes two wide and eight      |
+|                        | long, ``HopperClock`` on the roof fired at both    |
+|                        | its edges so that the platforms rest dry, the      |
+|                        | repeater that keeps two edges from merging, and    |
+|                        | the drop of 30 over the hoppers; fixture           |
+|                        | ``fixtures/machines/towers.json``                  |
++------------------------+----------------------------------------------------+
 """
 
 from . import catalog  # noqa: F401
@@ -787,6 +821,7 @@ from .flush import JebDoor  # noqa: F401
 from .flying import FlyingMachine  # noqa: F401
 from .gallery import PaintingDoor  # noqa: F401
 from .gourds import GourdFarm  # noqa: F401
+from .grinder import SpawnerGrinder  # noqa: F401
 from .halls import TradingHall  # noqa: F401
 from .harvester import PistonHarvester  # noqa: F401
 from .hatches import HatchEntrance  # noqa: F401
@@ -795,6 +830,7 @@ from .itemways import HopperClock, HopperRun, ItemSorter  # noqa: F401
 from .lifts import PistonElevator  # noqa: F401
 from .locks import CombinationLock  # noqa: F401
 from .memory import MemoryArray  # noqa: F401
+from .mobtower import MobTower  # noqa: F401
 from .music import NoteSequencer  # noqa: F401
 from .parts import PART_KINDS, Part  # noqa: F401
 from .pens import CrammingPen  # noqa: F401
@@ -826,7 +862,7 @@ __all__ = ["BambooFarm", "Bomber", "BookKey", "BubbleElevator",
            "HopperClock", "HopperRun",
            "ItemSorter", "ItemStream", "JebDoor", "Joined", "LAYOUT_FORMAT",
            "LampSwitch",
-           "MemoryArray",
+           "MemoryArray", "MobTower",
            "NET_KINDS", "Net", "NightLights", "NoteSequencer", "ObserverTap",
            "PART_KINDS",
            "PORT_KINDS", "PROOF_LEVELS", "PaintingDoor", "Part", "PistonBolt",
@@ -834,7 +870,7 @@ __all__ = ["BambooFarm", "Bomber", "BookKey", "BubbleElevator",
            "PistonHarvester",
            "Port", "Proof", "Ram", "RepeaterClock",
            "RetractableBridge", "SevenSegment", "ShearStation",
-           "SmelterArray",
+           "SmelterArray", "SpawnerGrinder",
            "StorageHall", "Stroke",
            "SwitchedLights", "TFlipFlop", "Tiled", "Tiles", "Track",
            "TradingHall", "TreeFarm", "UnloadStation",

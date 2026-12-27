@@ -6127,27 +6127,38 @@ class StockTests(unittest.TestCase):
     """``machines/stock.py``, the one hand-written machine file that names
     item ids, and the entity types a machine scenario spawns or a rule's
     pens name: each item id one the game's item registry holds at every game
-    it was read at, each entity type one the game saves at each of them, what
-    each is for held to the registry's own facts, and a file that imports
-    nothing."""
+    it was read at, each entity type one the game saves at each of them but
+    the frostbite, which 26.2 and 26.3 lack (:attr:`LACKED`), what each is
+    for held to the registry's own facts, and a file that imports nothing."""
 
-    NAMES = ("BAMBOO", "BEEF", "BOOK", "BUCKET", "CARGO", "CARROT",
+    NAMES = ("BAMBOO", "BEEF", "BONE", "BOOK", "BUCKET", "CARGO", "CARROT",
              "COOKED_CHICKEN", "COUNTER", "DISPENSED", "EGG", "FEATHER",
              "FILTER", "FRAMED", "FUEL", "HELD", "HONEYCOMB", "LEATHER",
-             "PAINTING", "POISONOUS_POTATO", "POTATO", "ROCKET", "SHEARS",
-             "SMELTABLE", "SMELTED", "SMELTS", "SORTED_FIRST",
-             "SORTED_SECOND", "SORTED_THIRD", "STRAY", "STRAY_ELSE", "WART",
-             "WATER_BUCKET", "WHEAT", "WHEAT_SEEDS", "WOOL")
+             "PAINTING", "POISONOUS_POTATO", "POTATO", "ROCKET",
+             "ROTTEN_FLESH", "SHEARS", "SKELETON_SPAWN_EGG", "SMELTABLE",
+             "SMELTED", "SMELTS", "SORTED_FIRST", "SORTED_SECOND",
+             "SORTED_THIRD", "STRAY", "STRAY_ELSE", "WART", "WATER_BUCKET",
+             "WHEAT", "WHEAT_SEEDS", "WOOL", "ZOMBIE_SPAWN_EGG")
 
     #: The names that are entity types, not items: held by
     #: :func:`check_entity`, never through the item registry.
-    ENTITIES = ("BEE", "COW", "HEN", "RIDER", "SHEEP")
+    ENTITIES = ("ARROW", "BAT", "BEE", "BOGGED", "CAVE_SPIDER", "COW",
+                "CREEPER", "DROWNED", "ENDERMAN", "EXPERIENCE_ORB",
+                "FROSTBITE", "HEN", "HUSK", "ITEM_ENTITY", "PARCHED",
+                "RIDER", "SHEEP", "SKELETON", "SLIME", "SPIDER",
+                "STRAY_SKELETON", "SULFUR_CUBE", "WITCH", "ZOMBIE",
+                "ZOMBIE_HORSE", "ZOMBIE_VILLAGER")
 
     #: The entity names whose id an item shares: a hen is
-    #: ``minecraft:chicken``, which is raw chicken's item id too. Each is
-    #: held as an entity all the same, and no other entity name may be an
-    #: item's.
-    ITEM_TOO = ("HEN",)
+    #: ``minecraft:chicken``, which is raw chicken's item id too, and an
+    #: arrow in flight is ``minecraft:arrow``, as the item is. Each is held
+    #: as an entity all the same, and no other entity name may be an item's.
+    ITEM_TOO = ("ARROW", "HEN")
+
+    #: The entity names some game read lacks, each with the DataVersions
+    #: that refuse it: the frostbite is new in 26.4, so 26.2 and 26.3 have
+    #: none. Every other name is held at every game.
+    LACKED = {"FROSTBITE": (4903, 5023)}
 
     def test_it_names_these_items_and_nothing_else(self):
         named = sorted(self.NAMES + self.ENTITIES)
@@ -6156,6 +6167,10 @@ class StockTests(unittest.TestCase):
                                 if not name.startswith("_")), named)
 
     def test_every_entity_is_one_the_game_saves_in_every_game(self):
+        # But where LACKED names a game that has none, which must refuse it.
+        self.assertLessEqual(set(self.LACKED), set(self.ENTITIES))
+        for versions in self.LACKED.values():
+            self.assertLess(set(versions), set(item_registry.VERSIONS))
         for name in self.ENTITIES:
             value = getattr(stock, name)
             with self.subTest(name=name, entity=value):
@@ -6167,6 +6182,10 @@ class StockTests(unittest.TestCase):
                     self.assertNotIn(value, item_registry.ITEM_IDS)
                 self.assertEqual(check_entity(value), value)
                 for version in item_registry.VERSIONS:
+                    if version in self.LACKED.get(name, ()):
+                        with self.assertRaises(IllegalItem):
+                            check_entity(value, data_version=version)
+                        continue
                     self.assertEqual(check_entity(value,
                                                   data_version=version),
                                      value)

@@ -12,8 +12,13 @@ many such cells it stands beside, and one out of that reach is none; a
 block lava lights beside the lava at its own level with air over it is
 one, and with glass over it none; soul soil under it with blue ice over
 it or beside it is one, either alone none; a cell that cannot be read is
-one. Reads
-only; nothing here starts the game.
+one.
+
+And group 16's: ``ecology.spawner_at``, which reads a mob spawner off a
+world, or off a plan laid over one, by its block -- its mob and its range,
+or why neither can be said --
+and ``ecology.MONSTERS`` and ``LEAVINGS``, each an entity type the game
+saves. Reads only; nothing here starts the game.
 """
 
 from __future__ import annotations
@@ -28,10 +33,19 @@ sys.path.insert(0, _ROOT)
 from heaton_voxel.blocks import BlockState  # noqa: E402
 from heaton_voxel.craft._plan import PlanView  # noqa: E402
 from heaton_voxel.craft.build.machines import ecology  # noqa: E402
+from heaton_voxel.craft import item_registry  # noqa: E402
 from heaton_voxel.craft.build.machines.ecology import (  # noqa: E402
     lava_faults,
+    LEAVINGS,
+    MONSTERS,
+    Spawner,
+    spawner_at,
     unwalled,
 )
+from heaton_voxel.nbt import (NBTError, TagByte, TagCompound,  # noqa: E402
+                              TagFloat, TagInt, TagShort, TagString)
+from heaton_voxel.snbt import parse_snbt  # noqa: E402
+from tests.machine_scene import MachineSceneCase  # noqa: E402
 
 LAVA = BlockState("minecraft:lava", {"level": "0"})
 FLOWING_LAVA = BlockState("minecraft:lava", {"level": "3"})
@@ -294,7 +308,289 @@ class UnwalledTests(unittest.TestCase):
         self.assertEqual(unwalled(box(side=((1, 0, 0), SLAB)), AT), [])
 
     def test_exports(self):
-        self.assertEqual(ecology.__all__, ["lava_faults", "unwalled"])
+        self.assertEqual(ecology.__all__,
+                         ["LEAVINGS", "MONSTERS", "Spawner", "lava_faults",
+                          "spawner_at", "unwalled"])
+
+
+class MobTests(unittest.TestCase):
+    def test_each_is_an_entity_type_the_game_saves(self):
+        for kind in MONSTERS + LEAVINGS:
+            with self.subTest(kind=kind):
+                self.assertIn(kind, item_registry.ids("entity"))
+                self.assertNotIn(kind, item_registry.UNSAVED_ENTITIES)
+        self.assertEqual(len(set(MONSTERS + LEAVINGS)),
+                         len(MONSTERS) + len(LEAVINGS),
+                         "none is both, and none is named twice")
+
+    def test_they_are_these(self):
+        self.assertEqual(
+            sorted(kind.partition(":")[2] for kind in MONSTERS),
+            ["bogged", "cave_spider", "chicken", "creeper", "drowned",
+             "enderman", "frostbite", "husk", "parched", "skeleton", "slime",
+             "spider", "stray", "sulfur_cube", "witch", "zombie",
+             "zombie_horse", "zombie_villager"])
+        self.assertEqual(sorted(kind.partition(":")[2] for kind in LEAVINGS),
+                         ["arrow", "bat", "experience_orb", "item"])
+
+
+    #: Every entity type a ``monster`` list of an overworld biome names,
+    #: read out of the 26.4.1 jar's ``data/minecraft/worldgen/biome/`` on
+    #: 2026-12-24.
+    OVERWORLD = ("bogged", "cave_spider", "creeper", "drowned", "enderman",
+                 "frostbite", "husk", "ocelot", "parched", "skeleton",
+                 "slime", "spider", "stray", "sulfur_cube", "witch",
+                 "zombie", "zombie_horse", "zombie_villager")
+
+    #: Each of those no catch may hold, with why; one that is a monster
+    #: here after all fails as stale.
+    LEFT_OUT = {"ocelot": "spawns on grass and leaves alone "
+                          "(Ocelot.checkSpawnObstruction), and a catch is "
+                          "neither"}
+
+    #: Each monster that is in no such list, with what brings it.
+    BROUGHT = {"chicken": "ridden by a baby zombie"}
+
+    def test_every_monster_the_overworlds_dark_spawns_is_named(self):
+        # One left out would make a farm refuse a second session over its
+        # own work.
+        named = {kind.partition(":")[2] for kind in MONSTERS}
+        for kind in self.OVERWORLD:
+            with self.subTest(kind=kind):
+                self.assertNotEqual(kind in named, kind in self.LEFT_OUT)
+        self.assertLessEqual(set(self.LEFT_OUT), set(self.OVERWORLD))
+        self.assertEqual(named - set(self.OVERWORLD), set(self.BROUGHT))
+
+
+class SpawnerAtTests(MachineSceneCase):
+    AT = (8, 70, 8)
+
+    def setUp(self):
+        _, self.save = self.scene()
+
+    def stood(self, snbt, *, block="minecraft:spawner",
+              kind="minecraft:mob_spawner"):
+        """A block at :data:`AT` with a block entity holding ``snbt``, or
+        none where it is None."""
+        x, y, z = self.AT
+        self.save.set_block(x, y, z, block)
+        tiles = self.save.dimension(None).chunk(0, 0).data["block_entities"]
+        del tiles[:]
+        if snbt is not None:
+            tag = parse_snbt(snbt)
+            tag.update({"x": TagInt(x), "y": TagInt(y), "z": TagInt(z),
+                        "keepPacked": TagByte(0)})
+            if kind is not None:
+                tag["id"] = TagString(kind)
+            tiles.append(tag)
+            tiles.element_type = TagCompound.ID
+        return spawner_at(self.save, self.AT)
+
+    def test_a_dungeons_spawners(self):
+        # As the game stores one, read off a dungeon CastleWorld holds.
+        for mob in ("zombie", "skeleton", "spider"):
+            with self.subTest(mob=mob):
+                self.assertEqual(
+                    self.stood('{MaxNearbyEntities:6s,RequiredPlayerRange:16s,'
+                               'SpawnCount:4s,SpawnData:{entity:{id:'
+                               f'"minecraft:{mob}"}}}},MaxSpawnDelay:800s,'
+                               'Delay:20s,SpawnRange:4s,MinSpawnDelay:200s,'
+                               'SpawnPotentials:[]}'),
+                    Spawner(f"minecraft:{mob}", 4, None))
+
+    def test_its_range(self):
+        data = 'SpawnData:{entity:{id:"minecraft:zombie"}}'
+        self.assertEqual(self.stood(f"{{{data}}}").range, 4,
+                         "the game's own where none is stored")
+        self.assertEqual(self.stood(f"{{{data},SpawnRange:7s}}").range, 7)
+        self.assertEqual(self.stood('{SpawnData:{entity:{id:"zombie"}}}').mob,
+                         "minecraft:zombie")
+
+    def test_a_range_that_is_no_whole_number_from_0(self):
+        data = 'SpawnData:{entity:{id:"minecraft:zombie"}}'
+        self.assertEqual(self.stood(f"{{{data},SpawnRange:0s}}").range, 0)
+        self.assertEqual(self.stood(f'{{{data},SpawnRange:"far"}}').range, 4,
+                         "no number at all is the game's own")
+        self.refused(self.stood(f"{{{data},SpawnRange:-1s}}"),
+                     "its SpawnRange is -1, no whole number from 0")
+        self.refused(self.stood(f"{{{data},SpawnRange:4.5f}}"),
+                     "its SpawnRange is 4.5, no whole number from 0")
+        for value in ("nan", "inf"):
+            with self.subTest(value=value):
+                self.stood(f"{{{data}}}")
+                tiles = self.save.dimension(None).chunk(0, 0).data[
+                    "block_entities"]
+                tiles[0]["SpawnRange"] = TagFloat(value)
+                self.refused(spawner_at(self.save, self.AT),
+                             f"its SpawnRange is {value}")
+
+    def test_a_place_or_riders_of_its_mobs_own(self):
+        zombie = 'id:"minecraft:zombie"'
+        self.assertEqual(self.stood(
+            f"{{SpawnData:{{entity:{{{zombie},Passengers:[]}}}}}}").mob,
+            "minecraft:zombie")
+        for held, words in (
+                ("Pos:[300.0d,64.0d,300.0d]",
+                 "gives its mob a Pos of its own"),
+                ('Passengers:[{id:"minecraft:creeper"}]',
+                 "gives its mob Passengers")):
+            entity = f"{{entity:{{{zombie},{held}}}}}"
+            with self.subTest(held=held):
+                self.refused(self.stood(f"{{SpawnData:{entity}}}"),
+                             f"its SpawnData {words}")
+                self.refused(self.stood(
+                    f"{{SpawnData:{{entity:{{{zombie}}}}},SpawnPotentials:"
+                    f"[{{weight:1,data:{entity}}}]}}"),
+                    f"its SpawnPotentials entry 1 {words}")
+
+    def test_a_mob_the_chunks_own_game_lacks(self):
+        # 26.4 brought the frostbite, so a chunk 26.3 saved cannot name one.
+        data = '{SpawnData:{entity:{id:"minecraft:frostbite"}}}'
+        self.assertEqual(self.stood(data).mob, "minecraft:frostbite")
+        _, self.save = self.scene(older=((0, 0),))
+        self.refused(self.stood(data), "names a mob the game lacks",
+                     "minecraft:frostbite", "5023")
+
+    def refused(self, found, *words):
+        self.assertIsNone(found.mob)
+        self.assertIsNone(found.range)
+        self.assertIn(str(self.AT), found.why)
+        for word in words:
+            self.assertIn(word, found.why)
+
+    def test_potentials(self):
+        def with_potentials(*data):
+            entries = ",".join(f"{{weight:1,data:{each}}}" for each in data)
+            return self.stood('{SpawnData:{entity:{id:"minecraft:zombie"}},'
+                              f"SpawnPotentials:[{entries}]}}")
+
+        zombie = '{entity:{id:"minecraft:zombie"}}'
+        self.assertEqual(with_potentials(zombie, zombie).mob,
+                         "minecraft:zombie")
+        self.refused(with_potentials(zombie, '{entity:{id:"minecraft:pig"}}'),
+                     "its next mob is minecraft:zombie and its "
+                     "SpawnPotentials entry 2 names minecraft:pig")
+        self.refused(with_potentials(
+            '{entity:{id:"minecraft:zombie"},custom_spawn_rules:{}}'),
+            "SpawnPotentials entry 1 carries custom_spawn_rules")
+        self.refused(with_potentials("{entity:{}}"),
+                     "SpawnPotentials entry 1 names no mob")
+        self.refused(self.stood(
+            '{SpawnData:{entity:{id:"minecraft:zombie"}},SpawnPotentials:3}'),
+            "its SpawnPotentials are no list")
+
+    def test_a_spawner_whose_mob_cannot_be_said(self):
+        self.refused(self.stood(
+            '{SpawnData:{entity:{id:"minecraft:zombie"},custom_spawn_rules:'
+            "{block_light_limit:[0,15]}}}"),
+            "its SpawnData carries custom_spawn_rules")
+        self.refused(self.stood("{SpawnData:{entity:{}}}"),
+                     "its SpawnData names no mob")
+        self.refused(self.stood("{Delay:20s}"), "it has no SpawnData")
+        self.refused(self.stood(
+            '{SpawnData:{entity:{id:"minecraft:zomby"}}}'),
+            "names a mob the game lacks", "minecraft:zomby")
+        self.refused(self.stood(None), "stores no block entity")
+        data = '{SpawnData:{entity:{id:"minecraft:zombie"}}}'
+        self.refused(self.stood(data, kind="minecraft:chest"),
+                     "a block entity of type minecraft:chest")
+        self.refused(self.stood(data, kind=None),
+                     "a block entity of no type")
+        self.save.dimension(None).chunk(0, 0).data["block_entities"] = \
+            TagShort(1)
+        self.refused(spawner_at(self.save, self.AT), "cannot be read",
+                     "not a list")
+
+    def test_a_cell_with_none(self):
+        self.assertEqual(spawner_at(self.save, self.AT), Spawner(
+            None, None, "no spawner stands at (8, 70, 8): minecraft:air "
+                        "does"))
+        # Known by its block, whatever block entity is stored there.
+        self.refused(self.stood(
+            '{SpawnData:{entity:{id:"minecraft:zombie"}}}',
+            block="minecraft:stone"),
+            "no spawner stands at (8, 70, 8): minecraft:stone does")
+        far = spawner_at(self.save, (4000, 70, 8))
+        self.assertIsNone(far.mob)
+        self.assertIn("nothing can be said of a spawner at (4000, 70, 8)",
+                      far.why)
+        self.assertIn("not generated", far.why)
+        with self.assertRaises(NBTError):
+            spawner_at(self.save, (8, 70))
+
+    def test_the_dimension_it_is_asked_of(self):
+        self.stood('{SpawnData:{entity:{id:"minecraft:zombie"}}}')
+        self.assertEqual(spawner_at(
+            self.save, self.AT, dimension="minecraft:overworld").mob,
+            "minecraft:zombie")
+        with self.assertRaisesRegex(NBTError, "the_nether"):
+            spawner_at(self.save, self.AT, dimension="minecraft:the_nether")
+
+    #: A spawner's block entity as a plan gives one.
+    SKELETONS = ('{id:"minecraft:mob_spawner",SpawnRange:6s,'
+                 'SpawnData:{entity:{id:"minecraft:skeleton"}}}')
+
+    def test_a_view_of_the_world_reads_as_the_save_does(self):
+        for snbt in ('{SpawnData:{entity:{id:"minecraft:zombie"}}}',
+                     "{SpawnData:{entity:{}}}", None):
+            with self.subTest(snbt=snbt):
+                found = self.stood(snbt)
+                self.assertEqual(
+                    spawner_at(PlanView.over(self.save), self.AT), found)
+
+    def test_a_spawner_a_plan_lays(self):
+        spawner = {self.AT: "minecraft:spawner"}
+        given = {self.AT: parse_snbt(self.SKELETONS)}
+        skeletons = Spawner("minecraft:skeleton", 6, None)
+        # Over air, over a zombie's, and in a plan with no world.
+        self.assertEqual(spawner_at(PlanView.over(
+            self.save, overlay=spawner, block_entities=given), self.AT),
+            skeletons)
+        self.stood('{SpawnData:{entity:{id:"minecraft:zombie"}}}')
+        self.assertEqual(spawner_at(PlanView.over(
+            self.save, overlay=spawner, block_entities=given), self.AT),
+            skeletons)
+        self.assertEqual(spawner_at(PlanView.of(
+            spawner, block_entities=given), self.AT), skeletons)
+        # The save under it is read as it stands still.
+        self.assertEqual(spawner_at(self.save, self.AT).mob,
+                         "minecraft:zombie")
+
+    def test_a_spawner_a_plan_lays_with_no_block_entity(self):
+        self.stood('{SpawnData:{entity:{id:"minecraft:zombie"}}}')
+        spawner = {self.AT: "minecraft:spawner"}
+        self.refused(spawner_at(PlanView.over(self.save, overlay=spawner),
+                                self.AT), "stores no block entity")
+        self.assertEqual(spawner_at(PlanView.over(
+            self.save, overlay=spawner, paste=False), self.AT).mob,
+            "minecraft:zombie", "a set keeps the world's under it")
+
+    def test_a_plan_that_takes_the_spawner_out(self):
+        self.stood('{SpawnData:{entity:{id:"minecraft:zombie"}}}')
+        self.refused(spawner_at(PlanView.over(
+            self.save, overlay={self.AT: STONE}), self.AT),
+            "no spawner stands at (8, 70, 8): minecraft:stone does")
+        self.assertEqual(spawner_at(PlanView.over(
+            self.save, overlay={(9, 70, 8): STONE}), self.AT).mob,
+            "minecraft:zombie", "a plan beside it leaves it the world's")
+
+    def test_a_view_that_cannot_read_the_cell(self):
+        self.refused(spawner_at(PlanView.of({}, elsewhere=None), self.AT),
+                     "nothing can be said of a spawner", "not in the plan")
+        # Its block is the plan's, and the world's block entity under it
+        # stands in a chunk nothing has generated: not read, never none.
+        far = (4000, 70, 8)
+        found = spawner_at(PlanView.over(
+            self.save, overlay={far: "minecraft:spawner"}, paste=False), far)
+        self.assertIsNone(found.mob)
+        self.assertIn("the spawner at (4000, 70, 8) cannot be read",
+                      found.why)
+        self.assertIn("not generated", found.why)
+
+    def test_a_dimension_beside_a_view(self):
+        with self.assertRaisesRegex(NBTError, "beside a PlanView"):
+            spawner_at(PlanView.over(self.save), self.AT,
+                       dimension="minecraft:overworld")
 
 
 if __name__ == "__main__":

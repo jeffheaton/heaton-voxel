@@ -385,7 +385,7 @@ CAPTURES = "captures"
 #: family runs before the rules' catalog entries can build. Each class's
 #: ``captures()`` gives ``(id, sources circuit, scenario, expect)``.
 CAPTURE_RULES = (("streams", "ItemStream"), ("bubbles", "BubbleLift"),
-                 ("cooker", "ChickenCooker"))
+                 ("cooker", "ChickenCooker"), ("grinder", "SpawnerGrinder"))
 #: The snapshot a capture's scenario takes once its first wake has
 #: settled the water: what gate 10 reads and the table is made of.
 CAPTURE_SNAPSHOT = "settled"

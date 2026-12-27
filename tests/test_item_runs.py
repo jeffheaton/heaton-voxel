@@ -329,7 +329,13 @@ STAYS_PRESSED = 20
 #: their traces show played is a beehive's ``honey_level``, which that
 #: group taught the table, and a dispenser's ``triggered`` and a piston's
 #: and a sticky piston's ``extended``, which the table already held
-#: (``tests/test_group15_runs.py``).
+#: (``tests/test_group15_runs.py``). The sixteenth group's, ``grinders``
+#: and ``towers``, show none of the three either: nothing locks a hopper of
+#: the grinder, which holds no redstone, and the only traces the tower's
+#: passing records keep are its ``flushes``', which read no hopper of its
+#: clock, while its three stages, whose mobs are chance, keep none and are
+#: let by, judged of nothing; and neither holds a dropper or a button
+#: (``tests/test_group16_runs.py``).
 TAUGHT = {
     ("minecraft:hopper", "enabled"): frozenset(
         {("part_hopper_locked", "south", False)}

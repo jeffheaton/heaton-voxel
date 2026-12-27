@@ -4662,8 +4662,9 @@ them:
    this is a guard (`it holds a piston's arm -- <where> -- and a machine is
    written at rest, its pistons retracted`) -- and a machine that needs
    something of where it stands, but the sky over a daylight detector,
-   the light a farmland crop asks and the fall under a charge a flight
-   spends, which check 5 judges -- one `Refused` naming each. A piston is
+   the light a farmland crop asks, the fall under a charge a flight spends
+   and a spawner that must already stand there, which check 5 judges -- one
+   `Refused` naming each. A piston is
    written, and its strokes judged at check 13; a machine that destroys what it
    reaches -- a circuit `destructive`, as one declaring a flight is (a
    flying machine moves itself, and with its far dock broken would fly on
@@ -4716,7 +4717,27 @@ them:
    alone, and the sheep still eats and regrows its wool), so its observer
    never fires. Each absent is the game's default, 24 and on; each read is
    named in `unjudged`; a file, a `data` or a rule that does not read is
-   refused naming the cause, a damaged world never taken for the default;
+   refused naming the cause, a damaged world never taken for the default.
+   And, since the later track's sixteenth group, **the spawn rules and the
+   difficulty a mob farm works by** (`_spawn_rules`), read only for a
+   circuit that needs a spawner (`Circuit.spawners`) or catches monsters
+   (`Circuit.catches`). The rules, all of the same file:
+
+   | rule | asked of a circuit | off, or 0 or below |
+   | --- | --- | --- |
+   | `spawner_blocks_work`, a byte | that needs a spawner | refused: its spawner brings nothing (`BaseSpawner.serverTick`) |
+   | `spawn_mobs` and `spawn_monsters`, bytes | that catches monsters and needs no spawner | refused: no monster comes to it (`ServerLevel.isSpawningMonsters`) |
+   | `mob_drops`, a byte | of either kind | refused: what dies in it gives no item and no experience (`LivingEntity.shouldDropLoot`, `dropExperience`) |
+   | `max_entity_cramming`, an int | of either kind | said and never refused, unlike a pen of cows': it decides how many wait, not whether any comes |
+
+   **A rule that is absent is the game's default**, on, or 24 for the
+   cramming, and one that does not read is refused, both as a herd's are.
+   The difficulty is `save.difficulty()`'s, out of `level.dat`: peaceful is
+   refused, since no monster stays under it (`Mob.checkDespawn`) and a
+   spawner brings none, and **a difficulty that is absent is refused too**,
+   as one that does not read is, no default being taken for it. Each rule,
+   read or absent, and the difficulty are named in `unjudged`. The game's
+   `fall_damage` rule is about players alone, so it is not read;
 5. states, chunks and heights, as `_commit` refuses them: every state one
    the game has, every chunk the cells, the volume and its entities' cells
    reach generated and finished, every height inside the world; and, with
@@ -4727,7 +4748,25 @@ them:
    game, whose sky light passes glass, which the fault says; and, by the
    same column scan (`_over_column`), the light each farmland crop asks
    (`("light", cell)`), in the crop's own words, with no not-judged line
-   and no clock made of it ("The light a farmland crop asks", below);
+   and no clock made of it ("The light a farmland crop asks", below); and,
+   since the later track's sixteenth group, **the spawner** that must
+   already stand in each cell `Circuit.spawners` names (`("spawner",
+   cell)`, `standing._spawner_faults`), a cell the circuit neither lays nor
+   keeps clear. It is read off the world alone by
+   `ecology.spawner_at(save, cell, *, dimension=None)`, which gives a
+   `Spawner(mob, range, why)`: the mob its `SpawnData` names and its
+   `SpawnRange` (4 where none is stored), or None for both and why neither
+   can be said -- the cell not read, another block there, no block entity
+   of a spawner's, a mob the game of that chunk lacks, a `SpawnPotentials`
+   entry naming another mob, `custom_spawn_rules`, a `Pos` or `Passengers`
+   given its mob, or a range that is no whole number from 0. Each cell with
+   no spawner, with one whose mob cannot be said, or with one of a kind the
+   circuit does not name is one fault, whatever `overwrite=` and the proof
+   say: `the spawner at (x, y, z) is a spider's: this machine is for a
+   zombie's or a skeleton's`, or `no spawner stands at (x, y, z): <state>
+   does -- this machine is for ...`. The spawner itself is never written,
+   cleared or claimed, and `unjudged` says what was read of each: its mob,
+   and how far from it a try is made;
 6. versions, every fault in one refusal, in this order: every chunk its
    cells, its volume and its entities stand in, written or not, and every
    entity chunk it writes an entity into, no newer than `level.dat`, each
@@ -4816,8 +4855,18 @@ them:
    is the owner's stock: left as it stands and counted in
    `MachineResult.livestock`, never refused as an entity the rule does not
    hold and never held to anything; any other entity there is refused as
-   before. And a turf's cell (`Part.turf`) found dirt is at rest and laid
-   again as grass;
+   before. **A farm at work** (the later track's sixteenth group): for a
+   circuit that catches monsters (`Circuit.catches`) and no other, a
+   monster (`ecology.MONSTERS`) standing in a catch is left as it stands
+   and counted in `MachineResult.caught`, and one of `ecology.LEAVINGS` --
+   a loose item, an arrow, an orb of experience, a bat -- in any cell of
+   the claim that stands already as the rule has it is left and counted in
+   `MachineResult.leavings`, so a farm that has been worked is laid again
+   over itself. A monster in any other cell is refused as before, and so is
+   a leaving in a cell this call writes, clears or stands an entity in,
+   since it may be something somebody dropped. The surroundings rule (check
+   12) takes both for the machine's own. And a turf's cell (`Part.turf`)
+   found dirt is at rest and laid again as grass;
 10. what the plan would leave that the game will not keep (`_audit_plan`);
 11. water the plan would let out (`_contain_plan`), but into the cells
     `spill=` names and the volume the circuit keeps for a `flow`; and,
@@ -5087,7 +5136,9 @@ machine the session wrote again, and lists what a later write did to one.
 | `.carts` | where each track's cart stood at the write (`Circuit.tracks`), `((cell, how), ...)` in its tracks' order, `how` one of `"written"` (none was on the track, and the rule's was written at its stop, `cell`), `"left at its stop"` and `"left at its other stop"` (`cell` the stop it rests in), and empty for a circuit with no track; a cart mid-trip -- between its stops, moving, or carrying a passenger -- or two on one track refused the write |
 | `.grown` | how many cells it found holding what its rule lets grow there (`Circuit.grows`) and left as they stand: a cane over a farm's first, a fruit in a stem's sweep, an attached stem in its stem's cell, a tree's trunk and leaves, its log or next stage in its sapling's cell; counted nowhere else, and 0 for a circuit that grows nothing |
 | `.livestock` | how many animals it found standing in its pens (`Circuit.pens`) of the kind each holds -- the owner's stock, each left as it stands and never held to anything -- and 0 for a circuit with none; `describe()` says `livestock, left as they stand: <n> animals in its pens` where there are any. For a circuit with pens `unjudged` names what its animals do, and for one holding lava what a later hand does to its box, whatever the proof and never a fault |
-| `.unjudged` | `"<cell or aspect>: <why>"` for everything the static checks read and did not judge -- never empty: what a control powers inside the machine beyond its declared nets is not judged until phase 4; where it holds a hopper, a dropper or a dispenser, where items go outside its declared item nets and when a hopper moves them; where it holds an entity, what its entities do once the game loads them; where it holds a piston, what a stroke does to whatever stands in its way that is no block -- a player, a mob, a cart, an item -- and the order strokes fire in; where it holds a daylight detector, the detector's cell -- its power is the sky's -- and what the sky and the clock give it, rain and thunder reading as dusk; where it is a clock -- a loop the model finds among its cells, or a daylight detector -- each chunk border the box of its cells crosses (`it crosses the chunk border x=<16k>: ...`); where it flies, what starts each travel, each chunk border its cells and flight volume cross, and entities and a rider (check 13); each hand port nobody walks to (check 14); where it has a track, each chunk border its rails cross (`it crosses the chunk border x=<16k> along its track: ...`, opened as a clock's is, so `examples/lamp_switch.crossings` reads it) and a cart a player logged out riding, which the game saves with the player and the writer cannot see; where it has a stall, what each villager offers -- no trade is run -- and what comes for its villagers, a baby zombie through a gap a block high, a zombie siege and a raid; each of the last four whatever the proof and never a fault; where it holds a `Part.stream` or a `Part.bubbles`, below `run`, `equivalent` and `tiled`, the ride -- what its water carries from where an item is put in to the hopper, and when -- and at every proof, never a fault, each chunk border the box of its water cells and of the cell over each hopper an items net starts from crosses (`it crosses the chunk border x=<16k> in its water: ...`, opened as a clock's is, so `examples/lamp_switch.crossings` reads it), since an item stops where a chunk does not tick entities -- and, since the later track's thirteenth group, where the ride is a body's, a circuit with an `entity_in` port and no items net, as `BubbleElevator` is, both in a body's words: `the ride: what its water carries from one opening to the other, and when -- nothing here follows a body in water, and the proof line says the game has not run this layout`, and each border's line, opened as before, saying `what rides it stops where a chunk nobody is near does not tick entities -- a player's own chunks tick -- so a ride across it by anything else is not judged`; where a dispenser holds a water bucket (`stock.WATER_BUCKET`), below `run`, `equivalent` and `tiled` and once, `the flood: where the water its dispensers lay runs, what it breaks and carries, and that they take it back -- nothing here fires a dispenser`; and `declared nets: none` only for a circuit holding a signal source or a `power_in` port that declares no net, since one with nothing to drive a net has none to declare |
+| `.caught` | how many monsters (`ecology.MONSTERS`) it found standing in its catches (`Circuit.catches`), each left as it stands and never held to anything, one riding another counted with its mount; 0 for a circuit that catches nothing |
+| `.leavings` | how many loose items, arrows, orbs of experience and bats (`ecology.LEAVINGS`) it found in cells of its claim that stood already as its rule has them, each left as it stands; 0 for a circuit that catches nothing. Where either counts any, `describe()` says `at work, left as they stand: <n> monsters in its catches and <m> leavings -- items, arrows, orbs or bats -- in its claim`, naming only the one that does. For a circuit that catches monsters `unjudged` names what they do -- how many come, where its water and its drop take them, what is left alive at the foot -- and, for one that needs a spawner or catches monsters, the world's rules and difficulty as check 4 read them and each spawner as check 5 did, whatever the proof and never a fault |
+| `.unjudged` | `"<cell or aspect>: <why>"` for everything the static checks read and did not judge -- never empty: what a control powers inside the machine beyond its declared nets is not judged until phase 4; where it holds a hopper, a dropper or a dispenser, where items go outside its declared item nets and when a hopper moves them; where it holds an entity, what its entities do once the game loads them; where it holds a piston, what a stroke does to whatever stands in its way that is no block -- a player, a mob, a cart, an item -- and the order strokes fire in; where it holds a daylight detector, the detector's cell -- its power is the sky's -- and what the sky and the clock give it, rain and thunder reading as dusk; where it is a clock -- a loop the model finds among its cells, or a daylight detector -- each chunk border the box of its cells crosses (`it crosses the chunk border x=<16k>: ...`); where it flies, what starts each travel, each chunk border its cells and flight volume cross, and entities and a rider (check 13); each hand port nobody walks to (check 14); where it has a track, each chunk border its rails cross (`it crosses the chunk border x=<16k> along its track: ...`, opened as a clock's is, so `examples/lamp_switch.crossings` reads it) and a cart a player logged out riding, which the game saves with the player and the writer cannot see; where it has a stall, what each villager offers -- no trade is run -- and what comes for its villagers, a baby zombie through a gap a block high, a zombie siege and a raid; each of the last four whatever the proof and never a fault; where it holds a `Part.stream` or a `Part.bubbles`, below `run`, `equivalent` and `tiled`, the ride -- what its water carries from where an item is put in to the hopper, and when -- and at every proof, never a fault, each chunk border the box of its water cells and of the cell over each hopper an items net starts from crosses (`it crosses the chunk border x=<16k> in its water: ...`, opened as a clock's is, so `examples/lamp_switch.crossings` reads it), since an item stops where a chunk does not tick entities -- and, since the later track's thirteenth group, where the ride is a body's, a circuit with no items net and an `entity_in` port, as `BubbleElevator` is, or, since the sixteenth, catches, both in a body's words: `the ride: what its water carries from one opening to the other, and when -- nothing here follows a body in water, and the proof line says the game has not run this layout`, and each border's line, opened as before, saying `what rides it stops where a chunk nobody is near does not tick entities -- a player's own chunks tick -- so a ride across it by anything else is not judged`; where a dispenser holds a water bucket (`stock.WATER_BUCKET`), below `run`, `equivalent` and `tiled` and once, `the flood: where the water its dispensers lay runs, what it breaks and carries, and that they take it back -- nothing here fires a dispenser`; and `declared nets: none` only for a circuit holding a signal source or a `power_in` port that declares no net, since one with nothing to drive a net has none to declare |
 | `.reach` / `.pasted` | the walk to its controls and back (None where nothing was walked); the lower tier's result of each paste, in the order written |
 | `.describe()` | the result one fact a line: what was written, left and cleared, what was taken, what its blocks hold and what stands in it (`block entities written: N; entities written: M (K already standing)`, where it holds either, and a `kept as they stood: ...` line for each of `kept` and `unread` that counts any), for a circuit holding a piston how its strokes stood (`strokes: deck at rest`, `deck out, left as it stands`, or `none declared`), where it left any grown cell `grown, left as they stand: N cells holding what its rule lets grow there`, the proof and, where the Builder was handed any, the verdict files read for it (`verdicts: the shipped table and <file>`), and, for each chunk the machine's block entities stand in at another DataVersion than the verdicts' game, whether the newest game's own chunk fixer turned every case of their kinds read there into its own (`contents_facts.carried`), which says nothing of the chunk's blocks and leaves the proof as it is, the checks made, that the proof line says whether the game has run the machine, and what was not judged |
 
@@ -5095,7 +5146,9 @@ machine the session wrote again, and lists what a later write did to one.
 order written, over the world as it then stands: written cells as written
 but for what a block update derives, cells that stood already as they may
 stand in play, each block entity and entity it wrote holding what its
-rule's holds, no entity in its claim that its rule does not hold, the
+rule's holds, no entity in its claim that its rule does not hold -- but a
+monster in a catch and a worked farm's leavings, as check 9 reads them --
+each spawner its rule needs still standing, of a kind it names, the
 volume empty, and the signals by the same signal check with the cells the
 write excused. Each fault goes in `BuildFinish.machines`
 (`"machine '<name>': <fault>"`) -- an item a later write of the session
@@ -5311,14 +5364,16 @@ it:
 | what a block entity holds | no: play moves items | typed equal: `Contents.read` at its chunk's DataVersion equal to the rule's value, a hopper's `TransferCooldown` 0 among it | its stored text, `x`, `y`, `z` and `keepPacked` aside, its rendering at its chunk's DataVersion | typed equal where the machine wrote it; not asked where it stood already |
 | one entity of the rule's id in its cell, a frame facing its way and hung there | yes | yes | yes | yes |
 | what an entity holds | no | typed equal: `Occupant.read` at its entity chunk's DataVersion, a frame's `Rotation` and a cart's play state read as the game rewrites them -- but never a stall's villager, which is at rest whatever it holds, its type, profession, level and trades never compared, nor a cart carrying a passenger, which gives only its mid-trip line and is not held to its occupant | its stored compound, `UUID` aside, its rendering | typed equal where the machine wrote it; not asked where it stood already |
-| an entity in its claim the rule does not hold | no | a complaint | a fault | a fault |
+| an entity in its claim the rule does not hold, but a monster in a catch and a worked farm's leavings (check 9) | no | a complaint | a fault | a fault |
+| the spawner in each cell `Circuit.spawners` names, of a kind it names | yes | yes | yes | yes |
 
 A session never runs the game, so what it wrote stands exactly until
 another write moves it; play moves items only in the game, which is why
 `at_rest=False` leaves contents alone. A stored block entity or entity this
 library reads raw, or cannot read, is never the rule's, and entity storage
 that cannot be read raises its `NBTError` rather than read as nobody there.
-The last row holds of every rule, one that holds no entity as much as any:
+The row of an entity the rule does not hold is asked of every rule, one
+that holds no entity as much as any:
 `verify(at_rest=True)` of a LampSwitch names an item lying on its line,
 `"(<x>, <y>, <z>): a minecraft:item stands in the machine's claim, which
 its rule does not hold"`, `(<x>, <y>, <z>)` being the item's `Pos`, and the
@@ -5500,12 +5555,13 @@ snapshot directory it made, its manifest first, and `worksites/` if it made
 that, and nothing else. The session is one public function of the example,
 `lay(world, rule, x, z, *, label, doorstep=None, y=None, facing="south",
 mirrored=False, write=False, name, dimension=None, out=print, then=None,
-then_result=None, allow_destruction=False)`
+then_result=None, allow_destruction=False, proof=None, before=None)`
 -- `rule` a rule with `turned(frame)` and `casing`, or a function making
 one once the world and the name are checked; `label` its name in the first
 line, whose last word names the strips of the protected ring (`beside the
 switch, north`, and a hopper run's `beside the run, north`); `doorstep`
-local, or None for a rule worked by no hand; `then` a function of the
+local, or None for a rule worked by no hand, or a function of the placed
+circuit giving that local cell (below); `then` a function of the
 placed circuit giving one more line, said right after the result; and
 `then_result` the same of the placed circuit and the writer's
 `MachineResult`, for a line that says what the result names -- given with
@@ -5513,16 +5569,18 @@ placed circuit giving one more line, said right after the result; and
 result. `allow_destruction` is handed to `Builder.machine` as it is: a
 machine that moves itself or destroys what it reaches -- a flying machine
 -- is written only with it True, and only from a worksite's builder, which
-the session's is; `examples/flying_machine.py` passes True, and every other
-example leaves it False. The session writes with `dig=True`, so natural
-ground and cover -- what an earthwork writer takes: stone, dirt, short
-grass, a tree, an ore -- standing in the machine's cells or in the space it
-keeps clear, a flyer's corridor and the cells kept clear beside and over
-its flight among them, is taken out of its way, written over or written
-air, and listed in the result's `taken out of its way` line; only what
-somebody built there is refused, naming the cell and the space it stands
-in, with nothing written. In a development run on the suite's 26.3 scene
-on 2026-12-02, `examples/flying_machine.py --at 8 8 --distance 3 --write`
+the session's is; `examples/flying_machine.py`, `examples/bomber.py` and
+`examples/piston_elevator.py` pass True, and every other example leaves it
+False. `proof`, where given, is handed on as `Builder.machine`'s `proof=`,
+and None leaves the writer its own default. The session writes with
+`dig=True`, so natural ground and cover -- what an earthwork writer takes:
+stone, dirt, short grass, a tree, an ore -- standing in the machine's cells
+or in the space it keeps clear, a flyer's corridor and the cells kept clear
+beside and over its flight among them, is taken out of its way, written over
+or written air, and listed in the result's `taken out of its way` line; only
+what somebody built there is refused, naming the cell and the space it
+stands in, with nothing written. In a development run on the suite's 26.3
+scene on 2026-12-02, `examples/flying_machine.py --at 8 8 --distance 3 --write`
 with stone in a clear cell beside its corridor, (14, 65, 7), and again with
 short grass in the corridor, (14, 65, 8), on a grass block, wrote the
 machine and exited 0, saying `1 cleared` each time, and `taken out of
@@ -5580,6 +5638,37 @@ its first cane; doorstep `(2, -1, count + 1)`); and
 pumpkin|melon] [--casing ID]` (3 stems, 1 or more; `pumpkin`;
 `minecraft:stone` in every casing cell; `--at` the column of the first
 stem; doorstep `(3 count, -1, 2)`). None takes a proof.
+
+**`before=` is the work a site needs that is no part of the machine**, a
+dungeon taken down or a ladder hung (since the later track's sixteenth
+group): a function of the session's `Builder` and the placed circuit, run
+once the ring is protected and before the machine is written. It writes
+through that Builder alone, so the worksite's guard admits every cell of it,
+and returns the boxes it worked in, `((low, high), ...)`, world corners,
+empty where it did nothing; anything else is a `TypeError` with nothing
+saved. Each box is held as the machine's own is:
+
+* one line says how much changed in it: `before the machine, in (<low>,
+  <high>): <n> blocks changed`;
+* it is audited with the machine's, a fault two overlapping boxes share said
+  once;
+* before a save is accepted, its blocks and every block entity stored in it,
+  one left behind in a cell that no longer holds its block among them, are
+  read back from the disk against what the session left there. A difference
+  is `what reached the disk is not what was built: ...`, exit 1, the save
+  left unaccepted beside its snapshot.
+
+It is no way to write over what somebody built. The machine is still written
+with `dig=True` and never `overwrite=True`, which would empty a chest a later
+session finds full. With no `before`, or one that did nothing, a session says
+and returns what it always did.
+
+**A `doorstep` that is a function** is called with the placed circuit once
+`before` has run, for a doorstep only the world can say -- the ground beside
+a ladder's top -- and returns the local cell, `(across, up, out)`, that a
+`doorstep` given outright would be. `examples/spawner_grinder.py` and
+`examples/mob_tower.py` pass both ("The examples" of the sixteenth group,
+below); `tests/test_group16_examples.py`'s `BeforeTests` hold them.
 
 **A second session over a machine laid before names `--y`.** `--y` is by
 default the ground at `--at` (`Builder.ground`), and the column reader
@@ -5704,7 +5793,8 @@ on `craft` too.
 | `parts` | `Part`, one cell named by what it does, and `PART_KINDS`; `CROPS` and `SAPLINGS`, the plants `Part.crop` and `Part.sapling` lay |
 | `casing` | the roles a casing plays, and whether a block fits one: the one home of a casing's fitness |
 | `circuit` | `Circuit` and its `Port`, `Net` (`NET_KINDS`), `Stroke`, `Flight` and provenance values; `casing_class`, `casing_members` |
-| `stock` | the item ids the rules and rigs carry, and the entity types they name: `RIDER`, the rider of BubbleElevator's scenario, `HEN`, `COW` and `SHEEP`, the livestock, and `BEE`, which HoneyStation's pens name; the one hand-written machine file that names them |
+| `stock` | the item ids the rules and rigs carry, and the entity types they name: `RIDER`, the rider of BubbleElevator's scenario, `HEN`, `COW` and `SHEEP`, the livestock, `BEE`, which HoneyStation's pens name, and the monsters and leavings of a mob farm; the one hand-written machine file that names them |
+| `ecology` | what a machine asks of the lava and the mobs round it: `lava_faults` and `unwalled`, a `Part.lava`'s box; `spawner_at` and its `Spawner`, the spawner a circuit needs; `MONSTERS` and `LEAVINGS`, what a farm's catches hold and what it leaves about |
 | `analog` | the comparator's arithmetic as a machine is built on it |
 | `catalog` | every machine the plan was asked for, and each written rule's entry |
 | `rigs` | each part's rig, and the twin built to fail beside it |
@@ -6224,6 +6314,34 @@ and never `proof="static"`. Refused (`NBTError`): pens that are no
 mapping, a cell that is none of the circuit's, a kind that is no entity
 id or one a part puts, and a cell named twice.
 
+**A spawner, and catches** (the later track's sixteenth group), the two
+intents of a machine that lives by monsters. `Circuit(..., spawners={cell:
+(entity type, ...)})` names each cell where a spawner of the world's must
+already stand and the kinds of mob it may be of: a need and never a part,
+since no part lays a spawner and nothing here writes one. `Circuit(...,
+catches=cells)` names the cells the machine's own work brings monsters into,
+each a cell it keeps clear, lays as water or a stream, or a hopper's, whose
+bowl a mob stands in. `.spawners` gives the first read-only in cell order,
+its kinds whole ids, and `.catches` the second, a tuple in cell order;
+`world_spawners()` and `world_catches()` are the same in world cells. **Both
+are intent**, as pens are: no layout, placed or class text reads them, so a
+rule declaring them keeps every digest, and a schematic carries them as
+`Spawners` and `Catches` only where a circuit declares some. They turn,
+mirror, move, relabel and join as the rest does -- two members naming one
+spawner cell must name the same kinds, and a member that lays or keeps clear
+another's spawner cell is refused -- and `shelled` leaves a spawner's cell
+alone.
+
+Refused (`NBTError`): spawners that are no mapping; a spawner cell the
+circuit lays, stands an entity in or keeps clear, since a spawner is the
+world's; one named twice, one with no kind, a kind named twice and a kind
+that is no entity type; and a catch named twice, or one that is none of the
+three sorts of cell. A bare string for a cell's kinds, or a kind that is no
+text, is a `TypeError`. `describe()` says both: `needs a spawner:` with a
+line a cell, `zombie or skeleton at (4, 25, 4)`, and `catches: 435 cells
+monsters are brought into`. What the writer reads of them is checks 4, 5 and
+9; what `verify` and `finish()` hold is "Circuit.verify", below.
+
 **Tiles: the copies of one unit a rule is made of.** `tiles=Tiles(count,
 step, unit, tail=(), items=())` declares a rule a row of `count` copies of
 one unit, 1 or more: `unit` the cells of copy 0 -- each a cell a part of
@@ -6342,8 +6460,11 @@ writer judges round it (check 11), and, since the later track's
 thirteenth group, `("light", cell)` for each crop whose soil is farmland
 -- wheat, carrots, potatoes and beetroots -- which asks raw brightness 8 at
 its own cell before its soil (`CropBlock.canSurvive`), all in cell order,
-a cell's needs by kind, and local cells; `()` for a circuit holding no
-detector and no farmland crop and spending no charge. A light need is a
+a cell's needs by kind, and local cells, and, since the later track's
+sixteenth group, `("spawner", cell)` for each cell of `spawners` (below),
+which the writer's check 5 judges; `()` for a circuit holding no
+detector, no farmland crop and no lava, spending no charge and needing no
+spawner. A light need is a
 kind of its own, never the detector's `sky`: nothing about it is the
 sky's or the clock's to give, and nether wart, on soul sand, asks no light
 and needs nothing, and neither does a sapling, which survives in the dark.
@@ -6543,11 +6664,12 @@ terms, its captured unit's digest and the captured cell, in the `(y, z,
 x)` order of its cell) only where the circuit holds a `Part.stream`, and
 `Turf` (its cells in the schematic's own terms, three-int arrays in `(y,
 z, x)` order) only where the circuit holds a `Part.turf`, and `Pens`
-(`{Pos, Kind}` a pen) only where it declares some, so
-the schematic of a circuit with none of them is the NBT it always was --
-payload digests in `tests/test_circuit.py` hold it so, each a sha256 of
-the uncompressed NBT, since the gzip around it moves with the Python
-version that wrote it. **A flying machine keeps its flights through a
+(`{Pos, Kind}` a pen) only where it declares some, and `Spawners` (`{Pos,
+Kinds}` a spawner cell) and `Catches` (cells, as `Turf`'s) only where it
+declares those, so the schematic of a circuit with none of them is the NBT
+it always was -- payload digests in `tests/test_circuit.py` hold it so, each
+a sha256 of the uncompressed NBT, since the gzip around it moves with the
+Python version that wrote it. **A flying machine keeps its flights through a
 file**, and with them `destructive` and check 13: left out, a flyer sent
 through `to_schematic` and `from_schematic` would keep its layout digest,
 and so its `run` verdict, and be written by any Builder with no flag. What
@@ -6869,9 +6991,13 @@ tiling, its one sample the rule with no keyword:
 production S", ("honey and bee farms",))`, the harvest half of its row; and
 `RuleEntry("TreeFarm", "timber", "timbers", ((),), "F", ("tree farm",))`, the
 row's piston form, its `TreeFarm(tnt)` not written ("Honey and timber",
-below). Every row of the three
-groups names its class, so `ANSWERS` gains nothing. `RULES` holds
-fifty entries, and they answer forty of the catalog's fifty
+below). The later track's sixteenth group adds two, each in a family of its
+own, one size with no tiling, its one sample the rule with no keyword:
+`RuleEntry("SpawnerGrinder", "grinder", "grinders", ((),), "Y", ("spawner XP
+farm",))` and `RuleEntry("MobTower", "mobtower", "towers", ((),), "Y",
+("dark-room platforms",))` ("The spawner and the tower", below). Every row
+of the four groups names its class, so `ANSWERS` gains nothing. `RULES`
+holds fifty-two entries, and they answer forty-two of the catalog's fifty
 rows. `rule_class(entry)` and
 `samples(entry)` reach a rule's module only when asked. A value among a
 sample's keyword arguments may be an `Own(name)`, a value its rule holds
@@ -7013,7 +7139,7 @@ dispensers hold at rest and once they have fired, and `WHEAT`,
 `WHEAT_SEEDS`, `CARROT`, `POTATO` and `POISONOUS_POTATO` what its chest
 gathers -- the items, never the crops' own block ids, wheat's excepted,
 whose item and crop share their id. The module holds item ids, one a
-name, and five entity types, and of the hand-written machine files
+name, and twenty-six entity types, and of the hand-written machine files
 `tests/test_block_ids.py` lets `stock.py` alone name an entity. `RIDER`, a
 pig, is what BubbleElevator's `ride` composes its spawn's tag from. Since
 the later track's fourteenth group it names three more, `HEN`,
@@ -7032,6 +7158,15 @@ one; and the item `HONEYCOMB`, what that station's chest gathers, exactly
 3 each time a dispenser holding `SHEARS` cuts a full hive
 (`loot_table/harvest/beehive.json`, 26.4.1), which stacks to 64 and shares
 its id with no block.
+Since the sixteenth it names twenty-one more, none of which a layout holds:
+seventeen monsters, `ZOMBIE`, `ZOMBIE_VILLAGER`, `HUSK`, `DROWNED`,
+`SKELETON`, `STRAY_SKELETON` (the mob, `STRAY` being the sorter's coal),
+`BOGGED`, `PARCHED`, `CREEPER`, `SPIDER`, `CAVE_SPIDER`, `WITCH`,
+`ENDERMAN`, `SLIME`, `SULFUR_CUBE`, `FROSTBITE` and `ZOMBIE_HORSE`, and what
+a farm leaves, `ITEM_ENTITY`, `ARROW`, `EXPERIENCE_ORB` and `BAT`; and the
+items `ROTTEN_FLESH` and `BONE`, 0 to 2 a mob
+(`entities/zombie.json`, `skeleton.json`, 26.4.1), and `ZOMBIE_SPAWN_EGG`
+and `SKELETON_SPAWN_EGG`, which a scenario's player uses on a spawner.
 The trio as a tuple is `ItemSorter.SAMPLE`, and the filter's custom name
 `ItemSorter.FILTER_NAME`.
 
@@ -7612,16 +7747,15 @@ Tiling(counts, placed, fillings)}`, "The tiled path", below), written
 wherever a record carries a tiling. As it ships -- written on 2026-12-22
 by `python tools/probe_machines.py --version 26.4.1 --all --heap 24G`,
 which ran all forty families at 26.4.1, 1,340,041 bytes, and recomposed
-since by the later track's thirteenth, fourteenth and fifteenth groups'
-runs, to 1,452,546 bytes
-(below) -- it names 26.4.1 at DataVersion 5141 and holds 2,044 verdicts
-over 497 layouts. The `--all`'s 1,900 over 479 are 26.4's verdicts over
-26.4's layouts with every outcome and measure as it was:
-only the game, the seamed residues, which each run plans anew, and what is
-chance moved -- eleven NightLights twins' first failure at `midnight` and
-five their `deterministic` flag, wake changes and trace, the bench's spawn
-and drop counts in six containment records, the gourd twin's `groups_met`
-in eight, and 120 spreads. At 26.4 it was written on 2026-12-10
+since by the later track's thirteenth to sixteenth groups' runs, to
+1,479,553 bytes (below) -- it names 26.4.1 at DataVersion 5141 and holds
+2,076 verdicts over 501 layouts. The `--all`'s 1,900 over 479 are 26.4's
+verdicts over 26.4's layouts with every outcome and measure as it was: only
+the game, the seamed residues, which each run plans anew, and what is chance
+moved -- eleven NightLights twins' first failure at `midnight` and five
+their `deterministic` flag, wake changes and trace, the bench's spawn and
+drop counts in six containment records, the gourd twin's `groups_met` in
+eight, and 120 spreads. At 26.4 it was written on 2026-12-10
 by `python tools/probe_machines.py --version 26.4 --all --heap 24G`, which
 ran all twenty-seven families at 26.4, 941,206 bytes, and recomposed that
 night by the later track's seventh group's runs, `--family lifts`,
@@ -7664,7 +7798,11 @@ under them; and on 2026-12-23 by the fourteenth group's, `--family pens`,
 verdicts over 493 layouts, 16 over 2 each, `STAGED` new, two pins, and
 none of the 1,964 moved under them; and the same day by the fifteenth
 group's, `--family apiaries` to 1,438,987 bytes and `--family timbers` to
-1,452,546, 16 over 2 each, and none of the 2,012 moved under them.
+1,452,546, 16 over 2 each, and none of the 2,012 moved under them; and on
+2026-12-24 by the sixteenth group's, `--family grinders` to 1,464,822 bytes
+and 2,060 verdicts over 499 layouts and `--family towers --heap 24G` to
+1,479,553 and 2,076 over 501, 16 over 2 each, `STAGED` three pins, the mob
+tower's new, and none of the 2,044 moved under them.
 `PLAYED` holds twenty-three entries, a note
 block's `powered` and a dispenser's `triggered` the eighth group's, nether
 wart's `age` H1's, from `bench.grow_until_state`, a powered rail's
@@ -8048,8 +8186,10 @@ residues are taken from its records that are no stage; and gate 11
 passed and every signal scenario of it passed leaving one trace, since a
 stage's stimuli are held met by one trace. A bench file holds no stage
 record. `NBTError` for a table that is no mapping and for an entry that
-is no tuple of `(facing, mirrored, names)`. The shipped table names two
-pins of eight frames each, `ChickenCooker`'s and `ShearStation`'s.
+is no tuple of `(facing, mirrored, names)`. The shipped table names three
+pins of eight frames each, `ChickenCooker`'s, `ShearStation`'s and, since
+the sixteenth group, `MobTower`'s, its stages `sweeps`, `noon` and
+`midnight`.
 
 ### `Circuit.verify`
 
@@ -8069,12 +8209,20 @@ block and exactly one entity of its id -- an item frame facing its way and
 hung there by its `block_pos` -- holding, with `at_rest=True`, what the
 rule's holds (`Occupant.read`, what the game rewrites read as it reads it);
 and with `at_rest=True` an entity standing in the claim that the rule does
-not hold is a complaint. Play moves items, so with `at_rest=False` what a
+not hold is a complaint, but, for a circuit that catches monsters, a monster
+in a catch and what a worked farm leaves in a cell that stands as the rule
+has it, of which nothing is said in either mode. Play moves items, so with `at_rest=False` what a
 block entity or an entity holds is not compared ("What a machine holds",
 above, has the table). `block_entities` (`{cell: TagCompound}`) and
 `entities` (entity compounds) are what an `overlay` puts beside its blocks.
 Every volume cell must be empty and every expected cell hold what it
-expects; with `signals=True` every fault of the signal check over the world
+expects. **Each cell a spawner must stand in** (`world_spawners()`) that
+holds none, one whose mob cannot be said, or one of a kind the circuit does
+not name is one complaint **in either mode**, since the spawner is what the
+machine is built round and nothing the machine does takes it away, in check
+5's own words; and so is one an `overlay` writes, whatever it writes there:
+`the plan writes <state> at (x, y, z), where the world's own spawner must
+stand: this machine is for ...`. With `signals=True` every fault of the signal check over the world
 (and overlay) is one, and every aspect it did not judge is one too, as
 `"not judged: ..."`; and with `motion=True` every fault of the motion check
 (`standing.motion_check`, check 13) over the same is one, and each entry it
@@ -8182,8 +8330,8 @@ complaint in either mode, `"stall: (x, y, z) holds no villager"`.
 
 A piston with no stroke is compared cell by cell, its `extended` a property
 play moves. Complaints come in a total order: cells sorted, then each
-stroke found out or moving, by name, volume, expects, the blocks in the
-entities' cells, the entities standing in them, the entities the rule does
+stroke found out or moving, by name, volume, expects, the spawners, the
+blocks in the entities' cells, the entities standing in them, the entities the rule does
 not hold, signals and motion, a flying machine's line where it is moving
 or in no pose coming first and its line in a pose of a flight after the
 strokes. Entity storage it
@@ -13268,6 +13416,11 @@ settled over 40. The cases: the stream's sources at 1, 2 and 3 units and
 its twin's (`item_stream_<n>_sources`, `item_stream_1_twin_sources`), and
 the lift's at rises 3, 4 and 5 and its twin's (`bubble_lift_<rise>_capture`,
 `bubble_lift_3_twin_capture`), each in eight frames, each to pass: 64.
+`CAPTURE_RULES` has gained two rules since, `("cooker", "ChickenCooker")`,
+whose trough is one flow cell (the fourteenth group), and `("grinder",
+"SpawnerGrinder")`, whose **sump**, the room's water and its trench, is 70
+cells of flow, ten at each level 1 to 7, settled over 120 (the sixteenth):
+one case each in eight frames, so 80 cases and six units.
 
 **Gate 10**, on every case of the family: it passes leaving one trace;
 its `settled` snapshot differs from the layout as placed only in cells
@@ -13302,19 +13455,21 @@ UNITS = {
 `UNITS[digest]` is `(rule, step, counts, {cell: state text})`: the rule's
 class name, its sources circuit's tiles' step (None where it declares
 none), the counts its captures were settled at, and every cell the water
-changed at the least of them, in the rule's own cells. It holds four
-units: the stream's, eight cells at step `(7, 1, 0)` at counts 1, 2 and 3
--- its fall at level 8 and its flows 7 down to 1 -- and its twin's, eight
-with no tiles; the lift's at step `(0, 1, 0)` at counts 1, 2 and 3, and
-its twin's, each four cells, the three columns of rise 3 (`drag=false`,
-the twin's `drag=true`) and the head's flow at level 1. A lift's parts
-name the unit's flow cell alone, since its columns are `Part.bubbles`.
+changed at the least of them, in the rule's own cells. It holds six units,
+the cooker's trough and the grinder's sump each under its own rule below,
+and four here: the stream's, eight cells at step `(7, 1, 0)` at counts 1, 2
+and 3 -- its fall at level 8 and its flows 7 down to 1 -- and its twin's,
+eight with no tiles; the lift's at step `(0, 1, 0)` at counts 1, 2 and 3,
+and its twin's, each four cells, the three columns of rise 3 (`drag=false`,
+the twin's `drag=true`) and the head's flow at level 1. A lift's parts name
+the unit's flow cell alone, since its columns are `Part.bubbles`.
 
 **The order after a game update or a driver change.** `--family
 captures` runs alone and first: `--all` does not run it, and it is not
 asked the family fixtures' game and driver before its launch, since it
 composes none of them. Every run that compiles a rule of `CAPTURE_RULES`
--- `--all`, `--family streams`, `--family bubbles`, their `--rule`s -- is
+-- `--all`, `--family streams`, `bubbles`, `cookers` and `grinders`, their
+`--rule`s -- is
 refused before any launch unless the capture fixture names its game,
 driver and protocol and `captured.GAME` its game, in words that say to
 run `--family captures` first (`capture_reader_faults`); a vendoring
@@ -14671,6 +14826,396 @@ world and its command with no game, and `tests/test_group15_runs.py`'s
 `SeededGroveTests` judges the vendored file again over the world
 `grove_world` makes now, by what the command asked and never by its bytes:
 how tall each birch grew and which leaves it left are the level's random.
+
+### The spawner and the tower: the later track's sixteenth group
+
+Two rules, two mob farms, each exported from `machines` as well as its
+module: `SpawnerGrinder(casing="minecraft:stone")` (`machines/grinder.py`,
+family `grinders`, `fixtures/machines/grinders.json`), a zombie's or a
+skeleton's dungeon spawner flushed by water into a drop that leaves each mob
+a blow or two from death behind a slit, the catalog's "spawner XP farm"; and
+`MobTower(casing="minecraft:stone")` (`machines/mobtower.py`, family
+`towers`, `fixtures/machines/towers.json`), two dark platforms in the air,
+flushed on a clock into a drop that kills over a row of hoppers, the
+catalog's "dark-room platforms". Each is fixed in size, with no tiling.
+
+Built on the driver H1 froze, used as frozen: nothing here asks it a new
+step, and nothing is queued for it. Each rule is a value in `ItemSorter`'s
+mold -- `circuit()`, `twin()`, `scenarios()`, `twin_scenarios()`, `cases()`,
+`measures()`, `arithmetic()`, `at(x, y, z)`, `turned(frame)`,
+`passage(placed, save)`, `describe()` and `use()` -- immutable and hashable;
+the grinder also gives `sources()`, `captures()`, `capture_scenario()` and
+`unit()`, its sump and the captured unit its flows name, and the tower
+`stages()`, `competition()` and `clear_height()`.
+
+```python
+from heaton_voxel.craft.build.machines import MobTower, SpawnerGrinder
+
+SpawnerGrinder()                             # on stone: run
+SpawnerGrinder("minecraft:andesite")         # another casing: proof="static" alone
+SpawnerGrinder("minecraft:redstone_ore")     # NBTError: it gives light when stepped on
+MobTower()                                   # on stone: run, staged
+MobTower("minecraft:bedrock")                # NBTError: no monster spawns on it
+```
+
+**A layout holds no mob and no spawner.** The monsters come of the farm's
+own work, and the spawner is the world's, so both are said as intent:
+`Circuit(spawners=)`, a need, and `Circuit(catches=)`, the cells the work
+brings monsters into (under `Circuit`). The rest of the groundwork, each
+under its own heading: `ecology.spawner_at`, `MONSTERS` and `LEAVINGS`
+(below); the writer's checks 4, 5 and 9, the game rules and the difficulty a
+farm works by, its spawner, and the monsters and leavings found in a worked
+one, with `MachineResult.caught` and `.leavings`; `verify` and `finish()`
+over the same; and `lamp_switch.lay`'s `before=` and a `doorstep=` that is a
+function, which digs a machine into a place that is not ready for it.
+
+**`ecology.spawner_at(save, cell, *, dimension=None)`** gives a
+`Spawner(mob, range, why)`, what the spawner in a world cell will try next,
+`save` a `MinecraftSave` or a `PlanView`. `mob` is an entity type and
+`range` how far across it tries, 4 where it stores no `SpawnRange`; where it
+cannot be said that every try will be of that mob by that mob's own rule,
+`mob` is None and `why` says so, as check 5 lists. `ecology.MONSTERS` are
+the eighteen entity types a catch may hold: every `monster` entry of
+26.4.1's overworld biomes but the jungle's ocelot, and the chicken a baby
+zombie rides. A camel a husk rides is not among them, nor an outpost's
+pillagers or a monument's guardians, so a tower hung inside an outpost's box
+would find strangers in its drop. `ecology.LEAVINGS` are a loose item, an
+arrow, an orb of experience and a bat.
+
+#### `SpawnerGrinder`
+
+`SpawnerGrinder(casing="minecraft:stone")`: 561 blocks and 70 flows in a box
+12 by 30 by 15, `(-1, -1, -1)` to `(10, 28, 13)`, local `(across, up, out)`
+designed facing south. No redstone, no net and no stroke. Every casing cell
+plays role `course`.
+
+| cells | what |
+| --- | --- |
+| `(4, 25, 4)` (`SPAWNER`) | the dungeon's spawner, needed there and laid by nothing: `KINDS`, a zombie's or a skeleton's |
+| `(0..8, 23..27, 0..7)`, `(0..8, 22..27, 8)` | the room and its trench, kept clear but for their water: 9 across, 9 out |
+| `(0..8, 23, 0)`; `(0..8, 23, 1..7)` | the sweep: nine sources, and their flows to the trench |
+| `(0, 22, 8)`; `(1..7, 22, 8)` | the trench: one source, and its flows to the hole |
+| `(8, 1..22, 8)`; `(8, 0, 8)` (`HOPPER`) | the hole and the drop, 22 deep (`DROP`); the hopper at its foot, into the chest |
+| `(8, 0, 9)` (`CHEST`); `(8, 1, 9)` (`SLIT`) | the chest, its front south; over it a top slab, the slit under it half a block high |
+| `(8, 0..1, 10..12)` (`CHAMBER`) | the window chamber, on the floor blocks `(8, -1, 10..12)` (`CHAMBER_FLOOR`) |
+| `(7..8, 13..14, 10..11)` (`LANDING`); `(6, 13..14, 10..11)` (`ALCOVE`) | the landing halfway up, where a player waits; the alcove off it, walled and not claimed, which is the owner's |
+| `(9, 0..14, 11)` (`LADDER`); `(9, 15, 11)` (`EXIT`) | the ladder from chamber to landing; the cell over it, not claimed, the way out the owner's |
+| `(8, 2, 11)`, `(7, 15, 11)` (`LAMPS`) | a lamp over the chamber and one over the landing |
+
+**How it works.** A spawner tries only with a player within 16 blocks, up to
+4 across and a block up or down, and stops while six of its kind stand
+within its block grown by four (`BaseSpawner.serverTick`, javap 26.4.1). The
+sweep takes what it makes to the trench and the trench to the hole, out of
+that count, and they fall onto the hopper. The landing is 14.9 blocks from
+the spawner's center; the chamber's window is 24 under the spawner, too far.
+
+**The drop is measured** (`machines/grinder.py`). A mob comes down the hole
+into the hopper's bowl, whose floor is 11/16 of a block up its cell
+(`HopperBlock`, javap 26.4.1), 0.75 across, so a zombie or a skeleton, 0.6
+wide, stands inside it. From the trench, 22 up, that is a fall of 21.31
+blocks, and straight off the sweep's edge, 23 up, one of 22.31. Fall damage
+is the floor of the distance less 3, and armor points do not count against
+it, so a mob of 20 health keeps 2 or 1. The twin's drop is two blocks deeper,
+and none of them lives.
+
+**Where to stand.** The slit lets a blow through and nothing out: a mob in
+the bowl is behind the half block under the slab, and the slab carries no
+signal, so the chest under it opens. **Stand against the slit, on the
+chamber's near floor block `(8, -1, 10)`**, or on the next behind it,
+`(8, -1, 11)`: a survival player reaches 3 blocks from the eye
+(`Attributes.ENTITY_INTERACTION_RANGE`, `Player.isWithinEntityInteractionRange`,
+javap 26.4.1), and from the far block `(8, -1, 12)` that reaches nothing. No
+run struck a mob through the slit: the scenarios hurt what is in the window
+by a step, and the reach and the line of sight are the bytecode's.
+
+**What does not come down a blow from death**: a baby riding a chicken takes
+no fall and lands whole; a leader zombie has 40 to 100 health; past 24
+waiting, the world's `max_entity_cramming`, some die by crowding and give no
+experience. A mob the spawner puts straight over the hole falls more than 23
+and dies, which the spawner's dice make rare. `describe()` says the first
+three.
+
+**Its water is the game's**: the 70 flows are `Part.stream`s of the captured
+unit `57ea8b244b5f`, the **sump** (`sources()`), ten at each level 1 to 7,
+settled 35 ticks after the sources were laid. Until the table held the unit
+`circuit()` was refused by `Part.stream` naming the captures run.
+
+**`passage(placed, save)`** is the walk it is laid for, from the landing
+down the ladder to each of the three chamber floor blocks and home, with no
+jump, in the rule's own columns alone.
+
+**Refused as made** (`NBTError`): a casing refused as every `course` casing
+is; a block tagged for either bubble column, one whose collision does not
+close every face, one with a `waterlogged` property, blue ice and brittle
+ice, each in `ItemStream`'s words; one that gives light in any state --
+redstone ore lights when it is stepped on (`RedStoneOreBlock.stepOn`), and
+the room must be dark -- and one that lets light through. **The twin**
+(`twin()`) is the same rule with its drop 24 deep (`TWIN_DROP`), which no
+static check refuses.
+
+| scenario | after `Stand`, `Snapshot("rest")`, `Wake(settle=40)`, `Unchanged("rest")` | the game gave, in every copy of every frame |
+| --- | --- | --- |
+| `falls` | ten zombies and skeletons spawned round the room and in the trench; all ten in the window within 600 (`landed`), each hurt 4, and 30 on none alive and an orb at least | `landed` 260; the twin 0 of 10 at `landed` |
+| `grinds_zombie`, `grinds_skeleton` | a spawner placed and given its egg by a player on the landing; 12 or more in the window within 12,000 (`filled`), hurt 4, an orb at least, and 400 on flesh, or bone, in the chest | `filled` 852 to 2,914 ticks, and 723 to 2,611, over 80 copies each |
+| `kept` | 12 baby zombies and 4 on chickens dropped down the shaft; 2,000 on, all 16 in the window and nothing in the chamber or on the landing | 16 in, none out |
+
+A player spawns in every one of them, so each case has a plan with entities,
+and none is a stage, since the layout holds no dust or piston: 10 copies a
+frame, and a verdict covers every site. **Proof**: `run` on stone; any other
+casing at `proof="static"`, the ride, the drop and what is left alive at its
+foot named not judged, as they are whatever the proof.
+
+#### `MobTower`
+
+`MobTower(casing="minecraft:stone")`: 1,419 blocks and 27 block entities in a
+box 11 by 39 by 22, `(-1, -1, -9)` to `(9, 37, 12)`. No net and no stroke.
+Every casing cell plays role `line`.
+
+| cells | what |
+| --- | --- |
+| floors at `(0..7, 30, 0..7)` and `(0..7, 33, 0..7)` (`FLOORS`) | two platforms of three lanes, two across by eight out and two high, walled between: 96 cells a monster may spawn in (`spawn_cells`), all dark |
+| `(lane, 31, -1)`, `(lane, 34, -1)` | twelve dispensers firing south, each one water bucket (`dispensers`) |
+| `(0..7, 1..35, 8)` | the drop, eight across |
+| `(0..7, 0, 8)`; `(8, 0, 8)` (`CHEST`) | eight hoppers in a row into the chest round the end of the wall |
+| `(0..7, 1, 9)` | the slit, top slabs as the grinder's |
+| `(-1..8, -1, 9..12)` | the deck, a lamp in it; `(3, 0, 11)` (`POST`), where a player stands |
+| `(8, 0..36, 10)` | the ladder from the deck to the roof |
+| the roof, row 36 | the clock, `HopperClock(64)` moved onto it, and `(5, 37, 7)` (`LEVER`), the enable |
+| row 35, out -8 to -6 | the edge circuit and the feed behind the dispensers |
+
+**How it works, and why it rests dry.** A dispenser holding a water bucket
+lays its water at one shot and takes it back at the next, so a tower stopped
+at an odd shot stands flooded. The clock's line is high 514 ticks and low
+514, and two subtracting comparators, one at each edge, make each change of
+it one shot: laid at a rise, taken back at the next fall. Pushed back at any
+moment the lever lets the clock drain home, its line ends low, and the last
+shot is a fall. That holds at every tick only because the line leaves the
+clock by a repeater of delay 4, which stretches a pulse to 8 ticks or more
+and swallows a shorter gap, so that two edges never merge into one shot.
+
+**What powers a dispenser is checked as the circuit is made.** A dispenser
+hears the signals at its own cell and at the cell over it
+(`DispenserBlock.neighborChanged`, javap 26.4.1), so nothing but the feed
+may give a signal toward either, or into a conductor beside either; the rule
+is refused naming the cell where something does.
+
+**The yield, and what it rests on -- never a promise.** At a height nothing
+competes with, the `towers` vendoring run of 2026-12-24 read what every
+hopper and the chest held 12,000 ticks (ten minutes) after the lever, in 160
+copies, eight frames by ten over two launches: 5 to 63 items at noon, mean
+31.8, and 3 to 55 at midnight, mean 31.7. That is stone at 26.4.1, a clock
+of 64 items, one player at `POST`, the bench's flat world with the tower
+near its floor, and the ground round it filled to `mushroom_fields` for 128
+blocks, which spawns no monster. The design's own run gave 21 to 56, mean
+37.1, over 20 copies. Hung in the sky over ordinary ground expect less, a
+third perhaps, which is arithmetic and a guess: the game draws a height for
+each try from the world's floor to the column's highest block, so the higher
+the roof the more tries land in open air, and nothing here has run one
+there.
+
+**Height is the site.** Its 96 cells share the game's tries with every other
+dark cell within 128 blocks of the player. `competition(save, post)` counts
+those off the world as it stands, a `Competition(count, highest, unread)`,
+the chunks it could not read in the last, and `clear_height(save, post)` is
+the lowest `y` a player's feet could stand at over the post with none there
+or higher, None where nothing dark is in reach; both take seconds. At the
+beach in CastleWorld the group's design counted 67,046 from a post on the
+sand and none from y 198, so on the sand the tower's cells are one in 700.
+
+**`passage(placed, save)`** is three walks with no jump: the deck, the
+ladder between deck and roof, and the roof to the lever's stand. The
+ladder's is walked in its own column with the open air beside it read as
+solid, since a walk that counts a fall comes home off any open edge.
+
+**Refused as made** (`NBTError`): a casing the grinder refuses, one that
+carries no signal, and one no monster spawns on, bedrock. **The twin** is
+the falling edge's comparator turned round, so the water is never taken
+back.
+
+| scenario | what it asks | the game gave, in every copy of every frame |
+| --- | --- | --- |
+| `flushes` | signal, at every class and residue, under the `turning` environment: the lever pulled, both platforms' water at its source and at its far end, taken back and dry, laid again; 200 on the lever pushed back; dry, and 1,200 on `Unchanged("rest")` | `flood` 24, `far` 59, `back` 536, `dry` 571, `again` 1,052, `stopped` 26, one trace a frame; the twin fails at `back` |
+| `sweeps` | stage: twenty zombies stood over both platforms, the lever pulled, none alive within 600 (`dead`); 700 after the lever is pushed back, flesh in the chest and `Unchanged("rest")` | `dead` 177 |
+| `noon`, `midnight` | stages: the surface filled to `mushroom_fields`, a player at `POST`, monsters spawning at that hour, the lever on for 12,000 ticks, `Snapshot("yield")`, an item at least in the chest | the yields above |
+
+`flushes` counts no hour with a clock wait, though the tower's clock case
+must stand alone in its batch for its load: a wait on the clock writes the
+game's own time into each execution's trace, and a staged frame's signal
+case must leave one trace (gate 11). **Proof**: `run, staged` on stone, at
+all 256 hash classes and the seamed residues it ran at; `proof="static"`
+writes none, since the static checks leave the clock and every dispenser's
+line unjudged.
+
+`describe()` and `use()` say: hang it 128 over every dark place; the lever is
+on the roof, pulled and left on; stand on the deck and stay there, since
+nothing spawns within 24 blocks of a player and past 128 every monster is
+gone; a flood comes every 51 seconds and runs for half of them; leave the
+clock its 64 nuggets and each dispenser its bucket; the fall takes 27 health,
+so a mob with more waits in the hoppers and is hit through the slit; and the
+chest is opened round the end of the wall.
+
+#### The runs
+
+On 2026-12-24, through the game lock, at 26.4.1 on the frozen driver
+(`65a6f7373fb8`), the steward's digests of the tree before and after each
+run finding only the files that run writes changed; the development runs
+wrote nothing (`tools/README.md` has each, with its time):
+
+* **`--family captures`**, 129 s: 80 cases, the five committed units byte
+  for byte and a sixth, the sump, 70 flows, the last settled at tick 35;
+  `gate 10: 80 captures, 6 units`; `captures.json`, 1,132,254 bytes, and
+  `captured.py`, 6,509.
+* **`--family grinders`**, 179 s: 40 cases, 10 copies each, every rule case
+  in every copy and the twin in none; `gate 9: 40 cases contained, 0
+  tripped as built`; `fixtures/machines/grinders.json`, 2,420,249 bytes.
+* **`--family towers --heap 24G`**, twice. The first, 2,781 s, gave every
+  case its expected verdict and was refused by gate 11, `flushes` having
+  left ten traces a frame, one an execution, for the clock wait above;
+  nothing was written. The second, 4,569 s: 40 cases, `flushes` at 2,720
+  copies a frame, the stages at 10; `gate 9: 24 cases contained, 0 tripped
+  as built` and `gate 11: 8 staged frames, 24 stages`;
+  `fixtures/machines/towers.json`, 6,001,136 bytes.
+
+`proven.py` came out at 1,479,553 bytes: 2,076 verdicts over 501 layouts,
+the 2,044 before them each as it was, `grinders`' 16 over 2 and `towers`' 16
+over 2; `PLAYED` twenty-three entries, `CLASSES` and `TILINGS` as they were,
+and `STAGED` three pins.
+
+#### The examples
+
+Both lay their machine through `lamp_switch.lay`, each with a `before=` and a
+`doorstep=` that is a function ("The example", above), and a line after the
+result by world cells, then the rule's own words. Exit status, `--name`'s
+rules, the protected ring and the rollback are `lay`'s. Each reads the world
+where its machine would stand before anything is opened, and what it refuses
+then is in its own words, by block and cell, six at the most of what stands
+in the way named and the rest counted: exit 2, nothing written.
+
+**`examples/spawner_grinder.py <world> --spawner X Y Z [--facing F]
+[--mirrored] [--casing ID] [--name N] [--write]`**, worksite
+`spawner-grinder`. `--spawner` is the dungeon's spawner, a zombie's or a
+skeleton's, and where the grinder stands follows from it, so there is no
+`--at` and no `--y`. `--casing` is `minecraft:stone` by default, the casing
+the game ran; any other is written at `proof="static"`, the first line saying
+that the ride, the drop and what is left alive at its foot are not judged. It
+refuses:
+
+* no spawner at `--spawner`, or one of another mob;
+* a spawner whose stored `SpawnRange` or `RequiredPlayerRange` is not the
+  game's own 4 or 16, which every dungeon's is: the room is closed round the
+  first, and the landing stands within the second;
+* anything somebody built in the machine's box or the alcove off its landing,
+  but the dungeon itself: its cobblestone and mossy cobblestone within the
+  four blocks round the spawner a dungeon reaches, its spawner, and its
+  chests, two at the most. The same block past that reach, or a third chest,
+  is refused;
+* any fluid there but the rule's own water in its own cells;
+* a cell there that cannot be read: a chunk never generated, or the world's
+  floor, since the machine's lowest row is 26 blocks under the spawner;
+* in the ladder's shaft, anything somebody built and any fluid, and **a fluid
+  beside or over the cells the shaft clears above its top rung**, up to the
+  column's own surface, since clearing them would open a pond behind a ledge
+  or a rim;
+* a surface with no dry ground beside the ladder, or one under the grinder's
+  way out: that spawner is too near the surface.
+
+Its `before` then does four things in this order, saying what it takes: digs
+the alcove and moves the dungeon's chests into it, single, facing the
+landing, block entity whole, loot table and seed never rolled; takes the old
+chests out with what was stored in their cells; sets to air the dungeon's
+stone in the machine's claim and nothing else; and hangs the ladder from
+`EXIT` to the surface, walling the shaft in the casing wherever a side of it
+is no whole block. Its top rung hangs level with the ground beside it, which
+is the doorstep, and the session walks from there to the landing, to each
+floor block of the window chamber and home, with no jump, before anything is
+saved. The line after the result says to wait on the landing, then to stand
+**against the slit on the chamber's near floor block, local `(8, -1, 10)`**,
+or on the next behind it, and hit through the slit: from the far one a
+survival player reaches nothing.
+
+**`examples/mob_tower.py <world> --at X Z --y Y [--facing F] [--mirrored]
+[--name N] [--write]`**, worksite `mob-tower`. `--at` is the column of its
+low corner's hopper, and **`--y`, the height of its deck, is required**: how
+high it hangs is the choice that makes it work, and once a tower stands the
+ground at `--at` is its own roof. There is no `--casing`: it is written only
+as the game ran it, on stone and at a site its verdicts cover; a seamed site
+they do not is the writer's refusal, the first line naming the shifts. Three
+things it says and never refuses:
+
+* `competition: <n> other cells a monster may spawn in within 128 blocks of
+  the post at <cell>`, and the highest of them, counted off the world as it
+  stands, which takes some seconds; past 1,000 (`POOR`), that the site is a
+  poor one and the lowest `--y` with none, or that the tower would not fit
+  under the world's top there;
+* the chunks round the post that could not be read, whose cells are not
+  counted;
+* **the block its ladder comes down on, where that is no natural ground**, by
+  id and cell: the ladder hangs to the first surface under the deck's own
+  rung, so over a building that is its roof, and the way up to it is the
+  owner's to make and was not walked.
+
+It refuses anything somebody built, and any fluid, in the way of the ladder
+or of its pier, though a block sturdy on every side in the pier's way is left
+as the pier; a ladder that would stand in water or lava; and a foot with no
+dry surface beside it within a block of its height. Its `before` hangs the
+ladder on a pier of stone one block wide; the doorstep is the surface beside
+its foot, and the session walks from there to the deck and home, and from the
+deck to the lever and back, before anything is saved.
+
+**A second session** names another `--name`, since under the first one's it
+finds its own saved build as drift and is refused.
+
+* Over a grinder it names the same `--spawner`, turn and casing. There is no
+  dungeon left to take down, so `before` does nothing; the chest, the hopper
+  and the alcove keep what they hold, the mobs in the window and what lies in
+  the drop stay, and it writes nothing. What the owner stood in the alcove is
+  not read.
+* Over a tower it names the same `--at`, `--y` and turn. At rest it writes
+  nothing and leaves the loot, but hangs again a rung that is gone. A tower
+  at work is refused: its lever on, water on a platform or in the drop, or
+  its clock not yet run down, each with `push the lever back, wait half a
+  minute for the platforms to dry, and run it again`, never the writer's
+  `grade(drain=True)`, which is earthwork; and a dispenser holding anything
+  but one water bucket, each named with what it holds, to be left exactly
+  one, since the writer keeps a dispenser as it stands.
+
+`tests/test_group16_examples.py` lays the grinder in a dungeon of two
+unopened chests under a hill of stone made in the 26.4.1 scene, at hash class
+14, and the tower at `--at 8 8 --y 99` there; lays each again over itself
+worked, writing nothing; and holds each refusal above but the grinder's
+surface with no dry ground.
+
+#### In place: the dungeon's world
+
+`tools/bench_machine.py --make-dungeon DIR` (`dungeon_world`) makes a copy of
+`fixtures/v26_4_1/` padded as the herds' world is, holding the later track's
+sixteenth group's two catalog samples and no monster: the tower in air, at
+`run, staged` and hash class 0, and the grinder at `run` in stone, round a
+zombie's spawner the maker sets. The command it prints (`dungeon_command`,
+`dungeon_steps`) works them in turn, the driver asked nothing new:
+
+* eight zombies are spawned on the tower's platforms, its lever used, and the
+  tower read flooded and, the lever pushed back, dry and empty of zombies,
+  its flesh in the chest;
+* six zombies are dropped down the grinder and 6 to 24 counted in its window
+  (`--entities-in`), then taken away, and its box is as at first
+  (`--same-blocks`). The run's player stands past 16 blocks of the spawner,
+  which so stays asleep.
+
+`finish()` finds nothing in the world and leaves one finding not judged, that
+the tower declares no net. Its `--vendor` is
+`fixtures/machines/seeded/dungeon.json`, written by that command on
+2026-12-24 over a world made in 1.5 s: one launch through the game lock,
+the server 6.4 s and 7 s for the whole command, 2 boxes over the one region
+file it seeded, 24 steps after no puts and a last wait of 6,040 ticks, its
+98 `--expect`, 47 `--holds-at`, 3 `--holds-between`, 2 `--entities-in` and 1
+`--same-blocks` holding -- 7 flesh from the tower's eight, and all six
+zombies in the window at 1 or 2 health -- 569,723 bytes, 32 events and 10
+snapshots. Another run writes other bytes: how much flesh drops is chance,
+and every mob and drop has a UUID of its own.
+`tests/test_group16_seeded.py` holds the world and its command with no game,
+and `tests/test_group16_runs.py` judges the vendored file again over the
+world `dungeon_world` makes now, by what the command asked.
 
 ## `heaton_voxel.craft.contents` — items, and what a block or an entity holds
 

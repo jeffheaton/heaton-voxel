@@ -3586,7 +3586,11 @@ SEEDED_RESULT = os.path.join(SEEDED_DIR, "hopper_run.json")
 #: helper, and ``grove.json`` (``bm.GROVE_VENDOR``), the run of the world
 #: ``bm.grove_world`` makes, by ``tests/test_group15_runs.py``'s
 #: ``SeededGroveTests``, which never compares it whole: a birch's height, its
-#: leaves and the tick it grew at are the level's random.
+#: leaves and the tick it grew at are the level's random, and
+#: ``dungeon.json`` (``bm.DUNGEON_VENDOR``), the run of the world
+#: ``bm.dungeon_world`` makes, by ``tests/test_group16_runs.py``'s
+#: ``SeededDungeonTests``, which never compares it whole: each zombie's
+#: UUID, where it stands and the flesh it leaves are chance.
 SEEDED_FILES = (os.path.basename(SEEDED_RESULT), os.path.basename(bm.AWAY_VENDOR),
                 os.path.basename(bm.SLICES_VENDOR), os.path.basename(bm.MACHINES_VENDOR),
                 os.path.basename(bm.CLOCKS_VENDOR), os.path.basename(bm.DOORS_VENDOR),
@@ -3601,7 +3605,8 @@ SEEDED_FILES = (os.path.basename(SEEDED_RESULT), os.path.basename(bm.AWAY_VENDOR
                 os.path.basename(bm.STREAMS_VENDOR),
                 os.path.basename(bm.FLOODS_VENDOR),
                 os.path.basename(bm.HERDS_VENDOR),
-                os.path.basename(bm.GROVE_VENDOR))
+                os.path.basename(bm.GROVE_VENDOR),
+                os.path.basename(bm.DUNGEON_VENDOR))
 #: What a chunk stores of a block entity beside what the block entity saves
 #: of itself, which is all the driver's snapshot holds of one
 #: (``saveWithoutMetadata``): its id and cell, which

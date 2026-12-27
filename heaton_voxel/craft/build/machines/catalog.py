@@ -796,6 +796,51 @@ the probe together, so no batch of a launch holds two ``grows``. It is
 written at ``run`` on stone alone, ``proof="static"`` writing none, and
 with no cross-run no other casing ``equivalent``.
 
+The later track's group 16 adds ``SpawnerGrinder``, in the module
+``grinder`` and the family ``grinders``, which answers "spawner XP farm":
+water sweeps what a dungeon's spawner makes into a hole one cell wide and
+drops it 22 blocks onto a hopper, which leaves it 1 or 2 health behind a
+slit its owner hits it through. The spawner is a need and no part: the rule
+never lays or claims its cell, and the writer refuses a site with no zombie
+or skeleton spawner there, which is the row's "needs a surveyed spawner".
+The row names it, so :data:`ANSWERS` gains nothing for it: its row names its
+class. It is one size with no tiling, so its entry's depth is the row's "Y";
+its one sample is the rule with no keyword, cased in stone. Its cases are
+the rule's own ``cases()``: the grinder asked ``falls``, ten mobs swept and
+dropped, ``grinds_zombie`` and ``grinds_skeleton``, a spawner placed and set
+by an egg, and ``kept``, babies and chicken jockeys held behind the slit;
+and its twin, its drop two blocks deeper so that nothing lives, asked
+``twin_scenarios()``, which fails at ``landed``. It holds no dust and no
+piston, so no case of it is positional and none is a stage: ten copies a
+frame, mobs and all, and a verdict covers every site. Its flows are captured
+water, read from :mod:`.captured`, so it builds only once the family
+``captures`` has settled its sump (``spawner_grinder_capture``), which is no
+sample here. It is written at ``run`` on stone, and in another casing at
+``proof="static"``, the ride and the drop named not judged.
+
+The same group adds ``MobTower``, in the module ``mobtower`` and the family
+``towers``, which answers "dark-room platforms": two platforms of dark lanes
+in the air, flushed by twelve dispensers of water on a hopper clock into a
+drop that kills, over a row of hoppers and a chest. The row names it, so
+:data:`ANSWERS` gains nothing for it: its row names its class. It is one
+size with no tiling, so its entry's depth is the row's "Y"; its one sample
+is the rule with no keyword, cased in stone. Its cases are the rule's own
+``cases()``: the tower asked ``flushes``, the lever pulled, both platforms
+flooded and dry again at the clock's two edges and the lever pushed back,
+the signal scenario; ``sweeps``, zombies stood on the platforms and swept to
+their deaths; and ``noon`` and ``midnight``, a player on the deck and the
+yield asked, one item or more, each of the three declared a stage by the
+rule's ``stages()``; and its twin, the comparator of the falling edge turned
+round, asked ``twin_scenarios()``, which fails at ``back``. It holds dust,
+so every case of it is positional: ``flushes`` runs at all 256 hash classes
+and 16 seamed residues, and its three stages one copy an execution at ten
+interior classes. ``flushes`` sets the clock under the ``turning``
+environment and awaits none, ``sweeps`` awaits the clock it sets, and
+``noon`` and ``midnight`` fill a biome round them, so each stands alone in
+its batch. It is written at ``run, staged`` on stone alone,
+``proof="static"`` writing none, and with no cross-run no other casing
+``equivalent``.
+
 :data:`ANSWERS` is where a written rule answers a row that writes it under
 another name: :data:`CATALOG` is the plan's text and does not move, so a
 class a row does not name says there which of the row's expressions it is,
@@ -1239,6 +1284,10 @@ RULES = (
               "F for harvest; bee production S", ("honey and bee farms",)),
     # The row's piston form; its TreeFarm(tnt) is not written and stays open.
     RuleEntry("TreeFarm", "timber", "timbers", ((),), "F", ("tree farm",)),
+    RuleEntry("SpawnerGrinder", "grinder", "grinders", ((),), "Y",
+              ("spawner XP farm",)),
+    RuleEntry("MobTower", "mobtower", "towers", ((),), "Y",
+              ("dark-room platforms",)),
 )
 
 #: A written rule's class where a row of the plan writes it under another

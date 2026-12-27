@@ -125,25 +125,27 @@ def shipped(name: str):
 #: fourteenth group, chickens, cows and sheep, added; and
 #: ``apiaries.json``, HoneyStation and its twin, and ``timbers.json``,
 #: TreeFarm and its twin, which the later track's fifteenth group, honey
-#: and timber, added. The capture fixture
+#: and timber, added; and ``grinders.json``, SpawnerGrinder and its twin,
+#: and ``towers.json``, MobTower and its twin, which the later track's
+#: sixteenth group, the spawner and the tower, added. The capture fixture
 #: the twelfth group's water was read off, ``captured/captures.json``, is
 #: none of these: it stands in a directory of its own, and no capture is a
 #: verdict.
 #: A phase that vendors a family adds it here.
 FAMILY_FILES = ("adders.json", "amenities.json", "apiaries.json",
-                "bamboos.json", "bench.json",
-                "bolts.json", "bombers.json", "bookkeys.json", "bubbles.json",
-                "canes.json", "clocks.json", "cookers.json", "displays.json",
-                "doors.json", "doors3.json", "doors4.json", "droppers.json",
-                "elevators.json", "entrances.json", "fields.json",
-                "flipflops.json", "flyers.json", "gourds.json", "halls.json",
+                "bamboos.json", "bench.json", "bolts.json", "bombers.json",
+                "bookkeys.json", "bubbles.json", "canes.json", "clocks.json",
+                "cookers.json", "displays.json", "doors.json", "doors3.json",
+                "doors4.json", "droppers.json", "elevators.json",
+                "entrances.json", "fields.json", "flipflops.json",
+                "flyers.json", "gourds.json", "grinders.json", "halls.json",
                 "harvesters.json", "itemways.json", "jebs.json", "lifts.json",
                 "lights.json", "locks.json", "memories.json", "motion.json",
                 "notes.json", "paintings.json", "parts.json", "pens.json",
                 "pistons.json", "rams.json", "sensors.json", "shears.json",
-                "shows.json", "smelters.json",
-                "sorters.json", "stations.json", "stores.json", "streams.json",
-                "timbers.json", "unloads.json", "vaults.json")
+                "shows.json", "smelters.json", "sorters.json", "stations.json",
+                "stores.json", "streams.json", "timbers.json", "towers.json",
+                "unloads.json", "vaults.json")
 
 
 def shipped_names() -> list:
@@ -3807,11 +3809,12 @@ class VerdictTests(unittest.TestCase):
         DropperElevator, PistonHarvester, CartStation, TradingHall,
         UnloadStation, StorageHall, Bomber, ItemStream, BubbleLift,
         BubbleElevator, WaterHarvestField, ChickenCooker, CrammingPen,
-        ShearStation, HoneyStation and TreeFarm -- so a fixture lost, or the
-        whole directory, fails here rather than reading as nothing to hold:
-        silence is never approval. A phase that vendors a family adds it to
-        the list. The capture fixture under ``captured/`` is none of them,
-        and no capture layout is a verdict here."""
+        ShearStation, HoneyStation, TreeFarm, SpawnerGrinder and MobTower --
+        so a fixture lost, or the whole directory, fails here rather than
+        reading as nothing to hold: silence is never approval. A phase that
+        vendors a family adds it to the list. The capture fixture under
+        ``captured/`` is none of them, and no capture layout is a verdict
+        here."""
         self.assertEqual(sc.verdicts("0" * 64), tuple(proven.VERDICTS.get("0" * 64, ())))
         for pin, found in proven.VERDICTS.items():
             for verdict in found:

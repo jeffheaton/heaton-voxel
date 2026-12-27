@@ -107,6 +107,17 @@ only where a circuit holds some, so one read back with its intent knows its
 turf again; read off a world, or a schematic without its intent, a grass
 block is a plain block.
 
+**A spawner, and catches.** Two more intents, which no digest reads and a
+schematic carries, as ``Spawners`` and ``Catches``, only where a circuit
+declares some. Its **spawners** (``spawners``, ``{cell: (entity type,
+...)}``) are cells it neither lays nor keeps clear, where a spawner of one
+of those kinds must already stand: the world's, so a write leaves the cell
+as it is, and the circuit needs it there (``("spawner", cell)`` among
+:attr:`~Circuit.needs`). Its **catches** (``catches``, cells) are where its
+own work brings monsters -- each a cell it keeps clear, lays as water, or a
+hopper's, in whose bowl a mob stands -- so a monster found there is the
+machine at work, and one anywhere else is not.
+
 **A port nobody walks to.** A hand port names the floor block a player
 stands on to work it, or says nobody walks to it, ``walked=False``, with
 no stand: a lever left hanging in the air at a flying machine's top dock.
@@ -166,8 +177,9 @@ placed circuit answers in world cells: :meth:`~Circuit.world_cells`,
 :meth:`~Circuit.world_block_entities`, :meth:`~Circuit.world_entities`,
 :meth:`~Circuit.world_ports`, :meth:`~Circuit.world_nets`,
 :meth:`~Circuit.world_needs` (the sky over each daylight detector, the
-fall under each cell a flight spends a charge in, and the light at each
-crop on farmland),
+fall under each cell a flight spends a charge in, the light at each
+crop on farmland, the box round each lava source, and the spawner at each
+cell that must hold one),
 :meth:`~Circuit.claim`, :meth:`~Circuit.box`. Placing turns an entity's
 side with the cells -- an item frame's or a painting's ``on`` by the
 frame's heading --
@@ -253,8 +265,8 @@ from ....blocks import BlockState
 from ....connect import _derived_state
 from ....connect_faces import full_sides
 from ....nbt import (NBTError, TAG_COMPOUND, TAG_END, TAG_INT_ARRAY,
-                     TagByte, TagCompound, TagInt, TagIntArray, TagList,
-                     TagString)
+                     TAG_STRING, TagByte, TagCompound, TagInt, TagIntArray,
+                     TagList, TagString)
 from ....schem import Schematic
 from ....schem.structure import STRUCTURE_VOID
 from ....snbt import to_snbt
@@ -306,6 +318,11 @@ _HOPPER_CART = Occupant.minecart("hopper").kind
 #: (:func:`_penned`), and a reader refuses any other entity
 #: (:func:`_entity_read`).
 _PART_ENTITIES = tuple(kind for kind in ENTITY_KINDS if kind not in LIVESTOCK)
+
+#: The kinds of part a cell monsters are brought into may hold
+#: (:attr:`Circuit.catches`): still or flowing water, and a hopper, in
+#: whose bowl a mob stands.
+_CATCHING = frozenset(("water", "stream", "hopper"))
 
 #: What goes through a port: power in or out, items in or out, entities in
 #: or out, or a player's hand.
@@ -2179,11 +2196,12 @@ def _moved_part(part: Part, shift) -> Part:
 def _shifted(circuit: "Circuit", shift, *, name: str,
              suffix: str = "", tiles: bool = False) -> "Circuit":
     """``circuit`` with every cell, stand, net cell, volume cell, stroke
-    cell, flight cell, growth cell and pen moved by ``shift``, each port's,
-    net's, stroke's and flight's name given ``suffix`` (a flight's port and
-    the flight it starts after too), and named ``name``: made again through
-    the constructor, so settled afresh. Its tiles move with it where
-    ``tiles`` says so, and are left out otherwise."""
+    cell, flight cell, growth cell, pen, spawner cell and catch cell moved
+    by ``shift``, each port's, net's, stroke's and flight's name given
+    ``suffix`` (a flight's port and the flight it starts after too), and
+    named ``name``: made again through the constructor, so settled afresh.
+    Its tiles move with it where ``tiles`` says so, and are left out
+    otherwise."""
     return Circuit(
         [_moved_part(part, shift) for part in circuit._parts], name=name,
         ports=[Port(port.name + suffix, _plus(port.cell, shift), port.face,
@@ -2220,7 +2238,10 @@ def _shifted(circuit: "Circuit", shift, *, name: str,
                             lambda cell: _plus(cell, shift))
                if tiles else None),
         pens={_plus(cell, shift): kind
-              for cell, kind in circuit._pens.items()})
+              for cell, kind in circuit._pens.items()},
+        spawners={_plus(cell, shift): kinds
+                  for cell, kinds in circuit._spawners.items()},
+        catches=[_plus(cell, shift) for cell in circuit._catches])
 
 
 def _mirrored_provenance(made):
@@ -2384,6 +2405,96 @@ def _penned(pens, blocks: dict, space, name: str):
             raise NBTError(f"circuit {name!r} pens {cell} twice")
         found[cell] = whole
     return MappingProxyType(dict(sorted(found.items())))
+
+
+def _spawned(spawners, blocks: dict, space, occupants, name: str):
+    """``spawners`` as a read-only ``{cell: (entity type, ...)}`` in cell
+    order: for each cell a spawner must stand in, the kinds it may be of,
+    whole ids in the order given, which is the order a refusal says them
+    in. None is none. Refused (``NBTError``): spawners that are no mapping;
+    a cell that is no three whole numbers, one named twice, or one the
+    circuit puts a block or an entity in or keeps clear, since the spawner
+    is the world's and a write would take it away; no kind named, a kind
+    named twice, or one that is no entity type the game saves (in the item
+    registry's words). A kind that is no text, or one text where a tuple of
+    them belongs, is a ``TypeError``."""
+    if spawners is None:
+        return MappingProxyType({})
+    try:
+        items = list(spawners.items())
+    except AttributeError:
+        raise NBTError(f"the spawners of circuit {name!r} are a mapping of "
+                       f"local cells to the kinds of mob the spawner there "
+                       f"may be of, not {type(spawners).__name__}") from None
+    found: dict = {}
+    for key, kinds in items:
+        cell = _cell(key, f"a spawner cell of circuit {name!r}")
+        does = None
+        if cell in blocks:
+            does = f"puts {_bare(blocks[cell].name)} there"
+        elif cell in occupants:
+            does = f"puts its {_entity_word(occupants[cell])} there"
+        elif cell in space:
+            does = f"keeps it clear for {space[cell]}"
+        if does is not None:
+            raise NBTError(f"circuit {name!r} needs a spawner at {cell}, and "
+                           f"{does}: a spawner is the world's, so its cell "
+                           f"is one the circuit neither lays nor keeps "
+                           f"clear")
+        if cell in found:
+            raise NBTError(f"circuit {name!r} names a spawner at {cell} "
+                           f"twice")
+        if isinstance(kinds, str):
+            raise TypeError(f"circuit {name!r} gives the spawner at {cell} "
+                            f"the kinds {kinds!r}, and they are a tuple of "
+                            f"entity types: ({kinds!r},)")
+        held: list = []
+        for kind in _iterated(kinds, f"the kinds of the spawner at {cell} "
+                                     f"of circuit {name!r}"):
+            if not isinstance(kind, str):
+                raise TypeError(f"circuit {name!r} names {kind!r} among the "
+                                f"kinds of the spawner at {cell}, and a kind "
+                                f"is an entity type by its id")
+            try:
+                whole = check_entity(kind)
+            except Refused as error:
+                raise NBTError(f"circuit {name!r} names {kind!r} among the "
+                               f"kinds of the spawner at {cell}: "
+                               f"{error}") from None
+            if whole in held:
+                raise NBTError(f"circuit {name!r} names {whole} twice among "
+                               f"the kinds of the spawner at {cell}")
+            held.append(whole)
+        if not held:
+            raise NBTError(f"circuit {name!r} needs a spawner at {cell}, and "
+                           f"names no kind of mob it may be of")
+        found[cell] = tuple(held)
+    return MappingProxyType(dict(sorted(found.items())))
+
+
+def _caught(catches, blocks: dict, owners: dict, space, name: str) -> tuple:
+    """``catches`` as a sorted tuple of cells, each one monsters are
+    brought into by the machine's own work. None is none. Refused
+    (``NBTError``): a value that is no cells; a cell named twice; and a cell
+    that is neither one the circuit keeps clear, nor one it lays as water --
+    a source or a stream -- nor a hopper's (:data:`_CATCHING`): a mob stands
+    in no other cell of a circuit, one an entity of it holds among them."""
+    if catches is None:
+        return ()
+    found = _cell_tuple(catches, f"the catches of circuit {name!r}")
+    for cell in found:
+        if cell in space:
+            continue
+        if cell in blocks:
+            if owners[cell].kind in _CATCHING:
+                continue
+            does = f"where it puts {_noun(owners[cell], blocks[cell])}"
+        else:
+            does = "which it neither lays nor keeps clear"
+        raise NBTError(f"circuit {name!r} brings monsters into {cell}, "
+                       f"{does}: a catch is a cell it keeps clear, lays as "
+                       f"water, or a hopper's")
+    return found
 
 
 def _cell_tuple(values, what: str) -> tuple:
@@ -2831,7 +2942,8 @@ def _told(meta: TagCompound) -> dict:
                        for tag in _told_list(meta, "Casing", "the circuit")],
             "roles": {}, "volume": {}, "ports": [], "nets": [],
             "strokes": [], "flights": [], "shell": False,
-            "streams": _told_streams(meta), "pens": {}, "turf": []}
+            "streams": _told_streams(meta), "pens": {}, "turf": [],
+            "spawners": {}, "catches": []}
     # Turf is written only where a circuit holds some, so its absence is
     # no fault: it holds none.
     if meta.get("Turf") is not None:
@@ -2850,6 +2962,24 @@ def _told(meta: TagCompound) -> dict:
             if cell in told["pens"]:
                 _refuse_intent(f"names a pen at {cell} twice")
             told["pens"][cell] = kind
+    # Spawners and catches likewise: none is said where none is declared.
+    if meta.get("Spawners") is not None:
+        for tag in _told_list(meta, "Spawners", "the circuit"):
+            entry = _told_compound(tag, "a spawner entry")
+            cell = _told_cell(entry.get("Pos"), "a spawner cell")
+            kinds = _told_list(entry, "Kinds", f"spawner cell {cell}")
+            if not all(isinstance(kind, TagString) for kind in kinds):
+                _refuse_intent(f"gives spawner cell {cell} a kind that is no "
+                               f"text")
+            if cell in told["spawners"]:
+                _refuse_intent(f"names a spawner at {cell} twice")
+            told["spawners"][cell] = tuple(map(str, kinds))
+    if meta.get("Catches") is not None:
+        for tag in _told_list(meta, "Catches", "the circuit"):
+            cell = _told_cell(tag, "a catch cell")
+            if cell in told["catches"]:
+                _refuse_intent(f"names a catch at {cell} twice")
+            told["catches"].append(cell)
     # Shell is written only where a circuit is shelled, so its absence is
     # no fault: it is not.
     shell = meta.get("Shell")
@@ -3457,10 +3587,15 @@ class Circuit:
     besides what the rule lays, or None for none (:func:`_growth` has its
     refusals); ``tiles`` a :class:`Tiles`, or None for a circuit that
     declares none, every copy held to copy 0 as it is made
-    (:func:`_tiling`); and ``pens`` a mapping of local cells -- each one it
+    (:func:`_tiling`); ``pens`` a mapping of local cells -- each one it
     puts a block in or keeps clear -- to the entity type of the owner's
     animal that may stand there, or None for none (:func:`_penned` has its
-    refusals).
+    refusals); ``spawners`` a mapping of local cells -- each one it neither
+    puts anything in nor keeps clear -- to the entity types, one or more, a
+    spawner standing there may be of, or None for none (:func:`_spawned`
+    has its refusals); and ``catches`` the local cells its own work brings
+    monsters into, each kept clear, laid as water or a hopper's
+    (:func:`_caught`).
 
     Two parts in one cell merge when they write the same state holding the
     same contents, the cell casing only if every one of them says casing,
@@ -3497,10 +3632,11 @@ class Circuit:
                  "_nets", "_volume", "_strokes", "_contents", "_occupants",
                  "_frame", "_provenance", "_wire", "_memo", "_grows",
                  "_tiles", "_flights", "_tracks", "_stalls", "_shell",
-                 "_pens")
+                 "_pens", "_spawners", "_catches")
 
     def __init__(self, parts, *, name: str, ports=(), nets=(), volume=None,
-                 strokes=(), grows=None, tiles=None, flights=(), pens=None):
+                 strokes=(), grows=None, tiles=None, flights=(), pens=None,
+                 spawners=None, catches=()):
         name = _named(name)
         given = _given_parts(parts, name)
         cells, casing, roles, kept, contents, hung = _collect(given, name)
@@ -3524,6 +3660,8 @@ class Circuit:
         grown = _growth(grows, blocks, space, name, crops)
         tiled = _tiling(tiles, owners, hung, space, grown, name)
         penned = _penned(pens, blocks, space, name)
+        spawned = _spawned(spawners, blocks, space, occupants, name)
+        caught = _caught(catches, blocks, owners, space, name)
         set_ = object.__setattr__
         set_(self, "_name", name)
         set_(self, "_parts", kept)
@@ -3548,6 +3686,8 @@ class Circuit:
         set_(self, "_stalls", stalls)
         set_(self, "_shell", False)
         set_(self, "_pens", penned)
+        set_(self, "_spawners", spawned)
+        set_(self, "_catches", caught)
 
     def __setattr__(self, name, value):
         raise AttributeError("a Circuit is immutable")
@@ -3571,7 +3711,8 @@ class Circuit:
                                   self._provenance, self._strokes,
                                   dict(self._grows), self._tiles,
                                   self._flights, self._shell,
-                                  dict(self._pens))
+                                  dict(self._pens), dict(self._spawners),
+                                  self._catches)
 
     def _copy(self, *, frame=_KEEP, provenance=_KEEP,
               shell=_KEEP) -> "Circuit":
@@ -3713,6 +3854,40 @@ class Circuit:
         self._placed()
         return dict(sorted((self._lay(cell), kind)
                            for cell, kind in self._pens.items()))
+
+    @property
+    def spawners(self):
+        """``{local cell: (entity type, ...)}`` in cell order: where a
+        spawner of one of those kinds must already stand, a cell it neither
+        lays nor keeps clear. Intent, as its pens are: no digest reads it,
+        and a schematic carries it as ``Spawners`` only where it declares
+        some; each cell is a ``("spawner", cell)`` need (:attr:`needs`).
+        Read-only, and empty for a circuit that needs none."""
+        return self._spawners
+
+    def world_spawners(self) -> dict:
+        """:attr:`spawners` of the placed circuit, each cell the world cell
+        the frame puts it at, in world cell order. ``NBTError`` for a
+        circuit not placed."""
+        self._placed()
+        return dict(sorted((self._lay(cell), kinds)
+                           for cell, kinds in self._spawners.items()))
+
+    @property
+    def catches(self) -> tuple:
+        """The local cells its own work brings monsters into, in cell
+        order, each one it keeps clear, lays as water or puts a hopper in.
+        Intent, as its pens are: no digest reads it, and a schematic
+        carries it as ``Catches`` only where it declares some. ``()`` for a
+        circuit that catches nothing."""
+        return self._catches
+
+    def world_catches(self) -> tuple:
+        """:attr:`catches` of the placed circuit, each the world cell the
+        frame puts it at, in world cell order. ``NBTError`` for a circuit
+        not placed."""
+        self._placed()
+        return tuple(sorted(self._lay(cell) for cell in self._catches))
 
     @property
     def layout_format(self) -> int:
@@ -3928,10 +4103,12 @@ class Circuit:
         growth asks for is the rule's to bring.
         ``("box", cell)`` for each lava source (:meth:`~.parts.Part.lava`):
         its box closed round it and nothing within its reach for fire to
-        take, a kind of its own, which the writer judges. And nothing else
-        yet: no part needs the dark, a dimension or dry ground. Empty for a
-        circuit holding no detector, no farmland crop and no lava and
-        spending no charge."""
+        take, a kind of its own, which the writer judges.
+        ``("spawner", cell)`` for each cell a spawner must stand in
+        (:attr:`spawners`, which has the kinds it may be of). And nothing
+        else yet: no part needs the dark, a dimension or dry ground. Empty
+        for a circuit holding no detector, no farmland crop and no lava,
+        spending no charge and needing no spawner."""
         from .parts import CROPS
         lit = sorted(part.at for part in self._parts
                      if part.kind == "crop"
@@ -3942,7 +4119,8 @@ class Circuit:
             + [("fall", cell) for cell in self._fall_cells()]
             + [("light", cell) for cell in lit]
             + [("box", part.at) for part in self._parts
-               if part.kind == "lava"],
+               if part.kind == "lava"]
+            + [("spawner", cell) for cell in self._spawners],
             key=lambda need: (need[1], need[0])))
 
     def world_needs(self) -> tuple:
@@ -3996,6 +4174,7 @@ class Circuit:
                 tuple(self._contents.items()), tuple(self._occupants.items()),
                 self._frame, tuple(self._grows.items()), self._tiles,
                 self._flights, self._shell, tuple(self._pens.items()),
+                tuple(self._spawners.items()), self._catches,
                 tuple(sorted(part.at for part in self._parts
                              if part.kind == "turf")))
 
@@ -4288,8 +4467,9 @@ class Circuit:
         ``c.mirrored().turned(F)`` places what ``c`` placed by ``F`` with
         its hand toggled does. How it was made is mirrored with it: a join
         of the members mirrored, a tiling of the unit mirrored stepping the
-        other way across; and its growth cells, its pens and its tiles are
-        mirrored, the tiles stepping the other way across."""
+        other way across; and its growth cells, its pens, its spawner and
+        catch cells and its tiles are mirrored, the tiles stepping the
+        other way across."""
         self._composable()
         made = Circuit(
             [_mirrored_part(part) for part in self._parts], name=self._name,
@@ -4319,16 +4499,19 @@ class Circuit:
                                None if self._tiles is None
                                else _flipped(self._tiles.step)),
             pens={_flipped(cell): kind
-                  for cell, kind in self._pens.items()})
+                  for cell, kind in self._pens.items()},
+            spawners={_flipped(cell): kinds
+                      for cell, kinds in self._spawners.items()},
+            catches=map(_flipped, self._catches))
         return made._copy(provenance=_mirrored_provenance(self._provenance),
                           shell=self._shell)
 
     def moved(self, across: int = 0, up: int = 0, out: int = 0) -> "Circuit":
         """This circuit with every cell, stand, net cell, volume cell,
-        stroke cell, flight cell, growth cell, pen and tile cell moved by
-        ``(across, up, out)``, three whole numbers; how it was made kept.
-        Its digests do not move: a layout's lines count from its own
-        corner, and so do a tiling's."""
+        stroke cell, flight cell, growth cell, pen, spawner cell, catch
+        cell and tile cell moved by ``(across, up, out)``, three whole
+        numbers; how it was made kept. Its digests do not move: a layout's
+        lines count from its own corner, and so do a tiling's."""
         self._composable()
         shift = _cell((across, up, out),
                       f"how far circuit {self._name!r} moves")
@@ -4349,8 +4532,9 @@ class Circuit:
         source but the in port's cell to both nets' sinks, at the larger
         level either sets. Their strokes together, each as its member
         declared it, and their growth, a cell two name growing what either
-        names, and their pens, a cell two pen holding one kind. Their tiles
-        are left out: a join is no tiling of any one of
+        names, and their pens, a cell two pen holding one kind, their
+        spawners, a cell two name needing the same kinds, and their
+        catches. Their tiles are left out: a join is no tiling of any one of
         them. A circuit that declares a flight is joined with nothing: what
         it carries flies past whatever stands beside it. Named ``" + "``
         and the members' names unless ``name`` is given; made by
@@ -4367,7 +4551,9 @@ class Circuit:
         adjacent cells, or one in port met twice; nets that cannot be told
         apart at a meeting; and a net starting at an in port whose out port is
         on no net, which nothing declared would feed; two members penning
-        two kinds in one cell; and a member that declares a flight. A member that is no Circuit is a
+        two kinds in one cell; two needing a spawner of different kinds in
+        one; a spawner's cell another member lays or keeps clear; and a
+        member that declares a flight. A member that is no Circuit is a
         ``TypeError``."""
         self._composable()
         members = (self,) + others
@@ -4485,6 +4671,16 @@ class Circuit:
                                    f"{found[1]._name!r} and {kind} of "
                                    f"{member._name!r}")
                 penned[cell] = (kind, member)
+        spawned: dict = {}
+        for member in members:
+            for cell, kinds in member._spawners.items():
+                found = spawned.setdefault(cell, (kinds, member))
+                if set(found[0]) != set(kinds):
+                    raise NBTError(f"circuit {name!r} needs two spawners at "
+                                   f"{cell}: {' or '.join(found[0])} of "
+                                   f"{found[1]._name!r} and "
+                                   f"{' or '.join(kinds)} of "
+                                   f"{member._name!r}")
         pairs = _meetings(connect, ports, name)
         merged = _merged_nets({label: net for label, (net, _) in nets.items()},
                               pairs, ports, name)
@@ -4495,7 +4691,9 @@ class Circuit:
                    if label not in met],
             nets=list(merged.values()), volume=volume,
             strokes=[stroke for stroke, _ in strokes.values()], grows=grown,
-            pens={cell: kind for cell, (kind, _) in penned.items()})
+            pens={cell: kind for cell, (kind, _) in penned.items()},
+            spawners={cell: kinds for cell, (kinds, _) in spawned.items()},
+            catches={cell for member in members for cell in member._catches})
         return made._copy(provenance=Joined(members, pairs))
 
     def tiled(self, count: int, step, *, chain=None,
@@ -4579,7 +4777,8 @@ class Circuit:
                          port=port_names.get(flight.port, flight.port))
                      for flight in self._flights],
             grows=dict(self._grows), tiles=self._tiles,
-            pens=dict(self._pens))
+            pens=dict(self._pens), spawners=dict(self._spawners),
+            catches=self._catches)
         return made._copy(provenance=self._provenance, shell=self._shell)
 
     def shelled(self, falls=None) -> "Circuit":
@@ -4600,21 +4799,22 @@ class Circuit:
         The air is counted from the lowest fall cell, not under each: a
         fall cell over a block of the circuit's own falls onto that block,
         and the box has no shaft under it. Every cell inside the box that
-        the circuit does not claim is kept ``clear``.
+        the circuit does not claim is kept ``clear``, but one a spawner must
+        stand in, which stays the world's.
 
         ``falls`` are the fall cells, local, by default the circuit's own
         ``("fall", cell)`` needs (:attr:`needs`); a twin whose flight
         spends nothing is given its rule's, so rule and twin stand in one
         box.
-        Named ``"<name>, shelled"``. Its flights, ports, nets, strokes,
-        growth, pens and volume are kept, and its tiles too, each slice of the
-        box's ring -- the walls and the cells kept clear there -- taken
-        into the unit, a copy or the tail by the slice it stands at along
-        the step, which steps along one axis -- every slice past the last
-        copy the tail's, the box's end wall among them, so the tiling is
-        one text at every count. :attr:`shell` is True, and
-        a schematic of it says so (``Shell``). It is what the game runs,
-        never what stands in a world: no Builder writes a shelled circuit.
+        Named ``"<name>, shelled"``. Its flights, ports, nets, strokes, growth,
+        pens, spawners, catches and volume are kept, and its tiles too, each
+        slice of the box's ring -- the walls and the cells kept clear there --
+        taken into the unit, a copy or the tail by the slice it stands at along
+        the step, which steps along one axis -- every slice past the last copy
+        the tail's, the box's end wall among them, so the tiling is one text at
+        every count. :attr:`shell` is True, and a schematic of it says so
+        (``Shell``). It is what the game runs, never what stands in a world: no
+        Builder writes a shelled circuit.
 
         Refused (``NBTError``): a circuit placed already, one shelled
         already, one that holds no charge, one with no fall cell given or
@@ -4650,7 +4850,10 @@ class Circuit:
                            f"flight of it spends a charge, so name where one "
                            f"falls from, falls=((a, u, o),), as a twin's "
                            f"bench is given its rule's")
-        claimed = set(self._blocks) | set(self._volume) | set(self._occupants)
+        # A spawner's cell is no cell of its claim, and stands inside the
+        # box all the same, laid and kept clear by neither.
+        claimed = (set(self._blocks) | set(self._volume)
+                   | set(self._occupants) | set(self._spawners))
         (a0, u0, o0), (a1, u1, o1) = _span([*claimed, *cells])
         # SHELL_SHAFT cells of air under the lowest fall cell, the claim's
         # own cells beside it standing within them, then the walls.
@@ -4706,7 +4909,8 @@ class Circuit:
             ports=self._ports.values(), nets=self._nets,
             volume={**self._volume, **clear}, strokes=self._strokes,
             grows=dict(self._grows), tiles=tiles, flights=self._flights,
-            pens=dict(self._pens))
+            pens=dict(self._pens), spawners=dict(self._spawners),
+            catches=self._catches)
         return made._copy(provenance=self._provenance, shell=True)
 
     # -- schematics ----------------------------------------------------------
@@ -4754,7 +4958,9 @@ class Circuit:
         ``Spends`` where it spends a charge, ``Shell`` where it is
         shelled, each stream's unit and captured cell, under
         ``Streams``, where it holds one, its pens, under ``Pens``,
-        where it declares some, and its turf cells, under ``Turf``, where
+        where it declares some, its spawners and its catches, under
+        ``Spawners`` and ``Catches``, where it declares some, and its turf
+        cells, under ``Turf``, where
         it holds some -- in the
         schematic's own terms -- a
         schematic cell ``(x, y, z)`` is local ``(offset_x + x, offset_y + y
@@ -5026,6 +5232,18 @@ class Circuit:
                 for cell, kind in sorted(((put(cell), kind) for cell, kind
                                           in self._pens.items()),
                                          key=lambda item: _yzx(item[0])))
+        # Its spawners and its catches likewise.
+        if self._spawners:
+            tag["Spawners"] = _compounds(
+                TagCompound({"Pos": TagIntArray(list(cell)),
+                             "Kinds": TagList(map(TagString, kinds),
+                                              TAG_STRING)})
+                for cell, kinds in sorted(((put(cell), kinds) for cell, kinds
+                                           in self._spawners.items()),
+                                          key=lambda item: _yzx(item[0])))
+        if self._catches:
+            tag["Catches"] = _cell_list(sorted(map(put, self._catches),
+                                               key=_yzx))
         return tag
 
     @classmethod
@@ -5051,7 +5269,8 @@ class Circuit:
 
         With ``intent`` (the default), a schematic :meth:`to_schematic` wrote
         gives its intent back -- name, casing and each casing cell's role,
-        volume kinds, ports, nets, strokes, flights, pens, its turf -- a
+        volume kinds, ports, nets, strokes, flights, pens, spawners,
+        catches, its turf -- a
         grass block read as :meth:`Part.turf` only where ``Turf`` names its
         cell, and as a plain block elsewhere -- and each stream's
         capture, its flowing water read as :meth:`Part.stream` only where
@@ -5244,7 +5463,9 @@ class Circuit:
                                volume=told["volume"],
                                strokes=told["strokes"],
                                flights=told["flights"],
-                               pens=told["pens"] or None)
+                               pens=told["pens"] or None,
+                               spawners=told["spawners"] or None,
+                               catches=told["catches"])
             except Refused:
                 raise
             except NBTError as error:
@@ -5275,6 +5496,8 @@ class Circuit:
                 ("strokes", told["strokes"]),
                 ("flights", told["flights"]),
                 ("shell", told["shell"]), ("pens", told["pens"]),
+                ("spawners", told["spawners"]),
+                ("catches", told["catches"]),
                 ("turf", told["turf"])) if came)
         _replay(made, found,
                 lambda cell: (cell[0] - ox, cell[1] - oy + 1, cell[2] - oz),
@@ -5898,8 +6121,8 @@ class Circuit:
         plain block or dust -- each part holding contents and each entity
         part after the rest, with what it holds -- how many block entities
         and entities it holds, where it holds any, its ports, nets and
-        volume, what grows in it where anything does, its pens where it
-        declares some, its strokes and each
+        volume, what grows in it where anything does, its pens, its
+        spawners and its catches where it declares some, its strokes and each
         piston declaring none, its flights, its tracks and stalls, each
         casing block a later
         earthwork takes without being told, how it was made, its tiles
@@ -5971,6 +6194,13 @@ class Circuit:
             for kind, cells in by_kind.items():
                 lines.append(f"  {_bare(kind)} at "
                              f"{_listed(str(cell) for cell in cells)}")
+        if self._spawners:
+            lines.append("needs a spawner:")
+            for cell, kinds in self._spawners.items():
+                lines.append(f"  {' or '.join(map(_bare, kinds))} at {cell}")
+        if self._catches:
+            lines.append(f"catches: {_count(len(self._catches), 'cell')} "
+                         f"monsters are brought into")
         lines.extend(self._stroke_lines())
         lines.extend(self._flight_lines())
         lines.extend(self._track_lines())
@@ -6183,14 +6413,17 @@ class Circuit:
 
 def _rebuilt_circuit(parts, name, ports, nets, volume, frame, provenance,
                      strokes=(), grows=None, tiles=None,
-                     flights=(), shell=False, pens=None) -> Circuit:
+                     flights=(), shell=False, pens=None, spawners=None,
+                     catches=()) -> Circuit:
     """A circuit rebuilt through its constructor, then placed by its frame
     and given its provenance and whether it is shelled, which is how one
     unpickles; a pickle made before circuits had strokes holds seven
     arguments, and rebuilds with none, one made before growth and tiles
-    rebuilds with neither, one made before flights with none, and one made
-    before shells unshelled, and one made before pens with none."""
+    rebuilds with neither, one made before flights with none, one made
+    before shells unshelled, one made before pens with none, and one made
+    before spawners and catches with neither."""
     made = Circuit(parts, name=name, ports=ports, nets=nets, volume=volume,
                    strokes=strokes, grows=grows, tiles=tiles,
-                   flights=flights, pens=pens)
+                   flights=flights, pens=pens, spawners=spawners,
+                   catches=catches)
     return made._copy(frame=frame, provenance=provenance, shell=shell)

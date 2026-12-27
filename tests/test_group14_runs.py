@@ -28,8 +28,8 @@ the fixtures and ``proven.py`` are read, never written.
   holding, its wake changing nothing; every twin failing, no copy holding;
   the shipped table holding the group's 48 verdicts over 6 layouts, 2,012
   over 493 in all.
-* ``StagedTests``: the shipped ``STAGED`` table, two pins of eight frames
-  each, composed again from the fixtures; gate 11 over the records,
+* ``StagedTests``: the shipped ``STAGED`` table's two pins of the group,
+  eight frames each, composed again from the fixtures; gate 11 over the records,
   ``gate 11: 16 staged frames, 48 stages``, the cooker's 8 and 32 and the
   station's 8 and 16, and its refusals; the proof ``run, staged`` at an
   interior site in every frame, ``static`` at a seamed one its verdicts
@@ -555,7 +555,8 @@ class RecordTests(unittest.TestCase):
         self.assertEqual(probe_tests.AFTER_GROUP14,
                          (BEFORE[0] + VERDICTS, BEFORE[1] + LAYOUTS))
         self.assertEqual(probe_tests.AFTER_GROUP14, AFTER)
-        self.assertEqual(probe_tests.STAGED_FAMILIES, {"cookers", "shears"})
+        self.assertEqual(probe_tests.STAGED_FAMILIES & (before | set(FAMILIES)),
+                         {"cookers", "shears"})
         self.assertLessEqual(set(FAMILIES), set(probe_tests.FAMILIES))
         named = before | set(FAMILIES)
         upto = {pin: found for pin, found in proven.VERDICTS.items()
@@ -587,15 +588,21 @@ class StagedTests(unittest.TestCase):
                 for _, case_id, circuit, _, _ in made}
 
     def test_staged_names_two_pins_of_eight_frames_each(self):
-        """``proven.STAGED`` holds two pins, the cooker's and the station's
-        layouts, each with all eight frames in ``FRAMES`` order, each frame
-        naming that rule's stages sorted -- the cooker's ``boxed``,
-        ``brood``, ``cooks`` and ``lays``, the station's ``grazes`` and
-        ``shears`` -- and no twin's, which declares none; and it is what the
-        probe composes again from the committed fixtures, which no family
-        before the group adds to."""
+        """``proven.STAGED`` holds two pins of the families named up to the
+        group, the cooker's and the station's layouts, each with all eight
+        frames in ``FRAMES`` order, each frame naming that rule's stages
+        sorted -- the cooker's ``boxed``, ``brood``, ``cooks`` and ``lays``,
+        the station's ``grazes`` and ``shears`` -- and no twin's, which
+        declares none; the whole table is what the probe composes again from
+        the committed fixtures, those two what it composes from the group's
+        own, and no family before the group adds to it. The later track's
+        group 16 added a third pin after them, the mob tower's
+        (``tests/test_group16_runs.py``), which this pin sets aside."""
         pins = self.pins()
-        self.assertEqual(set(proven.STAGED), {pins[case] for case in STAGES})
+        named = probe_tests.FAMILIES_BEFORE_GROUP14 | set(FAMILIES)
+        own = {pin: frames for pin, frames in proven.STAGED.items()
+               if {verdict.family for verdict in proven.VERDICTS[pin]} <= named}
+        self.assertEqual(set(own), {pins[case] for case in STAGES})
         for case, names in STAGES.items():
             with self.subTest(case=case):
                 self.assertEqual(proven.STAGED[pins[case]],
@@ -606,9 +613,9 @@ class StagedTests(unittest.TestCase):
         self.assertEqual(pm.staged_table(probe_tests.shipped_families()), proven.STAGED)
         self.assertEqual(pm.staged_table({family: document(family)
                                           for family in ("cookers", "shears")}),
-                         proven.STAGED)
+                         own)
         earlier = {family: data for family, data in probe_tests.shipped_families().items()
-                   if family not in FAMILIES}
+                   if family in probe_tests.FAMILIES_BEFORE_GROUP14}
         self.assertEqual(pm.staged_table(earlier), {})
 
     def test_gate_11_holds_every_staged_frame_and_counts_them(self):
@@ -886,16 +893,17 @@ class EarlierTests(unittest.TestCase):
 
     def test_the_forty_four_families_before_stand_as_they_were(self):
         """The forty-four families named before the group are the committed
-        families but the group's three and the later track's group 15's two,
-        each fixture there and naming 26.4.1; their verdicts are the 1,964
-        over 487 the table held after group 13, each group's families adding
-        what its own pins count, no layout of theirs pinned by a family of
-        the group; none of their records is a stage; and each of their
-        verdicts is one its own family's fixture still records."""
+        families but the group's three, the later track's group 15's two and
+        its group 16's two, each fixture there and naming 26.4.1; their
+        verdicts are the 1,964 over 487 the table held after group 13, each
+        group's families adding what its own pins count, no layout of theirs
+        pinned by a family of the group; none of their records is a stage; and
+        each of their verdicts is one its own family's fixture still records."""
         before = probe_tests.FAMILIES_BEFORE_GROUP14
         self.assertEqual(len(before), 44)
         self.assertEqual(before, set(probe_tests.FAMILIES) - set(FAMILIES)
-                         - set(probe_tests.GROUP15_FAMILIES))
+                         - set(probe_tests.GROUP15_FAMILIES)
+                         - set(probe_tests.GROUP16_FAMILIES))
         families = probe_tests.shipped_families()
         self.assertLessEqual(set(probe_tests.FAMILIES), set(families))
         counted: dict = {}
@@ -908,7 +916,8 @@ class EarlierTests(unittest.TestCase):
                     each[1].add(pin)
             else:
                 self.assertLessEqual(names, set(FAMILIES)
-                                     | set(probe_tests.GROUP15_FAMILIES), pin)
+                                     | set(probe_tests.GROUP15_FAMILIES)
+                                     | set(probe_tests.GROUP16_FAMILIES), pin)
         self.assertEqual((sum(n for n, _ in counted.values()),
                           len({pin for _, pins in counted.values() for pin in pins})), BEFORE)
         for groups in (probe_tests.GROUP1_FAMILIES, probe_tests.GROUP2_FAMILIES,

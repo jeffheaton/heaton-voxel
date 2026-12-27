@@ -72,8 +72,9 @@ from heaton_voxel.craft.build.machines.amenities import (  # noqa: E402
     LampSwitch)
 from heaton_voxel.craft.build.machines.scenario import (  # noqa: E402
     POSITIONAL_BLOCKS, hash_class, nearest_interior)
+from heaton_voxel.craft.build.machines.standing import played  # noqa: E402
 from heaton_voxel.craft.geometry import Frame  # noqa: E402
-from heaton_voxel.nbt import NBTError, world_is_open  # noqa: E402
+from heaton_voxel.nbt import NBTError, encode, world_is_open  # noqa: E402
 from heaton_voxel.world import MinecraftSave  # noqa: E402
 
 #: How far round the switch the worksite reaches, in blocks.
@@ -222,26 +223,107 @@ def ring(low, high, y0: int, y1: int) -> dict:
     }
 
 
-def checks(b, placed, site, report, dimension) -> list:
-    """Every check after the aftercare, as the problems it found."""
+def stored_block_entities(save, box, *, dimension: str | None = None,
+                          less=("x", "y", "z")) -> dict:
+    """Every block entity ``save`` stores in ``box``, ``(low, high)``, each
+    encoded without the keys ``less`` names, its place unless said:
+    ``{cell: [bytes, ...]}``, in cell order. A list a cell, since a block
+    set over a chest leaves the chest's block entity stored, whatever
+    stands there now. A chunk that is not there stores none; one that does
+    not read raises."""
+    (x0, y0, z0), (x1, y1, z1) = box
+    dim = save.dimension(dimension)
+    found: dict = {}
+    for chunk_x in range(x0 >> 4, (x1 >> 4) + 1):
+        for chunk_z in range(z0 >> 4, (z1 >> 4) + 1):
+            chunk = dim.chunk(chunk_x, chunk_z)
+            if chunk is None:
+                continue
+            for tag in chunk.data.get("block_entities") or ():
+                x, y, z = cell = tuple(int(tag[axis]) for axis in "xyz")
+                if x0 <= x <= x1 and y0 <= y <= y1 and z0 <= z <= z1:
+                    kept = type(tag)({key: value for key, value in tag.items()
+                                      if key not in less})
+                    found.setdefault(cell, []).append(encode(kept))
+    return dict(sorted(found.items()))
+
+
+def as_laid(found, want) -> bool:
+    """Whether ``found``, a cell's state or None, is the rule's ``want``
+    there, but for the properties play moves (``standing.played``): what a
+    session asks of a machine that may stand already."""
+    if found is None or want is None or found.name != want.name:
+        return False
+    moves = played(want.name)
+    given, asked = found.canonical().properties, want.canonical().properties
+    return all(given.get(key) == value for key, value in asked.items()
+               if key not in moves)
+
+
+def _worked_boxes(given) -> tuple:
+    """What ``before`` returned, as boxes ``((low, high), ...)`` with each
+    low corner under its high one, or the ``TypeError``: a session that
+    cannot say where it worked cannot be read back."""
+    try:
+        boxes = []
+        for corner1, corner2 in given:
+            (ax, ay, az), (bx, by, bz) = corner1, corner2
+            boxes.append((tuple(map(min, corner1, corner2)),
+                          tuple(map(max, corner1, corner2))))
+    except (TypeError, ValueError):
+        raise TypeError(f"before returns the boxes it wrote in, "
+                        f"((low, high), ...), empty where it did nothing, "
+                        f"not {given!r}") from None
+    return tuple(boxes)
+
+
+def _astray(site, save, boxes, built, *, dimension) -> str | None:
+    """The first way ``save``, the world read back, differs from what stood
+    in ``boxes`` before the save, said for a person, or None: ``built`` is
+    ``(diff, block entities)`` a box, as the session's own world gave
+    them."""
+    for box, (diff, held) in zip(boxes, built):
+        found = site.diff(*box, save=save)
+        if found != diff:
+            cell = min(cell for cell in {*found, *diff}
+                       if found.get(cell) != diff.get(cell))
+            return (f"{cell} holds "
+                    f"{save.get_block(*cell, dimension=dimension)}, which is "
+                    f"not what the session left there")
+        stored = stored_block_entities(save, box, dimension=dimension)
+        if stored != held:
+            cell = min(cell for cell in {*stored, *held}
+                       if stored.get(cell) != held.get(cell))
+            return (f"the block entity stored at {cell} is not the one the "
+                    f"session left there")
+    return None
+
+
+def checks(b, placed, site, report, dimension, boxes=()) -> list:
+    """Every check after the aftercare, as the problems it found: the
+    machine's own box audited, and each of ``boxes``, where a session worked
+    before the machine."""
     problems = [f"finish(): {fault}" for fault in report.machines]
     problems += [f"the game will not keep {fault}"
                  for fault in report.unsupported
                  if fault.kind != "one-way door"]
-    found = audit(b.save, *placed.box(), dimension=dimension)
-    problems += [f"audit: the game will not keep {fault}"
-                 for fault in found.unsupported
-                 if fault.kind != "one-way door"]
-    problems += [f"audit: {leak}" for leak in found.leaks]
     # Water the machine lays moving -- a stream's flows, a lift's head
     # flow -- is the machine working; a body that moves anywhere else is
     # still a problem.
     own = {cell for cell, state in placed.world_cells().items()
            if state.name == "minecraft:water"}
-    problems += [f"audit: moving water from {body.seed}"
+    for box in (placed.box(), *boxes):
+        found = audit(b.save, *box, dimension=dimension)
+        said = [f"audit: the game will not keep {fault}"
+                for fault in found.unsupported
+                if fault.kind != "one-way door"]
+        said += [f"audit: {leak}" for leak in found.leaks]
+        said += [f"audit: moving water from {body.seed}"
                  for body in found.flowing if not body.flowing <= own]
-    problems += [f"audit: stale heightmaps in chunk {chunk}"
+        said += [f"audit: stale heightmaps in chunk {chunk}"
                  for chunk in found.heightmaps]
+        # Two boxes may overlap, and one fault is said once.
+        problems += [fault for fault in said if fault not in problems]
     if site.check():
         problems.append(f"site.check() found {list(site.check())}")
     return problems
@@ -251,7 +333,8 @@ def lay(world, rule, x: int, z: int, *, label: str, doorstep=None,
         y: int | None = None, facing: str = "south", mirrored: bool = False,
         write: bool = False, name: str, dimension: str | None = None,
         out=print, then=None, then_result=None,
-        allow_destruction: bool = False, proof: str | None = None) -> dict:
+        allow_destruction: bool = False, proof: str | None = None,
+        before=None) -> dict:
     """One session laying a machine rule: worksite, machine, finish,
     checks, and a save only with ``write`` and nothing found.
 
@@ -268,7 +351,9 @@ def lay(world, rule, x: int, z: int, *, label: str, doorstep=None,
     (``"beside the switch, north"``). ``doorstep`` is the local cell --
     ``(across, up, out)``, designed facing south -- of the floor block a
     player comes to its hand controls from, which the writer walks from,
-    or None for a rule worked by no hand. ``then``, where given, is a
+    or None for a rule worked by no hand; or a function of the placed
+    circuit giving that cell, asked once ``before`` has run, for a doorstep
+    only the world can say. ``then``, where given, is a
     function of the placed circuit giving one more line, said right after
     the result is described: what a person does with the machine.
     ``then_result``, where given, is the same of the placed circuit and
@@ -288,6 +373,20 @@ def lay(world, rule, x: int, z: int, *, label: str, doorstep=None,
     own first line -- and None, the default, leaves the writer's own
     default, so every example that names none is written as it always
     was.
+
+    ``before``, where given, is a function of the session's Builder and the
+    placed circuit, for the work a site needs that is no part of the
+    machine: a dungeon taken down, a ladder hung. It runs once the ring is
+    protected and before the machine is written, writes through that
+    Builder alone, so the guard admits every cell of it, and returns the
+    boxes it worked in, ``((low, high), ...)``, world corners, empty where
+    it did nothing. Each of those boxes is held as the machine's own is: one
+    line says how much changed in it, it is audited with the machine's, and
+    before a save is accepted its blocks, and every block entity stored in
+    it, are read back from the disk against what the session left there. It
+    is no way to write over what somebody built: the machine itself is
+    written with ``dig=True`` and never ``overwrite=True``, which would
+    empty a chest a later session finds full.
 
     The first line, said before anything is opened, is where it stands,
     its casing where the rule has one (``rule.casing`` None, as night
@@ -393,6 +492,10 @@ def lay(world, rule, x: int, z: int, *, label: str, doorstep=None,
         beside = label.rsplit(" ", 1)[-1]
         for side, corners in ring(*placed.box(), y - 4, y + 4).items():
             site.protect(*corners, name=f"beside the {beside}, {side}")
+        boxes = (() if before is None else
+                 _worked_boxes(before(b, placed)))
+        if callable(doorstep):
+            doorstep = doorstep(placed)
         if doorstep is not None:
             doorstep = placed.world_cell(doorstep)
         result = b.machine(placed, doorstep=doorstep, dig=True, name=name,
@@ -405,9 +508,13 @@ def lay(world, rule, x: int, z: int, *, label: str, doorstep=None,
             out(then_result(placed, result))
         report = b.finish()
         out(f"  {report!r}")
-        problems = checks(b, placed, site, report, dimension)
+        problems = checks(b, placed, site, report, dimension, boxes)
         diff = site.diff(*placed.box())
         out(f"the session changed {len(diff):,} blocks")
+        worked = [site.diff(*box) for box in boxes]
+        for box, changed in zip(boxes, worked):
+            out(f"  before the machine, in {box}: {len(changed):,} "
+                f"block{'' if len(changed) == 1 else 's'} changed")
         if problems:
             for problem in problems[:12]:
                 out(f"FOUND: {problem}")
@@ -423,6 +530,9 @@ def lay(world, rule, x: int, z: int, *, label: str, doorstep=None,
             # played -- a hopper keeping what it held -- reads so on the
             # disk too.
             built = placed.verify(b.save, at_rest=True, dimension=dimension)
+            stood = [(changed, stored_block_entities(b.save, box,
+                                                     dimension=dimension))
+                     for box, changed in zip(boxes, worked)]
             saving = True
             site.save.save()
             saved = True
@@ -438,6 +548,12 @@ def lay(world, rule, x: int, z: int, *, label: str, doorstep=None,
                     problems.append(
                         "what reached the disk is not what was built"
                         + (f": {added[0]}" if added else ""))
+                else:
+                    astray = _astray(site, reread, boxes, stood,
+                                     dimension=dimension)
+                    if astray is not None:
+                        problems.append("what reached the disk is not what "
+                                        f"was built: {astray}")
             if problems:
                 out(f"FOUND: {problems[-1]}")
             else:

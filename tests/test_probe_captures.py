@@ -10,8 +10,10 @@ compiles a rule reading captured water is refused before its launch until
 the capture names its game and driver.
 
 Nothing here starts Java. The rules are a stub, a trough of glass whose
-water the test plays the game for, and the results are written by hand
-in the driver's format, as ``tests/test_probe_machines.py`` writes them.
+water the test plays the game for -- and SpawnerGrinder's sump, one real
+rule's capture taken through gate 10 the same way -- and the results are
+written by hand in the driver's format, as
+``tests/test_probe_machines.py`` writes them.
 """
 
 from __future__ import annotations
@@ -32,6 +34,7 @@ from heaton_voxel.blocks import BlockState
 from heaton_voxel.craft import block_registry
 from heaton_voxel.craft.block_facts import holds_water
 from heaton_voxel.craft.build.machines import scenario as sc
+from heaton_voxel.craft.build.machines.grinder import SpawnerGrinder
 from heaton_voxel.craft.build.machines.layout import layout_digest
 from heaton_voxel.craft.build.machines.scenario import (
     FRAMES, Drop, Scenario, Snapshot, Unchanged, Wake)
@@ -954,6 +957,45 @@ class SelectTests(unittest.TestCase):
                 self.assertEqual(pm.committed_families(), [])
                 self.assertEqual(pm.capture_fixture_path(),
                                  os.path.join(fixtures, "captured", "captures.json"))
+
+
+class SumpTests(unittest.TestCase):
+    """SpawnerGrinder's own captured unit, the sump, through gate 10: a rule
+    of ``CAPTURE_RULES`` and not the stub, its seventy flows played as the
+    design expects the game to make them."""
+
+    @classmethod
+    def setUpClass(cls):
+        rules = (("grinder", "SpawnerGrinder"),)
+        assert rules[0] in pm.CAPTURE_RULES, pm.CAPTURE_RULES
+        with mock.patch.object(pm, "CAPTURE_RULES", rules), quiet():
+            cls.cases = pm.capture_cases(DV)
+        cls.flows = {(x, 23, z): f"minecraft:water[level={z}]"
+                     for x in range(9) for z in range(1, 8)}
+        cls.flows.update({(x, 22, 8): f"minecraft:water[level={x}]"
+                          for x in range(1, 8)})
+
+    def test_the_sump_is_one_unit_of_seventy_flows(self):
+        self.assertEqual(len(self.cases), 8)
+        self.assertEqual({case.rule for case in self.cases},
+                         {"spawner_grinder_capture"})
+        judgments = [judged(case, self.flows) for case in self.cases]
+        for judgment in judgments:
+            self.assertEqual(judgment.verdict, "pass", judgment.failures)
+        faults, units = pm.capture_faults(judgments)
+        self.assertEqual(faults, [])
+        self.assertEqual(units, {SpawnerGrinder.unit(): pm.CaptureUnit(
+            "SpawnerGrinder", None, (), self.flows)})
+        self.assertEqual(len(self.flows), 70)
+
+    def test_water_into_the_hole_is_refused(self):
+        # An eighth cell of the trench over the hole: 71 changes, and a fall.
+        water = {**self.flows, (8, 22, 8): "minecraft:water[level=8]"}
+        judgments = [judged(case, water) for case in self.cases]
+        self.assertEqual({judgment.verdict for judgment in judgments}, {"fail"})
+        faults, units = pm.capture_faults(judgments)
+        self.assertEqual(len(faults), 8)
+        self.assertEqual(units, {})
 
 
 class OneTraceTests(unittest.TestCase):

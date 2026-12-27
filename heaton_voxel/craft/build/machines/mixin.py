@@ -15,8 +15,10 @@ laid, which is stricter than the game; a charge a flight spends only over
 a fall, rule S -- the 9 cells under its cell empty in the nine columns
 round it, a static rule never run -- a charge only out of the reach of
 fire and lava, which prime one with no signal, and never a shelled
-circuit, the bench's form of one; and where a machine is a clock --
-the signal model finds a loop in it, or it holds a detector -- its result
+circuit, the bench's form of one; a machine that needs a spawner only
+round one of a kind it names, which it leaves as it stands; and where a
+machine is a clock -- the signal model finds a loop in it, or it holds a
+detector -- its result
 names each chunk border it crosses, since the game's test server
 force-loads the chunks it runs a machine in. A piston it writes retracted,
 at rest, and asks the motion model first what each one's extension and
@@ -105,20 +107,21 @@ from .._common import (AIR, HEAD_ROOM, _derived, _empty, _fluid_unlaid,
 from . import captured, proven
 from .circuit import (_PLACEHOLDER, HAND, Circuit, _holds_frame, _meets_frame,
                       _flight_start, _shapes, _spent_at)
-from .ecology import lava_faults, unwalled
+from .ecology import lava_faults, spawner_at, unwalled
 from .parts import _CAPTURES_RUN as _PARTS_CAPTURES_RUN, _cell, _flag
 from .parts import _BITTEN, _LAVA_SOURCE, _turf_rests
 from .proof import (PROOF_LEVELS, proof_of, proof_subject, refuse_proof,
                     unit_fillings)
 from .stock import WATER_BUCKET
 from .standing import _NEAR as _WITHIN_TWO
-from .standing import (_FRAMES, _TRAVELS, _TRIP_WORDS, _as_ruled, _at,
-                       _beings, _called, _conserved, _crops, _delivery_sinks,
+from .standing import (_FRAMES, _TRAVELS, _TRIP_WORDS, _anothers, _as_ruled,
+                       _at, _beings, _called, _conserved, _crops,
+                       _delivery_sinks,
                        _entity_word, _flight_kind, _held_as, _hung_in,
                        _bitten_line, _cut_line, _laid_at_rest, _occupants_said,
                        _penned_beings,
-                       _rests, _spent_rest, _stops_words, _track_carts,
-                       _track_words, _turfs,
+                       _rests, _spawner_faults, _spent_rest, _stops_words,
+                       _track_carts, _track_words, _turfs, _worked_beings,
                        flight_poses, motion_check, played, signal_check,
                        stroke_poses)
 
@@ -382,8 +385,9 @@ _WATER_BORDER_ASPECT = ("it crosses the chunk border {axis}={at} in its "
 
 #: What a machine result names in :data:`_RIDE_ASPECT`'s place where the
 #: ride is a body's, not an item's -- a circuit holding a stream or a bubble
-#: column with an ``entity_in`` port and no items net, as BubbleElevator is
-#: -- below ``run``, ``equivalent`` and ``tiled`` and never a fault.
+#: column with no items net and an ``entity_in`` port, as BubbleElevator is,
+#: or catches (``Circuit.catches``), as SpawnerGrinder has -- below ``run``,
+#: ``equivalent`` and ``tiled`` and never a fault.
 _BODY_RIDE_ASPECT = ("the ride: what its water carries from one opening to "
                      "the other, and when -- nothing here follows a body in "
                      "water, and the proof line says the game has not run "
@@ -428,6 +432,22 @@ _LAVA_ASPECT = ("what its lava does once a wall of its box is broken, or "
 _PENS_ASPECT = ("what the animals in its pens do -- where they stand, what "
                 "they eat, breed or drop: the owner's stock, left as it "
                 "stands and never held to anything")
+
+#: What a machine result names, once, for a circuit that catches monsters
+#: (``Circuit.catches``), whatever its proof and never a fault: nothing
+#: here follows a mob, from where it comes to where it dies.
+_CATCH_ASPECT = ("the monsters its work brings: how many come, where its "
+                 "water and its drop take them, and what is left alive at "
+                 "the foot of it -- nothing here follows a mob, and the "
+                 "proof line says whether the game has run it")
+
+#: What a machine result names, once a spawner its circuit needs, whatever
+#: its proof and never a fault: what was read of it, and that nothing here
+#: runs one. Where it puts a mob is ``BaseSpawner.serverTick``'s (javap
+#: 26.4.1): within its range across, and a block up or down.
+_SPAWNER_ASPECT = ("the spawner at {cell}: read as {whose}, trying within "
+                   "{range} blocks across of it and 1 up or down -- when it "
+                   "tries, and what it brings, nothing here runs")
 
 #: The part kinds whose water :meth:`MachineMixin.machine`'s check 11 asks
 #: ``survey.settled`` of: a stream the game settled and a bubble column.
@@ -712,6 +732,14 @@ def _box_need(need) -> bool:
     (:func:`~.ecology.lava_faults`)."""
     return (isinstance(need, tuple) and len(need) == 2
             and need[0] == "box")
+
+
+def _spawner_need(need) -> bool:
+    """Whether ``need`` is a spawner that must stand in a cell the machine
+    does not lay, ``("spawner", cell)`` (``Circuit.spawners``), which the
+    writer judges by reading it (:func:`~.standing._spawner_faults`)."""
+    return (isinstance(need, tuple) and len(need) == 2
+            and need[0] == "spawner")
 
 
 def _fall_faults(view, needs) -> list:
@@ -1082,6 +1110,104 @@ def _herd_rules(root, *, cramming: bool, griefing: bool) -> tuple:
             said.append(f"the world's {_GRIEFING} is on, read from {shown} "
                         f"-- a sheep's bite turns its turf to dirt "
                         f"(EatBlockGoal), which nothing here runs")
+    return refusals, said
+
+
+#: The game rules a circuit that needs a spawner or catches monsters asks
+#: of the world, joined from their words as :data:`_TNT_EXPLODES` is, each
+#: stored as a byte: whether a spawner tries at all, whether mobs, and
+#: monsters among them, spawn of themselves, and whether a dead mob gives
+#: anything.
+_SPAWNERS_WORK = "{}:{}".format("minecraft", "spawner_blocks_work")
+_SPAWN_MOBS = "{}:{}".format("minecraft", "spawn_mobs")
+_SPAWN_MONSTERS = "{}:{}".format("minecraft", "spawn_monsters")
+_MOB_DROPS = "{}:{}".format("minecraft", "mob_drops")
+
+#: Each of those as ``(rule, what it decides, what is lost with it off,
+#: where the game reads it)``, on by default (javap 26.4.1): the spawner's,
+#: for a circuit that needs one; the two natural spawning asks, for one that
+#: catches monsters and needs none; and the drops', for either.
+_SPAWNER_RULES = (
+    (_SPAWNERS_WORK, "whether its spawner tries at all",
+     "its spawner brings nothing", "BaseSpawner.serverTick"),)
+_NATURAL_RULES = (
+    (_SPAWN_MOBS, "whether any mob spawns of itself",
+     "no monster comes to it", "ServerLevel.isSpawningMonsters"),
+    (_SPAWN_MONSTERS, "whether a monster spawns of itself",
+     "no monster comes to it", "ServerLevel.isSpawningMonsters"))
+_DROP_RULES = (
+    (_MOB_DROPS, "whether a mob that dies gives anything",
+     "what dies in it gives no item and no experience",
+     "LivingEntity.shouldDropLoot, dropExperience"),)
+
+#: The difficulty that takes every monster out of the world
+#: (``Mob.checkDespawn``) and lets a spawner bring none
+#: (``BaseSpawner.serverTick``, javap 26.4.1).
+_PEACEFUL = "peaceful"
+
+
+def _spawn_rules(save, *, spawners: bool, catches: bool) -> tuple:
+    """``(refusals, said)`` for :meth:`MachineMixin.machine`'s check 4 over
+    a circuit that needs a spawner (``spawners``) or catches monsters
+    (``catches``), read as :func:`_herd_rules` reads its two; both empty for
+    a circuit that does neither, whose world's rules are not read.
+
+    With a spawner, the world's ``spawner_blocks_work``; with catches and no
+    spawner, ``spawn_mobs`` and ``spawn_monsters``; with either,
+    ``mob_drops`` -- each a byte, off one refusal, absent the game's
+    default, on -- then ``max_entity_cramming``, an int, said and never
+    refused, since what it decides is how many wait and not whether any
+    comes, and the difficulty as ``level.dat`` has it, peaceful one refusal.
+    Each read is named in ``said`` for ``MachineResult.unjudged``. A file, a
+    rule or a difficulty that does not read raises ``NBTError``, and so does
+    a ``level.dat`` that holds no difficulty, for which no default is taken.
+    The game's ``fall_damage`` rule is about players alone (``Player``), so
+    it is not read."""
+    refusals: list = []
+    said: list = []
+    if not (spawners or catches):
+        return refusals, said
+    shown = "/".join(_GAME_RULES)
+    rules = ((_SPAWNER_RULES if spawners else _NATURAL_RULES) + _DROP_RULES)
+    for rule, decides, lost, where in rules:
+        value, absent = _game_rule(save.path, rule, TagByte, decides)
+        if absent is not None:
+            said.append(f"the world's {rule}: {absent}, so the game's "
+                        f"default, on, is taken -- with it off {lost} "
+                        f"({where}), and nothing here runs either")
+        elif value == 0:
+            refusals.append(f"the world's {rule} is off, so {lost} "
+                            f"({where})")
+        else:
+            said.append(f"the world's {rule} is on, read from {shown} -- "
+                        f"with it off {lost} ({where}), and nothing here "
+                        f"runs either")
+    value, absent = _game_rule(save.path, _CRAMMING, TagInt,
+                               "how many mobs may wait in one cell")
+    if value is not None and value <= 0:
+        said.append(f"the world's {_CRAMMING} is {value}, read from {shown} "
+                    f"-- so no mob is ever crammed "
+                    f"(LivingEntity.pushEntities asks it above 0), and what "
+                    f"waits in its catches is never thinned")
+    else:
+        opening = (f"the world's {_CRAMMING}: {absent}, so the game's "
+                   f"default, {_CRAMMING_DEFAULT}, is taken" if value is None
+                   else f"the world's {_CRAMMING} is {value}, read from "
+                        f"{shown}")
+        most = _CRAMMING_DEFAULT if value is None else value
+        said.append(f"{opening} -- where more than {most} mobs meet some die "
+                    f"of it, at random (LivingEntity.pushEntities), and give "
+                    f"no experience, which nothing here runs")
+    difficulty = save.difficulty()
+    if difficulty == _PEACEFUL:
+        refusals.append("the world's difficulty is peaceful, under which no "
+                        "monster stays (Mob.checkDespawn) and a spawner "
+                        "brings none (BaseSpawner.serverTick)")
+    else:
+        said.append(f"the world's difficulty is {difficulty}, read from "
+                    f"level.dat -- peaceful takes every monster out of the "
+                    f"world (Mob.checkDespawn), and what this one does to "
+                    f"its monsters nothing here runs")
     return refusals, said
 
 
@@ -1628,8 +1754,10 @@ class _Occupied(NamedTuple):
     and found standing, by cell, and the cells left holding a block entity
     this library does not read at its chunk's DataVersion, then the cells
     left holding what its rule lets grow there (``grows``), the harvest a
-    write never takes, and how many animals it left standing in its pens
-    (``Circuit.pens``), the owner's stock."""
+    write never takes, how many animals it left standing in its pens
+    (``Circuit.pens``), the owner's stock, and how many monsters in its
+    catches (``Circuit.catches``) and leavings of theirs in its claim, the
+    farm at work."""
 
     writes: dict
     written: list
@@ -1643,6 +1771,8 @@ class _Occupied(NamedTuple):
     unread: list = ()
     grown: list = ()
     livestock: int = 0
+    caught: int = 0
+    leavings: int = 0
 
 
 class MachineResult:
@@ -1716,7 +1846,16 @@ class MachineResult:
     what its chest holds is play. ``livestock`` counts the animals found
     standing in its pens (``Circuit.pens``) of the kind each holds, the
     owner's stock, each left as it stands and never held to anything; 0
-    for a circuit with none. For a circuit holding lava ``unjudged`` names
+    for a circuit with none. ``caught`` counts the monsters found standing
+    in its catches (``Circuit.catches``), one riding another counted with
+    its mount, and ``leavings`` the loose items, arrows, orbs of experience
+    and bats found in cells of its claim that stood already as its rule has
+    them: a farm at work, each left as it stands, and both 0 for a circuit
+    that catches nothing. For a circuit that needs a spawner or catches
+    monsters ``unjudged`` names the world's rules and difficulty it works
+    by, as read, what was read of each spawner, and what its monsters do,
+    whatever the proof and never a fault. For a circuit holding lava
+    ``unjudged`` names
     what a later hand does to its box, and for one with pens what its
     animals do, and the world's ``max_entity_cramming`` for one penning
     cows and ``mob_griefing`` for one laying turf, as read, whatever the
@@ -1744,6 +1883,7 @@ class MachineResult:
                  "unjudged", "reach", "pasted", "block_entities", "entities",
                  "entities_already", "kept", "unread", "strokes", "grown",
                  "flights", "carts", "blast", "holding", "livestock",
+                 "caught", "leavings",
                  "_checks",
                  "_verdict_files", "_carried")
 
@@ -1752,7 +1892,7 @@ class MachineResult:
                  pasted=(), block_entities=0, entities=0, entities_already=0,
                  kept=0, unread=0, checks=(), verdict_files=(), carried=(),
                  strokes=(), grown=0, flights=(), carts=(), blast=None,
-                 holding=(), livestock=0):
+                 holding=(), livestock=0, caught=0, leavings=0):
         self.name = name
         self.circuit = circuit
         self.frame = circuit.frame
@@ -1779,6 +1919,8 @@ class MachineResult:
         self.blast = blast
         self.holding = tuple(holding)
         self.livestock = livestock
+        self.caught = caught
+        self.leavings = leavings
         # The names of the checks made, in the order made, for describe().
         self._checks = tuple(checks)
         # The verdict files the Builder merged into the table the proof
@@ -1871,6 +2013,16 @@ class MachineResult:
             animals = _count(self.livestock, "animal", "animals")
             lines.append(f"livestock, left as they stand: {animals} in its "
                          f"pens")
+        if self.caught or self.leavings:
+            said = []
+            if self.caught:
+                said.append(_count(self.caught, "monster", "monsters")
+                            + " in its catches")
+            if self.leavings:
+                said.append(_count(self.leavings, "leaving", "leavings")
+                            + " -- items, arrows, orbs or bats -- in its "
+                              "claim")
+            lines.append(f"at work, left as they stand: {_listed(said)}")
         lines.append(f"proof: {self.proof}")
         if self._verdict_files:
             lines.append(f"verdicts: the shipped table and "
@@ -1974,7 +2126,16 @@ class MachineMixin:
            a sheep's bite never turns its turf to dirt -- each absent
            taken as the game's default (24, on), each read named in
            ``MachineResult.unjudged``, and a file or a rule that does not
-           read refused, naming the cause;
+           read refused, naming the cause; and (:func:`_spawn_rules`), for
+           a circuit that needs a spawner (``placed.world_spawners()``) the
+           world's ``spawner_blocks_work``, for one that catches monsters
+           (``placed.world_catches()``) and needs none its ``spawn_mobs``
+           and ``spawn_monsters``, and for either its ``mob_drops``, each
+           refused off, and ``max_entity_cramming``, which is said and
+           never refused -- absent, unreadable and named the same way --
+           and the difficulty ``level.dat`` has, named too, refused
+           peaceful, and refused where ``level.dat`` holds none or one that
+           does not read, no default taken for it;
         5. every state one the game has, every chunk it reaches -- an
            entity's cell among them -- generated and finished, every height
            inside the world, as ``_commit`` refuses them; then, the chunks
@@ -1987,7 +2148,13 @@ class MachineMixin:
            game, which lets sky light through glass; the light each
            farmland crop asks (``("light", cell)``, :func:`_light_faults`),
            by the same column scan, in the crop's own words, with no
-           not-judged line and no clock made of it; and the fall under
+           not-judged line and no clock made of it; the spawner that must
+           already stand in each cell the circuit names
+           (``("spawner", cell)``, :func:`~.standing._spawner_faults`), read
+           off the world and left byte for byte as it stands -- none there,
+           one whose mob cannot be said and one of a kind the circuit does
+           not name each a fault, whatever ``overwrite=`` says, and
+           ``MachineResult.unjudged`` saying what was read; and the fall under
            each charge a flight spends (``("fall", cell)`` among
            ``placed.world_needs()``, :func:`_fall_faults`), rule S: in the
            nine columns round the cell the 9 cells under its level empty
@@ -2114,7 +2281,13 @@ class MachineMixin:
            holding one, and anything else standing there refused by
            name. An animal standing in a pen (``placed.world_pens()``) of
            the kind it holds, the owner's stock, is left where it stands
-           and counted (``MachineResult.livestock``); a turf's cell
+           and counted (``MachineResult.livestock``); for a circuit that
+           catches monsters and no other, a monster in a catch is left and
+           counted (``MachineResult.caught``), and so is a loose item, an
+           arrow, an orb of experience or a bat in any cell of the claim
+           that stands already as the rule has it
+           (``MachineResult.leavings``) -- one in a cell about to be written
+           or cleared refused as every other entity is; a turf's cell
            (``Part.turf``) found dirt, the turf a sheep has bitten, is at
            rest and laid again as grass, without ``dig=``; and a bin's cart
            (``placed.world_bins()``) found at rest is left whatever it
@@ -2385,6 +2558,17 @@ class MachineMixin:
                               f"written", faults=[str(exc)]) from exc
             features += refusals
             ruled += said
+        # A mob farm: whether what it works by comes at all, and leaves
+        # anything (group 16's facts 1, 5 and 7).
+        spawning = placed.world_spawners()
+        try:
+            refusals, said = _spawn_rules(self.save, spawners=bool(spawning),
+                                          catches=bool(placed.catches))
+        except NBTError as exc:
+            raise Refused(f"{what} cannot be written: {exc}. Nothing was "
+                          f"written", faults=[str(exc)]) from exc
+        features += refusals
+        ruled += said
         if features:
             raise Refused(f"{what} cannot be written: {_first(features)}. "
                           f"Nothing was written", faults=features)
@@ -2421,6 +2605,14 @@ class MachineMixin:
             faults = _light_faults(
                 PlanView.over(self.save, overlay=laid,
                               dimension=self.dimension), lit, dim_name)
+            if faults:
+                raise Refused(f"{what} cannot be written where it stands: "
+                              f"{_first(faults)}. Nothing was written",
+                              faults=faults)
+        # The spawner that must already stand in each cell its rule names:
+        # the world's, read off the world alone and written by nothing here.
+        if spawning:
+            faults = _spawner_faults(placed, self.save, self.dimension)
             if faults:
                 raise Refused(f"{what} cannot be written where it stands: "
                               f"{_first(faults)}. Nothing was written",
@@ -2501,6 +2693,8 @@ class MachineMixin:
         checks.append("states, chunks and heights")
         if sky:
             checks.append("the sky")
+        if spawning:
+            checks.append("the spawner")
         if falls:
             checks.append("the fall")
         if blast is not None:
@@ -2567,7 +2761,8 @@ class MachineMixin:
                                    tracked=tracked,
                                    rearm=flown == _REARMED,
                                    turfs=_turfs(placed),
-                                   penned=_penned_beings(placed, beings))
+                                   penned=_penned_beings(placed, beings),
+                                   placed=placed)
         writes = occupied.writes
         checks.append("occupancy")
         write_ops = [("set", cell, writes[cell])
@@ -2729,6 +2924,12 @@ class MachineMixin:
             unjudged.append(_LAVA_ASPECT)
         if placed.pens:
             unjudged.append(_PENS_ASPECT)
+        for cell in spawning:
+            read = spawner_at(self.save, cell, dimension=self.dimension)
+            unjudged.append(_SPAWNER_ASPECT.format(
+                cell=cell, whose=_anothers(read.mob), range=read.range))
+        if placed.catches:
+            unjudged.append(_CATCH_ASPECT)
         return MachineResult(
             label, placed, written=len(occupied.written),
             already=len(occupied.already), cleared=len(occupied.cleared),
@@ -2743,7 +2944,8 @@ class MachineMixin:
             grown=len(occupied.grown), flights=flown,
             carts=_carts_said(tracked), blast=blast,
             holding=self._holding(placed, tracked),
-            livestock=occupied.livestock)
+            livestock=occupied.livestock, caught=occupied.caught,
+            leavings=occupied.leavings)
 
     # -- the checks -----------------------------------------------------------
 
@@ -2802,10 +3004,12 @@ class MachineMixin:
         moving piston -- no part writes either, and a machine is written at
         rest, its pistons retracted, so this is a guard -- and what it needs
         of where it stands, but the sky over a daylight detector, the light
-        a farmland crop asks and the fall under a charge a flight spends,
-        which check 5 judges (:func:`_sky_faults`, :func:`_light_faults`,
-        :func:`_fall_faults`), and the box round a lava source, which check
-        11 judges (:func:`~.ecology.lava_faults`). A piston is written, and its
+        a farmland crop asks, the fall under a charge a flight spends and a
+        spawner that must already stand there, which check 5 judges
+        (:func:`_sky_faults`, :func:`_light_faults`, :func:`_fall_faults`,
+        :func:`~.standing._spawner_faults`), and the box round a lava
+        source, which check 11 judges (:func:`~.ecology.lava_faults`). A
+        piston is written, and its
         strokes judged at
         check 13. A block that keeps a block entity is
         written with it -- every one a circuit holds carries its part's
@@ -2877,11 +3081,14 @@ class MachineMixin:
         # The sky over a daylight detector (_sky_faults), the light a
         # farmland crop asks (_light_faults) and the fall under a charge a
         # flight spends (_fall_faults, rule S) are judged at check 5, with
-        # the chunks read, and a lava source's box (ecology.lava_faults) at
-        # check 11, over the whole plan; any other need is not judged yet.
+        # the chunks read, a spawner that must stand somewhere
+        # (_spawner_faults) with them, and a lava source's box
+        # (ecology.lava_faults) at check 11, over the whole plan; any other
+        # need is not judged yet.
         needs = tuple(need for need in placed.needs
                       if not _sky_need(need) and not _light_need(need)
-                      and not _fall_need(need) and not _box_need(need))
+                      and not _fall_need(need) and not _box_need(need)
+                      and not _spawner_need(need))
         if needs:
             faults.append(f"it needs {', '.join(str(need) for need in needs)} "
                           f"where it stands, which nothing here judges yet")
@@ -3149,7 +3356,7 @@ class MachineMixin:
                    overwrite: bool, occupants=None, presence=None,
                    beings=None, view=None, left=frozenset(),
                    grows=None, tracked=(), rearm=False, turfs=frozenset(),
-                   penned=frozenset()) -> _Occupied:
+                   penned=frozenset(), placed=None) -> _Occupied:
         """What stands in the machine's cells (:meth:`machine`'s check 9),
         as an :class:`_Occupied`, or one refusal naming every cell taken.
 
@@ -3229,7 +3436,17 @@ class MachineMixin:
         animal standing in a pen of the kind it holds
         (:func:`~.standing._penned_beings`), the owner's stock -- is left
         where it stands and counted (``_Occupied.livestock``), never
-        refused."""
+        refused.
+
+        Where ``placed``, the circuit these cells are of, catches monsters
+        (``world_catches()``), a monster standing in a catch is left and
+        counted (``_Occupied.caught``), and so is a loose item, an arrow, an
+        orb of experience or a bat in any cell of the claim that stands
+        already as the rule has it (``_Occupied.leavings``,
+        :func:`~.standing._at_work`): a farm that has been worked is laid
+        over itself. A monster in any other cell, and any of those in a cell
+        this call writes, clears or stands an entity in, is refused as for
+        every other circuit, since it may be something somebody dropped."""
         grows = grows or {}
         writes: dict = {}
         written, already, cleared, kept, unread = [], [], [], [], []
@@ -3370,6 +3587,12 @@ class MachineMixin:
                 continue
             carted.update(id(being) for being in crowd)
             faults.append(_stall_crowded(cell, crowd))
+        caught = left_lying = frozenset()
+        if placed is not None and view is not None and beings:
+            changed = set(writes)
+            changed.update(cell for cell in occupants
+                           if presence.get(cell, "write") == "write")
+            caught, left_lying = _worked_beings(placed, beings, view, changed)
         livestock = 0
         for cell in sorted(beings or {}):
             occupant = occupants.get(cell)
@@ -3379,6 +3602,9 @@ class MachineMixin:
                 if id(being) in penned:
                     # The owner's stock in its pen: left, and counted.
                     livestock += 1
+                    continue
+                if id(being) in caught or id(being) in left_lying:
+                    # The farm at work: left, and counted below.
                     continue
                 if (occupant is not None and presence.get(cell) == "already"
                         and being.ident == occupant.kind):
@@ -3401,7 +3627,8 @@ class MachineMixin:
                             if presence.get(cell) == "already"]
         return _Occupied(writes, written, already, cleared, removed,
                          contents_written, kept, written_entities,
-                         already_entities, unread, sorted(grown), livestock)
+                         already_entities, unread, sorted(grown), livestock,
+                         len(caught), len(left_lying))
 
     def _border_met(self, occupants: dict) -> list:
         """:func:`_bordered` over ``occupants`` (``{cell: Occupant}``) and
@@ -3874,7 +4101,12 @@ class MachineMixin:
         stock, never a stranger and never held to anything; a bin's cart
         (``Circuit.bins``) holds play, compared only with ``exact``. The
         box round each lava source is asked again (:func:`~.ecology.
-        lava_faults`), each of its faults a fault of the machine.
+        lava_faults`), each of its faults a fault of the machine, and so is
+        each spawner its rule needs (:func:`~.standing._spawner_faults`): one
+        gone, or of another kind. A monster in a catch (``Circuit.catches``),
+        and what a worked farm leaves in a cell that stands as the rule has
+        it, is the farm at work, never a stranger
+        (:func:`~.standing._worked_beings`).
 
         A cart on a track is read off the whole track, by the cell its
         ``Pos`` falls in and never where in that cell: at rest -- ``Motion``
@@ -4118,6 +4350,7 @@ class MachineMixin:
         faults += _burn_faults(view, _charge_cells(placed))
         faults += lava_faults(view, [cell for need, cell in needs
                                      if _box_need((need, cell))])
+        faults += _spawner_faults(placed, self.save, self.dimension)
         occupants = placed.world_entities()
         for cell in sorted(occupants):
             if cell in cells:
@@ -4139,9 +4372,12 @@ class MachineMixin:
         held = dict.fromkeys(record.occupants_written,
                              "exact" if exact else "typed")
         away: list = []
-        faults += _occupants_said(placed, _beings(view, placed), self.save,
+        beings = _beings(view, placed)
+        caught, left = _worked_beings(placed, beings, view)
+        faults += _occupants_said(placed, beings, self.save,
                                   self.dimension, held=held, strangers=True,
-                                  rule="the machine", away=away)
+                                  rule="the machine", away=away,
+                                  worked=caught | left)
         not_at_rest += away
         notes = []
         touched = (record.written | record.cleared | record.contents_written
@@ -4734,14 +4970,15 @@ def _water_aspects(placed, found) -> list:
     items net starts from, where the ride ends whether or not that cell
     holds water (a bubble lift's is a dry cell over its hopper) -- once a
     border and in order, ``x`` before ``z`` (:data:`_WATER_BORDER_ASPECT`).
-    Where the ride is a body's -- an ``entity_in`` port and no items net
-    -- both say what rides instead of an item (:data:`_BODY_RIDE_ASPECT`,
-    :data:`_BODY_BORDER_ASPECT`). Empty for any other circuit. Reads only
-    the circuit."""
+    Where the ride is a body's -- an ``entity_in`` port or catches, and no
+    items net -- both say what rides instead of an item
+    (:data:`_BODY_RIDE_ASPECT`, :data:`_BODY_BORDER_ASPECT`). Empty for any
+    other circuit. Reads only the circuit."""
     if not any(part.kind in _SETTLED_KINDS for part in placed.parts):
         return []
-    body = (any(port.kind == "entity_in"
-                for port in placed.ports.values())
+    body = ((bool(placed.catches)
+             or any(port.kind == "entity_in"
+                    for port in placed.ports.values()))
             and not any(net.kind == "items" for net in placed.nets))
     ride_words = _BODY_RIDE_ASPECT if body else _RIDE_ASPECT
     border_words = _BODY_BORDER_ASPECT if body else _WATER_BORDER_ASPECT

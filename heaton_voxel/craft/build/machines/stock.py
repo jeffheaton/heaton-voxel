@@ -6,11 +6,13 @@ Every item id a hand-written machine file or example names is named here,
 so one file holds the allowance to name items (``tests/test_block_ids.py``,
 whose scan holds each id below to the game's item registry): a rule, a rig,
 a sample or an example imports these names and spells no item id itself.
-It names five entity types as well, and the same scan lets it name
-entities for those: :data:`RIDER`, :data:`HEN`, :data:`COW` and
-:data:`SHEEP`, whose spawn a scenario composes from the name, and
-:data:`BEE`, which a rule's pens name, so no other hand-written machine
-file spells an entity's id.
+It names twenty-six entity types as well, and the same scan lets it
+name entities for those: :data:`RIDER`, :data:`HEN`, :data:`COW` and
+:data:`SHEEP`, whose spawn a scenario composes from the name, :data:`BEE`,
+which a rule's pens name, the seventeen monsters from :data:`ZOMBIE` to
+:data:`ZOMBIE_HORSE`, and the four a worked farm leaves about, :data:`BAT`,
+:data:`ARROW`, :data:`EXPERIENCE_ORB` and :data:`ITEM_ENTITY`, so no other
+hand-written machine file spells an entity's id.
 
 * :data:`CARGO`, what HopperRun carries: an item that stacks to 64 and that
   no block shares its id with, so a count of it in a chest is items moved
@@ -100,17 +102,42 @@ file spells an entity's id.
   that station's pens name: the owner brings the bees, no part lays one
   and no scenario spawns one, and a hive they live in reads as the empty
   one the rule laid (``contents.Contents.read``).
+* :data:`ZOMBIE`, :data:`ZOMBIE_VILLAGER`, :data:`HUSK`, :data:`DROWNED`,
+  :data:`SKELETON`, :data:`STRAY_SKELETON`, :data:`BOGGED`,
+  :data:`PARCHED`, :data:`CREEPER`, :data:`SPIDER`, :data:`CAVE_SPIDER`,
+  :data:`WITCH`, :data:`ENDERMAN`, :data:`SLIME`, :data:`SULFUR_CUBE`,
+  :data:`FROSTBITE` and :data:`ZOMBIE_HORSE`, the monsters a mob farm's
+  catches may hold, by entity type (``ecology.MONSTERS``, with :data:`HEN`
+  for the chicken a jockey rides): no part lays one, a spawner or the dark
+  brings them, and a scenario spawns some. The stray is
+  :data:`STRAY_SKELETON` because :data:`STRAY` is the sorter's stray item,
+  and the frostbite is 26.4's: no older game has one.
+* :data:`BAT`, :data:`ARROW`, :data:`EXPERIENCE_ORB` and
+  :data:`ITEM_ENTITY`, what a worked farm leaves lying or flying, by
+  entity type (``ecology.LEAVINGS``): the bat the dark brings, a
+  skeleton's arrow, whose id an item shares, the orbs a kill gives and an
+  item lying loose.
+* :data:`ROTTEN_FLESH` and :data:`BONE`, what SpawnerGrinder's chest
+  gathers of zombies and of skeletons, 0 to 2 a mob
+  (``entities/zombie.json`` and ``entities/skeleton.json``, 26.4.1); and
+  :data:`ZOMBIE_SPAWN_EGG` and :data:`SKELETON_SPAWN_EGG`, what its
+  scenario sets a placed spawner's mob with.
 
 Imports nothing. Part of :mod:`heaton_voxel.craft.build.machines`.
 """
 
-__all__ = ["BAMBOO", "BEE", "BEEF", "BOOK", "BUCKET", "CARGO", "CARROT",
-           "COOKED_CHICKEN", "COUNTER", "COW", "DISPENSED", "EGG", "FEATHER",
-           "FILTER", "FRAMED", "FUEL", "HELD", "HEN", "HONEYCOMB", "LEATHER",
-           "PAINTING", "POISONOUS_POTATO", "POTATO", "RIDER", "ROCKET",
-           "SHEARS", "SHEEP", "SMELTABLE", "SMELTED", "SMELTS", "SORTED_FIRST",
-           "SORTED_SECOND", "SORTED_THIRD", "STRAY", "STRAY_ELSE", "WART",
-           "WATER_BUCKET", "WHEAT", "WHEAT_SEEDS", "WOOL"]
+__all__ = ["ARROW", "BAMBOO", "BAT", "BEE", "BEEF", "BOGGED", "BONE", "BOOK",
+           "BUCKET", "CARGO", "CARROT", "CAVE_SPIDER", "COOKED_CHICKEN",
+           "COUNTER", "COW", "CREEPER", "DISPENSED", "DROWNED", "EGG",
+           "ENDERMAN", "EXPERIENCE_ORB", "FEATHER", "FILTER", "FRAMED",
+           "FROSTBITE", "FUEL", "HELD", "HEN", "HONEYCOMB", "HUSK",
+           "ITEM_ENTITY", "LEATHER", "PAINTING", "PARCHED", "POISONOUS_POTATO",
+           "POTATO", "RIDER", "ROCKET", "ROTTEN_FLESH", "SHEARS", "SHEEP",
+           "SKELETON", "SKELETON_SPAWN_EGG", "SLIME", "SMELTABLE", "SMELTED",
+           "SMELTS", "SORTED_FIRST", "SORTED_SECOND", "SORTED_THIRD", "SPIDER",
+           "STRAY", "STRAY_ELSE", "STRAY_SKELETON", "SULFUR_CUBE", "WART",
+           "WATER_BUCKET", "WHEAT", "WHEAT_SEEDS", "WITCH", "WOOL", "ZOMBIE",
+           "ZOMBIE_HORSE", "ZOMBIE_SPAWN_EGG", "ZOMBIE_VILLAGER"]
 
 #: What HopperRun carries: stacks to 64, and no block shares its id.
 CARGO = "minecraft:iron_ingot"
@@ -249,3 +276,83 @@ HONEYCOMB = "minecraft:honeycomb"
 
 #: The bee HoneyStation's pens name and the owner brings, by entity type.
 BEE = "minecraft:bee"
+
+#: The monsters a mob farm's catches may hold, by entity type
+#: (``ecology.MONSTERS``): the zombie, one of the two a grinder's spawner
+#: may be of.
+ZOMBIE = "minecraft:zombie"
+
+#: A zombie that was a villager, which spawns one time in twenty where a
+#: zombie would.
+ZOMBIE_VILLAGER = "minecraft:zombie_villager"
+
+#: The desert's zombie.
+HUSK = "minecraft:husk"
+
+#: The zombie of the water.
+DROWNED = "minecraft:drowned"
+
+#: The skeleton, the other of the two a grinder's spawner may be of.
+SKELETON = "minecraft:skeleton"
+
+#: The stray, the cold biomes' skeleton: never :data:`STRAY`, the sorter's
+#: stray item.
+STRAY_SKELETON = "minecraft:stray"
+
+#: The swamps' skeleton.
+BOGGED = "minecraft:bogged"
+
+#: The desert's skeleton.
+PARCHED = "minecraft:parched"
+
+#: The creeper.
+CREEPER = "minecraft:creeper"
+
+#: The spider.
+SPIDER = "minecraft:spider"
+
+#: The mineshafts' spider, and the sulfur caves'.
+CAVE_SPIDER = "minecraft:cave_spider"
+
+#: The witch.
+WITCH = "minecraft:witch"
+
+#: The enderman.
+ENDERMAN = "minecraft:enderman"
+
+#: The slime.
+SLIME = "minecraft:slime"
+
+#: The sulfur caves' cube, which spawns there in any light.
+SULFUR_CUBE = "minecraft:sulfur_cube"
+
+#: The cold biomes' zombie, new in 26.4.
+FROSTBITE = "minecraft:frostbite"
+
+#: The plains' and savannas' horse of the dark, a monster to the game.
+ZOMBIE_HORSE = "minecraft:zombie_horse"
+
+#: The bat the dark brings, which is no monster.
+BAT = "minecraft:bat"
+
+#: An arrow in flight or stuck, by entity type, whose id the item shares.
+ARROW = "minecraft:arrow"
+
+#: The orb of experience a kill gives.
+EXPERIENCE_ORB = "minecraft:experience_orb"
+
+#: An item lying loose in the world, whatever stack it is: an entity type,
+#: and no item's id.
+ITEM_ENTITY = "minecraft:item"
+
+#: What a zombie drops 0 to 2 of: rotten flesh.
+ROTTEN_FLESH = "minecraft:rotten_flesh"
+
+#: What a skeleton drops 0 to 2 of: a bone.
+BONE = "minecraft:bone"
+
+#: What sets a spawner's mob to a zombie, used on it.
+ZOMBIE_SPAWN_EGG = "minecraft:zombie_spawn_egg"
+
+#: What sets a spawner's mob to a skeleton, used on it.
+SKELETON_SPAWN_EGG = "minecraft:skeleton_spawn_egg"

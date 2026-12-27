@@ -1,14 +1,17 @@
-"""What a machine's lava asks of where it stands: :func:`lava_faults`, the
-writer's box rule for a :meth:`~.parts.Part.lava` source, judged over the
-plan laid over the world.
+"""What a machine asks of the lava and the mobs round it: the box rule for
+a :meth:`~.parts.Part.lava` source, :func:`lava_faults`; the spawner a
+circuit needs where it stands, :func:`spawner_at`; and the entity types a
+farm's catches may hold, :data:`MONSTERS`, and leaves about,
+:data:`LEAVINGS`.
 
-A circuit holds lava only as one still source, ``Part.lava``, and needs
-``("box", cell)`` where it stands (:attr:`~.circuit.Circuit.needs`). The
-machine writer judges that need at its check 11, over the whole plan with
-its volume emptied, before anything is written, and ``finish()`` judges it
-again over the world as it then stands; a fault refuses the write whatever
-the proof, since what lava does is no signal a verdict reads. The rule is
-group 14's facts 5 and 12 (javap 26.4.1):
+**Lava.** :func:`lava_faults` is the writer's box rule, judged over the plan
+laid over the world. A circuit holds lava only as one still source,
+``Part.lava``, and needs ``("box", cell)`` where it stands
+(:attr:`~.circuit.Circuit.needs`). The machine writer judges that need at its
+check 11, over the whole plan with its volume emptied, before anything is
+written, and ``finish()`` judges it again over the world as it then stands; a
+fault refuses the write whatever the proof, since what lava does is no signal a
+verdict reads. The rule is group 14's facts 5 and 12 (javap 26.4.1):
 
 * **closed.** Lava runs into a cell any fluid may enter that is no
   container (``block_facts``' ``enters``, a container taking water alone),
@@ -34,18 +37,70 @@ group 14's facts 5 and 12 (javap 26.4.1):
   one across, a cell the walk is taken to reach.
 
 Each cell is read as the game loads it, through the view handed in; one
-that cannot be read is a fault, never taken for air or for a wall. Reads
-only, and imports nothing of the writer.
+that cannot be read is a fault, never taken for air or for a wall.
+
+**A spawner.** A circuit names the cell a spawner must already stand in and
+the kinds it may be of (:attr:`~.circuit.Circuit.spawners`), and needs
+``("spawner", cell)`` there. No part lays one and nothing here writes one,
+so a spawner is the world's: :func:`spawner_at` knows it by its block, off
+a save or a plan laid over one, and says what mob it will try next, where
+every try will be of that mob by that mob's own rule, or why that cannot be
+said.
+
+**Mobs.** The types are :mod:`.stock`'s, which spells every entity id a
+machine file names. A circuit's catches (:attr:`~.circuit.Circuit.catches`)
+are where its work brings monsters: one of :data:`MONSTERS` standing in a
+catch, and one of :data:`LEAVINGS` about the machine, are a farm at work.
+
+Reads only, and imports nothing of the writer.
 
 Part of :mod:`heaton_voxel.craft.build.machines`.
 """
 
 from __future__ import annotations
 
-from ...block_facts import facts, holds_fluid, holds_water, mechanics
-from .._common import _empty
+from typing import NamedTuple
 
-__all__ = ["lava_faults", "unwalled"]
+from ....nbt import NBTError, TagCompound, TagList, TagString
+from ..._plan import PlanView
+from ...block_facts import (block_entity_of, facts, holds_fluid, holds_water,
+                            mechanics)
+from ...errors import Refused
+from ...iteminfo import check_entity
+from .._common import _empty
+from .stock import (ARROW, BAT, BOGGED, CAVE_SPIDER, CREEPER, DROWNED,
+                    ENDERMAN, EXPERIENCE_ORB, FROSTBITE, HEN, HUSK,
+                    ITEM_ENTITY, PARCHED, SKELETON, SLIME, SPIDER,
+                    STRAY_SKELETON, SULFUR_CUBE, WITCH, ZOMBIE, ZOMBIE_HORSE,
+                    ZOMBIE_VILLAGER)
+
+__all__ = ["LEAVINGS", "MONSTERS", "Spawner", "lava_faults", "spawner_at",
+           "unwalled"]
+
+#: The entity types that may stand in a catch of a machine at work: what a
+#: zombie's or a skeleton's spawner, or the overworld's dark, brings there,
+#: and the chicken a baby zombie rides. They are every ``monster`` entry of
+#: the overworld's biomes (26.4.1's ``worldgen/biome/``) but one, the
+#: jungle's ocelot, which spawns on grass and leaves alone
+#: (``Ocelot.checkSpawnObstruction``, javap 26.4.1). The camel a husk may
+#: ride is left out too, since it wants 2.375 blocks of height, and so are
+#: the mobs only a structure's own ground spawns, an outpost's pillagers
+#: and a monument's guardians.
+MONSTERS = (ZOMBIE, ZOMBIE_VILLAGER, HUSK, DROWNED, SKELETON, STRAY_SKELETON,
+            BOGGED, PARCHED, CREEPER, SPIDER, CAVE_SPIDER, WITCH, ENDERMAN,
+            SLIME, SULFUR_CUBE, FROSTBITE, ZOMBIE_HORSE, HEN)
+
+#: The entity types a worked farm leaves about it: an item lying loose, an
+#: arrow, an orb of experience, and the bat the dark brings.
+LEAVINGS = (ITEM_ENTITY, ARROW, EXPERIENCE_ORB, BAT)
+
+#: A mob spawner, by its block: the one name it is known by here, its block
+#: entity's type being the generated facts' to say.
+_SPAWNER = "minecraft:spawner"
+
+#: How far across from itself a spawner that stores no ``SpawnRange`` puts
+#: a mob (``BaseSpawner.load``, javap 26.4.1).
+_SPAWN_RANGE = 4
 
 #: The sides of a lava cell it runs into, as steps, in the order a fault
 #: names them: its four sides, then under it.
@@ -200,3 +255,156 @@ def _box_faults(view, cell) -> list:
     faults += [lit[near] for near in sorted(lit, key=_yzx)]
     faults += [unread[at] for at in sorted(unread, key=_yzx)]
     return faults
+
+
+class Spawner(NamedTuple):
+    """What a cell holds of a mob spawner, as :func:`spawner_at` reads it.
+
+    ``mob`` is the entity type every try of it will be of, whole, and
+    ``range`` how many blocks across from it a mob is put, its
+    ``SpawnRange``; ``why`` is None. Where that cannot be said -- no spawner
+    stands there, or one whose next mob is not the last one read -- ``mob``
+    and ``range`` are None and ``why`` says so, naming the cell. A value
+    here is never false: ask ``mob`` or ``why``."""
+
+    mob: str | None
+    range: int | None
+    why: str | None
+
+
+def spawner_at(save, cell, *, dimension: str | None = None) -> Spawner:
+    """The mob spawner standing at the world cell ``cell`` of ``save``, in
+    ``dimension`` (by default the one ``save.dimension(None)`` answers), as
+    a :class:`Spawner`.
+
+    ``save`` may be a :class:`~heaton_voxel.craft._plan.PlanView` instead,
+    of a plan laid over a world or of a plan alone: the spawner is then the
+    one standing there once that plan is written, the plan's where it lays
+    the cell -- with the block entity the plan gives it, and by the paste's
+    rule none where it gives none -- and the world's elsewhere. A view reads
+    the dimension it was made over, so ``dimension`` beside one is an
+    ``NBTError``. Whether a plan may lay a spawner there is not judged here.
+
+    A spawner is known by its block, and its mob read off the ``id`` of its
+    ``SpawnData``'s ``entity``, whole, as the game reads it. Every other try
+    it may make must be that one: ``SpawnPotentials``, which it draws its
+    next ``SpawnData`` from after each batch (``BaseSpawner.delay``, javap
+    26.4.1), may name that mob alone, and neither may carry
+    ``custom_spawn_rules``, which take the place of the mob's own rule of
+    where and in what light it spawns. Nor may either's ``entity`` carry a
+    ``Pos``, where every try would then be put whatever the range, or
+    ``Passengers``, which would come with it (``BaseSpawner.serverTick``).
+    What else ``entity`` holds -- a name, a health, what it wears -- is not
+    judged, and nor is when it tries: its delays and how near a player must
+    be.
+
+    ``why`` is said, and nothing else, where the cell cannot be read, holds
+    another block, or holds no block entity of a spawner's; where its
+    ``SpawnData`` names no mob or one the game at that chunk's DataVersion
+    lacks; where a potential or a rule is not the one read, or a mob comes
+    with a place or riders of its own; and where its ``SpawnRange`` is no
+    whole number from 0. A malformed ``cell`` is an ``NBTError``. Reads
+    only."""
+    if isinstance(save, PlanView):
+        if dimension is not None:
+            raise NBTError(f"dimension={dimension!r} beside a PlanView: a "
+                           f"view reads the dimension it was made over")
+        view = save
+    else:
+        view = PlanView.over(save, dimension=dimension)
+    state = view.state(cell)
+    cell = tuple(cell)
+
+    def unread(why: str) -> Spawner:
+        return Spawner(None, None, why)
+
+    if state is None:
+        return unread(f"nothing can be said of a spawner at {cell}: "
+                      f"{view.why(cell) or 'it could not be read'}")
+    if state.name != _SPAWNER:
+        return unread(f"no spawner stands at {cell}: {state} does")
+    try:
+        stored = view.block_entity(cell)
+    except NBTError as error:
+        return unread(f"the spawner at {cell} cannot be read: {error}")
+    if stored is None:
+        why = view.block_entity_why(cell)
+        if why is not None:
+            return unread(f"the spawner at {cell} cannot be read: {why}")
+        return unread(f"the spawner at {cell} stores no block entity, so it "
+                      f"names no mob")
+    kind = _whole(stored.get("id"))
+    if kind != block_entity_of(_SPAWNER)[0]:
+        said = "no type" if kind is None else f"type {kind}"
+        return unread(f"the spawner at {cell} stores a block entity of "
+                      f"{said}, which the game drops when it loads the "
+                      f"chunk, so it names no mob")
+    mob, why = _tried(stored.get("SpawnData"), "SpawnData")
+    if why is None:
+        try:
+            mob = check_entity(mob, data_version=view.chunk_version(cell))
+        except Refused as error:
+            why = f"its SpawnData names a mob the game lacks: {error}"
+    if why is None:
+        why = _others(stored.get("SpawnPotentials"), mob)
+    reach = stored.get("SpawnRange")
+    if not isinstance(reach, (int, float)):
+        reach = _SPAWN_RANGE            # none stored, or no number at all
+    elif why is None and (isinstance(reach, float) or reach < 0):
+        why = f"its SpawnRange is {reach}, no whole number from 0"
+    if why is not None:
+        return unread(f"the spawner at {cell} cannot be read: {why}")
+    return Spawner(mob, int(reach), None)
+
+
+def _whole(tag) -> str | None:
+    """An id a tag names, with its namespace, or None where it names
+    none."""
+    if not isinstance(tag, TagString) or not str(tag):
+        return None
+    return str(tag) if ":" in tag else f"minecraft:{tag}"
+
+
+def _tried(data, what: str) -> tuple:
+    """``(mob, None)`` for a ``SpawnData`` compound naming a mob by its own
+    rule, alone and at a place of the spawner's choosing, ``(None, why)``
+    for any other: ``what`` is what it is called."""
+    if not isinstance(data, TagCompound):
+        return None, f"it has no {what}"
+    if data.get("custom_spawn_rules") is not None:
+        return None, (f"its {what} carries custom_spawn_rules, which take "
+                      f"the place of the mob's own rule of where it spawns")
+    entity = data.get("entity")
+    mob = _whole(entity.get("id")) if isinstance(entity, TagCompound) else None
+    if mob is None:
+        return None, f"its {what} names no mob"
+    if entity.get("Pos") is not None:
+        return None, (f"its {what} gives its mob a Pos of its own, where "
+                      f"every try is put whatever its SpawnRange")
+    riders = entity.get("Passengers")
+    if riders is not None and not (isinstance(riders, TagList)
+                                   and not riders):
+        return None, (f"its {what} gives its mob Passengers, so others come "
+                      f"with it")
+    return mob, None
+
+
+def _others(potentials, mob: str) -> str | None:
+    """Why a spawner's ``SpawnPotentials`` let a later try be other than
+    ``mob`` by its own rule, or None where they do not: none stored, none
+    listed, or each naming it."""
+    if potentials is None:
+        return None
+    if not isinstance(potentials, TagList):
+        return "its SpawnPotentials are no list"
+    for index, entry in enumerate(potentials, 1):
+        what = f"SpawnPotentials entry {index}"
+        if not isinstance(entry, TagCompound):
+            return f"its {what} is no compound"
+        named, why = _tried(entry.get("data"), what)
+        if why is not None:
+            return why
+        if named != mob:
+            return (f"its next mob is {mob} and its {what} names {named}, so "
+                    f"a later one would not be the one read")
+    return None

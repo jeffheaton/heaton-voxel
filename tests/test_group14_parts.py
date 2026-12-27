@@ -763,7 +763,9 @@ class CommittedPinTests(unittest.TestCase):
         from heaton_voxel.craft.build.machines import proven
         some = next(iter(proven.VERDICTS.values()))[0]
         for family, rule in (("apiaries", "HoneyStation"),
-                             ("timbers", "TreeFarm")):
+                             ("timbers", "TreeFarm"),
+                             ("grinders", "SpawnerGrinder"),
+                             ("towers", "MobTower")):
             with self.subTest(family=family):
                 later = some._replace(family=family, rule=rule)
                 self.assertEqual(shipped_by_group14(
