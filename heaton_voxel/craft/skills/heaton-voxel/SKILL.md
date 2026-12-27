@@ -21,7 +21,11 @@ Use `python -m heaton_voxel --help` for the CLI in that same environment.
 - For a build, choose a site based on the survey, existing structures and
   access. Read [building](references/building.md) and adapt
   [the preview script](scripts/preview_build.py) to the request. Use Python
-  to compose Craft operations. Inspect the installed signatures and docstrings
+  to compose Craft operations. Before changing the terrain, record any one-way
+  routes and block faults. Repeat the same checks after construction. Report
+  existing hazards separately and fix any new ones before saving. Always
+  verify round trips to required destinations, even on a site with hazards.
+  Inspect the installed signatures and docstrings
   before using unfamiliar calls. Keep the plan reproducible.
 - For automation, look up the installed rules and sample designs in
   [machines](references/machines.md). Check inputs, outputs, orientation and

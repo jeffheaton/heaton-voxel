@@ -10,9 +10,23 @@ This design replaces the floor and clears the interior. It requires flat ground
 and ten blocks of air above it. Check for players and mobs separately.
 
 Inspect `front.png` and `floor.png`. Compare `before.png` with `after.png`.
-The program discards its temporary snapshot and all in-memory edits. A refusal gives you a reason
-to investigate the site or change the design. An unsupported block may already
-have been there. Compare findings with `heaton_voxel.craft.unsupported` on the original save.
+The program discards its temporary snapshot and all in-memory edits.
+
+## Interpret the safety checks
+
+- Compare walks from the same doorstep, in the same box and dimension, before
+  the first edit and after `finish()`. Compare `stranded` coordinates separately
+  with and without jumping. An unchanged ledge outside the house is reported.
+  A new one-way cell blocks the preview even if another one disappeared.
+- Require every interior floor cell in `reached - stranded` without jumping.
+  An unreachable cell can disappear from the one-way list. Check required
+  routes directly before claiming a hazard has been fixed.
+- Capture `unsupported` before construction across the planned writes plus a
+  two-block margin. Compare findings from `finish()` by coordinate, block state
+  and fault kind. An unchanged fault is reported. A new one blocks the build.
+- Keep the flat lot, clearance, interior lighting, machine checks and protected
+  zones intact. A successful preview can still have hazards nearby. Report
+  them separately and leave unrelated repairs to the owner.
 
 ## Adapt the plan
 

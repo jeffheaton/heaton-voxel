@@ -5,6 +5,7 @@ import io
 import json
 import os
 import re
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -14,6 +15,7 @@ from unittest.mock import patch
 
 from heaton_voxel import MinecraftSave
 from heaton_voxel.__main__ import main
+from heaton_voxel.craft import Builder
 from tests.test_world import make_save
 
 
@@ -103,6 +105,58 @@ class SkillTests(unittest.TestCase):
         result = subprocess.run(cmd, cwd=self.root, env=env, capture_output=True, text=True)
         self.assertEqual(result.returncode == 0, success, result.stderr)
         return result.stdout if success else result.stderr
+
+    def lot_with_hazards(self):
+        """A one-block drop outside the house and a torch beyond the walk box."""
+        self.install("--project", str(self.root))
+        world = self.root / "ledge"
+        make_save(str(world), [(0, 0)], player=(15.5, 64.0, 15.5))
+        save = MinecraftSave.load(world)
+        save.fill((0, 62, 0), (15, 63, 15), "minecraft:stone")
+        save.set_block(1, 63, 8, "minecraft:air")
+        save.set_block(0, 66, 6, "minecraft:torch")
+        save.rebuild_heightmaps((0, 0, 0), (15, 0, 15))
+        save.save()
+        return world
+
+    def test_existing_ledge_and_unsupported_torch_are_reported_and_allowed(self):
+        world = self.lot_with_hazards()
+        before = contents(world)
+        out = self.root / "preview"
+        report = self.run_script("preview_build.py", world, "3", "63", "4", out)
+        self.assertIn("Existing one-way cells without jumping: 1, first (1, 62, 8)", report)
+        self.assertNotIn("one-way cells with jumping", report)
+        self.assertIn("Existing block faults near the build: 1", report)
+        self.assertTrue((out / "after.png").is_file())
+        self.assertEqual(contents(world), before)
+
+    def test_existing_hazards_do_not_excuse_new_ones_or_a_blocked_interior(self):
+        world = self.lot_with_hazards()
+        before = contents(world)
+        out = self.root / "preview"
+        script = runpy.run_path(str(self.codex / "scripts/preview_build.py"))
+        finish = Builder.finish
+        # Add real edits to the recipe just before its normal finish and checks.
+        # Moving the drop keeps the total unchanged. Swapping torches keeps
+        # both the fault kind and position unchanged.
+        cases = [
+            ([(1, 63, 8, "stone"), (13, 63, 8, "air")],
+             "New one-way cells without jumping: 1, first (13, 62, 8)"),
+            ([(0, 66, 6, "soul_torch")], "New block faults: 1, first (0, 66, 6)"),
+            ([(7, 64, 9, "stone"), (7, 65, 9, "stone")], "No round trip without jumping"),
+        ]
+        for edits, message in cases:
+            def finish_with_edits(builder):
+                for x, y, z, block in edits:
+                    builder.fill((x, y, z), (x, y, z), "minecraft:" + block)
+                return finish(builder)
+
+            with self.subTest(edits=edits), patch.object(Builder, "finish", finish_with_edits):
+                with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(ValueError) as exc:
+                    script["preview"](world, 3, 63, 4, out)
+                self.assertIn(message, str(exc.exception))
+                self.assertFalse(out.exists())
+                self.assertEqual(contents(world), before)
 
     def test_real_survey_and_cottage_preview_leave_the_world_intact(self):
         self.install("--project", str(self.root))

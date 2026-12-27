@@ -7,8 +7,42 @@ from tempfile import TemporaryDirectory
 from heaton_voxel import NBTError
 from heaton_voxel.craft import (Facade, NO_SPAWNS, Opening, Roof, Worksite,
                                 reachable, render_area, render_elevation,
-                                render_plan, spawnable)
+                                render_plan, spawnable, unsupported)
 from heaton_voxel.world import OVERWORLD
+
+
+def walks(save, doorstep, box):
+    """Keep the two movement rules separate. A ledge may need a jump to exit."""
+    return {jump: reachable(save, doorstep, *box, dimension=OVERWORLD,
+                            allow_jump=jump) for jump in (False, True)}
+
+
+def check_access(before, after, floor):
+    """Require round trips inside and reject new one-way routes anywhere."""
+    problems = []
+    for jump, walk in after.items():
+        mode = "with jumping" if jump else "without jumping"
+        existing = walk.stranded & before[jump].stranded
+        new = walk.stranded - before[jump].stranded
+        if existing:
+            print(f"Existing one-way cells {mode}: {len(existing)}, first {min(existing)}")
+        if new:
+            problems.append(f"New one-way cells {mode}: {len(new)}, first {min(new)}")
+
+    # Being stranded on a required floor cell is never acceptable, even if
+    # it was already a one-way trip before construction.
+    walk = after[False]
+    missing = set(floor) - (walk.reached - walk.stranded)
+    if missing:
+        problems.append(f"No round trip without jumping to {len(missing)} "
+                        f"interior cells, first {min(missing)}")
+    if problems:
+        raise ValueError(". ".join(problems))
+
+
+def fault_key(fault):
+    """A different block or a different fault at the same cell is new."""
+    return fault.cell, fault.kind, fault.block
 
 
 def preview(world, x, y, z, out):
@@ -39,11 +73,19 @@ def preview(world, x, y, z, out):
                 raise ValueError(f"Review stale heightmaps in {colors.stale_maps}")
 
         overhead("before.png")
+        door = x + 4
+        doorstep = (door, y, z + 7)
+        before = walks(site.save, doorstep, box)
+        # Builder.finish() checks support up to two blocks beyond each write.
+        low = tuple(v - 2 for v in box[0])
+        high = tuple(v + 2 for v in box[1])
+        prior_faults = {fault_key(f) for f in
+                        unsupported(site.save, low, high, dimension=OVERWORLD)}
+
         walls = Facade("minecraft:oak_planks", corner="minecraft:spruce_log", pitch=4,
                        window=Opening.rect(1, 2, sill=2, fill="minecraft:glass"))
         roof = Roof(eaves=("north", "south"), overhang=1, block="minecraft:spruce_planks",
                     slab="minecraft:spruce_slab", stair="minecraft:spruce_stairs")
-        door = x + 4
         house = b.shell(x, z, x + 8, z + 6, walls, floor_y=y, top=y + 4,
                         ground="minecraft:stone_bricks", roof=roof,
                         attic="minecraft:oak_planks",
@@ -54,12 +96,17 @@ def preview(world, x, y, z, out):
 
         report = b.finish()
         issues = site.check()
-        if report.unsupported or report.machines or issues:
-            raise ValueError(f"Review {report.unsupported}, {report.machines}, {list(issues)}")
-        walk = reachable(site.save, (door, y, z + 7), *box, dimension=OVERWORLD,
-                         allow_jump=False)
-        if walk.stranded or set(floor) - walk.reached:
-            raise ValueError("Check access to the interior and back")
+        existing, new_faults = [], []
+        for fault in report.unsupported:
+            group = existing if fault_key(fault) in prior_faults else new_faults
+            group.append(fault)
+        if existing:
+            print(f"Existing block faults near the build: {len(existing)}, first {existing[0]}")
+        if new_faults:
+            raise ValueError(f"New block faults: {len(new_faults)}, first {new_faults[0]}")
+        if report.machines or issues:
+            raise ValueError(f"Review {report.machines}, {list(issues)}")
+        check_access(before, walks(site.save, doorstep, box), floor)
         if spawnable(site.save, (x + 1, y + 1, z + 1), (x + 7, y + 1, z + 5),
                      dimension=OVERWORLD):
             raise ValueError("Check the lighting inside the cottage")
