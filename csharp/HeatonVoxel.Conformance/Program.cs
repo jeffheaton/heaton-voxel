@@ -1444,6 +1444,32 @@ internal static class Program
             Check(refused, "history refuses save before completion");
             empty.Complete();
             Check(!empty.Changed, "history omits no-op edits");
+
+            var movement = doc.RootElement.GetProperty("move");
+            string playerPath = Path.Combine(temp, movement.GetProperty("paths")[0].GetString()!
+                .Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(playerPath)!);
+            File.Copy(Path.GetFullPath(Path.Combine(corpus, "..", "player.dat")), playerPath);
+            var blocks = dim.Blocks(-25, 1);
+            var chunkBeforeMove = dim.Chunk(-25, 1)!;
+            var treeBeforeMove = chunkBeforeMove.Data;
+            var move = save.EditPlayerPosition(12.5, 90, -7.25);
+            Check(move.PlayerOnly == movement.GetProperty("player_only").GetBoolean()
+                && move.Paths.SequenceEqual(new[] { playerPath }), "move records only the player file");
+            void CheckMove(string name)
+            {
+                var (x, y, z) = save.PlayerPosition();
+                Check(new[] { x, y, z }.SequenceEqual(movement.GetProperty(name).EnumerateArray()
+                    .Select(value => value.GetDouble())), "move " + name);
+                Check((chunkBeforeMove.Loaded && ReferenceEquals(chunkBeforeMove.Data, treeBeforeMove)
+                    && ReferenceEquals(dim.Blocks(-25, 1), blocks))
+                    == movement.GetProperty("live_terrain").GetBoolean(), name + " preserves live terrain");
+            }
+            CheckMove("position");
+            move.Undo();
+            CheckMove("undo");
+            move.Redo();
+            CheckMove("redo");
         }
         finally { Directory.Delete(temp, recursive: true); }
     }

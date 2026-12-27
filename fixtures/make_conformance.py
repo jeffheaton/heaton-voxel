@@ -5306,6 +5306,28 @@ def history_case():
         }
         built.redo()
         result["built"]["redone_present"] = dim.chunk(40, 40) is not None
+
+        # Reuse the live region with pending edits, and open the player lazily.
+        from fixtures import FIXTURE_PLAYER_UUID
+        player_dir = os.path.join(world, "players", "data")
+        os.makedirs(player_dir)
+        shutil.copyfile(os.path.join(_HERE, "player.dat"),
+                        os.path.join(player_dir, f"{FIXTURE_PLAYER_UUID}.dat"))
+        blocks = dim.blocks(-25, 1)
+        chunk = dim.chunk(-25, 1)
+        tree = chunk.data
+        move = save.edit_player_position(12.5, 90, -7.25)
+        result["move"] = {
+            "paths": [os.path.relpath(path, world).replace(os.sep, "/") for path in move.paths],
+            "player_only": move.player_only,
+            "position": list(save.player_position()),
+        }
+        move.undo()
+        result["move"]["undo"] = list(save.player_position())
+        move.redo()
+        result["move"]["redo"] = list(save.player_position())
+        result["move"]["live_terrain"] = (chunk.loaded and chunk.data is tree
+                                           and dim.blocks(-25, 1) is blocks)
         return result
 
 

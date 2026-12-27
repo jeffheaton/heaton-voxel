@@ -227,6 +227,25 @@ namespace HeatonVoxel.World
             return (x, y, z);
         }
 
+        /// <summary>Move the player and return a completed, player-only undo
+        /// record. Keeping the scope inside this operation prevents unrelated
+        /// writes from escaping history. Use SetPlayerPosition within a larger edit.</summary>
+        public SaveEdit EditPlayerPosition(double x, double y, double z, bool keepMotion = false)
+        {
+            var record = StartEdit(playerOnly: true);
+            try
+            {
+                SetPlayerPosition(x, y, z, keepMotion);
+            }
+            catch
+            {
+                record.Rollback();
+                throw;
+            }
+            record.Complete();
+            return record;
+        }
+
         /// <summary>The player's yaw and pitch, in degrees. Yaw follows the
         /// game's convention: 0 faces south (+z), 90 west (-x), 180 north
         /// (-z), 270 east (+x); values may be negative or wrap past 360.

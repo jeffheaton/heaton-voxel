@@ -20,6 +20,7 @@ from ..nbt import (
     TagString,
 )
 from ._state import SaveState
+from .history import SaveEdit, _begin_edit
 from .inventory import PlayerInventory
 from .dimension import END, NETHER, OVERWORLD
 
@@ -203,11 +204,10 @@ class PlayerOps(SaveState):
         root = self._load_player()
         compatibility.check_record(root, "Player data")
         pos = root.get("Pos")
-        if pos is None or len(pos) != 3:
+        if not isinstance(pos, TagList) or len(pos) != 3:
             raise NBTError("player data has no Pos to move")
-        pos[0] = TagDouble(float(x))
-        pos[1] = TagDouble(float(y))
-        pos[2] = TagDouble(float(z))
+        position = (float(x), float(y), float(z))
+        pos[:] = [TagDouble(value) for value in position]
 
         if not keep_motion:
             motion = root.get("Motion")
@@ -219,7 +219,24 @@ class PlayerOps(SaveState):
             for name in ("fall_distance", "FallDistance"):
                 if name in root:
                     root[name] = TagFloat(0.0)
-        return (float(x), float(y), float(z))
+        return position
+
+    def edit_player_position(
+        self, x: float, y: float, z: float, *, keep_motion: bool = False
+    ) -> SaveEdit:
+        """Move the player and return a completed, player-only undo record.
+
+        The scope stays inside this operation so no other writer can make
+        untracked changes. Use set_player_position inside a larger edit.
+        """
+        record = _begin_edit(self, player_only=True)
+        try:
+            self.set_player_position(x, y, z, keep_motion=keep_motion)
+        except Exception:
+            record.rollback()
+            raise
+        record.complete()
+        return record
 
     def player_rotation(self) -> tuple[float, float]:
         """The player's yaw and pitch, in degrees.

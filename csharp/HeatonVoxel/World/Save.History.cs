@@ -14,11 +14,18 @@ namespace HeatonVoxel.World
         /// <summary>Begin a reversible edit. Complete or roll back before
         /// saving. Reacquire block accessors after beginning or restoring.
         /// The caller owns its world lock, history budget and stack order.</summary>
-        public SaveEdit BeginEdit()
+        public SaveEdit BeginEdit() => StartEdit(playerOnly: false);
+
+        private SaveEdit StartEdit(bool playerOnly)
         {
             if (ActiveEdit != null)
                 throw new NbtException("finish the active edit before beginning another");
-            var record = new SaveEdit(this);
+            if (playerOnly)
+            {
+                RefuseReadOnly("move the player of");
+                LoadPlayer();
+            }
+            var record = new SaveEdit(this, playerOnly);
             ActiveEdit = record;
             return record;
         }
@@ -56,13 +63,19 @@ namespace HeatonVoxel.World
             }
         }
 
-        internal SortedDictionary<string, NbtFile> HistoryFiles()
+        internal SortedDictionary<string, NbtFile> HistoryFiles(bool playerOnly = false)
         {
             var result = new SortedDictionary<string, NbtFile>(StringComparer.Ordinal);
             void Add(NbtFile? file)
             {
                 if (file?.Path != null)
                     result[System.IO.Path.GetFullPath(file.Path)] = file;
+            }
+            if (playerOnly)
+            {
+                if (_player?.Path == null) throw new NbtException("player data has no file for undo");
+                Add(_player);
+                return result;
             }
             Add(Level); Add(_player);
             foreach (var file in _settingsFiles.Values) Add(file);
@@ -87,12 +100,21 @@ namespace HeatonVoxel.World
         private readonly Dictionary<string, NbtFile> _targets = new();
         private bool _complete;
 
-        internal SaveEdit(MinecraftSave save)
+        internal SaveEdit(MinecraftSave save, bool playerOnly)
         {
             _save = save;
-            save.ClearBlockAccessors();
-            foreach (var pair in save.HistoryFiles())
+            PlayerOnly = playerOnly;
+            foreach (var pair in CaptureFiles())
                 _before[pair.Key] = pair.Value.HistoryCopy();
+        }
+
+        /// <summary>This record leaves terrain and block accessors untouched.</summary>
+        public bool PlayerOnly { get; }
+
+        private SortedDictionary<string, NbtFile> CaptureFiles()
+        {
+            if (!PlayerOnly) _save.ClearBlockAccessors();
+            return _save.HistoryFiles(PlayerOnly);
         }
 
         public bool Changed => _targets.Count > 0;
@@ -127,8 +149,7 @@ namespace HeatonVoxel.World
         public void Complete()
         {
             if (_complete) return;
-            _save.ClearBlockAccessors();
-            foreach (var pair in _save.HistoryFiles())
+            foreach (var pair in CaptureFiles())
             {
                 string path = pair.Key;
                 var file = pair.Value;
@@ -181,7 +202,7 @@ namespace HeatonVoxel.World
         private void Restore(Dictionary<string, NbtFile> states)
         {
             CheckRestore();
-            _save.ClearBlockAccessors();
+            if (!PlayerOnly) _save.ClearBlockAccessors();
             foreach (var pair in states.OrderBy(pair => pair.Key, StringComparer.Ordinal))
                 _targets[pair.Key].RestoreHistory(pair.Value);
         }
@@ -195,7 +216,7 @@ namespace HeatonVoxel.World
         public bool TryRedo()
         {
             CheckRestore();
-            var current = _save.HistoryFiles();
+            var current = _save.HistoryFiles(PlayerOnly);
             foreach (var pair in _before)
             {
                 if (!current.TryGetValue(pair.Key, out var file)

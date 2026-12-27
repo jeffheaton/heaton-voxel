@@ -4,7 +4,8 @@ import os
 import shutil
 import unittest
 
-from heaton_voxel.nbt import NBTError
+from heaton_voxel.nbt import NBTError, TagFloat
+from heaton_voxel.snbt import parse_snbt
 from heaton_voxel.schem import Schematic
 from heaton_voxel.world import NETHER, MinecraftSave, ReadOnlySave
 from tests.test_create_chunks import _world
@@ -65,6 +66,66 @@ class HistoryTests(SaveBase):
         record.redo()
         self.assertEqual(hashlib.sha256(region.to_bytes()).digest(), edited)
         self.assertEqual(str(self.save.get_block(0, 64, 0)), "minecraft:gold_block")
+
+    def test_move_leaves_pending_terrain_live_and_restores_motion(self):
+        save = self.save
+        player = save._load_player()
+        player["Motion"] = parse_snbt("[1.0d,2.0d,-0.5d]")
+        player["fall_distance"] = TagFloat(9.0)
+        player["FallDistance"] = TagFloat(8.0)
+        start = save.player_position()
+        save.set_block(0, 64, 0, "minecraft:gold_block")
+        dim = save.dimension()
+        blocks = dim.blocks(0, 0)
+        chunk = dim.chunk(0, 0)
+        tree = chunk.data
+
+        def check_live():
+            self.assertTrue(chunk.loaded)
+            self.assertIs(chunk.data, tree)
+            self.assertIs(dim.blocks(0, 0), blocks)
+            self.assertEqual(str(save.get_block(0, 64, 0)), "minecraft:gold_block")
+
+        move = save.edit_player_position(*start)
+        self.assertTrue(move.player_only and move.changed)
+        self.assertEqual(move.paths, (save._player_path,))
+        check_live()
+        self.assertFalse(save.edit_player_position(*start).changed)
+        move.undo()
+        check_live()
+        player = save._load_player()
+        self.assertEqual(list(player["Motion"]), [1, 2, -0.5])
+        self.assertEqual((player["fall_distance"], player["FallDistance"]), (9, 8))
+        self.assertTrue(move.try_redo())
+        check_live()
+        player = save._load_player()
+        self.assertEqual(list(player["Motion"]), [0, 0, 0])
+        self.assertEqual((player["fall_distance"], player["FallDistance"]), (0, 0))
+
+    def test_move_lazy_player_save_and_failures(self):
+        save = self.save
+        move = save.edit_player_position(-5.5, 100, 12.25)
+        self.assertEqual(save.loaded_region_count, 0)
+        self.assertEqual(save.save(), 1)
+        move.undo()
+        self.assertEqual(save.save(), 1)
+        self.assertEqual(MinecraftSave.load(self.dir).player_position(), (8.5, 70, 8.5))
+        move.redo()
+        self.assertEqual(save.player_position(), (-5.5, 100, 12.25))
+        other = save.begin_edit()
+        with self.assertRaisesRegex(NBTError, "active edit"):
+            save.edit_player_position(0, 0, 0)
+        other.rollback()
+        save._load_player().pop("Pos")
+        with self.assertRaisesRegex(NBTError, "no Pos"):
+            save.edit_player_position(0, 0, 0)
+        # A compound with three fields is not a position list either.
+        bad = parse_snbt("{x:1d,y:2d,z:3d}")
+        save._load_player()["Pos"] = bad
+        with self.assertRaisesRegex(NBTError, "no Pos"):
+            save.edit_player_position(0, 0, 0)
+        self.assertEqual(set(save._load_player()["Pos"]), {"x", "y", "z"})
+        save.begin_edit().rollback()
 
     def test_failed_settings_operation_rolls_back_level_and_player(self):
         before = self.save.level.to_bytes()

@@ -29,6 +29,28 @@
   "level": "bec01270f36cf0ded7299f0b99207552b5a54ab50f49f498a26a4b57ef6dde28"
  },
  "fresh_redo": true,
+ "move": {
+  "live_terrain": true,
+  "paths": [
+   "players/data/be0f5711-95ac-467f-bac2-a2e5b1c4157c.dat"
+  ],
+  "player_only": true,
+  "position": [
+   12.5,
+   90.0,
+   -7.25
+  ],
+  "redo": [
+   12.5,
+   90.0,
+   -7.25
+  ],
+  "undo": [
+   -256.5,
+   72.0,
+   256.5
+  ]
+ },
  "redone": {
   "chunk": "732d6dde4f373226da89febed2bd2c149facff09277ab1bb28e923be847b899c",
   "chunks": 16,

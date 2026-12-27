@@ -15,7 +15,12 @@ from ..nbt import NBT, NBTError, encode
 from ._state import SaveState
 
 
-def _files(save: SaveState) -> dict[str, NBT]:
+def _files(save: SaveState, *, player_only: bool = False) -> dict[str, NBT]:
+    if player_only:
+        player = save._player
+        if player is None or player.path is None:
+            raise NBTError("player data has no file for undo")
+        return {os.path.abspath(player.path): player}
     result = {}
     handles = [save.level, save._player, *save._settings_files.values()]
     for dim in save.dimensions.values():
@@ -75,13 +80,23 @@ class SaveEdit:
     restoring a record. The caller owns its world lock and history budget.
     """
 
-    def __init__(self, save: SaveState):
+    def __init__(self, save: SaveState, *, _player_only: bool = False):
         self._save = save
         self._complete = False
-        _clear_accessors(save)
-        self._before = {path: _snapshot(handle) for path, handle in _files(save).items()}
+        self._player_only = _player_only
+        self._before = {path: _snapshot(handle) for path, handle in self._capture_files().items()}
         self._after: dict[str, NBT] = {}
         self._targets: dict[str, NBT] = {}
+
+    @property
+    def player_only(self) -> bool:
+        """Whether this record leaves all terrain and block accessors untouched."""
+        return self._player_only
+
+    def _capture_files(self) -> dict[str, NBT]:
+        if not self.player_only:
+            _clear_accessors(self._save)
+        return _files(self._save, player_only=self.player_only)
 
     @property
     def changed(self) -> bool:
@@ -101,8 +116,7 @@ class SaveEdit:
     def complete(self) -> None:
         if self._complete:
             return
-        _clear_accessors(self._save)
-        for path, handle in sorted(_files(self._save).items()):
+        for path, handle in sorted(self._capture_files().items()):
             if path not in self._before:
                 if os.path.isfile(path):
                     self._before[path] = _snapshot(NBT.load(path))
@@ -138,7 +152,8 @@ class SaveEdit:
 
     def _restore(self, states: dict[str, NBT]) -> None:
         self._check_restore()
-        _clear_accessors(self._save)
+        if not self.player_only:
+            _clear_accessors(self._save)
         for path, state in sorted(states.items()):
             target = self._targets[path]
             baseline = target._load_digest
@@ -162,7 +177,7 @@ class SaveEdit:
         A mismatch leaves every file and live accessor alone.
         """
         self._check_restore()
-        current = _files(self._save)
+        current = _files(self._save, player_only=self.player_only)
         for path, before in self._before.items():
             if current.get(path) is not self._targets[path]:
                 return False
@@ -176,6 +191,17 @@ class SaveEdit:
         self.undo()
 
 
+def _begin_edit(save: SaveState, *, player_only: bool = False) -> SaveEdit:
+    if save._active_edit is not None:
+        raise NBTError("finish the active edit before beginning another")
+    if player_only:
+        save._refuse_read_only("move the player of")
+        save._load_player()
+    record = SaveEdit(save, _player_only=player_only)
+    save._active_edit = record
+    return record
+
+
 class HistoryOps(SaveState):
     def begin_edit(self) -> SaveEdit:
         """Begin a reversible in-memory edit; complete or roll it back.
@@ -183,8 +209,4 @@ class HistoryOps(SaveState):
         Nested edits and saving an incomplete edit are refused. Nothing is
         written by this method or the record it returns.
         """
-        if self._active_edit is not None:
-            raise NBTError("finish the active edit before beginning another")
-        record = SaveEdit(self)
-        self._active_edit = record
-        return record
+        return _begin_edit(self)
