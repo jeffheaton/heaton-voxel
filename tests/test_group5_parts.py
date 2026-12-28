@@ -148,11 +148,12 @@ class LecternPartTests(unittest.TestCase):
         self.assertEqual(PART_KINDS[start + 3:],
                          ("note", "crop", "rail", "villager", "tnt",
                           "stream", "bubbles", "lava", "turf", "hive",
-                          "sapling"),
+                          "sapling", "bed", "portal"),
                          "group 8's note, group 9's crop, group 10's rail "
                          "and villager, group 11's TNT, group 12's "
                          "stream and bubble column, group 14's lava "
-                         "and turf and group 15's hive and sapling, "
+                         "and turf, group 15's hive and sapling and "
+                         "group 17's bed and portal, "
                          "appended after them")
         self.assertEqual(parts._CONTENTS_CLASSES["LecternBlock"], "lectern")
         self.assertEqual(parts._PART_CLASSES["CopperBulbBlock"], "bulb")

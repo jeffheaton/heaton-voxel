@@ -1101,11 +1101,13 @@ class PlayTests(unittest.TestCase):
     def test_the_play_table_holds_twenty_two_entries_none_new(self):
         """``proven.PLAYED`` holds the twenty-two entries group 10 left: the
         group's passing records played only a lever's ``powered`` -- the
-        bomber's launch and recall -- which phase 1 taught it; the station
-        and the hall played nothing. The later track's group 15 added a
-        twenty-third after it, the beehive's ``honey_level``, which this pin
-        sets aside."""
-        self.assertEqual(len(set(proven.PLAYED) - {"minecraft:beehive"}), 22)
+        bomber's launch and recall -- which phase 1 taught it; the station and
+        the hall played nothing. The later track's group 15 added a
+        twenty-third after it, the beehive's ``honey_level``, and its group 17
+        a twenty-fourth, the red bed's ``occupied``, which this pin sets
+        aside."""
+        self.assertEqual(len(set(proven.PLAYED) - {"minecraft:beehive",
+                                                   "minecraft:red_bed"}), 22)
         self.assertEqual(set(proven.PLAYED),
                          group3.PLAYED_BEFORE | {group3.CANE} | group3.PLAYED_LATER)
         played: dict = {}
@@ -1125,12 +1127,12 @@ class EarlierTests(unittest.TestCase):
     def test_the_thirty_seven_families_before_stand_as_they_were(self):
         """The thirty-seven families named before the group are the committed
         families but the group's three, the later track's group 12's two, its
-        group 13's two, its group 14's three, its group 15's two and its group
-        16's two, each fixture there and naming 26.4; their verdicts are the
-        1,732 over 458 the table held after group 10, each group's families
-        adding what its own pins count, no layout of theirs pinned by a family
-        of the group; and each of their verdicts is one its own family's
-        fixture still records."""
+        group 13's two, its group 14's three, its group 15's two, its group
+        16's two and its group 17's two, each fixture there and naming 26.4;
+        their verdicts are the 1,732 over 458 the table held after group 10,
+        each group's families adding what its own pins count, no layout of
+        theirs pinned by a family of the group; and each of their verdicts is
+        one its own family's fixture still records."""
         before = probe_tests.FAMILIES_BEFORE_GROUP11
         self.assertEqual(len(before), 37)
         self.assertEqual(before, set(probe_tests.FAMILIES) - set(FAMILIES)
@@ -1138,7 +1140,8 @@ class EarlierTests(unittest.TestCase):
                          - set(probe_tests.GROUP13_FAMILIES)
                          - set(probe_tests.GROUP14_FAMILIES)
                          - set(probe_tests.GROUP15_FAMILIES)
-                         - set(probe_tests.GROUP16_FAMILIES))
+                         - set(probe_tests.GROUP16_FAMILIES)
+                         - set(probe_tests.GROUP17_FAMILIES))
         families = probe_tests.shipped_families()
         self.assertLessEqual(set(probe_tests.FAMILIES), set(families))
         counted: dict = {}

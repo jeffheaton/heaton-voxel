@@ -738,8 +738,10 @@ StorageHall`, `--rule Bomber`, and its twelfth, `--rule ItemStream` and
 `--rule BubbleLift`, its thirteenth, `--rule BubbleElevator` and `--rule
 WaterHarvestField`, its fourteenth, `--rule ChickenCooker`, `--rule
 CrammingPen` and `--rule ShearStation`, its fifteenth, `--rule
-HoneyStation` and `--rule TreeFarm`, and its sixteenth, `--rule
-SpawnerGrinder` and `--rule MobTower`), or every case whose rule id is NAME (a part or
+HoneyStation` and `--rule TreeFarm`, its sixteenth, `--rule
+SpawnerGrinder` and `--rule MobTower`, and its seventeenth, `--rule
+IronFarm` and `--rule
+PortalGoldFarm`), or every case whose rule id is NAME (a part or
 piston rig, `bench.lamp_line`, `lamp_switch`), `--facing` and `--mirrored`
 narrowing its frames; `--family` of a catalog family runs that family
 (`adders`, `amenities`, `bamboos`, `canes`, `bolts`, `bookkeys`, `clocks`,
@@ -750,8 +752,9 @@ narrowing its frames; `--family` of a catalog family runs that family
 `vaults`, and the later track's eleventh and twelfth groups' `bombers`,
 `bubbles`, `stores`, `streams` and `unloads`, its thirteenth's
 `elevators` and `fields`, its fourteenth's `cookers`, `pens` and
-`shears`, its fifteenth's `apiaries` and `timbers`, and its sixteenth's
-`grinders` and `towers`), vendoring it alone where it
+`shears`, its fifteenth's `apiaries` and `timbers`, its sixteenth's
+`grinders` and `towers`, and its seventeenth's `ironworks` and `portals`),
+vendoring it alone where it
 is not a development run: it composes `proven.py` from every committed
 fixture with the family it ran, and gate 5 meets no committed record for a
 new family, so `--family doors` and `--family sorters` each wrote their
@@ -806,7 +809,10 @@ the forty-seven before them byte for byte, since the fifteenth group did as
 well, and on 2026-12-24 `--family captures` again, for the grinder's sump,
 then `--family grinders` and `--family towers --heap 24G`, in that order,
 theirs, leaving the forty-nine before them byte for byte, since the
-sixteenth group did too. **A driver
+sixteenth group did too, and on 2026-12-27 `--family captures` again, for
+the iron farm's sluice and the portal farm's race, then `--family ironworks`
+and `--family portals`, in that order, theirs, leaving the fifty-one before
+them byte for byte, since the seventeenth group did as well. **A driver
 change is vendored in that order**: `--family` cannot vendor until every
 other fixture names the driver it runs (`prelaunch_faults`), so after a
 change to `Bench.java` the committed families go first, together, by
@@ -1153,37 +1159,54 @@ every property a passing case changed after its wake, less the build's own
    question 11). A run that judged one ends `gate 11: <n> staged frames,
    <s> stages`, and composes `proven.STAGED` (below).
 
-**Staged proof** (the later track's fourteenth group). A catalog rule
-whose mobs no copy stood sixteen a row at every class could carry
-declares stages, `stages()`, `{scenario name: (the steps its mobs stand
-for, ...)}`, which `catalog_cases` reads off each sample and
-`compile_circuit_cases(..., stages=)` marks (`is_stage`); nothing is
-derived from a scenario's steps, and no committed rule declares one.
+**Staged proof** (the later track's fourteenth group). A catalog rule whose
+mobs no copy stood sixteen a row at every class could carry declares stages,
+`stages()`, `{scenario name: (the steps its mobs stand for, ...)}`, which
+`catalog_cases` reads off each sample and `compile_circuit_cases(...,
+stages=)` marks (`is_stage`); nothing is derived from a scenario's steps.
 Before any launch `stage_faults` refuses, by name, a stage that plans no
-entities or is no scenario of its instance, a stage of a layout that is
-not positional, a scenario of a positional layout that is no stage and
-holds a `Spawn`, a `Stand`, a `Raid` or a `Structure` (no committed case
-does), a stage whose stand-ins no signal scenario of its layout holds --
-a `Put` by its cell and item, a `Place` by its cell and canonical state,
-a `Use`, a `Press` and a `Pulse` by their cell, count and slot ignored
-(`scenario.unmet_stand_ins`) -- and a positional layout whose passing
-cases are all stages. A stage is planned one copy an execution at ten
-interior classes (`plan_staged`), never through `plan_sweep`, and the
-dry run's plan says `a stage` beside it; its record says `"stage":
-true`, a key written only where true, so no committed record's bytes
-move; `scenario.fixture_verdicts` takes a frame's classes and residues from its
+entities or is no scenario of its instance, a stage of a layout that is not
+positional, a scenario of a positional layout that is no stage and holds a
+`Spawn`, a `Stand`, a `Raid` or a `Structure` (no committed case does), a
+signal scenario that holds an `AwaitClock` where its layout and frame has a
+stage (below), a stage whose stand-ins no signal scenario of its layout
+holds -- a `Put` by its cell and item, a `Place` by its cell and canonical
+state, a `Use`, a `Press` and a `Pulse` by their cell, count and slot
+ignored (`scenario.unmet_stand_ins`) -- and a positional layout whose
+passing cases are all stages. A stage is planned one copy an execution at
+ten interior classes (`plan_staged`), never through `plan_sweep`, and the
+dry run's plan says `a stage` beside it; its record says `"stage": true`, a
+key written only where true, so no committed record's bytes move;
+`scenario.fixture_verdicts` takes a frame's classes and residues from its
 records that are no stage; and `staged_table` composes `STAGED = {pin:
 ((facing, mirrored, (stage names, ...)), ...)}` into `proven.py`, sorted,
 only where a record is a stage, so the generated `Verdict` and every
-committed verdict stand as they were and the table's first entry came
-with `--family shears`. `scenario.read_local_verdicts` refuses a bench file's
+committed verdict stand as they were and the table's first entry came with
+`--family shears`. `scenario.read_local_verdicts` refuses a bench file's
 record marked a stage.
+
+**The clock guard** (the later track's seventeenth group, in
+`stage_faults`). An `AwaitClock`'s event writes the clock and the game time
+into the trace, which no two executions share, so a staged frame's signal
+scenario that holds one leaves a trace an execution, and gate 11 asks it
+one: the sixteenth group's first `towers` run was refused so after 2,781 s.
+Such a run is refused before any launch now, naming the case and what to do
+instead: wait in ticks, await the clock in a stage, or, to have the case
+stand alone in its batch with its executions in turn, give it
+`Plan(environment="turning")`. A stage may hold an `AwaitClock`, and so may
+any scenario of a layout and frame with no stage. **The guard is stricter
+than gate 11 for a development run, on purpose**: it refuses a `--quick` run
+of such a case too, which would itself pass gate 11, since its one
+execution's copies share one game time and leave one trace, and so would
+say nothing of the vendoring run after it. No committed case is refused.
 
 **The family `captures`** (`capture_cases`, `CAPTURE_RULES`) is each rule of
 `CAPTURE_RULES`, `(("streams", "ItemStream"), ("bubbles", "BubbleLift"),
-("cooker", "ChickenCooker"), ("grinder", "SpawnerGrinder"))`, the third
-since the later track's fourteenth group and the fourth since its sixteenth,
-reached by module and never through the catalog, laid as its sources --
+("cooker", "ChickenCooker"), ("grinder", "SpawnerGrinder"),
+("ironfarm", "IronFarm"), ("goldfarm", "PortalGoldFarm"))`, the third
+since the later track's fourteenth group, the fourth since its sixteenth and
+the last two since its seventeenth, reached by module and never through the
+catalog, laid as its sources --
 every `Part.stream` left out and every `Part.bubbles` a plain source, what a
 player lays -- by its classmethod `captures()`, each case asked `capture` (a
 `Wake` that settles and must change exactly the cells of water the game
@@ -1194,11 +1217,21 @@ twin's, and since the later track's fourteenth group the cooker's trough
 (`ChickenCooker.captures()`, its water and what bounds it, no redstone and
 no lava, asked with wakes that settle 40), and since the sixteenth the
 grinder's sump (`SpawnerGrinder.captures()`, the room's and the trench's
-water and what bounds it, 70 flows, settled over 120), 80 cases and 6 units.
-It runs alone: `family_cases`
-knows the name, `--all` does not run it, and `prelaunch_faults` does not
-ask it the family fixtures' game and driver, since it composes none of
-them. It writes `fixtures/machines/captured/captures.json` (`capture_fixture_path`),
+water and what bounds it, 70 flows, settled over 120), 80 cases and 6 units
+as vendored on 2026-12-24. The seventeenth group adds two units, each a
+farm's water alone with what bounds it, its first wake settling 120 and its
+second 40: the iron farm's **sluice** (`IronFarm.sluice()`, the case
+`iron_farm_capture`), the four lanes of its platform, a source and seven
+flows each, 28 flows, one count and no tiling; and the portal farm's **race**
+(`PortalGoldFarm.race(lanes)`, the cases `portal_gold_farm_race_1`, `_2` and
+`_3`), its sheet at 1, 2 and 3 lanes, seven flows a lane, a tiling whose unit
+is one lane. With them the family is 112 cases and 8 units, as last vendored,
+on 2026-12-27, every flow of the two settled by tick 35. It runs alone:
+`family_cases` knows
+the name, `--all` does not run it, and `prelaunch_faults` does not ask it
+the family fixtures' game and driver, since it composes none of them. It
+writes
+`fixtures/machines/captured/captures.json` (`capture_fixture_path`),
 a fixture of the family fixtures' shape in a directory of its own that
 `committed_families()` does not list -- so no capture is a verdict and
 nothing of it reaches `proven.py` -- then
@@ -1209,9 +1242,9 @@ they stood as they were. A vendoring capture run is refused before its
 launch where a rule of `CAPTURE_RULES` has no module
 (`capture_missing_faults`). Every run that compiles a rule of
 `CAPTURE_RULES` -- `--all`, `--family streams`, `--family bubbles`,
-`--family cookers`, `--family grinders`, their
-`--rule`s -- is refused before any launch unless the capture fixture names
-its game, driver and protocol and `captured.GAME` its game, saying to run
+`--family cookers`, `--family grinders`, `--family ironworks`, `--family
+portals`, their `--rule`s -- is refused before any launch unless the capture fixture
+names its game, driver and protocol and `captured.GAME` its game, saying to run
 `--family captures` first (`capture_reader_faults`); gate 6 counts the
 capture fixture, and gate 5 holds a rerun capture of one game to its
 committed trace. So after a game update or a driver change the order is
@@ -1292,6 +1325,29 @@ lever, and keep what a copy held in the snapshot `yield`; the poorest of the
 vendoring run's 160 copies held 3 at 12,000. The grinder's circuit does not
 build until the captured table holds its sump, so `--family captures` runs
 first.
+**The families `ironworks` and `portals`**, the later track's seventeenth
+group's, are IronFarm on stone, asked `golems` and `nights`, and its twin,
+asked `golems`, 24 cases; and PortalGoldFarm on stone at 2 wide, asked
+`falls`, `walks` and `spawns`, at 3 and 4, asked `spawns`, and at 21, asked
+`walks` and `spawns`, and its twin at 2, asked `falls`, 64 cases, a tiling
+whose count is the width less one. All are in eight turns and hands, none
+positional and none a stage, one copy an execution, each planning entities.
+Every `nights` case stands alone in its batch and its five executions take
+turns, since it sets the clock and awaits it, under
+`Plan(environment="turning")`; every `spawns` case stands a player, under
+`noon_spawn`. Neither circuit builds until the captured table holds its
+water, the sluice and the race, so `--family captures` runs first. These
+are the plans `--family ironworks --dry-run` and `--family portals
+--dry-run` print (2026-12-27), 10 and 15 batches a launch; the vendoring
+runs that day took 191 and 186 s, `gate 9: 24 cases contained, 0 tripped as
+built` and `gate 9: 64 cases contained, 0 tripped as built`. After every
+`walks` the sweep still finds the last walker to die, or the last two, dead
+and not yet removed: the count `dead` reads `isAlive`, which a mob at no
+health is not, while the sweep takes every keyed entity that is not
+`isRemoved`, and the game removes a dead mob only once its death animation
+has run. Over the ten copies of a frame it took 10 such piglins in 15 of the
+16 frames and 20 in the other, 21 wide east mirrored, and beside them only
+loose items.
 
 Before any launch it refuses a case the protocol cannot run -- a layout
 brought in at another DataVersion than the running game's; a layout holding
@@ -1881,6 +1937,24 @@ development runs, and the first `towers` run, wrote nothing.
 | `--family towers --heap 24G` | 4,569 s | two launches of 1,933.2 s and 2,367.9 s under bounds of 36,513 s and 36,522 s, 40 batches each, 83,743 and 84,056 chunks, at a load of 20 to 42 for most of it and no harness fault: 40 cases, `flushes` 2,720 of 2,720 in every frame at all 256 classes and 16 seams, one trace a frame, `flood` 24, `far` 59, `back` 536, `dry` 571, `again` 1,052 and `stopped` 26, `sweeps`, `noon` and `midnight` 10 of 10, `dead` 177, 5 to 63 items at noon (mean 31.8) and 3 to 55 at midnight (31.7) over 80 copies each, every wake 0, and its twin 0, failing at `back`; `gate 9: 24 cases contained, 0 tripped as built`, `gate 11: 8 staged frames, 24 stages`; wrote `fixtures/machines/towers.json` (6,001,136 bytes) and `proven.py`, then 1,479,553 bytes: 2,076 verdicts over 501 layouts, the 2,044 before the group each as it was, `PLAYED` twenty-three entries, `CLASSES` two classes, `TILINGS` twenty-six and `STAGED` three pins |
 | `bench_machine.py --make-dungeon`, then its `--seeded` with `--vendor` | 1.5 s, and 7 s, the server 6.4 s | the world made, `finish()` finding nothing and leaving 1 finding not judged, the tower at hash class 0; then one launch, 2 boxes over 1 region file, 24 steps after no puts and a wait of 6,040 ticks, its 98 `--expect`, 47 `--holds-at`, 3 `--holds-between`, 2 `--entities-in` and 1 `--same-blocks` holding; wrote `fixtures/machines/seeded/dungeon.json`, 569,723 bytes, 32 events and 10 snapshots |
 
+The later track's seventeenth group's runs, on 2026-12-27, each through the
+game lock at `--version 26.4.1` on the frozen driver (`65a6f7373fb8`), used
+as frozen and nothing queued for it: `--family captures`, then the two
+families once each as development runs, `--launches 1`, then `--family
+ironworks` and `--family portals`, each family vendored by its own run, and
+the foundry's seeded run; the steward's digests of the tree before and after
+each finding only the files that run writes changed; the development runs
+wrote nothing.
+
+| run | took | what ran |
+| --- | --- | --- |
+| `--family captures` | 173 s | two launches of 89.2 s and 79.6 s under bounds of 1,905 s and 1,899 s, 12 batches each, 1,499 and 1,281 chunks: 112 cases, 10 copies each, eight units, the sluice's 28 flows and the race's seven a lane last settled at tick 35, the six committed units byte for byte; `gate 10: 112 captures, 8 units`; wrote `fixtures/machines/captured/captures.json` (1,333,518 bytes) and `captured.py` (8,583) |
+| `--family ironworks --launches 1` | 104 s | one launch, the server 100.9 s, 10 batches, 365 chunks: 24 cases, 5 copies each, every rule case passing and the twin failing at `made`; nothing written |
+| `--family portals --launches 1` | 91 s | one launch, the server 79.2 s, 15 batches, 1,074 chunks: 64 cases, 5 copies each, every rule case passing and the twin failing at `dead`; nothing written |
+| `--family ironworks` | 191 s | two launches of 93.8 s and 92.5 s under a bound of 200,541 s, which `nights`' waits on the clock set, 10 batches each, 365 and 345 chunks: 24 cases, 10 copies each, `golems` and `nights` 10 of 10 in every frame, `made` 39 to 546, `first` 361 to 932, `second` 1,252 to 2,887 and `day3` 0 to 11,669 over 80 copies, every wake 0, and its twin 0, failing at `made`; `gate 9: 24 cases contained, 0 tripped as built`; wrote `fixtures/machines/ironworks.json` (1,746,689 bytes) and `proven.py`, 1,490,608 bytes |
+| `--family portals` | 186 s | two launches of 84.0 s and 81.3 s under bounds of 1,908 s and 1,905 s, 15 batches each, 1,074 and 1,000 chunks: 64 cases, 10 copies each, `falls`, `walks` and `spawns` 10 of 10 in every frame they ran in, `dead` 178 for `falls` and 232 to 452 for `walks`, one piglin left alive on its chicken in 15 of `spawns`' 320 copies and none in the rest, and its twin 0, failing at `dead`, all 24 piglins alive at 1 health in every copy; `gate 9: 64 cases contained, 0 tripped as built`; wrote `fixtures/machines/portals.json` (542,406 bytes) and `proven.py`, 1,518,008 bytes |
+| `bench_machine.py --make-foundry`, then its `--seeded` with `--vendor` | 0.7 s, and 28.59 s, the server 27.9 s | the world made, `finish()` finding nothing and leaving nothing not judged; then one launch, 3 boxes over 1 region file, 41 steps after no puts and a wait of 6,040 ticks, its 4 `--entities-in`, 3 `--holds-between` and 191 `--expect` holding; wrote `fixtures/machines/seeded/foundry.json`, 299,733 bytes, 53 events and 12 snapshots |
+
 ### `bench_machine.py`
 
 ```bash
@@ -1927,6 +2001,7 @@ python tools/bench_machine.py --make-floods DIR
 python tools/bench_machine.py --make-herds DIR
 python tools/bench_machine.py --make-grove DIR
 python tools/bench_machine.py --make-dungeon DIR
+python tools/bench_machine.py --make-foundry DIR
 ```
 
 The shipped verdict table holds the layouts `probe_machines.py` vendored. A
@@ -3198,13 +3273,59 @@ no two runs write the same bytes. Its vendoring run later that day, over a
 world made in 1.5 s, took one launch, the server 6.4 s and 7 s for the whole
 command, as asked and holding alike, 7 flesh and six zombies at 1 or 2
 health, and wrote 569,723 bytes.
+`--make-foundry DIR` (`foundry_world(directory)`) makes a copy of
+`fixtures/v26_4_1/` padded as the herds' world is (`FOUNDRY_PADDING`), and
+writes, by `Builder.machine` at the default `proof=`, in air and apart
+(`FOUNDRY_AT`), the later track's seventeenth group's iron farm at `run` and
+its portal gold farms 3 wide at `run` and 6 wide, which the catalog does not
+sample, at `tiled`, and no mob. None holds dust or a piston, so a verdict
+covers every site and no class is asked. The portals stand further apart
+than the 23 blocks a piglin goes for an egg, and nothing stands within 8
+blocks of the iron farm's room, where a golem could be summoned onto it. The
+command it prints (`foundry_command`, `foundry_steps`) works the iron farm
+first. It spawns its zombie and three plain villagers, who have never slept
+(`--then spawn`). A seeded run's clock stands where it is set, so twice over
+it sets the clock to 12000 and waits 6,000 ticks, then to 6000 and waits
+16,000 (`--then time`), the pair ending inside the 24,000 ticks a sleep
+counts for. At the read `iron_kept` it asks three villagers in the room and
+one zombie in its cell (`--entities-in`) and 3 to 400 iron ingots in the
+chest (`--holds-between`), and then takes the villagers and the zombie away
+(two `--then discard`). Those asks are made there and not at `last` because
+`seeded_faults` finds any entity standing at the last read that the world
+does not store: whatever a run brings is asked for at a read of its own and
+taken away. Then it spawns twelve zombified piglins with their goals in each
+portal, round and round its three bottom cells furthest from the egg, waits
+3,000 ticks, and at the read `gold_fallen` asks no piglin anywhere in either
+box, 1 to 12 gold nuggets in each chest, and every portal cell and each egg
+as the world stores it (`--expect`). The run's last wait,
+`FOUNDRY_LAST_WAIT`, 6,040 ticks, outlasts an item's life, 6,000, and any
+golem still alive when the villagers go. No sameness is asked, since each
+box's chest fills, and the driver is asked nothing new. The iron is chance,
+and so is each mob's UUID, so no two runs write the same bytes; the nuggets
+are not a fresh sample from run to run, since the piglin's loot table draws
+from a `random_sequence` of its own and the test server's world seed is 0.
+So the ask's floor of 1 rests on a chance across worlds, 1 in 4,096 that
+twelve piglins leave none, and a run made again of this world tests nothing
+more of it.
+The command that makes the world took 0.69 s, `finish()` finding nothing and
+leaving nothing not judged. Six development runs of the command it prints on
+2026-12-27, their `--vendor` sent to scratch, each took one launch, the
+server 22.2 to 25.6 s, 3 boxes over the one region file it seeded, 41 steps
+after no puts and the last wait, every one of its 4 `--entities-in`, 3
+`--holds-between` and 191 `--expect` holding, 53 events and 12 snapshots:
+35 to 51 iron at `iron_kept`, and in every one of the six the same 8 nuggets
+at width 3 and 7 at width 6, one draw and not six. Its `--vendor` is
+`fixtures/machines/seeded/foundry.json`. Its vendoring run that evening, over
+a world made afresh, took one launch, the server 27.9 s and 28.59 s for the
+whole command, as asked and holding alike, 38 iron ingots and 9 poppies at
+`iron_kept` and the same 8 and 7 nuggets, and wrote 299,733 bytes.
 `--make-seeded` and `--make-slices` go with no other mode, and never with a
 world argument that exists and is not empty; `--make-machines`,
 `--make-clocks`, `--make-doors`, `--make-farms`, `--make-flyers`,
 `--make-passages`, `--make-memories`, `--make-lifts`, `--make-shows`,
 `--make-harvests`, `--make-stalls`, `--make-cargo`, `--make-streams`,
-`--make-floods`, `--make-herds`, `--make-grove` and `--make-dungeon` go
-with nothing else at all, a world argument included.
+`--make-floods`, `--make-herds`, `--make-grove`, `--make-dungeon` and
+`--make-foundry` go with nothing else at all, a world argument included.
 
 **Exit** 0: every case passed, the model agrees with the game wherever it
 judges, and every case `--record` was asked for is written; a dry run that
@@ -3212,8 +3333,8 @@ read and planned; seeded, nothing found; `--make-seeded`, `--make-slices`,
 `--make-machines`, `--make-clocks`, `--make-doors`, `--make-farms`,
 `--make-flyers`, `--make-passages`, `--make-memories`, `--make-lifts`, `--make-shows`,
 `--make-harvests`, `--make-stalls`, `--make-cargo`, `--make-streams`,
-`--make-floods`, `--make-herds`, `--make-grove` or `--make-dungeon`, the
-world made. 1: a case whose verdict is not a
+`--make-floods`, `--make-herds`, `--make-grove`, `--make-dungeon` or
+`--make-foundry`, the world made. 1: a case whose verdict is not a
 pass, a disagreement (its reproduction written), a fault gate 8 found, or a
 case `--record` did not write; seeded, what `seeded_faults` found, nothing
 vendored. 2: refused, no bench file written -- before anything is run; on a
@@ -3222,8 +3343,9 @@ after the run, as above; `--make-seeded`, `--make-slices`,
 `--make-machines`, `--make-clocks`, `--make-doors`, `--make-farms`,
 `--make-flyers`, `--make-passages`, `--make-memories`, `--make-lifts`,
 `--make-shows`, `--make-harvests`, `--make-stalls`, `--make-cargo`,
-`--make-streams`, `--make-floods`, `--make-herds`, `--make-grove` or
-`--make-dungeon`, a directory that is there and holds something, or a
+`--make-streams`, `--make-floods`, `--make-herds`, `--make-grove`,
+`--make-dungeon` or `--make-foundry`, a directory that is there and holds
+something, or a
 refusal while the world was made, the partial world named, and for `--make-machines`,
 `--make-clocks`, `--make-doors`, `--make-farms` and `--make-stalls` a world made whose
 `--seeded` command could not be printed, as above.

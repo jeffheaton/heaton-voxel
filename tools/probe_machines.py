@@ -189,15 +189,17 @@ never showed its machine at rest, so it teaches the table nothing.
 at every class could carry declares stages, ``stages()``: ``{scenario
 name: (the steps its mobs stand for, ...)}``. :func:`catalog_cases` reads
 it off each sample instance, and :func:`compile_circuit_cases` marks the
-cases (``stages=``); nothing is derived from a scenario's steps, and no
-committed rule declares one. :func:`stage_faults` refuses before any
-launch, by name, a stage that plans no entities, a stage of a layout that
-is not positional, a scenario of a positional layout that is no stage and
-holds a ``Spawn``, a ``Stand``, a ``Raid`` or a ``Structure``, a stage
-whose declared stand-ins or own stimuli no signal scenario of its layout
-holds (``scenario.unmet_stand_ins``), and a positional layout whose
-passing cases are all stages. A stage is planned one copy an execution at
-ten interior classes (:func:`plan_staged`), never through
+cases (``stages=``); nothing is derived from a scenario's steps.
+:func:`stage_faults` refuses before any launch, by name, a stage that
+plans no entities, a stage of a layout that is not positional, a scenario
+of a positional layout that is no stage and holds a ``Spawn``, a
+``Stand``, a ``Raid`` or a ``Structure``, a stage whose declared stand-ins
+or own stimuli no signal scenario of its layout holds
+(``scenario.unmet_stand_ins``), a signal scenario that holds an
+``AwaitClock`` where its layout and frame has a stage, since the wait's
+event would leave gate 11 a trace an execution, and a positional layout
+whose passing cases are all stages. A stage is planned one copy an
+execution at ten interior classes (:func:`plan_staged`), never through
 :func:`plan_sweep`; its record says ``"stage": true``; and
 ``proven.STAGED`` names each pin and frame that has one
 (:func:`staged_table`).
@@ -385,7 +387,8 @@ CAPTURES = "captures"
 #: family runs before the rules' catalog entries can build. Each class's
 #: ``captures()`` gives ``(id, sources circuit, scenario, expect)``.
 CAPTURE_RULES = (("streams", "ItemStream"), ("bubbles", "BubbleLift"),
-                 ("cooker", "ChickenCooker"), ("grinder", "SpawnerGrinder"))
+                 ("cooker", "ChickenCooker"), ("grinder", "SpawnerGrinder"),
+                 ("ironfarm", "IronFarm"), ("goldfarm", "PortalGoldFarm"))
 #: The snapshot a capture's scenario takes once its first wake has
 #: settled the water: what gate 10 reads and the table is made of.
 CAPTURE_SNAPSHOT = "settled"
@@ -1892,12 +1895,17 @@ def stage_faults(cases) -> list:
     its own, that no step of a signal scenario of the same layout and frame
     matches (``scenario.unmet_stand_ins``: a ``Put`` by its cell and item,
     a ``Place`` by its cell and state, the others by cell, count and slot
-    ignored); and a positional layout and frame whose cases that must pass
-    are all stages, which would leave its verdict no class it ran at. Each
-    stage is held to the signal scenarios among ``cases``: a run compiles a
-    rule's every scenario at each frame it runs. ``[]`` where no case is a
-    stage and no positional scenario holds one of those steps, as for
-    every committed case."""
+    ignored); a signal scenario that holds an ``AwaitClock``, where its
+    layout and frame has a stage: the wait's event writes the clock and the
+    game time into the trace, so that no two executions leave the same one,
+    which gate 11 (:func:`gate11_faults`) would refuse only once every
+    launch had run -- a stage may hold one, being held to no one trace, and
+    so may any scenario of a layout with no stage; and a positional layout and frame
+    whose cases that must pass are all stages, which would leave its verdict
+    no class it ran at. Each stage is held to the signal scenarios among
+    ``cases``: a run compiles a rule's every scenario at each frame it runs.
+    ``[]`` where no case is a stage and no positional scenario holds a step
+    of ``STAGE_ONLY``, and for every committed case."""
     cases = list(cases)
     faults = []
     groups: dict = {}
@@ -1934,6 +1942,19 @@ def stage_faults(cases) -> list:
                               f"{words}, which no signal scenario of its layout at "
                               f"this frame holds, so nothing run at every class "
                               f"stands in for it")
+        if any(is_stage(c) for c in members):
+            for case in members:
+                if is_stage(case) or not any(isinstance(step, AwaitClock)
+                                             for step in case.scenario.steps):
+                    continue
+                faults.append(f"{_what(case)} {case.local.name}: a signal scenario of "
+                              f"a staged frame holds an AwaitClock, whose event writes "
+                              f"the clock and the game time into the trace, which no "
+                              f"two executions share, and gate 11 holds this case to "
+                              f"one trace: wait in ticks here, or await the clock in "
+                              f"a stage. To have it stand alone in its batch, its "
+                              f"executions in turn, give it Plan(environment="
+                              f"'turning')")
         passing = [c for c in members if c.expect == "pass" and c.positional]
         if passing and all(is_stage(c) for c in passing):
             faults.append(f"{_what(passing[0])}: every scenario of its layout at this "

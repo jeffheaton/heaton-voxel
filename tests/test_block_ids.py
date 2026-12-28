@@ -127,9 +127,10 @@ NAMES_ITEMS = {
                                                        "component"}),
     # The item ids the machine rules, rigs and examples carry, and the
     # entity types they name -- RIDER, HEN, COW, SHEEP, BEE, the monsters
-    # from ZOMBIE to ZOMBIE_HORSE, BAT, ARROW, EXPERIENCE_ORB, ITEM_ENTITY
-    # -- whose spawn tags, pens, spawners and catches are composed from the
-    # names, so no other file spells one.
+    # from ZOMBIE to ZOMBIE_HORSE, BAT, ARROW, EXPERIENCE_ORB, ITEM_ENTITY,
+    # VILLAGER, IRON_GOLEM, ZOMBIFIED_PIGLIN -- whose spawn tags, pens,
+    # spawners and catches are composed from the names, so no other file
+    # spells one.
     "heaton_voxel/craft/build/machines/stock.py": frozenset({"item",
                                                              "entity"}),
     # The generated verdict table, which prints what the game's verdicts

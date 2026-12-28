@@ -803,10 +803,12 @@ class PlayTests(unittest.TestCase):
     casing classes and the tilings: nothing."""
 
     def test_the_play_table_holds_twenty_three_entries_none_new(self):
-        """``proven.PLAYED`` holds the twenty-three entries group 15 left;
-        each passing record played :data:`PLAYS`', all of it held already,
-        and a twin's, a fail, plays nothing."""
-        self.assertEqual(len(proven.PLAYED), 23)
+        """``proven.PLAYED`` holds the twenty-three entries group 15 left; each
+        passing record played :data:`PLAYS`', all of it held already, and a
+        twin's, a fail, plays nothing. The later track's group 17 added a
+        twenty-fourth after them, the red bed's ``occupied``, which this pin
+        sets aside."""
+        self.assertEqual(len(set(proven.PLAYED) - {"minecraft:red_bed"}), 23)
         self.assertEqual(set(proven.PLAYED),
                          group3.PLAYED_BEFORE | {group3.CANE} | group3.PLAYED_LATER)
         for _, record in records():
@@ -817,15 +819,19 @@ class PlayTests(unittest.TestCase):
                     self.assertLessEqual(set(names), proven.PLAYED[block], block)
 
     def test_the_classes_and_tilings_stand_as_they_were(self):
-        """``proven.CLASSES`` holds the two casing classes phase 3 opened
-        and ``proven.TILINGS`` the twenty-six tilings, none the group's:
-        each rule ran in one casing, at one size."""
+        """``proven.CLASSES`` holds the two casing classes phase 3 opened and
+        ``proven.TILINGS`` the twenty-six tilings, none the group's: each rule
+        ran in one casing, at one size. The later track's group 17 added a
+        twenty-seventh after them, the portal gold farm's, which this pin sets
+        aside."""
         pins = {record["pin"] for _, record in records()}
         self.assertEqual(len(pins), LAYOUTS)
         members = {member for found in proven.CLASSES.values() for member in found.members}
         self.assertEqual((len(proven.CLASSES), members & pins), (2, set()))
-        tiled = {pin for tiling in proven.TILINGS.values() for _, pin in tiling.counts}
-        self.assertEqual((len(proven.TILINGS), tiled & pins), (TILINGS, set()))
+        later = set(vendored_by(probe_tests.GROUP17_FAMILIES))
+        tilings = [{pin for _, pin in tiling.counts} for tiling in proven.TILINGS.values()]
+        self.assertEqual((len([counted for counted in tilings if not counted & later]),
+                          set().union(*tilings) & pins), (TILINGS, set()))
         self.assertEqual({circuit.tiles for circuit in circuits().values()}, {None})
 
 
@@ -834,18 +840,21 @@ class EarlierTests(unittest.TestCase):
 
     def test_the_forty_nine_families_before_stand_as_they_were(self):
         """The forty-nine families named before the group are the committed
-        families but the group's two, each fixture there and naming 26.4.1;
-        their verdicts are the 2,044 over 497 the table held after group 15,
-        each group's families adding what its own pins count, no layout of
-        theirs pinned by a family of the group; and each family's fixture
-        records exactly the verdicts the table holds of it."""
+        families but the group's two and the later track's group 17's two, each
+        fixture there and naming 26.4.1; their verdicts are the 2,044 over 497
+        the table held after group 15, each group's families adding what its
+        own pins count, no layout of theirs pinned by a family of the group;
+        and each family's fixture records exactly the verdicts the table holds
+        of it."""
         before = probe_tests.FAMILIES_BEFORE_GROUP16
         self.assertEqual(len(before), 49)
-        self.assertEqual(before, set(probe_tests.FAMILIES) - set(FAMILIES))
+        self.assertEqual(before, set(probe_tests.FAMILIES) - set(FAMILIES)
+                         - set(probe_tests.GROUP17_FAMILIES))
         self.assertEqual(size_of(vendored_by(before)), BEFORE)
         for pin, found in proven.VERDICTS.items():
             names = {verdict.family for verdict in found}
-            self.assertTrue(names <= before or names <= set(FAMILIES), pin)
+            self.assertTrue(names <= before or names <= set(FAMILIES)
+                            or names <= set(probe_tests.GROUP17_FAMILIES), pin)
         for n in range(1, 16):
             for family, size in getattr(probe_tests, f"GROUP{n}_FAMILIES").items():
                 with self.subTest(group=n, family=family):

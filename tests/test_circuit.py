@@ -718,7 +718,8 @@ class ConstructionTests(unittest.TestCase):
                                             "crop", "rail", "villager",
                                             "tnt", "stream", "bubbles",
                                             "lava", "turf", "hive",
-                                            "sapling"})
+                                            "sapling", "bed",
+                                            "portal"})
         self.assertIsInstance(SAMPLES["repeater chain"].provenance, Tiled)
         self.assertIsInstance(SAMPLES["switch and lamp"].provenance, Joined)
         self.assertEqual([net.kind for net in SAMPLES["containers"].nets],

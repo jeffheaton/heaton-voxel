@@ -18,7 +18,14 @@ And group 16's: ``ecology.spawner_at``, which reads a mob spawner off a
 world, or off a plan laid over one, by its block -- its mob and its range,
 or why neither can be said --
 and ``ecology.MONSTERS`` and ``LEAVINGS``, each an entity type the game
-saves. Reads only; nothing here starts the game.
+saves.
+
+And group 17's: ``ecology.PORTAL_FRAME``, and ``ecology.golem_floors``,
+where a villager may summon an iron golem, each clause of the game's rule
+on a hand scene of one block and what stands on it, a column's first match
+alone asked, its reach across and up and down, the border, and a cell that
+cannot be read named rather than passed over. Reads only; nothing here
+starts the game.
 """
 
 from __future__ import annotations
@@ -34,7 +41,12 @@ from heaton_voxel.blocks import BlockState  # noqa: E402
 from heaton_voxel.craft._plan import PlanView  # noqa: E402
 from heaton_voxel.craft.build.machines import ecology  # noqa: E402
 from heaton_voxel.craft import item_registry  # noqa: E402
+from heaton_voxel.craft.block_registry import BLOCK_IDS  # noqa: E402
+from heaton_voxel.craft.block_facts import classes_of  # noqa: E402
 from heaton_voxel.craft.build.machines.ecology import (  # noqa: E402
+    GOLEM_REFUSES,
+    golem_floors,
+    GolemFloors,
     lava_faults,
     LEAVINGS,
     MONSTERS,
@@ -309,8 +321,223 @@ class UnwalledTests(unittest.TestCase):
 
     def test_exports(self):
         self.assertEqual(ecology.__all__,
-                         ["LEAVINGS", "MONSTERS", "Spawner", "lava_faults",
-                          "spawner_at", "unwalled"])
+                         ["GOLEM_REFUSES", "GolemFloors", "LEAVINGS",
+                          "MONSTERS", "PORTAL_FRAME", "Spawner",
+                          "golem_floors", "lava_faults", "spawner_at",
+                          "unwalled"])
+
+    def test_the_frame_is_a_block_the_game_has(self):
+        self.assertEqual(ecology.PORTAL_FRAME, ("minecraft:obsidian",))
+        for block in ecology.PORTAL_FRAME:
+            self.assertIn(block, BLOCK_IDS)
+
+
+class GolemTests(unittest.TestCase):
+    """``golem_floors`` over a villager at :data:`AT` and one column east of
+    it, ``x`` 12, unless a scene says otherwise."""
+
+    X, Y, Z = 12, 70, 10
+    #: The feet cell over a block one under the villager's.
+    FEET = (12, 70, 10)
+
+    def found(self, column, **given) -> tuple:
+        """The floors over ``column``, ``{y: block}`` at (12, 10)."""
+        read = golem_floors(PlanView.of(
+            {(self.X, y, self.Z): block for y, block in column.items()},
+            **given), [AT])
+        self.assertIsInstance(read, GolemFloors)
+        self.assertEqual(read.unread, ())
+        return read.cells
+
+    def test_a_wall_top_is_a_floor(self):
+        """The top of a wall one block thick: no box is asked for."""
+        self.assertEqual(self.found({69: "minecraft:stone"}), (self.FEET,))
+        wall = {(12, y, z): "minecraft:stone_bricks"
+                for y in range(60, 72) for z in range(8, 13)}
+        self.assertEqual(golem_floors(PlanView.of(wall), [AT]).cells,
+                         tuple((12, 72, z) for z in range(8, 13)))
+
+    def test_what_is_whole_on_top_is_a_floor(self):
+        for block in ("minecraft:obsidian", "minecraft:packed_ice",
+                      "minecraft:observer", "minecraft:slime_block",
+                      "minecraft:smooth_stone_slab[type=top]",
+                      "minecraft:smooth_stone_slab[type=double]",
+                      "minecraft:magma_block"):
+            with self.subTest(block=block):
+                self.assertEqual(self.found({69: block}), (self.FEET,))
+
+    def test_what_is_not_whole_on_top_is_none(self):
+        for block in ("minecraft:smooth_stone_slab[type=bottom]",
+                      "minecraft:soul_sand", "minecraft:farmland",
+                      "minecraft:dirt_path", "minecraft:chest",
+                      "minecraft:hopper", "minecraft:red_bed[part=foot]",
+                      "minecraft:red_bed[part=head]",
+                      "minecraft:oak_fence", "minecraft:mud",
+                      "minecraft:powder_snow"):
+            with self.subTest(block=block):
+                self.assertEqual(self.found({69: block}), ())
+
+    def test_what_no_golem_is_summoned_on(self):
+        self.assertEqual(
+            {block for block in BLOCK_IDS
+             if {"StainedGlassBlock", "StainedGlassPaneBlock", "LeavesBlock"}
+             & set(classes_of(block))}
+            | {f"minecraft:{word}" for word in (
+                "cobweb", "cactus", "glass_pane", "conduit", "ice", "tnt",
+                "glowstone", "beacon", "sea_lantern", "frosted_ice",
+                "tinted_glass", "glass", "brittle_ice")},
+            set(GOLEM_REFUSES))
+        self.assertLessEqual(GOLEM_REFUSES, set(BLOCK_IDS))
+        for block in ("minecraft:lime_stained_glass", "minecraft:oak_leaves",
+                      "minecraft:red_stained_glass_pane"):
+            self.assertIn(block, GOLEM_REFUSES)
+        for block in sorted(GOLEM_REFUSES):
+            with self.subTest(block=block):
+                self.assertEqual(self.found({69: block}), ())
+
+    def test_refused_and_obstructed_differ_below(self):
+        """A refused ground, or one that is no solid block, is no match, so
+        the game looks on down; an obstructed match ends the column."""
+        for block in ("minecraft:glass", "minecraft:oak_leaves",
+                      "minecraft:white_carpet", "minecraft:rail"):
+            # Under open air again, the stone three down is found.
+            with self.subTest(block=block):
+                self.assertEqual(self.found({72: block,
+                                             66: "minecraft:stone"}),
+                                 ((12, 67, 10),))
+        for block in ("minecraft:smooth_stone_slab[type=bottom]",
+                      "minecraft:hopper", "minecraft:powder_snow",
+                      "minecraft:soul_sand", "minecraft:oak_fence",
+                      "minecraft:dead_tube_coral_wall_fan"
+                      "[waterlogged=false]"):
+            with self.subTest(block=block):
+                self.assertEqual(self.found({72: block,
+                                             66: "minecraft:stone"}), ())
+        # A whole block that something stands too low over ends it too.
+        self.assertEqual(self.found({72: "minecraft:stone",
+                                     74: "minecraft:glass",
+                                     66: "minecraft:stone"}), ())
+
+    def test_room_over_the_feet(self):
+        """Each of the two cells over the feet, and none past them."""
+        for block in ("minecraft:glass", "minecraft:rail",
+                      "minecraft:powered_rail", "minecraft:stone_button",
+                      "minecraft:lever", "minecraft:water",
+                      "minecraft:water[level=3]", "minecraft:seagrass",
+                      "minecraft:lava", "minecraft:fire",
+                      "minecraft:sweet_berry_bush", "minecraft:wither_rose"):
+            for up, floors in ((1, ()), (2, ()), (3, (self.FEET,))):
+                with self.subTest(block=block, up=up):
+                    self.assertEqual(
+                        self.found({69: "minecraft:stone", 70 + up: block}),
+                        floors)
+        for block in ("minecraft:white_carpet", "minecraft:short_grass",
+                      "minecraft:torch", "minecraft:cave_air"):
+            for up in (1, 2):
+                with self.subTest(block=block, up=up):
+                    self.assertEqual(
+                        self.found({69: "minecraft:stone", 70 + up: block}),
+                        (self.FEET,))
+
+    def test_the_feet_cell(self):
+        for block in ("minecraft:air", "minecraft:cave_air",
+                      "minecraft:void_air", "minecraft:water",
+                      "minecraft:water[level=3]", "minecraft:water[level=8]",
+                      "minecraft:bubble_column"):
+            with self.subTest(block=block):
+                self.assertEqual(self.found({69: "minecraft:stone",
+                                             70: block}), (self.FEET,))
+        for block in ("minecraft:lava", "minecraft:lava[level=2]",
+                      # No liquid block, whatever its fluid, and no air.
+                      "minecraft:seagrass", "minecraft:kelp",
+                      "minecraft:short_grass", "minecraft:white_carpet",
+                      "minecraft:rail"):
+            with self.subTest(block=block):
+                self.assertEqual(self.found({69: "minecraft:stone",
+                                             70: block}), ())
+        # Lava over a whole block is a match that is obstructed: it ends
+        # the column.
+        self.assertEqual(self.found({72: "minecraft:stone",
+                                     73: "minecraft:lava",
+                                     66: "minecraft:stone"}), ())
+
+    def test_its_reach(self):
+        """Feet cells 8 off each way and 6 over to 6 under the villager's
+        block, and none further."""
+        x, y, z = AT
+        ground = {(x + dx, y - 1, z + dz): STONE
+                  for dx in range(-10, 11) for dz in range(-10, 11)}
+        self.assertEqual(
+            set(golem_floors(PlanView.of(ground), [AT]).cells),
+            {(x + dx, y, z + dz) for dx in range(-8, 9)
+             for dz in range(-8, 9)})
+        for up in range(-9, 10):
+            with self.subTest(up=up):
+                self.assertEqual(self.found({y + up - 1: STONE}),
+                                 ((12, y + up, 10),) if -6 <= up <= 6
+                                 else ())
+
+    def test_the_first_from_the_top_alone(self):
+        self.assertEqual(self.found({y: STONE for y in (65, 69, 74)}),
+                         ((12, 75, 10),))
+        # From another villager's block, another cell is the first.
+        view = PlanView.of({(12, y, 10): STONE for y in (65, 69, 74)})
+        self.assertEqual(golem_floors(view, [(10, 65, 10)]).cells,
+                         ((12, 70, 10),))
+        self.assertEqual(golem_floors(view, [AT, (10, 65, 10)]).cells,
+                         ((12, 70, 10), (12, 75, 10)))
+        self.assertEqual(golem_floors(view, []), ((), ()))
+
+    def test_outside_the_border_is_none(self):
+        ground = {(x, 69, 10): STONE for x in range(8, 14)}
+        view = PlanView.of(ground, border=(0, 0, 24))     # x -12 to 12
+        self.assertEqual(golem_floors(view, [AT]).cells,
+                         tuple((x, 70, 10) for x in range(8, 12)))
+
+    def test_a_cell_not_read_is_named(self):
+        """Never taken for no floor: one sentence a chunk, and a column read
+        whole beside it still answered."""
+        column = {(12, y, 10): (STONE if y == 69 else AIR)
+                  for y in range(62, 79)}
+        read = golem_floors(PlanView.of(column, elsewhere=None), [AT])
+        self.assertEqual(read.cells, (self.FEET,))
+        # x 2 to 18, z 2 to 18: four chunks.
+        self.assertEqual(len(read.unread), 4)
+        for said in read.unread:
+            self.assertIn("where a villager may summon an iron golem -- ",
+                          said)
+            self.assertIn("is not in the plan", said)
+        self.assertTrue(read.unread[0].startswith(
+            "nothing can be said of (2, 76, 2), "), read.unread[0])
+        # Its room over the feet, its ground and the cell it starts from.
+        for gone, below in ((71, 0), (72, 0), (69, 0), (76, 0)):
+            with self.subTest(gone=gone):
+                cells = {(x, y, z): AIR for x in range(2, 19)
+                         for z in range(2, 19) for y in range(62, 80)}
+                cells[12, 69, 10] = STONE
+                self.assertEqual(golem_floors(PlanView.of(
+                    cells, elsewhere=None), [AT]), ((self.FEET,), ()))
+                del cells[12, gone, 10]
+                read = golem_floors(PlanView.of(cells, elsewhere=None), [AT])
+                self.assertEqual(read.cells, ())
+                self.assertEqual(len(read.unread), 1)
+                self.assertIn(f"nothing can be said of (12, {gone}, 10), ",
+                              read.unread[0])
+        # A floor at the first cell of the scan, whose room over the feet
+        # the scan had not come down through.
+        for gone in (77, 78):
+            with self.subTest(gone=gone):
+                cells = {(x, y, z): AIR for x in range(2, 19)
+                         for z in range(2, 19) for y in range(62, 80)}
+                cells[12, 75, 10] = STONE
+                self.assertEqual(golem_floors(PlanView.of(
+                    cells, elsewhere=None), [AT]), (((12, 76, 10),), ()))
+                del cells[12, gone, 10]
+                read = golem_floors(PlanView.of(cells, elsewhere=None), [AT])
+                self.assertEqual(read.cells, ())
+                self.assertEqual(len(read.unread), 1)
+                self.assertIn(f"nothing can be said of (12, {gone}, 10), ",
+                              read.unread[0])
 
 
 class MobTests(unittest.TestCase):

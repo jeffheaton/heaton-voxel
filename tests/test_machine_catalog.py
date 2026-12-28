@@ -40,9 +40,9 @@ entry's rule is imported for it, so an entry lands with its rule.
 
 And the catalog's scenarios and cases are held here
 (``CatalogScenarioTests``): every scenario begins at rest -- a
-``Snapshot`` and ``Wake(changes=0)``, or a ``SetTime`` setting the stage --
-but for ``daylight_clock_night``'s ``dawn`` and the painting door's
-twin, each held by name; and no two cases
+``Wake(changes=0)``, with or without a ``Snapshot`` before it, or a
+``SetTime`` setting the stage -- but for ``daylight_clock_night``'s ``dawn``
+and the painting door's twin, each held by name; and no two cases
 ``tools/probe_machines.py`` compiles share the key the probe and the pins
 file a case under, ``(id, facing, mirrored, scenario name)``.
 """
@@ -4672,7 +4672,7 @@ class RuleEntryTests(unittest.TestCase):
         start = doc.index("The later track's group 16 adds "
                           "``SpawnerGrinder``")
         middle = doc.index("The same group adds ``MobTower``")
-        end = doc.index(":data:`ANSWERS` is where a written rule")
+        end = doc.index("The later track's group 17")
         self.assertLess(doc.index("The same group adds ``TreeFarm``"), start)
         for text, said in (
                 (doc[start:middle], (
@@ -4704,6 +4704,301 @@ class RuleEntryTests(unittest.TestCase):
             for words in said + (
                     "its one sample is the rule with no keyword, cased in "
                     "stone",):
+                with self.subTest(words=words):
+                    self.assertIn(words, text)
+            self.assertEqual(
+                text.count(":data:`ANSWERS` gains nothing for it: its row "
+                           "names its class"), 1)
+
+    #: The later track's group 17 (its design, sections 4 and 5): the iron
+    #: farm in the module ``ironfarm`` and the family ``ironworks``, one
+    #: sample, the rule with no keyword; and the portal gold farm in the
+    #: module ``goldfarm`` and the family ``portals``, 2, 3, 4 and 21 wide.
+    IRONWORKS = RuleEntry("IronFarm", "ironfarm", "ironworks", ((),), "Y",
+                          ("iron farm",))
+    PORTALS = RuleEntry(
+        "PortalGoldFarm", "goldfarm", "portals",
+        tuple((("width", width), ("casing", "minecraft:stone"))
+              for width in (2, 3, 4, 21)), "F (tiled)", ("gold farm",))
+
+    #: The sha256 of ``repr`` of the fifty-two entries that stood before the
+    #: seventeenth group, read off 1410944's catalog.
+    BEFORE_GROUP_17 = ("cd31ce4c968e7147f03559f2ead91f8b"
+                       "e6f523dd2ed658e36fe61d74ead6dc7c")
+
+    def test_the_seventeenth_group_makes_54_entries_and_44_rows(self):
+        """The fifty-two entries before the seventeenth group's are as they
+        stood at 1410944, samples and all; the iron farm and the portal
+        gold farm follow them, and with them the entries answer forty-four
+        of the plan's fifty rows, where they answered forty-two before."""
+        import hashlib
+
+        self.assertEqual(
+            hashlib.sha256(repr(RULES[:52]).encode()).hexdigest(),
+            self.BEFORE_GROUP_17)
+        self.assertEqual(RULES[52:54], (self.IRONWORKS, self.PORTALS))
+        for count, answered in ((52, 42), (54, 44)):
+            with self.subTest(entries=count):
+                self.assertEqual(
+                    len({requested for entry in RULES[:count]
+                         for requested in entry.requested}), answered)
+
+    def test_the_iron_farm_and_portal_gold_farm_entries(self):
+        """Each in a family no other entry writes to, answering a row that
+        names it, so :data:`ANSWERS` gains nothing; the rows are as the
+        plan wrote them. The iron farm is written at "Y", what its row was
+        pending being settled, and the portal farm, built tiled, at "F
+        (tiled)"; its row names a second rule, for the nether, which no
+        entry is. The iron farm's one sample is the rule with no keyword,
+        cased in stone, and the portal farm's are its own :attr:`WIDTHS`,
+        the narrowest and the widest portal the game keeps among them."""
+        from heaton_voxel.craft.build.machines.goldfarm import PortalGoldFarm
+        from heaton_voxel.craft.build.machines.ironfarm import IronFarm
+
+        for entry, rule, expected in (
+                (self.IRONWORKS, IronFarm, CatalogRow(
+                    CATEGORIES[2], "iron farm", ("IronFarm",), ("M5",),
+                    "Y, pending phase 5 (villager brains with no player)",
+                    "included")),
+                (self.PORTALS, PortalGoldFarm, CatalogRow(
+                    CATEGORIES[2], "gold farm",
+                    ("NetherGoldFarm", "PortalGoldFarm"), ("M8",),
+                    "F; nether spawning S unless a nether test spawns",
+                    "the portal variant needs no site"))):
+            with self.subTest(rule=entry.rule):
+                requested, = entry.requested
+                self.assertEqual([found for found in RULES
+                                  if found.rule == entry.rule
+                                  or found.family == entry.family
+                                  or requested in found.requested], [entry])
+                self.assertNotIn(entry.rule, ANSWERS)
+                self.assertIs(rule_class(entry), rule)
+                self.assertEqual(row(entry.rule), expected)
+        self.assertNotIn("NetherGoldFarm", {entry.rule for entry in RULES})
+        self.assertEqual(samples(self.IRONWORKS),
+                         (IronFarm("minecraft:stone"),))
+        self.assertEqual(PortalGoldFarm.WIDTHS, (2, 3, 4, 21))
+        self.assertEqual((PortalGoldFarm.NARROWEST, PortalGoldFarm.WIDEST),
+                         (2, 21))
+        self.assertEqual(
+            samples(self.PORTALS),
+            tuple(PortalGoldFarm(width, casing="minecraft:stone")
+                  for width in PortalGoldFarm.WIDTHS))
+
+    def test_the_iron_farm_cases_take_the_rules_own(self):
+        """What the probe runs of the iron farm is its own ``cases()``: the
+        farm to pass ``golems`` and ``nights`` and its twin, its slot shut,
+        to fail ``golems``. So the family is 24 cases in eight frames over
+        two layouts. It holds no dust, so none is positional and none a
+        stage, though each spawns its mobs; none stands a player, and
+        ``nights`` alone, which sets the clock, stands alone in its
+        batch."""
+        probe = _probe()
+        sample, = samples(self.IRONWORKS)
+        self._holds_the_rules_own_cases(sample, [
+            ("iron_farm", "pass", ("golems", "nights")),
+            ("iron_farm_twin", "fail", ("golems",))])
+        self.assertFalse(hasattr(sample, "stages"))
+        ours = [case for case in _compiled() if case.family == "ironworks"]
+        self.assertEqual(
+            Counter((case.rule, case.local.name, case.expect,
+                     probe._alone(case)) for case in ours),
+            {("iron_farm", "golems", "pass", False): 8,
+             ("iron_farm", "nights", "pass", True): 8,
+             ("iron_farm_twin", "golems", "fail", False): 8})
+        self.assertEqual(len({(case.facing, case.mirrored)
+                              for case in ours}), 8)
+        self.assertFalse(any(case.positional for case in ours))
+        self.assertFalse(any(probe.is_stage(case) for case in ours))
+        self.assertFalse(any(case.plan.explosive for case in ours))
+        self.assertFalse(any(case.scenario.players for case in ours))
+        self.assertEqual(
+            {case.local.name for case in ours
+             if any(isinstance(step, SetTime)
+                    for step in case.scenario.steps)}, {"nights"})
+
+    def test_the_portal_gold_farm_cases_take_the_rules_own(self):
+        """What the probe runs of the portal farm is each width's own
+        ``cases()``: all three scenarios at 2, ``spawns`` alone at 3 and 4,
+        ``walks`` and ``spawns`` at 21, and at 2 alone the twin, its sheet
+        two lower, to fail ``falls``. So the family is 64 cases in eight
+        frames over five layouts, 56 to pass and 8 to fail. None is
+        positional, a stage or alone in its batch, and ``spawns`` alone
+        stands a player. Each width is a tiling of one unit, its count the
+        width less one, and the twin none."""
+        probe = _probe()
+        asked = {2: ("falls", "walks", "spawns"), 3: ("spawns",),
+                 4: ("spawns",), 21: ("walks", "spawns")}
+        units = set()
+        for sample in samples(self.PORTALS):
+            width = sample.width
+            with self.subTest(width=width):
+                expected = [(f"portal_gold_farm_{width}", "pass",
+                             asked[width])]
+                if width == 2:
+                    expected.append(("portal_gold_farm_2_twin", "fail",
+                                     ("falls",)))
+                made = sample.cases()
+                self.assertEqual(
+                    [(case, expect, tuple(found.name for found in scenarios))
+                     for case, _, scenarios, expect in made], expected)
+                self.assertFalse(hasattr(sample, "stages"))
+                _, circuit, scenarios, _ = made[0]
+                self.assertEqual(scenarios, sample.scenarios())
+                self.assertEqual(circuit.layout_digest(),
+                                 sample.circuit().layout_digest())
+                self.assertEqual(circuit.tiles.count, width - 1)
+                units.add(circuit.tiling_digest())
+                for _, twin, scenarios, _ in made[1:]:
+                    self.assertEqual(scenarios, sample.twin_scenarios())
+                    self.assertEqual(twin.layout_digest(),
+                                     sample.twin().layout_digest())
+                    self.assertIsNone(twin.tiles)
+        self.assertEqual(len(units), 1)
+        ours = [case for case in _compiled() if case.family == "portals"]
+        self.assertEqual(
+            Counter((case.rule, case.local.name, case.expect)
+                    for case in ours),
+            {**{(f"portal_gold_farm_{width}", name, "pass"): 8
+                for width, names in asked.items() for name in names},
+             ("portal_gold_farm_2_twin", "falls", "fail"): 8})
+        self.assertEqual(len({(case.facing, case.mirrored)
+                              for case in ours}), 8)
+        self.assertFalse(any(case.positional for case in ours))
+        self.assertFalse(any(probe.is_stage(case) for case in ours))
+        self.assertFalse(any(case.plan.explosive for case in ours))
+        self.assertFalse(any(probe._alone(case) for case in ours))
+        self.assertEqual({case.local.name for case in ours
+                          if case.scenario.players}, {"spawns"})
+
+    def test_the_groups_two_families_are_88_cases_over_7_layouts(self):
+        """Planned as ``--family ironworks --dry-run`` and ``--family
+        portals --dry-run`` plan them, in each of a run's two launches of
+        five repeats: 24 cases over 2 layouts and 64 over 5, none of which
+        a case of another family pins, with no stage fault, every execution
+        one copy. Every case that sets the clock, the eight ``nights``,
+        stands alone in its batch, and no batch of either family mixes a
+        case that stands a player with one that does not. Nothing is
+        launched."""
+        probe = _probe()
+        compiled = _compiled()
+        for family, count, layouts, clocked in (("ironworks", 24, 2, 8),
+                                                ("portals", 64, 5, 0)):
+            ours = [case for case in compiled if case.family == family]
+            pins = {case.pin for case in ours}
+            self.assertEqual((len(ours), len(pins)), (count, layouts))
+            self.assertEqual(
+                pins & {case.pin for case in compiled
+                        if case.family != family}, set())
+            self.assertEqual(probe.stage_faults(ours), [])
+            found = {case.id: case for case in ours}
+            clocks = {case.id for case in ours
+                      if any(isinstance(step, SetTime)
+                             for step in case.scenario.steps)}
+            self.assertEqual(len(clocks), clocked)
+            for launch in (1, 2):
+                with self.subTest(family=family, launch=launch):
+                    _, plan = probe.plan_launch(
+                        ours, launch, repeats=5, reach=probe.PLAYER_REACH,
+                        classes=None, seams=16)
+                    self.assertEqual(
+                        Counter(len(run) for planned in plan["cases"].values()
+                                for run in planned.runs), {1: 5 * count})
+                    batches = list(plan["batches"].values())
+                    self.assertEqual(sorted(case for batch in batches
+                                            for case in batch),
+                                     sorted(found))
+                    self.assertEqual(
+                        {case for batch in batches if clocks & set(batch)
+                         for case in batch}, clocks)
+                    self.assertTrue(all(len(batch) == 1 for batch in batches
+                                        if clocks & set(batch)))
+                    for batch in batches:
+                        self.assertEqual(
+                            len({bool(found[case].scenario.players)
+                                 for case in batch}), 1)
+
+    def test_the_catalog_names_neither_farms_capture(self):
+        """The iron farm's sluice and the portal farm's races are the
+        family ``captures``': no case of the catalog pins one of them,
+        though the captured table holds the unit each farm's flows
+        name."""
+        from heaton_voxel.craft.build.machines import captured
+        from heaton_voxel.craft.build.machines.goldfarm import PortalGoldFarm
+        from heaton_voxel.craft.build.machines.ironfarm import IronFarm
+
+        pins = {case.pin for case in _compiled()}
+        for rule, count in ((IronFarm, 1), (PortalGoldFarm, 3)):
+            with self.subTest(rule=rule.__name__):
+                sources = {circuit.layout_digest()
+                           for _, circuit, _, _ in rule.captures()}
+                self.assertEqual(len(sources), count)
+                self.assertEqual(pins & sources, set())
+                self.assertIn(rule.unit(), captured.UNITS)
+
+    def test_the_package_exports_the_two_farms(self):
+        """The machines package imports the iron farm and the portal gold
+        farm and exports each, and its docstring lists each module with its
+        rule."""
+        doc = " ".join(machines.__doc__.split())
+        for module, rule in (("ironfarm", "IronFarm"),
+                             ("goldfarm", "PortalGoldFarm")):
+            with self.subTest(module=module):
+                self.assertIn(rule, machines.__all__)
+                self.assertIs(getattr(machines, rule), getattr(
+                    importlib.import_module(
+                        f"heaton_voxel.craft.build.machines.{module}"), rule))
+                self.assertRegex(doc, rf"\* ``{module}`` -- [^*]*``{rule}``")
+        self.assertIn("the iron farm and the portal gold farm of its "
+                      "seventeenth, :class:`IronFarm` and "
+                      ":class:`PortalGoldFarm`", doc)
+
+    def test_the_module_docstring_says_what_the_seventeenth_group_answers(
+            self):
+        """What the two farms answer, that the iron farm is laid empty and
+        the gold farm's nether form stays open, their samples, that their
+        cases are the rules' own, what each twin is and where it fails,
+        that none is positional or a stage and which stands alone, at what
+        proof each is written, and that ANSWERS gains nothing for
+        either."""
+        doc = " ".join(catalog.__doc__.split())
+        start = doc.index("The later track's group 17 adds ``IronFarm``")
+        middle = doc.index("The same group adds ``PortalGoldFarm``")
+        end = doc.index(":data:`ANSWERS` is where a written rule")
+        self.assertLess(doc.index("The same group adds ``MobTower``"), start)
+        for text, said in (
+                (doc[start:middle], (
+                    "in the module ``ironfarm`` and the family "
+                    '``ironworks``, which answers "iron farm"',
+                    "It is laid empty",
+                    "its entry's depth is \"Y\"",
+                    "Its one sample is the rule with no keyword, cased in "
+                    "stone",
+                    "its slot shut so that no villager sees the zombie, "
+                    "asked ``twin_scenarios()``, which fails at ``made``",
+                    "``nights`` sets the clock and awaits it, so it stands "
+                    "alone in its batch and its executions take turns",
+                    "(``iron_farm_capture``), which is no sample here",
+                    "It is written at ``run`` on stone, and in another "
+                    "casing at ``proof=\"static\"``")),
+                (doc[middle:end], (
+                    "in the module ``goldfarm`` and the family ``portals``, "
+                    'which answers "gold farm" by the second of the two '
+                    "rules its row names",
+                    "``NetherGoldFarm``, is not written and stays open",
+                    "a tiling of one lane, its count the width less one, so "
+                    "its entry's depth is ``\"F (tiled)\"``",
+                    "2, 3, 4 and 21 wide, each cased in stone",
+                    "and 5 to 20 are ``tiled``",
+                    "its sheet two blocks lower so that every piglin lives, "
+                    "asked ``twin_scenarios()``, which fails at ``dead``",
+                    "none sets the clock",
+                    "none a sample here"))):
+            for words in said + (
+                    "Its cases are the rule's own ``cases()``"
+                    if text.startswith("The later") else
+                    "Each sample's cases are the rule's own ``cases()``",
+                    "no case of it is positional and none is a stage"):
                 with self.subTest(words=words):
                     self.assertIn(words, text)
             self.assertEqual(
@@ -5094,9 +5389,12 @@ def _shared(cases) -> list:
 
 def _starts_at_rest(scenario) -> bool:
     """Whether ``scenario`` begins as a catalog scenario must: with a
-    ``Snapshot`` and then ``Wake(changes=0)`` -- the machine judged at rest
-    before anything works it -- or with a ``SetTime``, which sets the stage
-    at the placement tick and is no working of the machine. A format-5
+    ``Wake(changes=0)`` -- the machine judged at rest before anything works
+    it -- or with a ``SetTime``, which sets the stage at the placement tick
+    and is no working of the machine. A ``Snapshot`` may stand before the
+    wake, for a scenario that holds the box to it later, and need not: the
+    wake is what judges, and the iron farm's ``golems`` and the portal
+    farm's ``falls`` and ``spawns`` compare no box. A format-5
     ``Stand`` or ``Biome`` before them sets the stage too, as
     ``scenario._at_rest_rule`` lets it, and works nothing: the cart
     station's ``ridden`` stands its rider so before its wake, and the mob
@@ -5107,8 +5405,10 @@ def _starts_at_rest(scenario) -> bool:
         return True
     while steps and isinstance(steps[0], (Biome, Stand)):
         steps = steps[1:]
-    return (len(steps) >= 2 and isinstance(steps[0], Snapshot)
-            and isinstance(steps[1], Wake) and steps[1].changes == 0)
+    if steps and isinstance(steps[0], Snapshot):
+        steps = steps[1:]
+    return (bool(steps) and isinstance(steps[0], Wake)
+            and steps[0].changes == 0)
 
 
 def _catalog_scenarios() -> list:
@@ -5122,18 +5422,18 @@ def _catalog_scenarios() -> list:
 
 class CatalogScenarioTests(unittest.TestCase):
     """Every catalog scenario starts from rest (D6): it begins with a
-    ``Snapshot`` and ``Wake(changes=0)``, or with a ``SetTime`` that sets
-    the stage, but for two cases held by name. ``DaylightClock``'s
-    ``dawn`` runs the clock as it stands at night under the bench's noon,
-    so it changes with no stimulus and no wake before it (the core set's
-    group 1 design, section 3 G5, and its owner question 11).
-    ``PaintingDoor``'s twin is built to fail at rest: its upper fan is a
-    repeater standing on nothing, which its wake, ``Wake(changes=1)``,
+    ``Wake(changes=0)``, a ``Snapshot`` before it or none, or with a
+    ``SetTime`` that sets the stage, but for two cases held by name.
+    ``DaylightClock``'s ``dawn`` runs the clock as it stands at night under
+    the bench's noon, so it changes with no stimulus and no wake before it
+    (the core set's group 1 design, section 3 G5, and its owner question
+    11). ``PaintingDoor``'s twin is built to fail at rest: its upper fan is
+    a repeater standing on nothing, which its wake, ``Wake(changes=1)``,
     expects the game to take away, and nothing works it after; no machine
-    the writer writes starts so, since the writer refuses that repeater
-    by its footing audit (the later track's group 5, segment S7). And no
-    two cases the probe compiles share the key the probe and the pins file
-    a case under, ``(id, facing, mirrored, scenario name)``: a case keyed
+    the writer writes starts so, since the writer refuses that repeater by
+    its footing audit (the later track's group 5, segment S7). And no two
+    cases the probe compiles share the key the probe and the pins file a
+    case under, ``(id, facing, mirrored, scenario name)``: a case keyed
     twice would have one record judged for both."""
 
     #: The ``(case id, scenario name)`` allowed to start away from rest,
@@ -5176,9 +5476,14 @@ class CatalogScenarioTests(unittest.TestCase):
                    Scenario("c", [SetTime(18000), rest, Wake()]))
         fill = Biome("minecraft:mushroom_fields", (0, 0, 0), (1, 0, 1))
         passing += (Scenario("i", [Stand((1, 0, -1)), rest, Wake()]),
-                    Scenario("l", [fill, Stand((1, 0, -1)), rest, Wake()]))
+                    Scenario("l", [fill, Stand((1, 0, -1)), rest, Wake()]),
+                    Scenario("e", [Wake(), rest]),
+                    Scenario("o", [Wake(settle=40), Wait(5)]),
+                    Scenario("p", [Stand((1, 0, -1)), Wake()]))
         refused = (Scenario("d", [Wait(5), rest, Wake()]),
-                   Scenario("e", [Wake(), rest]),
+                   Scenario("q", [Wake(changes=1), rest]),
+                   Scenario("r", [rest, Snapshot("again"), Wake()]),
+                   Scenario("s", [Wait(5), Wake()]),
                    Scenario("f", [rest, Wake(changes=1)]),
                    Scenario("g", [rest, Wait(1), Wake()]),
                    Scenario("h", [rest]),

@@ -158,7 +158,7 @@ from heaton_voxel.craft.contents import (  # noqa: E402
     Stack,
 )
 from heaton_voxel.craft.errors import IllegalBlock, IllegalItem  # noqa: E402
-from heaton_voxel.craft.geometry import Frame  # noqa: E402
+from heaton_voxel.craft.geometry import axis_of, Frame  # noqa: E402
 from heaton_voxel.craft.iteminfo import check_entity, check_item  # noqa: E402
 from heaton_voxel.craft.style import FROM_PALETTE, Material, Mix  # noqa: E402
 from heaton_voxel.nbt import (  # noqa: E402
@@ -707,6 +707,25 @@ def every_sapling_part(at=AT):
            "minecraft:birch_sapling[stage=0]")
 
 
+def every_bed_part(at=AT):
+    """Each half of a red bed with its pillow on each of the four sides of
+    its foot's cell, with the state the parts module's docstring says it
+    writes: facing that side in both halves, nobody in it."""
+    for head in SIDES:
+        for half in ("foot", "head"):
+            yield (Part.bed(at, head=head, half=half, color="red"),
+                   f"minecraft:red_bed[facing={head},occupied=false,"
+                   f"part={half}]")
+
+
+def every_portal_part(at=AT):
+    """A portal's cell along each of the two ways its sheet runs, with the
+    state the parts module's docstring says it writes."""
+    for axis in ("x", "z"):
+        yield (Part.portal(at, axis=axis),
+               f"minecraft:nether_portal[axis={axis}]")
+
+
 def every_entity_part(at=AT):
     """One part for every value of every intent argument of the two
     entity parts, with the occupant it puts in its cell, built here from
@@ -885,7 +904,9 @@ class ConstructorTests(unittest.TestCase):
         for part, state, contents in (
                 *every_hive_part(),
                 *((part, state, None)
-                  for part, state in every_sapling_part())):
+                  for part, state in (*every_sapling_part(),
+                                      *every_bed_part(),
+                                      *every_portal_part()))):
             with self.subTest(part=part):
                 seen.add(part.kind)
                 self.assertEqual(list(part.cells), [AT])
@@ -1079,31 +1100,34 @@ class ConstructorTests(unittest.TestCase):
             "tnt",
             "stream", "bubbles",
             "lava", "turf",
-            "hive", "sapling"))
-        self.assertEqual(PART_KINDS[-21:-18], ("piston", "slime", "honey"),
+            "hive", "sapling",
+            "bed", "portal"))
+        self.assertEqual(PART_KINDS[-23:-20], ("piston", "slime", "honey"),
                          "phase 3's three, appended")
-        self.assertEqual(PART_KINDS[-18:-16], ("observer", "detector"),
+        self.assertEqual(PART_KINDS[-20:-18], ("observer", "detector"),
                          "group 1's two, appended after them")
-        self.assertEqual(PART_KINDS[-16:-15], ("trapdoor",),
+        self.assertEqual(PART_KINDS[-18:-17], ("trapdoor",),
                          "group 2's one, appended after those")
-        self.assertEqual(PART_KINDS[-15:-14], ("water",),
+        self.assertEqual(PART_KINDS[-17:-16], ("water",),
                          "group 3's one, appended after that")
-        self.assertEqual(PART_KINDS[-14:-11], ("lectern", "bulb", "painting"),
+        self.assertEqual(PART_KINDS[-16:-13], ("lectern", "bulb", "painting"),
                          "group 5's three, appended after that")
-        self.assertEqual(PART_KINDS[-11:-10], ("note",),
+        self.assertEqual(PART_KINDS[-13:-12], ("note",),
                          "group 8's one, appended after those")
-        self.assertEqual(PART_KINDS[-10:-9], ("crop",),
+        self.assertEqual(PART_KINDS[-12:-11], ("crop",),
                          "group 9's one, appended after that")
-        self.assertEqual(PART_KINDS[-9:-7], ("rail", "villager"),
+        self.assertEqual(PART_KINDS[-11:-9], ("rail", "villager"),
                          "group 10's two, appended after that")
-        self.assertEqual(PART_KINDS[-7:-6], ("tnt",),
+        self.assertEqual(PART_KINDS[-9:-8], ("tnt",),
                          "group 11's one, appended after those")
-        self.assertEqual(PART_KINDS[-6:-4], ("stream", "bubbles"),
+        self.assertEqual(PART_KINDS[-8:-6], ("stream", "bubbles"),
                          "group 12's two, appended after that")
-        self.assertEqual(PART_KINDS[-4:-2], ("lava", "turf"),
+        self.assertEqual(PART_KINDS[-6:-4], ("lava", "turf"),
                          "group 14's two, appended after those")
-        self.assertEqual(PART_KINDS[-2:], ("hive", "sapling"),
+        self.assertEqual(PART_KINDS[-4:-2], ("hive", "sapling"),
                          "group 15's two, appended after those")
+        self.assertEqual(PART_KINDS[-2:], ("bed", "portal"),
+                         "group 17's two, appended after those")
         self.assertEqual(PHASE1_KINDS,
                          PART_KINDS[:PART_KINDS.index("found") + 1])
 
@@ -1611,6 +1635,8 @@ class RefusalTests(unittest.TestCase):
             "turf": lambda **k: Part.turf(AT, **k),
             "hive": lambda **k: Part.hive(AT, front="north", **k),
             "sapling": lambda **k: Part.sapling(AT, **k),
+            "bed": lambda **k: Part.bed(AT, head="north", **k),
+            "portal": lambda **k: Part.portal(AT, axis="x", **k),
         }
         intent = {"block": "casing=", "dust": "dot=", "repeater": "toward=",
                   "torch": "on=", "lever": "on=", "button": "on=",
@@ -1628,15 +1654,19 @@ class RefusalTests(unittest.TestCase):
                   "tnt": "its cell alone", "stream": "unit=",
                   "bubbles": "drag=", "lava": "its cell alone",
                   "turf": "its cell alone", "hive": "front=",
-                  "sapling": "tree="}
+                  "sapling": "tree=", "bed": "head=",
+                  "portal": "axis="}
         self.assertEqual(set(calls), set(PART_KINDS) - {"found"})
         for kind, call in calls.items():
             for raw in ("facing", "face", "axis", "rotation", "orientation",
                         "shape", "half", "hinge", "type", "attachment",
                         "north", "south", "east", "west", "up", "down"):
-                if (kind, raw) == ("villager", "type"):
-                    # The game's own word for a villager's type is the
-                    # intent argument it is: what it refuses is a type.
+                if (kind, raw) in (("villager", "type"), ("bed", "half"),
+                                   ("portal", "axis")):
+                    # The game's own word for a villager's type, and for
+                    # the way a portal's sheet runs, is the intent argument
+                    # it is, and so is which half of a bed a part is: what
+                    # each refuses is a value.
                     continue
                 with self.subTest(kind=kind, raw=raw):
                     self.assertRefused(TypeError,
@@ -2487,13 +2517,14 @@ def _independently_refused(name: str) -> bool:
 #: kind, slime and honey being phase 3's, the observer group 1's and the
 #: trapdoor group 2's (a copper trapdoor not waxed turned away first,
 #: by its own class) -- and a later group's: the bulb group 5's, the note
-#: block group 8's and TNT group 11's.
+#: block group 8's, TNT group 11's and a bed and a portal group 17's.
 PART_CLASSES = {"RedstoneWireBlock", "RepeaterBlock", "RedstoneTorchBlock",
                 "RedstoneWallTorchBlock", "LeverBlock", "ButtonBlock",
                 "BasePressurePlateBlock", "RedstoneLampBlock",
                 "PistonBaseBlock", "SlimeBlock", "HoneyBlock",
                 "ObserverBlock", "TrapDoorBlock", "CopperBulbBlock",
-                "NoteBlock", "TntBlock"}
+                "NoteBlock", "TntBlock", "AbstractBedBlock",
+                "NetherPortalBlock"}
 #: With its third and tenth: the comparator's class, and a piston arm's.
 PLAIN_REFUSED_CLASSES = PART_CLASSES | {"ComparatorBlock", "PistonHeadBlock"}
 
@@ -2625,8 +2656,8 @@ class PlainTests(unittest.TestCase):
         self.assertEqual(sorted(named - known), [])
         self.assertEqual(set(parts._PART_CLASSES), PART_CLASSES,
                          "the classes phase 1's, phase 3's, group 1's, "
-                         "group 2's, group 5's, group 8's and group 11's "
-                         "parts write are _plain's fifth reason")
+                         "group 2's, group 5's, group 8's, group 11's and "
+                         "group 17's parts write are _plain's fifth reason")
         self.assertNotIn("NoteBlock", parts._READERS_PLANNED,
                          "a note block's part has come")
         self.assertEqual(dict(parts._READERS_PLANNED),
@@ -3141,6 +3172,8 @@ def _commuting_parts():
         yield part
     for part, _ in every_sapling_part():
         yield part
+    for part, _ in (*every_bed_part(), *every_portal_part()):
+        yield part
     for block in TURNING:
         for casing in FLAGS:
             yield Part.block(AT, block, casing=casing)
@@ -3150,13 +3183,37 @@ def _standing(part: Part) -> list:
     """``part`` and what a circuit needs to hold it: a block part alone,
     an item frame with a block of smooth stone on the side it hangs on, and
     a minecart or a villager with one under it, since a circuit refuses an
-    entity with nothing of its own to hang or stand on."""
+    entity with nothing of its own to hang or stand on; a half of a bed with
+    its other half, and a portal's cell as the middle of the lowest row of a
+    sheet three wide and three high in its frame of obsidian, the same
+    whichever way it is turned."""
     if part.kind in ("frame", "painting"):
         return [part, Part.block(_beside(part.at, part.intent["on"]),
                                  "minecraft:smooth_stone")]
     if part.kind in ("cart", "villager"):
         return [part, Part.block(_beside(part.at, "down"),
                                  "minecraft:smooth_stone")]
+    if part.kind == "bed":
+        # The pillow's cell is the one beside the foot's on the side head=.
+        foot = part.intent["half"] == "foot"
+        side = part.intent["head"] if foot else FACING_AWAY[
+            part.intent["head"]]
+        return [part, Part.bed(_beside(part.at, side),
+                               head=part.intent["head"],
+                               half="head" if foot else "foot",
+                               color=part.intent["color"])]
+    if part.kind == "portal":
+        a, u, o = part.at
+        along = part.intent["axis"] == "x"
+        made = []
+        for across in range(-2, 3):
+            for up in range(-1, 4):
+                cell = ((a + across, u + up, o) if along
+                        else (a, u + up, o + across))
+                made.append(Part.portal(cell, axis=part.intent["axis"])
+                            if abs(across) < 2 and 0 <= up < 3
+                            else Part.block(cell, "minecraft:obsidian"))
+        return made
     return [part]
 
 
@@ -3174,10 +3231,10 @@ def _one(part: Part) -> Circuit:
 #: where a hopper sends, where a dropper or a dispenser fires, where a
 #: chest's, a furnace's or a hive's front faces, where a barrel's lid is,
 #: where a piston's arm pushes out, the side an observer watches, the side
-#: an open trapdoor stands against and the side a lectern's reader stands
-#: on.
+#: an open trapdoor stands against, the side a lectern's reader stands on
+#: and the side of its foot's cell a bed's pillow lies on.
 DIRECTIONS = ("toward", "on", "handle", "into", "firing", "front", "lid",
-              "pushing", "watching", "against", "reader")
+              "pushing", "watching", "against", "reader", "head")
 
 
 def _placed_alike(part: Part, frame: Frame, *, turn: bool = True) -> Part:
@@ -3204,6 +3261,9 @@ def _placed_alike(part: Part, frame: Frame, *, turn: bool = True) -> Part:
         if part.kind == "rail":
             intent["joins"] = tuple(frame.heading(side)
                                     for side in intent["joins"])
+        if part.kind == "portal":
+            intent["axis"] = axis_of(frame.heading(
+                {"x": "east", "z": "south"}[intent["axis"]]))
     return getattr(Part, part.kind)((x - ox, y - oy, z - oz), **intent)
 
 
@@ -3344,8 +3404,8 @@ class CommutationTests(unittest.TestCase):
         a lever's, a button's or an item frame's on, a floor lever's handle
         left out and so north, a plain block's facing or axis, a piston's
         pushing, an observer's watching, a trapdoor's against, a lectern's
-        reader, a painting's on, a hive's front -- the same words placed
-        unturned
+        reader, a painting's on, a hive's front, a bed's head and a portal's
+        axis -- the same words placed unturned
         write another state, or hang the item frame or the painting another
         way; and every kind with a direction meets such a frame, while a
         minecart, a slime block, a honey block, a daylight detector, a
@@ -3374,7 +3434,8 @@ class CommutationTests(unittest.TestCase):
                                  "button", "hopper", "dropper", "dispenser",
                                  "chest", "barrel", "furnace", "comparator",
                                  "frame", "piston", "observer", "trapdoor",
-                                 "lectern", "painting", "rail", "hive"})
+                                 "lectern", "painting", "rail", "hive",
+                                 "bed", "portal"})
         # A floor lever's handle, left out, is the north the frame turns.
         lever = Part.lever(AT, on="down")
         west = FRAMES[1]
@@ -3605,6 +3666,15 @@ ONE_OF_EACH = (
      "beehive at (6, 0, 3) front west, empty"),
     (lambda: Part.sapling((6, 0, 4)), "Part.sapling((6, 0, 4))",
      "birch sapling at (6, 0, 4)"),
+    (lambda: Part.bed((0, 8, 4), head="north"),
+     "Part.bed((0, 8, 4), head='north')",
+     "red bed's foot at (0, 8, 4), head north"),
+    (lambda: Part.bed((0, 8, 3), head="north", half="head", color="red"),
+     "Part.bed((0, 8, 3), head='north', half='head')",
+     "red bed's head at (0, 8, 3), head north"),
+    (lambda: Part.portal((0, 27, 0), axis="x"),
+     "Part.portal((0, 27, 0), axis='x')",
+     "portal at (0, 27, 0) along x"),
 )
 
 
@@ -5303,17 +5373,19 @@ class RigTests(unittest.TestCase):
         # The observer, the daylight detector, the trapdoor, still water,
         # the lectern, the waxed copper bulb, the painting, the note block,
         # the crop, the rail, the villager, TNT, the stream, the bubble
-        # column, lava, turf, the hive and the sapling have no rig at all:
-        # they meet the game in the catalog rules SLICE_MET names, so that
-        # no rig sends these 146 to the game again (core set, groups 1 to
-        # 3, and groups 5, 8, 9, 10, 11, 12, 14 and 15).
+        # column, lava, turf, the hive, the sapling, the bed and the portal
+        # have no rig at all: they meet the game in the catalog rules
+        # SLICE_MET names, so that no rig sends these 146 to the game again
+        # (core set, groups 1 to 3, and groups 5, 8, 9, 10, 11, 12, 14, 15
+        # and 17).
         motion = {"piston", "slime", "honey"}
         sliced = set(SLICE_MET)
         self.assertEqual(sliced, {"observer", "detector", "trapdoor",
                                   "water", "lectern", "bulb", "painting",
                                   "note", "crop", "rail", "villager",
                                   "tnt", "stream", "bubbles", "lava",
-                                  "turf", "hive", "sapling"})
+                                  "turf", "hive", "sapling", "bed",
+                                  "portal"})
         self.assertEqual({case.part for case in self.cases},
                          set(PART_KINDS) - {"found"} - motion - sliced)
         self.assertEqual({case.part for case in self.cases
@@ -6133,8 +6205,9 @@ class StockTests(unittest.TestCase):
 
     NAMES = ("BAMBOO", "BEEF", "BONE", "BOOK", "BUCKET", "CARGO", "CARROT",
              "COOKED_CHICKEN", "COUNTER", "DISPENSED", "EGG", "FEATHER",
-             "FILTER", "FRAMED", "FUEL", "HELD", "HONEYCOMB", "LEATHER",
-             "PAINTING", "POISONOUS_POTATO", "POTATO", "ROCKET",
+             "FILTER", "FRAMED", "FUEL", "GOLD_NUGGET", "HELD",
+             "HONEYCOMB", "IRON", "LEATHER", "PAINTING",
+             "POISONOUS_POTATO", "POPPY", "POTATO", "ROCKET",
              "ROTTEN_FLESH", "SHEARS", "SKELETON_SPAWN_EGG", "SMELTABLE",
              "SMELTED", "SMELTS", "SORTED_FIRST", "SORTED_SECOND",
              "SORTED_THIRD", "STRAY", "STRAY_ELSE", "WART", "WATER_BUCKET",
@@ -6144,10 +6217,11 @@ class StockTests(unittest.TestCase):
     #: :func:`check_entity`, never through the item registry.
     ENTITIES = ("ARROW", "BAT", "BEE", "BOGGED", "CAVE_SPIDER", "COW",
                 "CREEPER", "DROWNED", "ENDERMAN", "EXPERIENCE_ORB",
-                "FROSTBITE", "HEN", "HUSK", "ITEM_ENTITY", "PARCHED",
-                "RIDER", "SHEEP", "SKELETON", "SLIME", "SPIDER",
-                "STRAY_SKELETON", "SULFUR_CUBE", "WITCH", "ZOMBIE",
-                "ZOMBIE_HORSE", "ZOMBIE_VILLAGER")
+                "FROSTBITE", "HEN", "HUSK", "IRON_GOLEM", "ITEM_ENTITY",
+                "PARCHED", "RIDER", "SHEEP", "SKELETON", "SLIME", "SPIDER",
+                "STRAY_SKELETON", "SULFUR_CUBE", "VILLAGER", "WITCH",
+                "ZOMBIE", "ZOMBIE_HORSE", "ZOMBIE_VILLAGER",
+                "ZOMBIFIED_PIGLIN")
 
     #: The entity names whose id an item shares: a hen is
     #: ``minecraft:chicken``, which is raw chicken's item id too, and an
@@ -6273,6 +6347,24 @@ class StockTests(unittest.TestCase):
             for version in item_registry.VERSIONS:
                 self.assertEqual(item_registry.max_stack_size(value, version),
                                  64, value)
+        # Group 17's: what a golem drops, an ingot and a poppy, and what a
+        # zombified piglin drops beside its flesh, each stacking to 64; the
+        # poppy alone is a block too, the flower's own id. And the three it
+        # works with, by the ids the game gives them.
+        self.assertEqual((stock.IRON, stock.POPPY, stock.GOLD_NUGGET),
+                         ("minecraft:iron_ingot", "minecraft:poppy",
+                          "minecraft:gold_nugget"))
+        for value in (stock.IRON, stock.POPPY, stock.GOLD_NUGGET):
+            for version in item_registry.VERSIONS:
+                self.assertEqual(item_registry.max_stack_size(value, version),
+                                 64, value)
+        self.assertNotIn(stock.IRON, BLOCK_IDS)
+        self.assertNotIn(stock.GOLD_NUGGET, BLOCK_IDS)
+        self.assertEqual(item_registry.item_of(stock.POPPY), stock.POPPY)
+        self.assertEqual((stock.VILLAGER, stock.IRON_GOLEM,
+                          stock.ZOMBIFIED_PIGLIN),
+                         ("minecraft:villager", "minecraft:iron_golem",
+                          "minecraft:zombified_piglin"))
 
     def test_it_imports_nothing(self):
         with open(stock.__file__, encoding="utf-8") as handle:

@@ -1,8 +1,9 @@
 """What a machine asks of the lava and the mobs round it: the box rule for
 a :meth:`~.parts.Part.lava` source, :func:`lava_faults`; the spawner a
-circuit needs where it stands, :func:`spawner_at`; and the entity types a
-farm's catches may hold, :data:`MONSTERS`, and leaves about,
-:data:`LEAVINGS`.
+circuit needs where it stands, :func:`spawner_at`; the cells a villager may
+summon an iron golem into, :func:`golem_floors`; the entity types a farm's
+catches may hold, :data:`MONSTERS`, and leaves about, :data:`LEAVINGS`; and
+what a lit portal is framed in, :data:`PORTAL_FRAME`.
 
 **Lava.** :func:`lava_faults` is the writer's box rule, judged over the plan
 laid over the world. A circuit holds lava only as one still source,
@@ -50,7 +51,16 @@ said.
 **Mobs.** The types are :mod:`.stock`'s, which spells every entity id a
 machine file names. A circuit's catches (:attr:`~.circuit.Circuit.catches`)
 are where its work brings monsters: one of :data:`MONSTERS` standing in a
-catch, and one of :data:`LEAVINGS` about the machine, are a farm at work.
+catch -- or, where the circuit names what its catches hold
+(:attr:`~.circuit.Circuit.quarry`), one of those -- and one of
+:data:`LEAVINGS` about the machine, are a farm at work.
+
+**Golems.** A villager in a panic puts an iron golem on any floor within 8
+blocks of it each way and 6 up or down, whoever built it. :func:`golem_floors`
+is the game's rule of which those are, over a plan alone or laid over a
+world: a circuit that names the cells its villagers may summon one into
+(:attr:`~.circuit.Circuit.summons`) is held to it as it is made, and needs
+``("golems", cell)`` at each cell it pens a villager in.
 
 Reads only, and imports nothing of the writer.
 
@@ -63,8 +73,9 @@ from typing import NamedTuple
 
 from ....nbt import NBTError, TagCompound, TagList, TagString
 from ..._plan import PlanView
-from ...block_facts import (block_entity_of, facts, holds_fluid, holds_water,
-                            mechanics)
+from ...block_facts import (block_entity_of, classes_of, FACES, facts,
+                            FULL_FACE, holds_fluid, holds_water, mechanics)
+from ...block_registry import BLOCK_IDS
 from ...errors import Refused
 from ...iteminfo import check_entity
 from .._common import _empty
@@ -74,8 +85,9 @@ from .stock import (ARROW, BAT, BOGGED, CAVE_SPIDER, CREEPER, DROWNED,
                     STRAY_SKELETON, SULFUR_CUBE, WITCH, ZOMBIE, ZOMBIE_HORSE,
                     ZOMBIE_VILLAGER)
 
-__all__ = ["LEAVINGS", "MONSTERS", "Spawner", "lava_faults", "spawner_at",
-           "unwalled"]
+__all__ = ["GOLEM_REFUSES", "GolemFloors", "LEAVINGS", "MONSTERS",
+           "PORTAL_FRAME", "Spawner", "golem_floors", "lava_faults",
+           "spawner_at", "unwalled"]
 
 #: The entity types that may stand in a catch of a machine at work: what a
 #: zombie's or a skeleton's spawner, or the overworld's dark, brings there,
@@ -93,6 +105,41 @@ MONSTERS = (ZOMBIE, ZOMBIE_VILLAGER, HUSK, DROWNED, SKELETON, STRAY_SKELETON,
 #: The entity types a worked farm leaves about it: an item lying loose, an
 #: arrow, an orb of experience, and the bat the dark brings.
 LEAVINGS = (ITEM_ENTITY, ARROW, EXPERIENCE_ORB, BAT)
+
+#: What a lit portal's frame is made of (``PortalShape.FRAME``, javap
+#: 26.4.1): a hand copy of the game's block tag ``nether_portal_frame``,
+#: which the block tables here do not vendor, obsidian alone
+#: (``tags/block/nether_portal_frame.json``, 26.4.1).
+PORTAL_FRAME = ("minecraft:obsidian",)
+
+#: The blocks no golem is summoned on though they are solid
+#: (``SpawnUtil.Strategy.LEGACY_IRON_GOLEM``, javap 26.4.1): the thirteen it
+#: names, and every block of the three classes it asks for, a stained glass,
+#: a stained glass pane and leaves.
+GOLEM_REFUSES = frozenset((
+    "minecraft:cobweb", "minecraft:cactus", "minecraft:glass_pane",
+    "minecraft:conduit", "minecraft:ice", "minecraft:tnt",
+    "minecraft:glowstone", "minecraft:beacon", "minecraft:sea_lantern",
+    "minecraft:frosted_ice", "minecraft:tinted_glass", "minecraft:glass",
+    "minecraft:brittle_ice")) | frozenset(
+        block for block in BLOCK_IDS
+        if not {"StainedGlassBlock", "StainedGlassPaneBlock",
+                "LeavesBlock"}.isdisjoint(classes_of(block)))
+
+#: How far from its villager a golem is tried for, across each way and up
+#: and down (``Villager.spawnGolemIfNeeded``'s ``trySpawnMob(..., 10, 8, 6,
+#: ...)``, javap 26.4.1).
+_GOLEM_ACROSS = 8
+_GOLEM_UP = 6
+
+#: The one block that is no solid block and is taken for a golem's ground.
+_POWDER_SNOW = "minecraft:powder_snow"
+
+#: The game's liquid blocks (every ``Properties.liquid()`` of ``Blocks``,
+#: javap 26.4.1), by whether a golem is put in one: never in lava, which
+#: burns (``EntityType.isBlockDangerous``).
+_LIQUID = {"minecraft:water": True, "minecraft:bubble_column": True,
+           "minecraft:lava": False}
 
 #: A mob spawner, by its block: the one name it is known by here, its block
 #: entity's type being the generated facts' to say.
@@ -255,6 +302,135 @@ def _box_faults(view, cell) -> list:
     faults += [lit[near] for near in sorted(lit, key=_yzx)]
     faults += [unread[at] for at in sorted(unread, key=_yzx)]
     return faults
+
+
+class GolemFloors(NamedTuple):
+    """Where a golem may be summoned, as :func:`golem_floors` reads it.
+
+    ``cells`` are the feet cells, sorted; ``unread`` a sentence for each
+    chunk (16 by 16 columns) a cell the rule asks for could not be read in,
+    in a total order, naming the first such cell and why. A column with a
+    cell that could not be read gives none of ``cells``, and what it would
+    give is not known: ask ``unread`` before ``cells`` is taken for all of
+    them."""
+
+    cells: tuple
+    unread: tuple
+
+
+def golem_floors(view, cells) -> GolemFloors:
+    """Every feet cell an iron golem may be summoned into by a villager
+    whose block is any of ``cells``, over ``view`` -- a
+    :class:`~heaton_voxel.craft._plan.PlanView` of a plan laid over the
+    world, or of a plan alone -- as a :class:`GolemFloors`.
+
+    The game's own rule (javap 26.4.1), whole but for one test.
+    ``Villager.spawnGolemIfNeeded`` tries ten columns up to 8 blocks off
+    each way, inside the world border, and in each
+    ``SpawnUtil.moveToPossibleSpawnPosition`` looks down from the feet cell
+    6 over the villager's block to the one 6 under it and takes the first
+    that matches, ``LEGACY_IRON_GOLEM``'s test:
+
+    * the block under it is solid (``block_facts``' ``solid``) or powder
+      snow, and none of :data:`GOLEM_REFUSES`; and
+    * the cell itself is one of the airs or a liquid block -- water, lava or
+      a bubble column.
+
+    ``IronGolem.checkSpawnObstruction`` then asks of that one cell, and a
+    column whose match fails it has no floor, since the game looks no
+    further down:
+
+    * the block under it is one an entity stands on whole, its collision
+      shape's top a full face: no bottom slab, soul sand, farmland, dirt
+      path, chest, hopper or bed, and no powder snow;
+    * each of the two cells over it is an empty spawn block by its own
+      fluid (``NaturalSpawner.isValidEmptySpawnBlock``): no full collision
+      cube, signal source, fluid or rail, and nothing that burns or hurts.
+      That is ``block_facts``' ``spawn_space``, which the probe asks for a
+      zombie, and a golem's answer is the same: what differs by entity type
+      there is ``EntityType.isBlockDangerous``, by the type's ``immuneTo``
+      and ``fireImmune``, and neither ``EntityTypes.IRON_GOLEM`` nor
+      ``EntityTypes.ZOMBIE`` is built with either;
+    * the cell itself is the same with its fluid waived, so water and a
+      bubble column pass and lava, which burns, does not.
+
+    What is never asked is the golem's own box against the blocks round its
+    column: ``trySpawnMob`` is told not to, so a golem is put on the top of
+    any whole wall, its shoulder in the next. ``checkSpawnRules``, asked
+    just before the obstruction, is true of every iron golem
+    (``PathfinderMob`` asks a ``getWalkTargetValue`` of 0 or more, and a
+    golem's is 0.0), so it is not ported. **Left out** is the last test,
+    that no entity is in the way (``isUnobstructed``), since who stands
+    there is play: so a cell here may be one somebody stands in, and none
+    is missed.
+
+    A cell is read as the game loads it, past the world's floor or top as
+    air. Where the border is not known (``view.in_border`` None) a column is
+    taken as inside it. No ``cells`` have no floors. Reads only."""
+    rooms: dict = {}
+    for x, y, z in cells:
+        columns = rooms.setdefault(y, set())
+        for dx in range(-_GOLEM_ACROSS, _GOLEM_ACROSS + 1):
+            for dz in range(-_GOLEM_ACROSS, _GOLEM_ACROSS + 1):
+                columns.add((x + dx, z + dz))
+    known: dict = {}        # what facts say of each state met, once
+    floors: set = set()
+    unread: dict = {}       # chunk -> the first cell of it not read
+    for y, columns in rooms.items():
+        for x, z in columns:
+            if view.in_border((x, y, z)) is False:
+                continue
+            found, lost = _golem_floor(view, x, y, z, known)
+            if found is not None:
+                floors.add(found)
+            if lost is not None:
+                chunk = (x >> 4, z >> 4)
+                unread[chunk] = min(unread.get(chunk, lost), lost, key=_yzx)
+    return GolemFloors(tuple(sorted(floors)), tuple(
+        f"nothing can be said of {at}, where a villager may summon an iron "
+        f"golem -- {view.why(at) or 'it could not be read'}"
+        for at in sorted(unread.values(), key=_yzx)))
+
+
+def _golem_floor(view, x: int, y: int, z: int, known: dict) -> tuple:
+    """``(feet cell or None, cell not read or None)`` for the column at
+    ``x``, ``z`` and a villager whose block is at ``y``
+    (:func:`golem_floors`): the first is None where the column has no floor,
+    the second the first cell of it asked for that could not be read, where
+    nothing below it is known either. ``known`` keeps ``(taken for ground,
+    stood on whole, room over the feet)`` for each state met."""
+    def said(state) -> tuple:
+        found = known.get(state)
+        if found is None:
+            read = facts(state.name, state.properties)
+            found = known[state] = (
+                (read.solid or state.name == _POWDER_SNOW)
+                and state.name not in GOLEM_REFUSES,
+                read.collision[FACES.index("up")] == FULL_FACE,
+                read.spawn_space)
+        return found
+
+    feet = view.state((x, y + _GOLEM_UP, z))
+    if feet is None:
+        return None, (x, y + _GOLEM_UP, z)
+    for at in range(y + _GOLEM_UP, y - _GOLEM_UP - 1, -1):
+        ground = view.state((x, at - 1, z))
+        if ground is None:
+            return None, (x, at - 1, z)
+        taken, whole, _ = said(ground)
+        if not taken or not (_empty(feet) or feet.name in _LIQUID):
+            feet = ground
+            continue
+        if not whole or not _LIQUID.get(feet.name, True):
+            return None, None
+        for over in (at + 1, at + 2):
+            state = view.state((x, over, z))
+            if state is None:
+                return None, (x, over, z)
+            if not said(state)[2]:
+                return None, None
+        return (x, at, z), None
+    return None, None
 
 
 class Spawner(NamedTuple):

@@ -665,6 +665,26 @@ outlasts an item's life (:data:`DUNGEON_LAST_WAIT`), as the grove's does.
 This is the command ``fixtures/machines/seeded/dungeon.json`` is vendored
 by.
 
+**Making the foundry's world** (``--make-foundry DIR``,
+:func:`foundry_world`): a copy of ``fixtures/v26_4_1/`` padded as the herds'
+world is (:data:`FOUNDRY_PADDING`). It holds the iron farm and the portal
+gold farm 3 wide, each written by ``Builder.machine`` at ``run``, and the
+portal gold farm 6 wide at ``tiled``, in air and apart, and no mob. The
+printed command (:func:`foundry_command`, :func:`foundry_steps`) spawns the
+farm's zombie and its three plain villagers; a seeded run's clock stands
+where it is set, so twice over it sets the clock to dusk (``--then time``)
+for long enough that every villager sleeps, then to noon for the rest of
+that day; reads three villagers in the room, the zombie in its cell
+(``--entities-in``) and 3 to 400 iron in the chest (``--holds-between``);
+and takes the four away. Then it spawns twelve zombified piglins with their
+goals in each portal's bottom cells furthest from the egg, and once they
+have walked off and fallen reads none in either box (``--entities-in``), 1
+to 12 gold nuggets in each chest (``--holds-between``) and every portal cell
+and each egg as stored (``--expect``). The run's last wait outlasts an
+item's life (:data:`FOUNDRY_LAST_WAIT`), as the grove's does. No sameness is
+asked: each box's chest fills. This is the command
+``fixtures/machines/seeded/foundry.json`` is vendored by.
+
 Usage::
 
     python tools/bench_machine.py <world> --box X0 Y0 Z0 X1 Y1 Z1 \\
@@ -710,6 +730,7 @@ Usage::
     python tools/bench_machine.py --make-herds DIR
     python tools/bench_machine.py --make-grove DIR
     python tools/bench_machine.py --make-dungeon DIR
+    python tools/bench_machine.py --make-foundry DIR
 
 Exit 0: every scenario held in every copy and the model agrees with the game
 where it judges (seeded: nothing found); 1: a disagreement (its reproduction
@@ -721,8 +742,8 @@ nothing judged (``--make-seeded``, ``--make-slices``, ``--make-machines``,
 ``--make-passages``, ``--make-memories``, ``--make-lifts``,
 ``--make-shows``, ``--make-harvests``, ``--make-stalls``, ``--make-cargo``,
 ``--make-streams``, ``--make-floods``, ``--make-herds``, ``--make-grove``,
-``--make-dungeon``: a directory that is there and holds something, or a
-refusal while the world was made).
+``--make-dungeon``, ``--make-foundry``: a directory that is there and holds
+something, or a refusal while the world was made).
 
 Development tooling, as the probes beside it: it needs the game installed,
 and nothing in the test suite or the package runs it; ``--quick`` (one
@@ -767,6 +788,7 @@ from heaton_voxel.craft.build.machines.adders import (  # noqa: E402
 from heaton_voxel.craft.build.machines.bookkey import BookKey  # noqa: E402
 from heaton_voxel.craft.build.machines.bubbles import BubbleLift  # noqa: E402
 from heaton_voxel.craft.build.machines.droppers import DropperElevator  # noqa: E402
+from heaton_voxel.craft.build.machines.goldfarm import PortalGoldFarm  # noqa: E402
 from heaton_voxel.craft.build.machines.halls import TradingHall  # noqa: E402
 from heaton_voxel.craft.build.machines.harvester import PistonHarvester  # noqa: E402
 from heaton_voxel.craft.build.machines.itemways import (  # noqa: E402
@@ -10571,6 +10593,275 @@ def dungeon_command(directory, made, measures) -> str:
 
 
 # --------------------------------------------------------------------------
+# The foundry's world: an iron farm and two portal gold farms
+# --------------------------------------------------------------------------
+
+#: Where each machine of the foundry's world stands, by label, in the order
+#: written and worked: the floor block each frame's origin names. None holds
+#: dust or a piston, so a verdict covers every site. The portals stand more
+#: than 23 blocks apart, further than a piglin goes for an egg
+#: (``MoveToBlockGoal``, the egg goal's reach), so each walks after its
+#: own; and nothing stands within 8 blocks of the iron farm's room, where a
+#: golem could be summoned onto it.
+FOUNDRY_AT = (("iron", (-460, 72, 4)),
+              ("portal_3", (-510, 72, 4)),
+              ("portal_6", (-479, 72, 4)))
+#: The rule each label writes, by its catalog name, and its width: the iron
+#: farm's one sample, which has none; the portal gold farm at 3, which the
+#: catalog samples, and at 6, which it does not.
+FOUNDRY_RULES = {"iron": ("IronFarm", None),
+                 "portal_3": ("PortalGoldFarm", 3),
+                 "portal_6": ("PortalGoldFarm", 6)}
+#: The proof each machine is written at, by label.
+FOUNDRY_LEVELS = {"iron": "run", "portal_3": "run", "portal_6": "tiled"}
+#: The finished air chunks the foundry's world is padded with round the
+#: fixture's own: as the herds' world's.
+FOUNDRY_PADDING = HERDS_PADDING
+#: The clock of the run's nights and of its days. A seeded run's clock
+#: stands where it is set, so each is as long as the wait after it.
+FOUNDRY_DUSK, FOUNDRY_NOON = 12000, 6000
+#: How long a night and a day the run keeps, game ticks, and how many of the
+#: pair. In the design's run ``R4`` (2026-12-27) every villager had slept
+#: within the 6,000 after dusk; and a night's sleep counts for 24,000 ticks,
+#: which the 22,000 of the pair end inside. Two, since about one day in
+#: forty gives no golem.
+FOUNDRY_NIGHT, FOUNDRY_DAY, FOUNDRY_DAYS = 6000, 16000, 2
+#: The iron the two days may leave: one golem's least, and more than a golem
+#: every 600 ticks of the whole pair of days would leave at 5 each.
+FOUNDRY_IRON = (3, 400)
+#: The zombified piglins spawned in each portal, in how many of its columns,
+#: the furthest from the egg.
+FOUNDRY_PIGLINS, FOUNDRY_COLUMNS = 12, 3
+#: How long they are given to walk off, fall and die: the window of the
+#: rule's own scenario ``walks``.
+FOUNDRY_WALK = 3000
+#: The gold nuggets twelve may leave, 0 or 1 each (``loot_table/entities/
+#: zombified_piglin``): none at all in one world in 4,096. The least, 1, is
+#: also what says that piglins died, since one gone through the portal is not
+#: in the box either. The table draws from a ``random_sequence`` of its own
+#: and the test server's world seed is 0 (``GameTestServer``, javap 26.4.1),
+#: so runs of this world are no fresh samples: six on 2026-12-27 each gave 8
+#: nuggets at width 3 and 7 at width 6.
+FOUNDRY_NUGGETS = (1, FOUNDRY_PIGLINS)
+#: The run's last wait. What the dead leave where no hopper reaches it would
+#: be found in the last read as an item the world does not store, by chance;
+#: an item 6,000 ticks old is gone (``ItemEntity.tick``, ``LIFETIME``). It
+#: outlasts too any golem alive when the villagers are taken away: in ``R4``
+#: a golem's iron was in the chest 524 ticks after its summoning at most.
+FOUNDRY_LAST_WAIT = 6000 + 40
+#: Where the foundry's world's seeded run is vendored, from the repository's
+#: root.
+FOUNDRY_VENDOR = "fixtures/machines/seeded/foundry.json"
+
+
+def foundry_rule(label: str) -> tuple:
+    """``(entry, rule)``: the catalog entry of the rule ``label`` writes
+    (:data:`FOUNDRY_RULES`), and the rule -- the iron farm's first sample, or
+    a portal gold farm of the width it names. Refused (``NBTError``): a rule
+    the catalog has no entry for, or one with no sample."""
+    rule_name, width = FOUNDRY_RULES[label]
+    entry = next((entry for entry in catalog.RULES if entry.rule == rule_name), None)
+    if entry is None:
+        raise NBTError(f"the catalog has no entry for {rule_name}, which the "
+                       f"foundry's world writes as its {label}")
+    if width is not None:
+        return entry, PortalGoldFarm(width)
+    found = catalog.samples(entry)
+    if not found:
+        raise NBTError(f"the catalog has no sample of {rule_name} the foundry's "
+                       f"world could write as its {label}")
+    return entry, found[0]
+
+
+def _foundry_cells(label: str, placed, rule) -> dict:
+    """The world cells of a placed machine of the foundry's world its seeded
+    run names, by role. The iron farm's: ``chest``; and ``room`` and
+    ``post``, two corners each, the boxes its villagers and its zombie live
+    in. A portal gold farm's: ``chest``; ``egg``; ``portal``, every portal
+    cell; and ``columns``, the bottom cells its piglins are spawned in, the
+    furthest from the egg first (``PortalGoldFarm.far_corner``)."""
+    if FOUNDRY_RULES[label][1] is None:
+        def held(cells):
+            spots = [placed.world_cell(cell) for cell in cells]
+            return (tuple(map(min, zip(*spots))), tuple(map(max, zip(*spots))))
+        return {"chest": placed.world_cell(rule.CHEST), "room": held(rule.ROOM),
+                "post": held(rule.ZOMBIE_CELLS)}
+    across, up, out = rule.far_corner
+    return {"chest": placed.world_cell(rule.chest),
+            "egg": placed.world_cell(rule.EGG),
+            "portal": tuple(placed.world_cell(cell) for cell in rule.portal),
+            "columns": tuple(placed.world_cell((across - step, up, out))
+                             for step in range(min(rule.width, FOUNDRY_COLUMNS)))}
+
+
+def foundry_world(directory) -> dict:
+    """The foundry's world, made in ``directory``, which must not be there or
+    must be an empty directory (``NBTError`` otherwise):
+    ``fixtures/v26_4_1/``'s ``level.dat`` and region, padded with finished
+    air chunks (:data:`FOUNDRY_PADDING`) and saved; then, loaded afresh, the
+    iron farm and the portal gold farms 3 and 6 wide -- each its rule of
+    :func:`foundry_rule` -- written by ``Builder.machine`` at the default
+    ``proof=`` on its floor block of :data:`FOUNDRY_AT`, unturned, under its
+    label (``name=``), its walk left out; the session finished, and saved.
+    No mob is written: the run spawns each.
+
+    Gives ``{label: machine}`` in :data:`FOUNDRY_AT` order, each machine a
+    dict: ``label``, ``rule``, ``family`` its catalog family, ``placed`` the
+    placed circuit, ``result`` the writer's result, ``box`` the placed
+    circuit's box, volume and all, which the run reads at every read, and
+    ``cells`` the world cells its seeded run names (:func:`_foundry_cells`).
+
+    Refused as the writer refuses -- a peaceful world, a rule off, a floor of
+    the world's a golem could be summoned onto -- and, as an ``NBTError``,
+    before anything is written: a machine whose box overlaps another's,
+    reaches a chunk the copy does not store or holds anything but air there
+    (:func:`_check_sites`); then a machine written at another level than
+    :data:`FOUNDRY_LEVELS` names, naming the family to vendor; and anything
+    ``finish()`` found: a block the game will not keep, a machine fault, one
+    not at rest, and any finding it left not judged. A refusal leaves what
+    was made before it in ``directory``, and no machine saved."""
+    fault = _not_new(directory, "the foundry's world")
+    if fault is not None:
+        raise NBTError(fault)
+    rules = {label: foundry_rule(label) for label, _ in FOUNDRY_AT}
+    planned = [(label, at, rules[label][1].at(*at)) for label, at in FOUNDRY_AT]
+    region = os.path.join(directory, "dimensions", "minecraft", "overworld", "region")
+    os.makedirs(region)
+    shutil.copyfile(os.path.join(_MODERN, "level.dat"),
+                    os.path.join(directory, "level.dat"))
+    shutil.copyfile(os.path.join(_MODERN, "r.-1.0.mca"),
+                    os.path.join(region, "r.-1.0.mca"))
+    save = MinecraftSave.load(directory)
+    save.create_chunks(*FOUNDRY_PADDING, dimension=OVERWORLD)
+    save.save()
+    save = MinecraftSave.load(directory)
+    _check_sites(save, planned, "the foundry's world")
+    b = Builder(save, dimension=OVERWORLD)
+    made = {}
+    for label, at, placed in planned:
+        entry, rule = rules[label]
+        result = b.machine(placed, walk=False, name=label)
+        wanted = FOUNDRY_LEVELS[label]
+        if result.proof.level != wanted:
+            raise NBTError(f"the {label} machine was written at {result.proof}, and the "
+                           f"foundry's seeded run asks it of the game only written at "
+                           f"{wanted}: vendor its family first (python "
+                           f"tools/probe_machines.py --version {proven.GAME_VERSION} "
+                           f"--family {entry.family})")
+        made[label] = {"label": label, "rule": rule, "family": entry.family,
+                       "placed": placed, "result": result, "box": placed.box(),
+                       "cells": _foundry_cells(label, placed, rule)}
+    finished = b.finish()
+    found = [*(f"the game will not keep {fault}" for fault in finished.unsupported),
+             *(f"a machine fault: {fault}" for fault in finished.machines),
+             *(f"not at rest: {fault}" for fault in finished.machines_not_at_rest),
+             *(f"not judged: {fault}" for fault in finished.machines_unjudged)]
+    if found:
+        raise NBTError("finish() found what a foundry's world must not hold: "
+                       + "; ".join(str(line) for line in found))
+    save.save()
+    return made
+
+
+def _iron_steps(machine, then, ranges, entities_counted) -> None:
+    """The iron farm's steps: its zombie and its three villagers spawned as
+    its scenario ``nights`` brings them, who have never slept; then
+    :data:`FOUNDRY_DAYS` times the clock set to dusk and
+    :data:`FOUNDRY_NIGHT` waited, and set to noon and :data:`FOUNDRY_DAY`
+    waited; a read ``iron_kept``, three villagers in the room and one zombie
+    in its cell (``--entities-in``) and :data:`FOUNDRY_IRON` iron ingots in
+    the chest (``--holds-between``); and the four taken away (``--then
+    discard``), since the world stores none and the last read finds whatever
+    it does not store. Refused (``NBTError``): the farm turned or
+    mirrored."""
+    label, placed, rule = machine["label"], machine["placed"], machine["rule"]
+    _unturned(label, placed)
+    cells, (low, high) = machine["cells"], machine["box"]
+    brought = [(str(parse_snbt(step.nbt)["id"]), step)
+               for step in _spawned(rule, "nights")]
+    then += [("spawn", (placed.world_cell(step.at), kind, step.nbt, step.free_will))
+             for kind, step in brought]
+    for _ in range(FOUNDRY_DAYS):
+        then += [("time", FOUNDRY_DUSK), ("wait", FOUNDRY_NIGHT),
+                 ("time", FOUNDRY_NOON), ("wait", FOUNDRY_DAY)]
+    then.append(("read", "iron_kept"))
+    for kind, role in ((stock.VILLAGER, "room"), (stock.ZOMBIE, "post")):
+        count = sum(other == kind for other, _ in brought)
+        entities_counted.append(("iron_kept", kind, count, count, *cells[role]))
+        then.append(("discard", (kind, low, high)))
+    ranges.append(("iron_kept", cells["chest"], stock.IRON, *FOUNDRY_IRON))
+
+
+def _gold_steps(machines, then, ranges, expects, entities_counted) -> None:
+    """The portal gold farms' steps, both together: in each,
+    :data:`FOUNDRY_PIGLINS` zombified piglins spawned round and round the
+    portal's bottom cells furthest from its egg, with their goals and as its
+    scenario ``walks`` makes them; :data:`FOUNDRY_WALK` waited; and a read
+    ``gold_fallen``, no piglin anywhere in either box (``--entities-in``),
+    :data:`FOUNDRY_NUGGETS` gold nuggets in each chest
+    (``--holds-between``), and every portal cell and each egg as the world
+    stores it (``--expect``). Refused (``NBTError``): a farm turned or
+    mirrored."""
+    walker = _spawned(PortalGoldFarm(PortalGoldFarm.TWIN_WIDTH), "walks")[0]
+    for machine in machines:
+        _unturned(machine["label"], machine["placed"])
+        columns = machine["cells"]["columns"]
+        then += [("spawn", (columns[i % len(columns)], stock.ZOMBIFIED_PIGLIN,
+                            walker.nbt, walker.free_will))
+                 for i in range(FOUNDRY_PIGLINS)]
+    then += [("wait", FOUNDRY_WALK), ("read", "gold_fallen")]
+    for machine in machines:
+        cells, states = machine["cells"], machine["placed"].world_cells()
+        entities_counted.append(("gold_fallen", stock.ZOMBIFIED_PIGLIN, 0, 0,
+                                 *machine["box"]))
+        ranges.append(("gold_fallen", cells["chest"], stock.GOLD_NUGGET,
+                       *FOUNDRY_NUGGETS))
+        expects += [("gold_fallen", cell, states[cell].canonical())
+                    for cell in (*cells["portal"], cells["egg"])]
+
+
+def foundry_steps(made) -> SimpleNamespace:
+    """The foundry's run, in the forms the bench's readers give
+    (:func:`_then`, :func:`_holds_between`, :func:`_expects`,
+    :func:`_entities_counted`): ``then``, ``ranges``, ``expects`` and
+    ``entities_counted`` -- the iron farm's two days (:func:`_iron_steps`),
+    then the piglins of both portals (:func:`_gold_steps`). Refused
+    (``NBTError``) as those refuse."""
+    found = SimpleNamespace(then=[], ranges=[], expects=[], entities_counted=[])
+    _iron_steps(made["iron"], found.then, found.ranges, found.entities_counted)
+    _gold_steps([made[label] for label, _ in FOUNDRY_AT if label != "iron"],
+                found.then, found.ranges, found.expects, found.entities_counted)
+    return found
+
+
+def foundry_boxes(made) -> list:
+    """The boxes of the foundry's run, each machine's whole box, read at every
+    read, in :data:`FOUNDRY_AT` order."""
+    return [made[label]["box"] for label, _ in FOUNDRY_AT]
+
+
+def foundry_command(directory, made) -> str:
+    """The ``--seeded`` command of the foundry's run over the world in
+    ``directory`` (:func:`foundry_world` gave ``made``): the boxes of
+    :func:`foundry_boxes`; the steps of :func:`foundry_steps` with their
+    ``--holds-between``s, ``--expect``s and ``--entities-in``s; a last wait
+    of :data:`FOUNDRY_LAST_WAIT`; vendored at :data:`FOUNDRY_VENDOR`. The
+    driver is asked nothing new, and no sameness is asked of any box, since
+    each one's chest fills."""
+    steps = foundry_steps(made)
+    words = _then_words(steps.then)
+    words += ["--wait", FOUNDRY_LAST_WAIT]
+    for name, cell, item, low, high in steps.ranges:
+        words += ["--holds-between", name, *cell, item, low, high]
+    for name, cell, state in steps.expects:
+        words += ["--expect", name, *cell, str(state)]
+    for name, kind, fewest, most, low, high in steps.entities_counted:
+        words += ["--entities-in", name, kind, fewest, most, *low, *high]
+    words += ["--vendor", FOUNDRY_VENDOR]
+    return _seeded_command(directory, foundry_boxes(made), *words)
+
+
+# --------------------------------------------------------------------------
 # The command line
 # --------------------------------------------------------------------------
 #
@@ -10796,6 +11087,12 @@ def _parser() -> argparse.ArgumentParser:
                              "over eight zombies and counts their flesh, and drops "
                              "six zombies down the spawner grinder and counts them "
                              "at its window in place")
+    parser.add_argument("--make-foundry", metavar="DIR",
+                        help="make the foundry's world in DIR, a new directory, and "
+                             "print the --seeded command that keeps the iron farm's "
+                             "villagers through two nights and counts its iron, and "
+                             "walks twelve piglins off each of the two portal gold "
+                             "farms' beams and counts their gold in place")
     parser.add_argument("--make-stalls", metavar="DIR",
                         help="make the stalls' world in DIR, a new directory, and "
                              "print the --seeded command that sends the two cart "
@@ -12428,6 +12725,55 @@ def run_make_dungeon(args, parser) -> int:
     return 0
 
 
+def run_make_foundry(args, parser) -> int:
+    """``--make-foundry DIR``: the foundry's world made in ``DIR``
+    (:func:`foundry_world`), each machine's box and what its run does with it
+    printed, and the ``--seeded`` command that keeps the iron farm two days
+    and drops the piglins of both portals in place (:func:`foundry_command`),
+    from the repository's root. It goes with no other mode or option."""
+    for action in parser._actions:
+        if action.dest in ("help", "make_foundry"):
+            continue
+        if getattr(args, action.dest) != parser.get_default(action.dest):
+            given = (action.dest if not action.option_strings
+                     else action.option_strings[0])
+            parser.error(f"--make-foundry makes a world and goes with nothing else, "
+                         f"not {given}")
+    directory = args.make_foundry
+    fault = _not_new(directory, "the foundry's world")
+    if fault is not None:
+        return _refused([fault])
+    try:
+        made = foundry_world(directory)
+    except (NBTError, Refused) as error:
+        print(f"refused: {error}")
+        print(f"what was made before the refusal is in {directory}; nothing "
+              f"else written")
+        return 2
+    command = foundry_command(directory, made)
+    levels = ", ".join(f"the {label} at {made[label]['result'].proof.level}"
+                       for label, _ in FOUNDRY_AT)
+    print(f"made the foundry's world in {directory}: {levels}; finish() found "
+          f"nothing and left nothing not judged")
+    for label, _ in FOUNDRY_AT:
+        machine = made[label]
+        low, high = machine["box"]
+        cells = machine["cells"]
+        box = f"--box {' '.join(str(v) for v in (*low, *high))}"
+        if label == "iron":
+            print(f"  the {label}: {box}; its zombie and three villagers spawned, "
+                  f"{FOUNDRY_DAYS} nights of {FOUNDRY_NIGHT} ticks and days of "
+                  f"{FOUNDRY_DAY} kept, its chest {cells['chest']} read, and the four "
+                  f"taken away")
+        else:
+            print(f"  the {label}: {box}; {FOUNDRY_PIGLINS} piglins spawned from "
+                  f"{cells['columns'][0]} on, its chest {cells['chest']}, its portal "
+                  f"and its egg {cells['egg']} read {FOUNDRY_WALK} ticks after")
+    print("run it in the game's test server, from the repository's root:")
+    print(f"  {command}")
+    return 0
+
+
 def run_seeded(args, parser) -> int:
     """``--seeded``: the world's files seeded into the test world, every box
     read back in place (:func:`seeded_case`), and the result held by
@@ -12808,6 +13154,8 @@ def main(argv=None) -> int:
         return run_make_grove(args, parser)
     if args.make_dungeon is not None:
         return run_make_dungeon(args, parser)
+    if args.make_foundry is not None:
+        return run_make_foundry(args, parser)
     if args.seeded:
         return run_seeded(args, parser)
     _check_arguments(args, parser)

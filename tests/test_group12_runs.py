@@ -32,7 +32,7 @@ Nothing here starts the game; the fixtures, ``captured.py`` and
   at ``first`` in every copy, its water as it was.
 * ``CaptureTests``: the capture fixture, every record of it a pass of one
   trace whose wake changed exactly the cells its water makes; gate 10 over
-  the records judged again, giving the six units the shipped
+  the records judged again, giving the eight units the shipped
   ``captured.py`` holds, which composes byte for byte to the file and is
   the table S5's and S6's tests were built on; each capture's settled cells
   the rule's own laid cells in every frame; no capture layout a verdict,
@@ -76,7 +76,9 @@ from heaton_voxel.craft.build.machines import proof as machine_proof
 from heaton_voxel.craft.build.machines import scenario as sc
 from heaton_voxel.craft.build.machines.bubbles import BubbleLift
 from heaton_voxel.craft.build.machines.cooker import ChickenCooker
+from heaton_voxel.craft.build.machines.goldfarm import PortalGoldFarm
 from heaton_voxel.craft.build.machines.grinder import SpawnerGrinder
+from heaton_voxel.craft.build.machines.ironfarm import IronFarm
 from heaton_voxel.craft.build.machines.layout import state_text
 from heaton_voxel.craft.build.machines.scenario import FRAMES
 from heaton_voxel.craft.build.machines.streams import ItemStream
@@ -94,7 +96,9 @@ if __package__:
     from tests import test_bubble_lift as lift_tests
     from tests import test_chicken_cooker as cooker_tests
     from tests import test_group3_runs as group3
+    from tests import test_iron_farm as iron_tests
     from tests import test_item_stream as stream_tests
+    from tests import test_portal_gold_farm as gold_tests
     from tests import test_probe_machines as probe_tests
     from tests import test_spawner_grinder as grinder_tests
     from tests.machine_scene import FLOOR, MachineSceneCase
@@ -103,7 +107,9 @@ else:
     import test_bubble_lift as lift_tests
     import test_chicken_cooker as cooker_tests
     import test_group3_runs as group3
+    import test_iron_farm as iron_tests
     import test_item_stream as stream_tests
+    import test_portal_gold_farm as gold_tests
     import test_probe_machines as probe_tests
     import test_spawner_grinder as grinder_tests
     from machine_scene import FLOOR, MachineSceneCase
@@ -198,16 +204,21 @@ CAPTURED_PY = os.path.join(_ROOT, *pm.CAPTURED_PATH.split("/"))
 #: stream's sources do not lay, ``8 n``, the twin's eight; every shaft
 #: source of a lift turned to a column and its head's flow, ``rise + 1``,
 #: the twin's four; since the fourteenth group, the chicken cooker's
-#: trough, its one flow; and, since the sixteenth, the spawner grinder's
-#: sump, its sweep's 63 flows and its trench's 7.
+#: trough, its one flow; since the sixteenth, the spawner grinder's sump,
+#: its sweep's 63 flows and its trench's 7; and, since the seventeenth, the
+#: iron farm's sluice, its four lanes' 28, and the portal gold farm's race,
+#: seven a lane.
 CAPTURE_CHANGES = {"item_stream_1_sources": 8, "item_stream_2_sources": 16,
                    "item_stream_3_sources": 24, "item_stream_1_twin_sources": 8,
                    "bubble_lift_3_capture": 4, "bubble_lift_4_capture": 5,
                    "bubble_lift_5_capture": 6, "bubble_lift_3_twin_capture": 4,
-                   "chicken_cooker_capture": 1, "spawner_grinder_capture": 70}
+                   "chicken_cooker_capture": 1, "spawner_grinder_capture": 70,
+                   "iron_farm_capture": 28, "portal_gold_farm_race_1": 7,
+                   "portal_gold_farm_race_2": 14, "portal_gold_farm_race_3": 21}
 
 #: The rules the family ``captures`` runs, each asked its ``captures()``.
-CAPTURE_RULE_CLASSES = (ItemStream, BubbleLift, ChickenCooker, SpawnerGrinder)
+CAPTURE_RULE_CLASSES = (ItemStream, BubbleLift, ChickenCooker, SpawnerGrinder,
+                        IronFarm, PortalGoldFarm)
 
 
 def _water(level: int) -> str:
@@ -228,7 +239,11 @@ DOWN = "minecraft:bubble_column[drag=true]"
 #: and its twin's alike; and the sixteenth group's grinder's sump, nine
 #: files of the sweep each running south from its source at levels 1 to 7
 #: and the trench east from its one, the rule's and its twin's alike, no
-#: cell of it falling. Keyed by the sources digest each rule names.
+#: cell of it falling; and the seventeenth group's, the iron farm's sluice,
+#: four lanes each running south from its source at levels 1 to 7 at one
+#: count, and the portal gold farm's race, one such lane, tiled at 1, 2 and
+#: 3, each its rule's and its twin's alike. Keyed by the sources digest each
+#: rule names.
 UNITS = {
     ItemStream.unit(): ("ItemStream", (7, 1, 0), (1, 2, 3), {
         (0, 1, 0): _water(8),
@@ -244,6 +259,10 @@ UNITS = {
     SpawnerGrinder.unit(): ("SpawnerGrinder", None, (), {
         **{(across, 23, out): _water(out) for across in range(9) for out in range(1, 8)},
         **{(across, 22, 8): _water(across) for across in range(1, 8)}}),
+    IronFarm.unit(): ("IronFarm", None, (), {
+        (across, 11, out): _water(out) for across in range(4) for out in range(1, 8)}),
+    PortalGoldFarm.unit(): ("PortalGoldFarm", (1, 0, 0), (1, 2, 3), {
+        (0, 25, 1 + level): _water(level) for level in range(1, 8)}),
 }
 
 
@@ -377,15 +396,26 @@ def capture_judgments() -> tuple:
     return tuple(found)
 
 
+def race_lanes(case_id: str) -> int:
+    """How many lanes a capture of the portal gold farm's race lays."""
+    return int(case_id.rsplit("_", 1)[1])
+
+
 def capture_rule(case_id: str):
     """The circuit the game's capture of ``case_id`` is the water of: the
     stream of ``n`` units or the lift of a rise, or the twin of either, or
-    the chicken cooker or the spawner grinder, whose twins lay the same
-    water."""
+    the chicken cooker, the spawner grinder or the iron farm, whose twins
+    lay the same water, or the portal gold farm as wide as the race -- the
+    race of one lane the narrowest farm's, 2 wide, whose first lane it is
+    (:func:`capture_water`)."""
     if case_id == "chicken_cooker_capture":
         return ChickenCooker().circuit()
     if case_id == "spawner_grinder_capture":
         return SpawnerGrinder().circuit()
+    if case_id == "iron_farm_capture":
+        return IronFarm().circuit()
+    if case_id.startswith("portal_gold_farm_race_"):
+        return PortalGoldFarm(max(race_lanes(case_id), PortalGoldFarm.NARROWEST)).circuit()
     if case_id == "item_stream_1_twin_sources":
         return ItemStream(1).twin()
     if case_id == "bubble_lift_3_twin_capture":
@@ -402,6 +432,10 @@ def capture_sources(case_id: str):
         return ChickenCooker.sources()
     if case_id == "spawner_grinder_capture":
         return SpawnerGrinder.sources()
+    if case_id == "iron_farm_capture":
+        return IronFarm.sluice()
+    if case_id.startswith("portal_gold_farm_race_"):
+        return PortalGoldFarm.race(race_lanes(case_id))
     if case_id == "item_stream_1_twin_sources":
         return ItemStream(1).twin_sources()
     if case_id == "bubble_lift_3_twin_capture":
@@ -420,6 +454,17 @@ def laid_water(circuit) -> dict:
         if part.kind in ("stream", "bubbles"):
             found[tuple(part.at)] = state_text(circuit.blocks[tuple(part.at)])
     return found
+
+
+def capture_water(case_id: str) -> dict:
+    """The water the rule lays where the capture of ``case_id`` had the
+    game make it: all of :func:`capture_rule`'s, but of the portal gold
+    farm's the race's own lanes alone, since no farm is one lane wide."""
+    water = laid_water(capture_rule(case_id))
+    if case_id.startswith("portal_gold_farm_race_"):
+        lanes = race_lanes(case_id)
+        water = {cell: text for cell, text in water.items() if cell[0] < lanes}
+    return water
 
 
 class RecordTests(unittest.TestCase):
@@ -753,7 +798,8 @@ class CaptureTests(unittest.TestCase):
         so the family fixtures the shipped table is composed from do not
         list it, and ``captures`` is no family of theirs. ``captured.GAME``
         names the same game. The probe's capture rules are the group's two,
-        the fourteenth group's cooker and, last, the sixteenth's grinder."""
+        the fourteenth group's cooker, the sixteenth's grinder and, last,
+        the seventeenth's iron farm and portal gold farm."""
         data = capture_document()
         self.assertEqual(
             (data["family"], data["game"], data["data_version"], data["bench"],
@@ -768,22 +814,25 @@ class CaptureTests(unittest.TestCase):
         self.assertEqual(pm.CAPTURE_RULES, (("streams", "ItemStream"),
                                             ("bubbles", "BubbleLift"),
                                             ("cooker", "ChickenCooker"),
-                                            ("grinder", "SpawnerGrinder")))
+                                            ("grinder", "SpawnerGrinder"),
+                                            ("ironfarm", "IronFarm"),
+                                            ("goldfarm", "PortalGoldFarm")))
 
     def test_every_capture_is_one_case_of_a_rule_in_eight_frames(self):
         """The fixture holds every capture each rule's ``captures()`` gives
         -- the stream's sources at 1, 2 and 3 units and its twin's, the
         lift's at rises 3, 4 and 5 and its twin's, the chicken cooker's
-        trough and the spawner grinder's sump -- each asked ``capture`` in
-        all eight frames, 80 records, each pinned to its sources circuit as
-        the probe compiles it now, not positional, ten copies at
-        :data:`CLASSES`."""
+        trough, the spawner grinder's sump, the iron farm's sluice and the
+        portal gold farm's race at 1, 2 and 3 lanes -- each asked
+        ``capture`` in all eight frames, 112 records, each pinned to its
+        sources circuit as the probe compiles it now, not positional, ten
+        copies at :data:`CLASSES`."""
         wanted = {(case_id, circuit.layout_digest())
                   for rule in CAPTURE_RULE_CLASSES
                   for case_id, circuit, _, _ in rule.captures()}
         self.assertEqual({case_id for case_id, _ in wanted}, set(CAPTURE_CHANGES))
         found = capture_judgments()
-        self.assertEqual((len(found), 8 * len(CAPTURE_CHANGES)), (80, 80))
+        self.assertEqual((len(found), 8 * len(CAPTURE_CHANGES)), (112, 112))
         self.assertEqual({(record["rule"], record["facing"], record["mirrored"])
                           for record, _, _, _ in found},
                          {(case_id, facing, mirrored) for case_id in CAPTURE_CHANGES
@@ -826,18 +875,20 @@ class CaptureTests(unittest.TestCase):
 
     def test_gate_10_finds_nothing_and_its_units_compose_the_shipped_table(self):
         """Gate 10 over the records judged again finds nothing and gives
-        six units -- the stream's and the lift's, each tiled at 1, 2 and 3,
-        each twin's alone, the cooker's trough alone and the grinder's sump
-        alone -- and ``compose_captured`` makes of them, at 26.4.1, the
-        shipped ``captured.py`` byte for byte, which reads back as they are;
-        so the table every rule reads is the game's own answer, the line a
-        capture run ends with ``gate 10: 80 captures, 6 units``."""
+        eight units -- the stream's, the lift's and the portal gold farm's
+        race, each tiled at 1, 2 and 3, each of the first two's twin alone,
+        the cooker's trough alone, the grinder's sump alone and the iron
+        farm's sluice alone -- and ``compose_captured`` makes of them, at
+        26.4.1, the shipped ``captured.py`` byte for byte, which reads back
+        as they are; so the table every rule reads is the game's own answer,
+        the line a capture run ends with ``gate 10: 112 captures, 8
+        units``."""
         judgments = [judgment for _, _, _, judgment in capture_judgments()]
         faults, units = pm.capture_faults(judgments)
         self.assertEqual(faults, [])
         self.assertEqual(set(units), set(UNITS))
         self.assertEqual(pm.gate10_line(len(judgments), len(units)),
-                         "gate 10: 80 captures, 6 units")
+                         "gate 10: 112 captures, 8 units")
         for digest, unit in units.items():
             self.assertEqual(tuple(unit), UNITS[digest], digest[:12])
         with open(CAPTURED_PY, encoding="utf-8") as handle:
@@ -876,30 +927,38 @@ class CaptureTests(unittest.TestCase):
         table S5's and S6's tests made every circuit under
         (``tests/test_item_stream.py``'s ``TABLE``,
         ``tests/test_bubble_lift.py``'s ``table()``, since the fourteenth
-        group ``tests/test_chicken_cooker.py``'s ``table()`` and since the
-        sixteenth ``tests/test_spawner_grinder.py``'s ``table()``),
-        each unit keyed by the sources digest its rule names; and each rule
-        builds from it with no table patched."""
+        group ``tests/test_chicken_cooker.py``'s ``table()``, since the
+        sixteenth ``tests/test_spawner_grinder.py``'s ``table()`` and since
+        the seventeenth ``tests/test_iron_farm.py``'s and
+        ``tests/test_portal_gold_farm.py``'s ``table()``), each unit keyed
+        by the sources digest its rule names; and each rule builds from it
+        with no table patched."""
         self.assertEqual(captured.UNITS, UNITS)
         built_on = dict(stream_tests.TABLE)
         built_on.update(lift_tests.table())
         built_on.update(cooker_tests.table())
         built_on.update(grinder_tests.table())
+        built_on.update(iron_tests.table())
+        built_on.update(gold_tests.table())
         self.assertEqual(captured.UNITS, built_on)
         self.assertEqual(
             {(ItemStream.unit(), ItemStream.twin_unit(), BubbleLift.unit(),
               BubbleLift.unit(twin=True), ChickenCooker.unit(),
-              SpawnerGrinder.unit())},
+              SpawnerGrinder.unit(), IronFarm.unit(), PortalGoldFarm.unit())},
             {(ItemStream(1).sources().layout_digest(),
               ItemStream(1).twin_sources().layout_digest(),
               BubbleLift(3).sources().layout_digest(),
               BubbleLift(3).twin_sources().layout_digest(),
               ChickenCooker.sources().layout_digest(),
-              SpawnerGrinder.sources().layout_digest())})
+              SpawnerGrinder.sources().layout_digest(),
+              IronFarm.sluice().layout_digest(),
+              PortalGoldFarm.race(1).layout_digest())})
         for made in (ItemStream(4).circuit(), BubbleLift(6).circuit(),
                      ItemStream(1).twin(), BubbleLift(3).twin(),
                      ChickenCooker().circuit(), ChickenCooker().twin(),
-                     SpawnerGrinder().circuit(), SpawnerGrinder().twin()):
+                     SpawnerGrinder().circuit(), SpawnerGrinder().twin(),
+                     IronFarm().circuit(), IronFarm().twin(),
+                     PortalGoldFarm(4).circuit(), PortalGoldFarm(2).twin()):
             self.assertTrue(laid_water(made))
 
     def test_each_captures_settled_cells_are_the_rules_own_laid_cells(self):
@@ -909,12 +968,13 @@ class CaptureTests(unittest.TestCase):
         water, each the state the rule lays there -- every stream cell of
         the stream of that count or the twin, every column and the head's
         flow of the lift of that rise or the twin, the cooker's one flow,
-        the grinder's 70 -- and the water left nothing in the margin."""
+        the grinder's 70, the iron farm's 28, the portal gold farm's in the
+        race's own lanes -- and the water left nothing in the margin."""
         for record, case, _, judgment in capture_judgments():
             with self.subTest(case=record["rule"], frame=frame_of(record)):
                 changed, faults = pm.capture_cells(case, next(iter(judgment.traces.values())))
                 self.assertEqual(faults, [])
-                self.assertEqual(changed, laid_water(capture_rule(record["rule"])))
+                self.assertEqual(changed, capture_water(record["rule"]))
                 self.assertEqual(len(changed), CAPTURE_CHANGES[record["rule"]])
 
     def test_no_capture_layout_is_a_verdict_or_a_tiling(self):
@@ -931,7 +991,8 @@ class CaptureTests(unittest.TestCase):
             with self.subTest(family=family):
                 self.assertEqual({record["pin"] for record in data["cases"]} & pins, set())
         tilings = {record.get("tiling") for record, _, _, _ in capture_judgments()} - {None}
-        self.assertEqual(len(tilings), 2)
+        # The stream's, the lift's and the portal gold farm's race's.
+        self.assertEqual(len(tilings), 3)
         self.assertEqual(tilings & set(proven.TILINGS), set())
 
 
@@ -1145,12 +1206,13 @@ class PlayTests(unittest.TestCase):
 
     def test_the_play_table_holds_twenty_two_entries_none_new(self):
         """``proven.PLAYED`` holds the twenty-two entries group 11 left: the
-        group's passing records played nothing -- the water carried the
-        stack, and nothing of the build changed -- and the captures played
-        nothing either. The later track's group 15 added a twenty-third
-        after it, the beehive's ``honey_level``, which this pin sets
-        aside."""
-        self.assertEqual(len(set(proven.PLAYED) - {"minecraft:beehive"}), 22)
+        group's passing records played nothing -- the water carried the stack,
+        and nothing of the build changed -- and the captures played nothing
+        either. The later track's group 15 added a twenty-third after it, the
+        beehive's ``honey_level``, and its group 17 a twenty-fourth, the red
+        bed's ``occupied``, which this pin sets aside."""
+        self.assertEqual(len(set(proven.PLAYED) - {"minecraft:beehive",
+                                                   "minecraft:red_bed"}), 22)
         self.assertEqual(set(proven.PLAYED),
                          group3.PLAYED_BEFORE | {group3.CANE} | group3.PLAYED_LATER)
         played = {}
@@ -1170,18 +1232,20 @@ class EarlierTests(unittest.TestCase):
     def test_the_forty_families_before_stand_as_they_were(self):
         """The forty families named before the group are the committed families
         but the group's two, the later track's group 13's two, its group 14's
-        three, its group 15's two and its group 16's two, each fixture there
-        and naming 26.4; their verdicts are the 1,836 over 471 the table held
-        after group 11, each group's families adding what its own pins count,
-        no layout of theirs pinned by a family of the group; and each of their
-        verdicts is one its own family's fixture still records."""
+        three, its group 15's two, its group 16's two and its group 17's two,
+        each fixture there and naming 26.4; their verdicts are the 1,836 over
+        471 the table held after group 11, each group's families adding what
+        its own pins count, no layout of theirs pinned by a family of the
+        group; and each of their verdicts is one its own family's fixture still
+        records."""
         before = probe_tests.FAMILIES_BEFORE_GROUP12
         self.assertEqual(len(before), 40)
         self.assertEqual(before, set(probe_tests.FAMILIES) - set(FAMILIES)
                          - set(probe_tests.GROUP13_FAMILIES)
                          - set(probe_tests.GROUP14_FAMILIES)
                          - set(probe_tests.GROUP15_FAMILIES)
-                         - set(probe_tests.GROUP16_FAMILIES))
+                         - set(probe_tests.GROUP16_FAMILIES)
+                         - set(probe_tests.GROUP17_FAMILIES))
         families = probe_tests.shipped_families()
         self.assertLessEqual(set(probe_tests.FAMILIES), set(families))
         counted: dict = {}
@@ -1197,7 +1261,8 @@ class EarlierTests(unittest.TestCase):
                                      | set(probe_tests.GROUP13_FAMILIES)
                                      | set(probe_tests.GROUP14_FAMILIES)
                                      | set(probe_tests.GROUP15_FAMILIES)
-                                     | set(probe_tests.GROUP16_FAMILIES), pin)
+                                     | set(probe_tests.GROUP16_FAMILIES)
+                                     | set(probe_tests.GROUP17_FAMILIES), pin)
         self.assertEqual((sum(n for n, _ in counted.values()),
                           len({pin for _, pins in counted.values() for pin in pins})), BEFORE)
         for groups in (probe_tests.GROUP1_FAMILIES, probe_tests.GROUP2_FAMILIES,

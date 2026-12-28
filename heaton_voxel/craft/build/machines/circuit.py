@@ -93,19 +93,20 @@ does stays the case's. No Builder writes one.
 
 **A bin, and pens.** A track of one rail whose cart is a hopper cart is a
 **bin** (:attr:`Circuit.bins`): nothing travels on it, so it claims no cell
-over its rail -- a slab or turf may stand there, which the cart takes what
-lies on through -- and what its cart holds is play, the harvest it gathers.
-A chest cart on one rail, and a hopper cart on a track of two rails or more,
-is a track as any is, claiming the cell over every rail. A circuit's
-**pens** (``pens``, ``{cell: entity type}``) are intent, as its growth is:
-the cells where the owner's own animals of a kind stand -- a mob no layout
-holds, brought by the owner -- each a cell it puts a block in or keeps
-clear; no digest reads them, and a schematic carries them as ``Pens`` only
-where a circuit declares some. Its **turf** (:meth:`~.parts.Part.turf`) is
-a grass block to every digest, and a schematic names its cells as ``Turf``
-only where a circuit holds some, so one read back with its intent knows its
-turf again; read off a world, or a schematic without its intent, a grass
-block is a plain block.
+over its rail -- a slab or turf may stand there, which the cart takes what lies
+on through -- and what its cart holds is play, the harvest it gathers. A chest
+cart on one rail, and a hopper cart on a track of two rails or more, is a track
+as any is, claiming the cell over every rail. A circuit's **pens** (``pens``,
+``{cell: entity type}``) are intent, as its growth is: the cells where the
+owner's own animals of a kind stand -- a mob no layout holds, brought by the
+owner -- each a cell it puts a block in or keeps clear, a villager among them
+where the circuit lays none of its own, since a stall is for a villager that
+stays in one cell and a pen for those that walk a room; no digest reads them,
+and a schematic carries them as ``Pens`` only where a circuit declares some.
+Its **turf** (:meth:`~.parts.Part.turf`) is a grass block to every digest, and
+a schematic names its cells as ``Turf`` only where a circuit holds some, so one
+read back with its intent knows its turf again; read off a world, or a
+schematic without its intent, a grass block is a plain block.
 
 **A spawner, and catches.** Two more intents, which no digest reads and a
 schematic carries, as ``Spawners`` and ``Catches``, only where a circuit
@@ -115,8 +116,22 @@ of those kinds must already stand: the world's, so a write leaves the cell
 as it is, and the circuit needs it there (``("spawner", cell)`` among
 :attr:`~Circuit.needs`). Its **catches** (``catches``, cells) are where its
 own work brings monsters -- each a cell it keeps clear, lays as water, or a
-hopper's, in whose bowl a mob stands -- so a monster found there is the
-machine at work, and one anywhere else is not.
+hopper's, in whose bowl a mob stands, or a portal's -- so a monster found
+there is the machine at work, and one anywhere else is not. What its catches
+hold is :data:`~.ecology.MONSTERS`, or, where the circuit names them, its
+**quarry** (``quarry``, entity types): an iron farm's golems, a portal's
+piglins.
+
+**Where golems are summoned.** A circuit that pens villagers may say which
+feet cells they may summon an iron golem into, its **summons** (``summons``,
+cells), and is held to it as it is made: over its own cells alone they are
+every floor the game's rule finds and no other
+(:func:`~.ecology.golem_floors`), so a wall top nobody thought of is refused
+by its cell. What the world adds round it is the writer's to judge, at each
+``("golems", cell)`` need, one for each cell it pens a villager in. Quarry
+and summons are intent as its catches are: no digest reads either, and a
+schematic carries them, as ``Quarry`` and ``Summons``, only where a circuit
+declares some.
 
 **A port nobody walks to.** A hand port names the floor block a player
 stands on to work it, or says nobody walks to it, ``walked=False``, with
@@ -146,6 +161,19 @@ comparator; a cart on a block of the circuit whose collision ends at the
 top of its cell, so the cart rests where it is written, at the floor of
 its own. A circuit sees its own cells alone: what the world stands round
 it is not the circuit's to judge.
+
+**A bed whole, and a portal framed.** Two blocks the game keeps only with
+the rest of what they are part of, held over the circuit's own cells as it
+is made. Each half of a bed has its other half, of its block and facing its
+way, on the side the bed says (:func:`_beds`): the game makes air of a half
+whose other is gone (``AbstractBedBlock.updateShape``, javap 26.4.1). And
+each sheet of portal cells is one whole rectangle, 2 to 21 wide and 3 to 21
+high, in a frame of the circuit's own obsidian
+(:data:`~.ecology.PORTAL_FRAME`), its four corners among it
+(:func:`_portals`): the game makes air of a portal's cell at a change on
+its plane unless its frame is complete (``NetherPortalBlock.updateShape``).
+Who sleeps in a bed is play: a red bed read ``occupied`` is the bed a rule
+lays, empty.
 
 **What its neighbors decide, a circuit settles over itself alone.** A
 fence's, a wall's, a pane's and bars' sides, iron or copper, a wall's
@@ -284,14 +312,19 @@ from ...errors import Refused
 from ...geometry import CLOCKWISE, Frame
 from ...iteminfo import check_entity, check_item, stack_size
 from ...redstone import ROUTED_CONTAINERS
+from ..._plan import PlanView
 from .._common import _derived, _empty
 from .casing import ROLES, unfit as _unfit_as
+from .ecology import golem_floors, MONSTERS, PORTAL_FRAME
 from .layout import (CONTENTS_FORMAT, LAYOUT_FORMAT, layout_digest,
                      layout_format, layout_text, state_text)
-from .parts import (_bare, _CART_WORDS, _cell, _contents_part,
+from .parts import (_bare, _BED_COLORS, _bed_colors_said, _BED_HALVES,
+                    _CART_WORDS, _cell, _contents_part,
                     _entity_part, _inferred, _keeper, _LAVA, _LAVA_SOURCE,
-                    _planted, _rebuilt_part, _stacks_said, _TURF_STATE,
+                    _planted, _PORTAL, _rebuilt_part, _stacks_said,
+                    _TURF_STATE,
                     _WATER, Part, PART_KINDS)
+from .stock import VILLAGER
 
 __all__ = ["Circuit", "Flight", "Found", "HAND", "Joined", "LAYOUT_FORMAT",
            "Net", "NET_KINDS", "Port", "PORT_KINDS", "Stroke", "Tiled",
@@ -314,15 +347,15 @@ _HOPPER_CART = Occupant.minecart("hopper").kind
 #: a villager: every kind an occupant is but the owner's animals
 #: (:data:`~heaton_voxel.craft.contents.LIVESTOCK`), which a scenario
 #: spawns and a pen holds (:attr:`Circuit.pens`), and which no part lays.
-#: No pen holds one, since each is the rule's own, never the owner's stock
-#: (:func:`_penned`), and a reader refuses any other entity
-#: (:func:`_entity_read`).
+#: No pen holds one, since each is the rule's own, never the owner's stock --
+#: but a villager, in a circuit that lays none (:func:`_penned`) -- and a
+#: reader refuses any other entity (:func:`_entity_read`).
 _PART_ENTITIES = tuple(kind for kind in ENTITY_KINDS if kind not in LIVESTOCK)
 
 #: The kinds of part a cell monsters are brought into may hold
-#: (:attr:`Circuit.catches`): still or flowing water, and a hopper, in
-#: whose bowl a mob stands.
-_CATCHING = frozenset(("water", "stream", "hopper"))
+#: (:attr:`Circuit.catches`): still or flowing water, a hopper, in whose
+#: bowl a mob stands, and a portal, which makes them.
+_CATCHING = frozenset(("water", "stream", "hopper", "portal"))
 
 #: What goes through a port: power in or out, items in or out, entities in
 #: or out, or a player's hand.
@@ -390,7 +423,9 @@ _OUTSIDE = BlockState("minecraft:air")
 _PASSES = 4
 
 #: What a part's count is said as in :meth:`Circuit.describe`, singular and
-#: plural, for the kinds counted by kind.
+#: plural, for the kinds counted by kind: every one of :data:`PART_KINDS` but
+#: ``block``, ``dust`` and ``found``, which are said in words of their own. A
+#: bed's and a portal's part is one cell of it, and is said so.
 _KIND_WORDS = {
     "repeater": ("repeater", "repeaters"),
     "torch": ("torch", "torches"),
@@ -428,7 +463,26 @@ _KIND_WORDS = {
     "turf": ("turf block", "turf blocks"),
     "hive": ("beehive", "beehives"),
     "sapling": ("sapling", "saplings"),
+    "bed": ("bed half", "bed halves"),
+    "portal": ("portal cell", "portal cells"),
 }
+
+#: Every bed the game has, by the class whose ``updateShape`` takes a lone
+#: half away -- the sixteen colors, ``BedBlock``, and the straw bed,
+#: ``StrawBedBlock``, which is no color of it (javap 26.4.1): the blocks a
+#: circuit holds only whole (:func:`_beds`).
+_BED_BLOCKS = frozenset(block for block in BLOCK_IDS
+                        if "AbstractBedBlock" in classes_of(block))
+
+#: How wide and how high the game lets a portal stand, cells of the sheet
+#: inside its frame (``PortalShape``'s ``MIN_WIDTH`` to ``MAX_HEIGHT``, javap
+#: 26.4.1).
+_PORTAL_WIDTHS = (2, 21)
+_PORTAL_HEIGHTS = (3, 21)
+
+#: The local step along a portal's sheet, by its ``axis``: across for ``x``
+#: and out for ``z``.
+_PORTAL_ALONG = MappingProxyType({"x": (1, 0, 0), "z": (0, 0, 1)})
 
 #: The memo entries that do not depend on where a circuit is placed, which
 #: a placed copy keeps.
@@ -984,6 +1038,113 @@ def _settled(name: str, cells: dict, contents=None) -> dict:
         tiles = {cell: held.tag() for cell, held in (contents or {}).items()}
         cells = _settle_dust(name, cells, wire, tiles)
     return dict(sorted(cells.items()))
+
+
+def _stands(blocks: dict, cell) -> str:
+    """What a circuit's settled ``blocks`` hold at ``cell``, in words."""
+    state = blocks.get(cell)
+    return "no block of the circuit" if state is None else str(state)
+
+
+def _beds(blocks: dict, name: str) -> None:
+    """Refuse a half of a bed in ``blocks`` (settled, ``{cell: state}``)
+    with no other half of its block, facing its way, where the bed says it
+    is -- on the side a foot faces, on the side opposite for a head -- the
+    first in ``(y, z, x)`` order. Whether somebody sleeps in either is not
+    asked. The game keeps a half beside any other half of its block
+    (``AbstractBedBlock.updateShape``, javap 26.4.1); a circuit holds the two
+    to one bed, facing one way."""
+    for cell in sorted((at for at, state in blocks.items()
+                        if state.name in _BED_BLOCKS), key=_yzx):
+        state = blocks[cell]
+        half, head = state.properties["part"], state.properties["facing"]
+        other = _BED_HALVES[1 - _BED_HALVES.index(half)]
+        side = head if half == "foot" else _FACING_BACK[head]
+        there = _plus(cell, _STEP[side])
+        beside = blocks.get(there)
+        if (beside is None or beside.name != state.name
+                or beside.properties["part"] != other
+                or beside.properties["facing"] != head):
+            raise NBTError(f"circuit {name!r} holds the {half} of a "
+                           f"{_bare(state.name)} at {cell}, its head to the "
+                           f"{head}, whose {other} belongs at {there}, where "
+                           f"it holds {_stands(blocks, there)}: the game "
+                           f"takes a lone half away at its next update, so "
+                           f"lay both, each with head={head!r}")
+
+
+def _portals(blocks: dict, name: str) -> None:
+    """Refuse a sheet of portal cells in ``blocks`` (settled, ``{cell:
+    state}``) the game would not keep, or one with a corner of its frame
+    missing. A sheet is every cell of one axis joined on one plane, along
+    it or up; each is taken in ``(y, z, x)`` order of its first cell, and
+    the first of these it fails is refused:
+
+    * a cell of the sheet's rectangle that is no portal cell of its axis,
+      named with what stands there -- a cell of the other axis among them;
+    * a rectangle less than 2 or more than 21 wide, or less than 3 or more
+      than 21 high (:data:`_PORTAL_WIDTHS`, :data:`_PORTAL_HEIGHTS`);
+    * a cell round it on its plane, a corner among them, that is none of the
+      circuit's own :data:`~.ecology.PORTAL_FRAME`. The corners are asked
+      beyond the game, whose ``PortalShape`` (javap 26.4.1) reads the sides
+      alone."""
+    left = {cell: state.properties["axis"] for cell, state in blocks.items()
+            if state.name == _PORTAL}
+    for start in sorted(left, key=_yzx):
+        if start not in left:
+            continue
+        axis = left.pop(start)
+        across = _PORTAL_ALONG[axis]
+        steps = (across, tuple(-value for value in across), _STEP["up"],
+                 _STEP["down"])
+        sheet, todo = {start}, [start]
+        while todo:
+            cell = todo.pop()
+            for step in steps:
+                there = _plus(cell, step)
+                if left.get(there) == axis:
+                    del left[there]
+                    sheet.add(there)
+                    todo.append(there)
+        # Its cells as (along, up) on its plane, and back.
+        run = 0 if axis == "x" else 2
+        alongs = [cell[run] for cell in sheet]
+        ups = [cell[1] for cell in sheet]
+        a0, a1, u0, u1 = min(alongs), max(alongs), min(ups), max(ups)
+
+        def at(along: int, up: int) -> tuple:
+            return ((along, up, start[2]) if axis == "x"
+                    else (start[0], up, along))
+
+        said = (f"circuit {name!r} holds a portal along {axis} from "
+                f"{at(a0, u0)} to {at(a1, u1)}")
+        for up in range(u0, u1 + 1):
+            for along in range(a0, a1 + 1):
+                cell = at(along, up)
+                if cell not in sheet:
+                    raise NBTError(f"{said}, and {cell} in it holds "
+                                   f"{_stands(blocks, cell)}: a portal is one "
+                                   f"whole rectangle of cells of one axis")
+        wide, high = a1 - a0 + 1, u1 - u0 + 1
+        for size, (least, most), word in (
+                (wide, _PORTAL_WIDTHS, "wide"),
+                (high, _PORTAL_HEIGHTS, "high")):
+            if not least <= size <= most:
+                raise NBTError(f"{said}, {size} {word}: the game keeps a "
+                               f"portal {least} to {most} {word} inside its "
+                               f"frame")
+        for up in range(u0 - 1, u1 + 2):
+            for along in range(a0 - 1, a1 + 2):
+                cell = at(along, up)
+                if cell in sheet:
+                    continue
+                state = blocks.get(cell)
+                if state is None or state.name not in PORTAL_FRAME:
+                    raise NBTError(f"{said}, and {cell} of its frame holds "
+                                   f"{_stands(blocks, cell)}: a portal stands "
+                                   f"in a whole frame of the circuit's own "
+                                   f"{_listed(PORTAL_FRAME)}, its corners "
+                                   f"among it")
 
 
 def _iterated(values, what: str) -> list:
@@ -2132,6 +2293,14 @@ def _count(n: int, one: str, many: str | None = None) -> str:
     return f"{n} {one if n == 1 else (many or one + 's')}"
 
 
+def _some(cells) -> str:
+    """The first eight of ``cells``, and how many more there are."""
+    said = [str(cell) for cell in cells[:8]]
+    if len(cells) > 8:
+        said.append(f"{len(cells) - 8} more")
+    return _listed(said)
+
+
 def _listed(items) -> str:
     """Words joined as a list is said: ``a``, ``a and b``, ``a, b and c``."""
     items = list(items)
@@ -2196,12 +2365,12 @@ def _moved_part(part: Part, shift) -> Part:
 def _shifted(circuit: "Circuit", shift, *, name: str,
              suffix: str = "", tiles: bool = False) -> "Circuit":
     """``circuit`` with every cell, stand, net cell, volume cell, stroke
-    cell, flight cell, growth cell, pen, spawner cell and catch cell moved
-    by ``shift``, each port's, net's, stroke's and flight's name given
-    ``suffix`` (a flight's port and the flight it starts after too), and
-    named ``name``: made again through the constructor, so settled afresh.
-    Its tiles move with it where ``tiles`` says so, and are left out
-    otherwise."""
+    cell, flight cell, growth cell, pen, spawner cell, catch cell and
+    summons cell moved by ``shift``, each port's, net's, stroke's and
+    flight's name given ``suffix`` (a flight's port and the flight it starts
+    after too), and named ``name``: made again through the constructor, so
+    settled afresh. Its tiles move with it where ``tiles`` says so, and are
+    left out otherwise."""
     return Circuit(
         [_moved_part(part, shift) for part in circuit._parts], name=name,
         ports=[Port(port.name + suffix, _plus(port.cell, shift), port.face,
@@ -2241,7 +2410,9 @@ def _shifted(circuit: "Circuit", shift, *, name: str,
               for cell, kind in circuit._pens.items()},
         spawners={_plus(cell, shift): kinds
                   for cell, kinds in circuit._spawners.items()},
-        catches=[_plus(cell, shift) for cell in circuit._catches])
+        catches=[_plus(cell, shift) for cell in circuit._catches],
+        quarry=circuit._quarry,
+        summons=[_plus(cell, shift) for cell in circuit._summons])
 
 
 def _mirrored_provenance(made):
@@ -2362,7 +2533,7 @@ def _growth(grows, blocks: dict, space, name: str, crops=None):
     return MappingProxyType(dict(sorted(found.items())))
 
 
-def _penned(pens, blocks: dict, space, name: str):
+def _penned(pens, blocks: dict, space, stalls: tuple, name: str):
     """``pens`` as a read-only ``{cell: entity type}`` in cell order: for
     each cell the circuit puts a block in or keeps clear, the kind of the
     owner's animal that may stand there, a whole id the game saves. None is
@@ -2371,7 +2542,9 @@ def _penned(pens, blocks: dict, space, name: str):
     volume; a kind that is no text, no entity type the game saves (in the
     item registry's words), or one a part of a circuit puts in a cell
     (:data:`_PART_ENTITIES`), which is the rule's own, never the owner's
-    stock."""
+    stock -- a villager among them only where a part of this circuit lays
+    one, at one of ``stalls``: the circuit's villagers are then its own, and
+    which of two is whose nothing could say."""
     if pens is None:
         return MappingProxyType({})
     try:
@@ -2396,7 +2569,14 @@ def _penned(pens, blocks: dict, space, name: str):
         except Refused as error:
             raise NBTError(f"circuit {name!r} pens {kind!r} at {cell}: "
                            f"{error}") from None
-        if whole in _PART_ENTITIES:
+        if whole == VILLAGER:
+            if stalls:
+                raise NBTError(f"circuit {name!r} pens {whole} at {cell}, and "
+                               f"lays a villager of its own at {stalls[0]}, "
+                               f"Part.villager: a circuit's villagers stand "
+                               f"in its stalls or in the owner's pens, never "
+                               f"both")
+        elif whole in _PART_ENTITIES:
             raise NBTError(f"circuit {name!r} pens {whole} at {cell}, which "
                            f"a part puts in a circuit: a pen holds the "
                            f"owner's animals, and a part's entity is the "
@@ -2477,8 +2657,9 @@ def _caught(catches, blocks: dict, owners: dict, space, name: str) -> tuple:
     brought into by the machine's own work. None is none. Refused
     (``NBTError``): a value that is no cells; a cell named twice; and a cell
     that is neither one the circuit keeps clear, nor one it lays as water --
-    a source or a stream -- nor a hopper's (:data:`_CATCHING`): a mob stands
-    in no other cell of a circuit, one an entity of it holds among them."""
+    a source or a stream -- nor a hopper's nor a portal's
+    (:data:`_CATCHING`): a mob stands in no other cell of a circuit, one an
+    entity of it holds among them."""
     if catches is None:
         return ()
     found = _cell_tuple(catches, f"the catches of circuit {name!r}")
@@ -2493,7 +2674,76 @@ def _caught(catches, blocks: dict, owners: dict, space, name: str) -> tuple:
             does = "which it neither lays nor keeps clear"
         raise NBTError(f"circuit {name!r} brings monsters into {cell}, "
                        f"{does}: a catch is a cell it keeps clear, lays as "
-                       f"water, or a hopper's")
+                       f"water, or a hopper's or a portal's")
+    return found
+
+
+def _quarried(quarry, caught: tuple, name: str) -> tuple:
+    """``quarry`` as a tuple of whole entity types, in the order given, the
+    kinds the circuit's catches ``caught`` hold in place of
+    :data:`~.ecology.MONSTERS`. None is none, and so is an empty one.
+    Refused: a value that is no list of kinds, or a kind that is no text, a
+    ``TypeError``; and (``NBTError``) a kind that is no entity type the game
+    saves (in the item registry's words), one named twice, and a quarry of a
+    circuit that catches nothing, which would say nothing."""
+    if quarry is None:
+        return ()
+    held: list = []
+    for kind in _iterated(quarry, f"the kinds in the quarry of circuit "
+                                  f"{name!r}"):
+        if not isinstance(kind, str):
+            raise TypeError(f"circuit {name!r} names {kind!r} in its quarry, "
+                            f"and a kind is an entity type by its id")
+        try:
+            whole = check_entity(kind)
+        except Refused as error:
+            raise NBTError(f"circuit {name!r} names {kind!r} in its quarry: "
+                           f"{error}") from None
+        if whole in held:
+            raise NBTError(f"circuit {name!r} names {whole} twice in its "
+                           f"quarry")
+        held.append(whole)
+    if held and not caught:
+        raise NBTError(f"circuit {name!r} names a quarry, {_listed(held)}, "
+                       f"and catches nothing: a quarry is what its catches "
+                       f"hold, so name the cells, catches=")
+    return tuple(held)
+
+
+def _summoned(summons, pens, blocks: dict, name: str) -> tuple:
+    """``summons`` as a sorted tuple of feet cells, held to the circuit's
+    own cells alone: exactly the cells the villagers it pens (``pens``, as
+    :func:`_penned` gives them) may summon an iron golem into by the game's
+    rule (:func:`~.ecology.golem_floors`), everything it does not lay read
+    as air. None is none, and so is an empty one. Refused (``NBTError``): a
+    value that is no cells; a cell named twice; summons with no villager
+    penned; a cell named that the rule does not give; and one the rule gives
+    that is not named."""
+    if summons is None:
+        return ()
+    found = _cell_tuple(summons, f"the summons of circuit {name!r}")
+    if not found:
+        return ()
+    keepers = [cell for cell, kind in pens.items() if kind == VILLAGER]
+    if not keepers:
+        raise NBTError(f"circuit {name!r} says a golem may be summoned into "
+                       f"{found[0]}, and pens no villager: a golem is "
+                       f"summoned by a villager that sees a monster, so say "
+                       f"where they stand, pens=")
+    floors = golem_floors(PlanView.of(blocks), keepers).cells
+    wrong = sorted(set(found) - set(floors))
+    if wrong:
+        raise NBTError(f"circuit {name!r} says a golem may be summoned into "
+                       f"{_some(wrong)}, and by the game's rule none is, "
+                       f"from any cell it pens a villager in "
+                       f"(ecology.golem_floors)")
+    left = sorted(set(floors) - set(found))
+    if left:
+        raise NBTError(f"circuit {name!r} leaves {_some(left)} out of its "
+                       f"summons, where a villager it pens may summon a "
+                       f"golem by the game's rule (ecology.golem_floors): "
+                       f"name it, or lay what no golem is summoned on under "
+                       f"it, glass or a bottom slab")
     return found
 
 
@@ -2943,7 +3193,7 @@ def _told(meta: TagCompound) -> dict:
             "roles": {}, "volume": {}, "ports": [], "nets": [],
             "strokes": [], "flights": [], "shell": False,
             "streams": _told_streams(meta), "pens": {}, "turf": [],
-            "spawners": {}, "catches": []}
+            "spawners": {}, "catches": [], "quarry": (), "summons": []}
     # Turf is written only where a circuit holds some, so its absence is
     # no fault: it holds none.
     if meta.get("Turf") is not None:
@@ -2980,6 +3230,18 @@ def _told(meta: TagCompound) -> dict:
             if cell in told["catches"]:
                 _refuse_intent(f"names a catch at {cell} twice")
             told["catches"].append(cell)
+    # What its catches hold and where its golems are summoned, likewise.
+    if meta.get("Quarry") is not None:
+        kinds = _told_list(meta, "Quarry", "the circuit")
+        if not all(isinstance(kind, TagString) for kind in kinds):
+            _refuse_intent("names a kind in its quarry that is no text")
+        told["quarry"] = tuple(map(str, kinds))
+    if meta.get("Summons") is not None:
+        for tag in _told_list(meta, "Summons", "the circuit"):
+            cell = _told_cell(tag, "a summons cell")
+            if cell in told["summons"]:
+                _refuse_intent(f"names a summons at {cell} twice")
+            told["summons"].append(cell)
     # Shell is written only where a circuit is shelled, so its absence is
     # no fault: it is not.
     shell = meta.get("Shell")
@@ -3335,13 +3597,31 @@ def _lava_fault(state: BlockState, at) -> str:
             f"lava only as one still source, Part.lava")
 
 
+def _other_bed(state: BlockState) -> bool:
+    """Whether ``state`` is a half of a bed no part lays: of another
+    color, or of straw."""
+    return state.name in _BED_BLOCKS and state.name not in _BED_COLORS
+
+
+def _bed_fault(state: BlockState, at) -> str:
+    """Why a bed read at ``at`` that no part lays is refused."""
+    return (f"{at} holds {state}, a {_bare(state.name)}: a circuit holds a "
+            f"{_bed_colors_said()} bed, Part.bed, and no other")
+
+
 def _read_part(cell, state: BlockState) -> Part:
     """The part a reader takes ``state`` (canonical) at ``cell`` for: a
     lava source :meth:`Part.lava` -- the one way a circuit holds lava, which
-    :func:`~.parts._inferred` alone keeps as found -- and anything else the
-    part :func:`~.parts._inferred` makes."""
+    :func:`~.parts._inferred` alone keeps as found; a half of a bed
+    :meth:`Part.bed` lays with somebody asleep in it, which
+    :func:`~.parts._inferred` keeps as found too, that half, empty, since
+    who sleeps in a bed is play, as a hive's bees are; and anything else
+    the part :func:`~.parts._inferred` makes."""
     if state == _LAVA_SOURCE:
         return Part.lava(cell)
+    if (state.name in _BED_COLORS
+            and state.properties.get("occupied") == "true"):
+        state = state.with_properties(occupied="false").canonical()
     return _inferred(cell, state)
 
 
@@ -3386,8 +3666,10 @@ def _read_cells(schematic, where, local, turn, stored_in, loss: str, *,
     named where it was read: a block entity stored where its block keeps
     none of its type (``loss`` saying what becomes of it), a block that
     keeps one standing with none stored (:func:`_keeper_fault`), what
-    :func:`_block_entity_read` and the part refuse, and with ``voids`` a
-    structure void, which stands in no world's machine; and with ``flows``
+    :func:`_block_entity_read` and the part refuse, and with ``voids`` --
+    a box of a world is read, not a file -- a structure void, which stands
+    in no world's machine, and a bed no part lays, of another color or of
+    straw (:func:`_bed_fault`); and with ``flows``
     -- the cells, in the circuit's terms, that may hold flowing water, as
     a schematic's intent names its streams -- every other cell of flowing
     water (:func:`_flow_fault`). With ``flows`` None, flowing water is not
@@ -3436,6 +3718,8 @@ def _read_cells(schematic, where, local, turn, stored_in, loss: str, *,
                         faults.append(_flow_fault(state, at))
                     elif _lava_flowing(turned):
                         faults.append(_lava_fault(state, at))
+                    elif voids and _other_bed(turned):
+                        faults.append(_bed_fault(state, at))
                     else:
                         plain[cell] = turned
                     continue
@@ -3593,9 +3877,14 @@ class Circuit:
     refusals); ``spawners`` a mapping of local cells -- each one it neither
     puts anything in nor keeps clear -- to the entity types, one or more, a
     spawner standing there may be of, or None for none (:func:`_spawned`
-    has its refusals); and ``catches`` the local cells its own work brings
-    monsters into, each kept clear, laid as water or a hopper's
-    (:func:`_caught`).
+    has its refusals); ``catches`` the local cells its own work brings
+    monsters into, each kept clear, laid as water, or a hopper's or a
+    portal's (:func:`_caught`); ``quarry`` the entity types those catches
+    hold in place of :data:`~.ecology.MONSTERS`, or None for those
+    (:func:`_quarried`); and ``summons`` the local feet cells the villagers
+    it pens may summon an iron golem into, exactly the ones the game's rule
+    gives over the circuit alone, or None for a circuit that says nothing of
+    it (:func:`_summoned`).
 
     Two parts in one cell merge when they write the same state holding the
     same contents, the cell casing only if every one of them says casing,
@@ -3612,6 +3901,9 @@ class Circuit:
     the cell of an in port and an items net's each a container a hopper's
     route runs through or the cell of an ``item_in`` port, its sinks such
     containers; and no volume cell is one the circuit puts a block in. Each
+    half of a bed has its other half where the bed says, and each sheet of
+    portal cells is a whole rectangle in a whole frame of obsidian
+    (:func:`_beds`, :func:`_portals`). Each
     stroke is a piston's of the circuit, one a piston, moving blocks of the
     circuit -- no more than a piston pushes -- into cells it moves or keeps
     clear for ``sweep`` (the closure; :func:`_strokes` has the whole). A
@@ -3632,16 +3924,18 @@ class Circuit:
                  "_nets", "_volume", "_strokes", "_contents", "_occupants",
                  "_frame", "_provenance", "_wire", "_memo", "_grows",
                  "_tiles", "_flights", "_tracks", "_stalls", "_shell",
-                 "_pens", "_spawners", "_catches")
+                 "_pens", "_spawners", "_catches", "_quarry", "_summons")
 
     def __init__(self, parts, *, name: str, ports=(), nets=(), volume=None,
                  strokes=(), grows=None, tiles=None, flights=(), pens=None,
-                 spawners=None, catches=()):
+                 spawners=None, catches=(), quarry=None, summons=None):
         name = _named(name)
         given = _given_parts(parts, name)
         cells, casing, roles, kept, contents, hung = _collect(given, name)
         owners = {cell: part for part in kept for cell in part.cells}
         blocks = _settled(name, cells, contents)
+        _beds(blocks, name)
+        _portals(blocks, name)
         for cell, role in roles.items():
             why = _unfit_as(blocks[cell], role)
             if why is not None:
@@ -3659,9 +3953,11 @@ class Circuit:
         flown = _flights(flights, blocks, space, found, name, charges)
         grown = _growth(grows, blocks, space, name, crops)
         tiled = _tiling(tiles, owners, hung, space, grown, name)
-        penned = _penned(pens, blocks, space, name)
+        penned = _penned(pens, blocks, space, stalls, name)
         spawned = _spawned(spawners, blocks, space, occupants, name)
         caught = _caught(catches, blocks, owners, space, name)
+        hunted = _quarried(quarry, caught, name)
+        summoned = _summoned(summons, penned, blocks, name)
         set_ = object.__setattr__
         set_(self, "_name", name)
         set_(self, "_parts", kept)
@@ -3688,6 +3984,8 @@ class Circuit:
         set_(self, "_pens", penned)
         set_(self, "_spawners", spawned)
         set_(self, "_catches", caught)
+        set_(self, "_quarry", hunted)
+        set_(self, "_summons", summoned)
 
     def __setattr__(self, name, value):
         raise AttributeError("a Circuit is immutable")
@@ -3712,7 +4010,7 @@ class Circuit:
                                   dict(self._grows), self._tiles,
                                   self._flights, self._shell,
                                   dict(self._pens), dict(self._spawners),
-                                  self._catches)
+                                  self._catches, self._quarry, self._summons)
 
     def _copy(self, *, frame=_KEEP, provenance=_KEEP,
               shell=_KEEP) -> "Circuit":
@@ -3841,7 +4139,8 @@ class Circuit:
     @property
     def pens(self):
         """``{local cell: entity type}`` in cell order: where the owner's
-        animals of each kind may stand, a mob no layout holds. Intent, as
+        animals of each kind may stand, a mob no layout holds, a villager
+        among them where the circuit lays none of its own. Intent, as
         its growth is: no digest reads it, and a schematic carries it as
         ``Pens`` only where it declares some. Read-only, and empty for a
         circuit that pens nothing."""
@@ -3876,10 +4175,11 @@ class Circuit:
     @property
     def catches(self) -> tuple:
         """The local cells its own work brings monsters into, in cell
-        order, each one it keeps clear, lays as water or puts a hopper in.
-        Intent, as its pens are: no digest reads it, and a schematic
-        carries it as ``Catches`` only where it declares some. ``()`` for a
-        circuit that catches nothing."""
+        order, each one it keeps clear, lays as water or puts a hopper or a
+        portal's cell in; what they hold is its :attr:`quarry`. Intent, as
+        its pens are: no digest reads it, and a schematic carries it as
+        ``Catches`` only where it declares some. ``()`` for a circuit that
+        catches nothing."""
         return self._catches
 
     def world_catches(self) -> tuple:
@@ -3888,6 +4188,32 @@ class Circuit:
         not placed."""
         self._placed()
         return tuple(sorted(self._lay(cell) for cell in self._catches))
+
+    @property
+    def quarry(self) -> tuple:
+        """The entity types its catches hold, in the order named, in place
+        of :data:`~.ecology.MONSTERS`, which they hold where it names none:
+        ``()``. Intent, as its catches are: no digest reads it, and a
+        schematic carries it as ``Quarry`` only where it names some."""
+        return self._quarry
+
+    @property
+    def summons(self) -> tuple:
+        """The local feet cells the villagers it pens may summon an iron
+        golem into, in cell order: over its own cells alone, every one the
+        game's rule gives (:func:`~.ecology.golem_floors`). Intent, as its
+        catches are: no digest reads it, and a schematic carries it as
+        ``Summons`` only where it declares some; each cell it pens a
+        villager in is then a ``("golems", cell)`` need (:attr:`needs`).
+        ``()`` for a circuit that says nothing of golems."""
+        return self._summons
+
+    def world_summons(self) -> tuple:
+        """:attr:`summons` of the placed circuit, each the world cell the
+        frame puts it at, in world cell order. ``NBTError`` for a circuit
+        not placed."""
+        self._placed()
+        return tuple(sorted(self._lay(cell) for cell in self._summons))
 
     @property
     def layout_format(self) -> int:
@@ -4105,10 +4431,14 @@ class Circuit:
         its box closed round it and nothing within its reach for fire to
         take, a kind of its own, which the writer judges.
         ``("spawner", cell)`` for each cell a spawner must stand in
-        (:attr:`spawners`, which has the kinds it may be of). And nothing
-        else yet: no part needs the dark, a dimension or dry ground. Empty
-        for a circuit holding no detector, no farmland crop and no lava,
-        spending no charge and needing no spawner."""
+        (:attr:`spawners`, which has the kinds it may be of).
+        ``("golems", cell)`` for each cell a circuit that declares
+        :attr:`summons` pens a villager in: from there no golem may be
+        summoned onto any floor but those, the world's among them. And
+        nothing else yet: no part needs the dark, a dimension or dry ground.
+        Empty for a circuit holding no detector, no farmland crop and no
+        lava, spending no charge, needing no spawner and declaring no
+        summons."""
         from .parts import CROPS
         lit = sorted(part.at for part in self._parts
                      if part.kind == "crop"
@@ -4120,7 +4450,9 @@ class Circuit:
             + [("light", cell) for cell in lit]
             + [("box", part.at) for part in self._parts
                if part.kind == "lava"]
-            + [("spawner", cell) for cell in self._spawners],
+            + [("spawner", cell) for cell in self._spawners]
+            + [("golems", cell) for cell, kind in self._pens.items()
+               if self._summons and kind == VILLAGER],
             key=lambda need: (need[1], need[0])))
 
     def world_needs(self) -> tuple:
@@ -4175,6 +4507,7 @@ class Circuit:
                 self._frame, tuple(self._grows.items()), self._tiles,
                 self._flights, self._shell, tuple(self._pens.items()),
                 tuple(self._spawners.items()), self._catches,
+                self._quarry, self._summons,
                 tuple(sorted(part.at for part in self._parts
                              if part.kind == "turf")))
 
@@ -4467,8 +4800,8 @@ class Circuit:
         ``c.mirrored().turned(F)`` places what ``c`` placed by ``F`` with
         its hand toggled does. How it was made is mirrored with it: a join
         of the members mirrored, a tiling of the unit mirrored stepping the
-        other way across; and its growth cells, its pens, its spawner and
-        catch cells and its tiles are mirrored, the tiles stepping the
+        other way across; and its growth cells, its pens, its spawner, catch
+        and summons cells and its tiles are mirrored, the tiles stepping the
         other way across."""
         self._composable()
         made = Circuit(
@@ -4502,15 +4835,16 @@ class Circuit:
                   for cell, kind in self._pens.items()},
             spawners={_flipped(cell): kinds
                       for cell, kinds in self._spawners.items()},
-            catches=map(_flipped, self._catches))
+            catches=map(_flipped, self._catches), quarry=self._quarry,
+            summons=map(_flipped, self._summons))
         return made._copy(provenance=_mirrored_provenance(self._provenance),
                           shell=self._shell)
 
     def moved(self, across: int = 0, up: int = 0, out: int = 0) -> "Circuit":
         """This circuit with every cell, stand, net cell, volume cell,
         stroke cell, flight cell, growth cell, pen, spawner cell, catch
-        cell and tile cell moved by ``(across, up, out)``, three whole
-        numbers; how it was made kept. Its digests do not move: a layout's
+        cell, summons cell and tile cell moved by ``(across, up, out)``,
+        three whole numbers; how it was made kept. Its digests do not move: a layout's
         lines count from its own corner, and so do a tiling's."""
         self._composable()
         shift = _cell((across, up, out),
@@ -4534,7 +4868,12 @@ class Circuit:
         declared it, and their growth, a cell two name growing what either
         names, and their pens, a cell two pen holding one kind, their
         spawners, a cell two name needing the same kinds, and their
-        catches. Their tiles are left out: a join is no tiling of any one of
+        catches, holding what any of them holds: every member's quarry
+        together, and :data:`~.ecology.MONSTERS` among it where one that
+        catches names none beside one that does. Their summons together,
+        held over the join as any circuit's are, so a member whose blocks
+        give another's villagers a floor is refused. Their tiles are left
+        out: a join is no tiling of any one of
         them. A circuit that declares a flight is joined with nothing: what
         it carries flies past whatever stands beside it. Named ``" + "``
         and the members' names unless ``name`` is given; made by
@@ -4681,6 +5020,15 @@ class Circuit:
                                    f"{found[1]._name!r} and "
                                    f"{' or '.join(kinds)} of "
                                    f"{member._name!r}")
+        # A member that names no quarry catches MONSTERS, which is said
+        # only beside one that names some.
+        hunted: list = []
+        if any(member._quarry for member in members):
+            for member in members:
+                for kind in member._quarry or (
+                        MONSTERS if member._catches else ()):
+                    if kind not in hunted:
+                        hunted.append(kind)
         pairs = _meetings(connect, ports, name)
         merged = _merged_nets({label: net for label, (net, _) in nets.items()},
                               pairs, ports, name)
@@ -4693,7 +5041,9 @@ class Circuit:
             strokes=[stroke for stroke, _ in strokes.values()], grows=grown,
             pens={cell: kind for cell, (kind, _) in penned.items()},
             spawners={cell: kinds for cell, (kinds, _) in spawned.items()},
-            catches={cell for member in members for cell in member._catches})
+            catches={cell for member in members for cell in member._catches},
+            quarry=hunted,
+            summons={cell for member in members for cell in member._summons})
         return made._copy(provenance=Joined(members, pairs))
 
     def tiled(self, count: int, step, *, chain=None,
@@ -4778,7 +5128,8 @@ class Circuit:
                      for flight in self._flights],
             grows=dict(self._grows), tiles=self._tiles,
             pens=dict(self._pens), spawners=dict(self._spawners),
-            catches=self._catches)
+            catches=self._catches, quarry=self._quarry,
+            summons=self._summons)
         return made._copy(provenance=self._provenance, shell=self._shell)
 
     def shelled(self, falls=None) -> "Circuit":
@@ -4807,7 +5158,9 @@ class Circuit:
         spends nothing is given its rule's, so rule and twin stand in one
         box.
         Named ``"<name>, shelled"``. Its flights, ports, nets, strokes, growth,
-        pens, spawners, catches and volume are kept, and its tiles too, each
+        pens, spawners, catches, quarry, summons -- held over the box as well,
+        so one whose walls or floor a golem could stand on is refused -- and
+        volume are kept, and its tiles too, each
         slice of the box's ring -- the walls and the cells kept clear there --
         taken into the unit, a copy or the tail by the slice it stands at along
         the step, which steps along one axis -- every slice past the last copy
@@ -4910,7 +5263,8 @@ class Circuit:
             volume={**self._volume, **clear}, strokes=self._strokes,
             grows=dict(self._grows), tiles=tiles, flights=self._flights,
             pens=dict(self._pens), spawners=dict(self._spawners),
-            catches=self._catches)
+            catches=self._catches, quarry=self._quarry,
+            summons=self._summons)
         return made._copy(provenance=self._provenance, shell=True)
 
     # -- schematics ----------------------------------------------------------
@@ -4959,7 +5313,9 @@ class Circuit:
         shelled, each stream's unit and captured cell, under
         ``Streams``, where it holds one, its pens, under ``Pens``,
         where it declares some, its spawners and its catches, under
-        ``Spawners`` and ``Catches``, where it declares some, and its turf
+        ``Spawners`` and ``Catches``, where it declares some, what those
+        catches hold and its summons, under ``Quarry`` and ``Summons``,
+        where it declares some, and its turf
         cells, under ``Turf``, where
         it holds some -- in the
         schematic's own terms -- a
@@ -5244,6 +5600,12 @@ class Circuit:
         if self._catches:
             tag["Catches"] = _cell_list(sorted(map(put, self._catches),
                                                key=_yzx))
+        # What they hold, and where its golems are summoned, likewise.
+        if self._quarry:
+            tag["Quarry"] = TagList(map(TagString, self._quarry), TAG_STRING)
+        if self._summons:
+            tag["Summons"] = _cell_list(sorted(map(put, self._summons),
+                                               key=_yzx))
         return tag
 
     @classmethod
@@ -5256,7 +5618,9 @@ class Circuit:
         that is no structure void is read: an air as a volume cell kept
         ``"clear"`` -- but where an entity stands or hangs, which is that
         entity's cell -- any other state as the part it is (a state no
-        constructor names kept as found), and the circuit settled over them.
+        constructor names kept as found, a bed of a color no part lays among
+        them; a red bed somebody sleeps in read empty), and the circuit
+        settled over them.
 
         **What it holds** is read as the game reads it, at the schematic's
         DataVersion: each block entity, under a block that keeps one of its
@@ -5270,7 +5634,7 @@ class Circuit:
         With ``intent`` (the default), a schematic :meth:`to_schematic` wrote
         gives its intent back -- name, casing and each casing cell's role,
         volume kinds, ports, nets, strokes, flights, pens, spawners,
-        catches, its turf -- a
+        catches, quarry, summons, its turf -- a
         grass block read as :meth:`Part.turf` only where ``Turf`` names its
         cell, and as a plain block elsewhere -- and each stream's
         capture, its flowing water read as :meth:`Part.stream` only where
@@ -5465,7 +5829,9 @@ class Circuit:
                                flights=told["flights"],
                                pens=told["pens"] or None,
                                spawners=told["spawners"] or None,
-                               catches=told["catches"])
+                               catches=told["catches"],
+                               quarry=told["quarry"],
+                               summons=told["summons"])
             except Refused:
                 raise
             except NBTError as error:
@@ -5498,6 +5864,7 @@ class Circuit:
                 ("shell", told["shell"]), ("pens", told["pens"]),
                 ("spawners", told["spawners"]),
                 ("catches", told["catches"]),
+                ("quarry", told["quarry"]), ("summons", told["summons"]),
                 ("turf", told["turf"])) if came)
         _replay(made, found,
                 lambda cell: (cell[0] - ox, cell[1] - oy + 1, cell[2] - oz),
@@ -5567,9 +5934,11 @@ class Circuit:
         since a level alone does not say which capture the game settled it
         in, so a circuit holding a stream is read off no world (a bubble
         column is read as :meth:`Part.bubbles`); flowing lava, which runs
-        (a lava source is read as :meth:`Part.lava`); and a dust the replay
-        finds. A box reaching a chunk not generated or not readable
-        is the lower tier's ``NBTError``; one reaching entity storage that
+        (a lava source is read as :meth:`Part.lava`); a bed of a color no
+        part lays (a red one is read as :meth:`Part.bed`, empty whoever
+        sleeps in it, since that is play); and a dust the replay finds. A
+        box reaching a chunk not generated or not readable is the lower
+        tier's ``NBTError``; one reaching entity storage that
         exists and cannot be read -- bytes that do not decode, or
         ``Entities`` that is no list of entities' compounds -- or that holds
         an entity whose ``Pos`` is not three finite numbers, so that where
@@ -5580,9 +5949,10 @@ class Circuit:
         finished generating an ``NBTError`` too, as is what the constructor
         refuses of the cells and entities read -- an entity hanging on
         nothing of the box, or standing in a block's cell but a minecart on
-        a rail part; a box stopping short of a cell its tracks and stalls
-        claim, the cell over a rail a cart runs on or over a villager, which
-        a read keeps clear as ``access`` where it is read empty; a block the game
+        a rail part, or a bed or a portal's frame the box cuts through; a
+        box stopping short of a cell its tracks and stalls claim, the cell
+        over a rail a cart runs on or over a villager, which a read keeps
+        clear as ``access`` where it is read empty; a block the game
         lacks, a renamed one included, an
         :class:`~heaton_voxel.craft.errors.IllegalBlock`."""
         low, high = _corners(corner1, corner2, "the box read")
@@ -6122,7 +6492,8 @@ class Circuit:
         part after the rest, with what it holds -- how many block entities
         and entities it holds, where it holds any, its ports, nets and
         volume, what grows in it where anything does, its pens, its
-        spawners and its catches where it declares some, its strokes and each
+        spawners, its catches and what they hold, and its summons where it
+        declares some, its strokes and each
         piston declaring none, its flights, its tracks and stalls, each
         casing block a later
         earthwork takes without being told, how it was made, its tiles
@@ -6199,8 +6570,13 @@ class Circuit:
             for cell, kinds in self._spawners.items():
                 lines.append(f"  {' or '.join(map(_bare, kinds))} at {cell}")
         if self._catches:
+            what = " or ".join(map(_bare, self._quarry))
             lines.append(f"catches: {_count(len(self._catches), 'cell')} "
-                         f"monsters are brought into")
+                         + (f"{what} is brought into" if what
+                            else "monsters are brought into"))
+        if self._summons:
+            lines.append(f"summons: {_count(len(self._summons), 'cell')} "
+                         f"its villagers may summon a golem into")
         lines.extend(self._stroke_lines())
         lines.extend(self._flight_lines())
         lines.extend(self._track_lines())
@@ -6414,16 +6790,17 @@ class Circuit:
 def _rebuilt_circuit(parts, name, ports, nets, volume, frame, provenance,
                      strokes=(), grows=None, tiles=None,
                      flights=(), shell=False, pens=None, spawners=None,
-                     catches=()) -> Circuit:
+                     catches=(), quarry=(), summons=()) -> Circuit:
     """A circuit rebuilt through its constructor, then placed by its frame
     and given its provenance and whether it is shelled, which is how one
     unpickles; a pickle made before circuits had strokes holds seven
     arguments, and rebuilds with none, one made before growth and tiles
     rebuilds with neither, one made before flights with none, one made
-    before shells unshelled, one made before pens with none, and one made
-    before spawners and catches with neither."""
+    before shells unshelled, one made before pens with none, one made
+    before spawners and catches with neither, and one made before quarry and
+    summons with neither."""
     made = Circuit(parts, name=name, ports=ports, nets=nets, volume=volume,
                    strokes=strokes, grows=grows, tiles=tiles,
                    flights=flights, pens=pens, spawners=spawners,
-                   catches=catches)
+                   catches=catches, quarry=quarry, summons=summons)
     return made._copy(frame=frame, provenance=provenance, shell=shell)

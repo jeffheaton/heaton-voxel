@@ -2503,7 +2503,9 @@ class Builder(LightingMixin, SiteMixin, WaterMixin, ShellsMixin, WallsMixin,
           a signal or a block brought within its reach, is found. What its
           signal check did not judge is a fault there for a machine the
           game has not run, and is listed in ``machines_unjudged`` for one
-          it has (proof ``run``, ``equivalent`` or ``tiled``). A stroke
+          it has (proof ``run``, ``equivalent`` or ``tiled``). A floor
+          golems are summoned onto (``Circuit(summons=)``) that the world
+          stands over is listed there whatever the proof. A stroke
           found away from rest -- out, or mid-stroke -- is read by its pose,
           its motion judged from its rest, and named in
           ``machines_not_at_rest``, never a fault, its blocks held

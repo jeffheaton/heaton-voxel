@@ -335,7 +335,11 @@ STAYS_PRESSED = 20
 #: passing records keep are its ``flushes``', which read no hopper of its
 #: clock, while its three stages, whose mobs are chance, keep none and are
 #: let by, judged of nothing; and neither holds a dropper or a button
-#: (``tests/test_group16_runs.py``).
+#: (``tests/test_group16_runs.py``). The seventeenth group's, ``ironworks``
+#: and ``portals``, hold no redstone, so nothing locks a hopper of either,
+#: and neither holds a dropper or a button; their passing records keep no
+#: trace, what their golems and piglins do being chance, and are let by,
+#: judged of nothing (``tests/test_group17_runs.py``).
 TAUGHT = {
     ("minecraft:hopper", "enabled"): frozenset(
         {("part_hopper_locked", "south", False)}

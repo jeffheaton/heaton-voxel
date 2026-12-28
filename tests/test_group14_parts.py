@@ -158,11 +158,13 @@ class Words:
 
 class KindTests(unittest.TestCase):
     def test_the_two_kinds_are_appended(self):
-        self.assertEqual(PART_KINDS[-4:-2], ("lava", "turf"))
-        self.assertEqual(PART_KINDS[-6:-4], ("stream", "bubbles"),
+        self.assertEqual(PART_KINDS[-6:-4], ("lava", "turf"))
+        self.assertEqual(PART_KINDS[-8:-6], ("stream", "bubbles"),
                          "group 12's two, before them")
-        self.assertEqual(PART_KINDS[-2:], ("hive", "sapling"),
+        self.assertEqual(PART_KINDS[-4:-2], ("hive", "sapling"),
                          "group 15's two, after them")
+        self.assertEqual(PART_KINDS[-2:], ("bed", "portal"),
+                         "group 17's two, after those")
 
 
 class LavaTests(Words, unittest.TestCase):
@@ -608,7 +610,6 @@ class PenTests(Words, unittest.TestCase):
         self.refused_in(NBTError, made({(0, 1, 0): "minecraft:player"}),
                         "never saves")
         for kind in (Occupant.minecart("hopper").kind,
-                     Occupant.villager().kind,
                      Occupant.item_frame(on="down").kind):
             with self.subTest(kind=kind):
                 self.refused_in(NBTError, made({(0, 1, 0): kind}),
@@ -709,6 +710,14 @@ class PenTests(Words, unittest.TestCase):
 GROUP14 = ("cookers", "pens", "shears")
 
 
+def committed_families() -> set:
+    """The families whose fixtures stand under ``fixtures/machines/``, each
+    file named for its family."""
+    where = os.path.join(_ROOT, "fixtures", "machines")
+    return {name[:-len(".json")] for name in os.listdir(where)
+            if name.endswith(".json")}
+
+
 def shipped_by_group14(verdicts) -> tuple:
     """What a verdict table holds of the families named up to group 14,
     since a later group's own runs add to it: ``(before, own, distinct)``,
@@ -760,16 +769,25 @@ class CommittedPinTests(unittest.TestCase):
                                 - {case.pin for case in self.cases}), [])
 
     def test_a_later_family_moves_no_count(self):
+        """Every family vendored since the group's own, read off the family
+        fixtures that stand and never named here, has verdicts in the table,
+        and one more of any of them moves no count."""
         from heaton_voxel.craft.build.machines import proven
+        from tests.test_probe_machines import FAMILIES_BEFORE_GROUP14
+        later = committed_families() - FAMILIES_BEFORE_GROUP14 - set(GROUP14)
+        self.assertGreaterEqual(len(later), 4, "groups 15's and 16's four "
+                                               "stand, and any since")
+        shipped: dict = {}
+        for verdicts in proven.VERDICTS.values():
+            for verdict in verdicts:
+                shipped.setdefault(verdict.family, verdict)
         some = next(iter(proven.VERDICTS.values()))[0]
-        for family, rule in (("apiaries", "HoneyStation"),
-                             ("timbers", "TreeFarm"),
-                             ("grinders", "SpawnerGrinder"),
-                             ("towers", "MobTower")):
+        for family in sorted(later):
             with self.subTest(family=family):
-                later = some._replace(family=family, rule=rule)
+                self.assertIn(family, shipped)
+                more = shipped[family]._replace(placed="f" * 64)
                 self.assertEqual(shipped_by_group14(
-                    {**proven.VERDICTS, "f" * 64: (later,)}), self.COUNTED)
+                    {**proven.VERDICTS, "f" * 64: (more,)}), self.COUNTED)
         # One more of a family it counts moves it.
         more = some._replace(family="pens", placed="f" * 64)
         self.assertNotEqual(shipped_by_group14(

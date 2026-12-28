@@ -43,7 +43,9 @@ and the shear station of its fourteenth, :class:`ChickenCooker`,
 :class:`CrammingPen` and :class:`ShearStation`, and the honey station and
 the tree farm of its fifteenth, :class:`HoneyStation` and
 :class:`TreeFarm`, and the spawner grinder and the mob tower of its
-sixteenth, :class:`SpawnerGrinder` and :class:`MobTower`)
+sixteenth, :class:`SpawnerGrinder` and :class:`MobTower`, and the iron farm
+and the portal gold farm of its seventeenth, :class:`IronFarm` and
+:class:`PortalGoldFarm`)
 and the proof levels -- are
 exported from here; the rest is imported from its module:
 
@@ -135,8 +137,9 @@ exported from here; the rest is imported from its module:
   lever's pull harvests into a chest: ``WaterHarvestField``.
 * ``ecology`` -- what a machine asks of the lava and the mobs round it: the
   writer's box rule for a lava source, ``lava_faults``; the spawner a
-  circuit needs where it stands, ``spawner_at``; and the monsters a farm's
-  catches may hold and what a worked farm leaves about, ``MONSTERS`` and
+  circuit needs where it stands, ``spawner_at``; the floors a villager may
+  summon a golem onto, ``golem_floors``; and the monsters a farm's catches
+  may hold and what a worked farm leaves about, ``MONSTERS`` and
   ``LEAVINGS``.
 * ``cooker`` -- hens over a hopper, a dispenser throwing their eggs into a
   run of water, and lava over a slab that cooks what hatches once it has
@@ -157,6 +160,12 @@ exported from here; the rest is imported from its module:
 * ``mobtower`` -- two dark platforms in the air that dispensers on a hopper
   clock flush into a drop that kills, over hoppers and a chest:
   ``MobTower``.
+* ``ironfarm`` -- three villagers a zombie frightens into summoning iron
+  golems onto water that carries them into lava over a chest's hoppers:
+  ``IronFarm``.
+* ``goldfarm`` -- a lit portal whose zombified piglins walk off its beam
+  after a turtle egg and fall to their deaths over hoppers and a chest:
+  ``PortalGoldFarm``.
 
 Where each design came from
 ---------------------------
@@ -793,6 +802,33 @@ Where each design came from
 |                        | the drop of 30 over the hoppers; fixture           |
 |                        | ``fixtures/machines/towers.json``                  |
 +------------------------+----------------------------------------------------+
+| ``IronFarm``           | villagers a zombie frightens summoning golems onto |
+|                        | a floor that takes them away is the mechanism of   |
+|                        | every iron farm since 1.14 (Minecraft Wiki, its    |
+|                        | iron golem farming tutorial, the name alone; the   |
+|                        | game's ``VillagerPanicTrigger``, ``Villager``,     |
+|                        | ``SpawnUtil``, ``IronGolem``), no grid of it       |
+|                        | copied; ours: the one room of three beds under a   |
+|                        | platform of four lanes, two of them over glass,    |
+|                        | the slot, the lava held up on dead coral fans, the |
+|                        | glass over every wall top so that no golem stands  |
+|                        | on one, and its water the game's own from the      |
+|                        | family ``captures``; fixture                       |
+|                        | ``fixtures/machines/ironworks.json``               |
++------------------------+----------------------------------------------------+
+| ``PortalGoldFarm``     | a big portal ticking out zombified piglins, a      |
+|                        | turtle egg to draw them off it and a fall to kill  |
+|                        | them are a standard mechanism (Minecraft Wiki, its |
+|                        | gold farm pages, the name alone; the game's        |
+|                        | ``NetherPortalBlock``, ``PortalShape``,            |
+|                        | ``MoveToBlockGoal``, ``LivingEntity``), no grid of |
+|                        | it copied; ours: the sheet of water under the      |
+|                        | beam, the walls flush before and behind the        |
+|                        | portal, the egg across the slot out of reach, the  |
+|                        | fall of 24 blocks, and its water the game's own    |
+|                        | from the family ``captures``; fixture              |
+|                        | ``fixtures/machines/portals.json``                 |
++------------------------+----------------------------------------------------+
 """
 
 from . import catalog  # noqa: F401
@@ -820,12 +856,14 @@ from .flipflops import TFlipFlop  # noqa: F401
 from .flush import JebDoor  # noqa: F401
 from .flying import FlyingMachine  # noqa: F401
 from .gallery import PaintingDoor  # noqa: F401
+from .goldfarm import PortalGoldFarm  # noqa: F401
 from .gourds import GourdFarm  # noqa: F401
 from .grinder import SpawnerGrinder  # noqa: F401
 from .halls import TradingHall  # noqa: F401
 from .harvester import PistonHarvester  # noqa: F401
 from .hatches import HatchEntrance  # noqa: F401
 from .hidden import HiddenDoor  # noqa: F401
+from .ironfarm import IronFarm  # noqa: F401
 from .itemways import HopperClock, HopperRun, ItemSorter  # noqa: F401
 from .lifts import PistonElevator  # noqa: F401
 from .locks import CombinationLock  # noqa: F401
@@ -860,6 +898,7 @@ __all__ = ["BambooFarm", "Bomber", "BookKey", "BubbleElevator",
            "Found", "GourdFarm",
            "HAND", "HatchEntrance", "HiddenDoor", "HoneyStation",
            "HopperClock", "HopperRun",
+           "IronFarm",
            "ItemSorter", "ItemStream", "JebDoor", "Joined", "LAYOUT_FORMAT",
            "LampSwitch",
            "MemoryArray", "MobTower",
@@ -868,7 +907,7 @@ __all__ = ["BambooFarm", "Bomber", "BookKey", "BubbleElevator",
            "PORT_KINDS", "PROOF_LEVELS", "PaintingDoor", "Part", "PistonBolt",
            "PistonDoor", "PistonDoor3", "PistonDoor4", "PistonElevator",
            "PistonHarvester",
-           "Port", "Proof", "Ram", "RepeaterClock",
+           "Port", "PortalGoldFarm", "Proof", "Ram", "RepeaterClock",
            "RetractableBridge", "SevenSegment", "ShearStation",
            "SmelterArray", "SpawnerGrinder",
            "StorageHall", "Stroke",

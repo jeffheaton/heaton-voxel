@@ -138,7 +138,8 @@ reads its entities through the same helpers (:func:`_beings`,
 :func:`_occupants_said`).
 
 **A machine that catches monsters** (``Circuit.catches``), and no other, is
-found at work: a monster standing in a catch and what a worked farm leaves
+found at work: a monster standing in a catch -- or one of the kinds its
+``quarry`` names, a golem or a piglin -- and what a worked farm leaves
 about it are the machine's own, no stranger's, to the surroundings rule, to
 ``verify`` and to the writer alike (:func:`_at_work`). And a machine that
 needs a spawner (``Circuit.spawners``) is held to one standing there of a
@@ -1079,11 +1080,12 @@ def _items_reach(placed, planned: dict, round_: _Round, meets: dict) -> tuple:
     station's cart resting at its far stop over a hopper is play, never a
     stranger's. Two or more there own only the rule's cell, as before, and
     are :func:`_track_said`'s complaint. So, for a circuit that catches
-    monsters and no other, are a monster in a catch and what a worked farm
-    leaves in its claim (:func:`_at_work`). Where an ``item_in`` port's face
-    looks into a cell taken from, or an ``item_out`` port's into a cell put
-    into or under a container, what stands there is the world the port
-    meets: named, never a fault, and nothing is named where nothing stands.
+    monsters and no other, are a monster, or one of its quarry, in a catch
+    and what a worked farm leaves in its claim (:func:`_at_work`). Where an
+    ``item_in`` port's face looks into a cell taken from, or an ``item_out``
+    port's into a cell put into or under a container, what stands there is
+    the world the port meets: named, never a fault, and nothing is named
+    where nothing stands.
     A cell in a chunk not there to read is the chunk's own fault, said once;
     entity storage that cannot be read raises its ``NBTError``."""
     occupants = placed.world_entities()
@@ -1595,8 +1597,10 @@ def _at_work(placed, view, taken=frozenset()):
     work, or None for a circuit that catches nothing, whose claim holds no
     entity but its own as before:
 
-    * ``"caught"``: a monster (``ecology.MONSTERS``) in one of its catches
-      (``world_catches()``), where its own work brings them;
+    * ``"caught"``: one of the kinds its catches hold -- its ``quarry``
+      where it names one, a monster (``ecology.MONSTERS``) where it does
+      not -- in one of its catches (``world_catches()``), where its own
+      work brings them;
     * ``"left"``: one of ``ecology.LEAVINGS`` -- a loose item, an arrow, an
       orb of experience, a bat -- in a cell of its claim that stands
       already as its rule has it, read over ``view``: the block it lays, as
@@ -1614,6 +1618,7 @@ def _at_work(placed, view, taken=frozenset()):
     catches = frozenset(placed.world_catches())
     if not catches:
         return None
+    quarry = placed.quarry or MONSTERS
     claim = placed.claim()
     cells = placed.world_cells()
     grows = placed.world_grows()
@@ -1630,7 +1635,7 @@ def _at_work(placed, view, taken=frozenset()):
         return _same_standing(found, want, played(want.name))
 
     def word(cell, ident):
-        if ident in MONSTERS and cell in catches:
+        if ident in quarry and cell in catches:
             return "caught"
         if (ident in LEAVINGS and cell in claim and cell not in taken
                 and stands(cell)):
@@ -1642,7 +1647,7 @@ def _at_work(placed, view, taken=frozenset()):
 
 def _worked_beings(placed, beings: dict, view, taken=frozenset()) -> tuple:
     """``(caught, left)``: the ``id`` of each entity of ``beings``
-    (:func:`_beings`) that is a monster in a catch of ``placed``, and of each
+    (:func:`_beings`) that a catch of ``placed`` holds there, and of each
     that is one of a worked farm's leavings (:func:`_at_work`). Both are
     empty for a circuit that catches nothing."""
     word = _at_work(placed, view, taken)
@@ -2992,8 +2997,9 @@ def verify(circuit, save, *, overlay=None, block_entities=None, entities=(),
       never a complaint in either mode, and what a bin's cart
       (``world_bins()``) holds is play, never compared. Nor, for a circuit
       that catches monsters (``world_catches()``) and no other, is a
-      monster in a catch, or a loose item, an arrow, an orb or a bat in a
-      cell of the claim that stands as the rule has it: the farm at work
+      monster, or one of its quarry, in a catch, or a loose item, an arrow,
+      an orb or a bat in a cell of the claim that stands as the rule has it:
+      the farm at work
       (:func:`_at_work`);
     * each cell a spawner must stand in (``world_spawners()``) holds one of
       a kind the circuit names, in either mode (:func:`_spawner_faults`);

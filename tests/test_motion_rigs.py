@@ -104,7 +104,9 @@ IDS = (
 #: ``ChickenCooker`` and the turf in ``ShearStation``, the families
 #: ``cookers`` and ``shears``; and group 15's two, the hive in
 #: ``HoneyStation`` and the sapling in ``TreeFarm``, the families
-#: ``apiaries`` and ``timbers``. A
+#: ``apiaries`` and ``timbers``; and group 17's two, the bed in ``IronFarm``
+#: and the portal in ``PortalGoldFarm``, the families ``ironworks`` and
+#: ``portals``. A
 #: rig would make the parts family's 146 cases be vendored again. ``tests/test_machine_parts.py``
 #: reads it too, and each family's vendored fixture is held to it (group
 #: 1's segment S10 for its three; group 2's S9 for ``entrances``, whose
@@ -127,7 +129,9 @@ SLICE_MET = MappingProxyType({"observer": ("ObserverTap",),
                               "lava": ("ChickenCooker",),
                               "turf": ("ShearStation",),
                               "hive": ("HoneyStation",),
-                              "sapling": ("TreeFarm",)})
+                              "sapling": ("TreeFarm",),
+                              "bed": ("IronFarm",),
+                              "portal": ("PortalGoldFarm",)})
 
 #: The six faces, in the order the rigs take them.
 FACES = ("down", "up", "north", "south", "west", "east")
@@ -507,7 +511,8 @@ class MotionRigTests(unittest.TestCase):
         detector, the trapdoor, still water, the waxed copper bulb, the
         lectern, the painting, the note block, the crop, the rail, the
         villager, TNT, the stream, the bubble column, lava, the turf, the
-        hive and the sapling, which no rig of either family holds:
+        hive, the sapling, the bed and the portal, which no rig of either
+        family holds:
         they are met in the catalog slices ``SLICE_MET`` names, and are the
         only kinds so met. A piston's every side and both of its kinds meet it
         in a rig that holds."""
@@ -521,7 +526,8 @@ class MotionRigTests(unittest.TestCase):
                                   "water", "bulb", "lectern", "painting",
                                   "note", "crop", "rail", "villager",
                                   "tnt", "stream", "bubbles", "lava",
-                                  "turf", "hive", "sapling"})
+                                  "turf", "hive", "sapling", "bed",
+                                  "portal"})
         self.assertLessEqual(sliced, set(PART_KINDS))
         self.assertEqual(dict(SLICE_MET),
                          {"observer": ("ObserverTap",),
@@ -541,7 +547,9 @@ class MotionRigTests(unittest.TestCase):
                           "lava": ("ChickenCooker",),
                           "turf": ("ShearStation",),
                           "hive": ("HoneyStation",),
-                          "sapling": ("TreeFarm",)})
+                          "sapling": ("TreeFarm",),
+                          "bed": ("IronFarm",),
+                          "portal": ("PortalGoldFarm",)})
         self.assertEqual({case.part for case in self.cases
                           if case.outcome == "pass"},
                          {"piston", "slime", "honey"})

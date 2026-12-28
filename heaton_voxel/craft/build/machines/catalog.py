@@ -841,6 +841,59 @@ its batch. It is written at ``run, staged`` on stone alone,
 ``proof="static"`` writing none, and with no cross-run no other casing
 ``equivalent``.
 
+The later track's group 17 adds ``IronFarm``, in the module ``ironfarm``
+and the family ``ironworks``, which answers "iron farm": three villagers in
+a closed room of three beds, frightened by a zombie they see through a
+slot, summon iron golems onto a platform of water that carries them into
+lava over a row of hoppers and a chest. It is laid empty, its pens naming
+who lives in it, so no case's layout holds a mob: each case spawns its own.
+The row names it, so :data:`ANSWERS` gains nothing for it: its row names
+its class. It is one size with no tiling, and its entry's depth is "Y":
+what the row was "pending phase 5 (villager brains with no player)" is
+settled, since a villager in the game's test server sleeps, panics and
+summons with no player by. Its one sample is the rule with no keyword,
+cased in stone. Its cases are the rule's own ``cases()``: the farm asked
+``golems``, villagers just rested and one of them held in the zombie's
+sight by glass the farm never lays, and ``nights``, the farm as it is laid,
+its clock running through two nights and the days after them; and its twin,
+its slot shut so that no villager sees the zombie, asked
+``twin_scenarios()``, which fails at ``made``. It holds no dust and no
+piston, so no case of it is positional and none is a stage: ten copies a
+frame, mobs and all, and a verdict covers every site. ``nights`` sets the
+clock and awaits it, so it stands alone in its batch and its executions
+take turns. Its flows are captured water, read from :mod:`.captured`, so it
+builds only once the family ``captures`` has settled its sluice
+(``iron_farm_capture``), which is no sample here. It is written at ``run``
+on stone, and in another casing at ``proof="static"``, the summoning named
+not judged.
+
+The same group adds ``PortalGoldFarm``, in the module ``goldfarm`` and the
+family ``portals``, which answers "gold farm" by the second of the two
+rules its row names, the one that needs no site: a lit portal in the
+overworld whose zombified piglins walk off its beam after a turtle egg,
+onto a sheet of water that carries them off its edge to their deaths over a
+row of hoppers and a chest. The row's other rule, ``NetherGoldFarm``, is
+not written and stays open. The row names it, so :data:`ANSWERS` gains
+nothing for it: its row names its class. It is built as a tiling of one
+lane, its count the width less one, so its entry's depth is ``"F (tiled)"``
+where the row keeps the plan's "F; nether spawning S unless a nether test
+spawns"; its samples are the rule's
+:attr:`~.goldfarm.PortalGoldFarm.WIDTHS`, 2, 3, 4 and 21 wide, each cased
+in stone: 21, the widest portal the game keeps, is a run sample and not
+argued, and 5 to 20 are ``tiled``. Each sample's cases are the rule's own
+``cases()``: at 2 wide the farm asked ``falls``, piglins set on the sheet,
+``walks``, piglins with their goals set furthest from the egg, and
+``spawns``, the portal's own made by random ticks with a player stood by;
+at 3 and 4 ``spawns`` alone; at 21 ``walks`` and ``spawns``; and at 2 alone
+its twin, its sheet two blocks lower so that every piglin lives, asked
+``twin_scenarios()``, which fails at ``dead``. It holds no dust and no
+piston, so no case of it is positional and none is a stage, and none sets
+the clock. Its flows are captured water too, the race the family
+``captures`` settles at 1, 2 and 3 lanes (``portal_gold_farm_race_1`` to
+``_3``), none a sample here. It is written at ``run`` at those four widths
+on stone, at ``tiled`` at any width between, and in another casing at
+``proof="static"``, the spawns, the walk and the fall named not judged.
+
 :data:`ANSWERS` is where a written rule answers a row that writes it under
 another name: :data:`CATALOG` is the plan's text and does not move, so a
 class a row does not name says there which of the row's expressions it is,
@@ -1288,6 +1341,14 @@ RULES = (
               ("spawner XP farm",)),
     RuleEntry("MobTower", "mobtower", "towers", ((),), "Y",
               ("dark-room platforms",)),
+    RuleEntry("IronFarm", "ironfarm", "ironworks", ((),), "Y",
+              ("iron farm",)),
+    # The row's overworld form; its NetherGoldFarm is not written and stays
+    # open.
+    RuleEntry("PortalGoldFarm", "goldfarm", "portals",
+              tuple((("width", width), ("casing", "minecraft:stone"))
+                    for width in (2, 3, 4, 21)), "F (tiled)",
+              ("gold farm",)),
 )
 
 #: A written rule's class where a row of the plan writes it under another

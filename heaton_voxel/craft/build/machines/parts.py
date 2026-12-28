@@ -21,7 +21,10 @@ face *away* from the block they hang on. So each constructor takes its
 direction by intent, and a raw property keyword (``facing=``, ``face=``,
 ``axis=``, ``rotation=``, ``orientation=``, ``shape=``, ``half=``,
 ``hinge=``, ``type=``, ``attachment=``, ``north=`` to ``down=``) is a
-``TypeError`` naming the intent argument to use:
+``TypeError`` naming the intent argument to use. Three of those words are
+themselves what a builder means, and are the intent argument of the part
+that takes them: a villager's ``type=``, which of a bed's two cells a part
+is, ``half=``, and the way a portal's sheet runs, ``axis=``.
 
 * ``Part.block(at, block, casing=False)``: ``block``, every property it
   does not name at its default -- casing, a carrier, a floor, glass;
@@ -172,7 +175,22 @@ direction by intent, and a raw property keyword (``facing=``, ``face=``,
 * ``Part.sapling(at, tree="birch")``: a sapling of :data:`SAPLINGS`,
   ``minecraft:birch_sapling[stage=0]``, which stands to its tree as a crop
   does to its plant: its cell grows the sapling at any stage and the
-  trunk's log without being told.
+  trunk's log without being told;
+* ``Part.bed(at, head=d, half="foot", color="red")``: one half of a bed,
+  ``minecraft:red_bed`` facing ``d``, ``occupied=false``, its ``part`` the
+  ``half``. ``d`` is the side of the *foot's* cell the pillow lies on, for
+  both halves alike, so the two halves of one bed take one ``head=``: that
+  side is the game's own ``facing`` (``AbstractBedBlock.
+  getConnectedDirection`` is ``FACING`` from the foot and its opposite
+  from the head, javap 26.4.1). ``color`` is one of :data:`BEDS`, red
+  alone, the one color a run has slept in. A bed keeps no block entity in
+  any game read here, so a half is a plain block and holds nothing. It is
+  laid with nobody in it, always: ``occupied`` is play, a sleeper's;
+* ``Part.portal(at, axis=a)``: one cell of a lit portal,
+  ``minecraft:nether_portal[axis=a]``, ``a`` the way its sheet runs: ``x``
+  east to west, ``z`` north to south. The game keeps a cell only inside a
+  complete frame of obsidian (``PortalShape``), which one cell cannot see:
+  the frame is the rule's to lay.
 
 A piston is written retracted, at rest, always: no argument names its
 ``extended``, and no part writes a piston's arm or a moving piston. Its arm
@@ -335,7 +353,9 @@ rules, the stream in ``ItemStream`` and ``BubbleLift`` and the column in
 the game in group 14's rules, the lava in ``ChickenCooker`` and the turf in
 ``ShearStation``; and for the hive and the sapling, which no rig holds and
 which meet the game in group 15's rules, the hive in ``HoneyStation`` and
-the sapling in ``TreeFarm``.
+the sapling in ``TreeFarm``; and for the bed and the portal, which no rig
+holds and which meet the game in group 17's rules, the bed in ``IronFarm``
+and the portal in ``PortalGoldFarm``.
 
 A part read off a world or a schematic is the part its state is, with its
 contents where its block keeps a block entity (:func:`_inferred`), and an
@@ -352,7 +372,10 @@ and a detector rail are kept as found. A bubble column is
 is kept as found by the part it is, since a level alone does not say which
 capture made it: a circuit read off a world refuses it
 (``Circuit.read``), and one read out of a schematic is a stream only where
-the schematic's intent names its capture (``Circuit.from_schematic``).
+the schematic's intent names its capture (``Circuit.from_schematic``). A
+half of a red bed with nobody in it is :meth:`Part.bed` and a portal's cell
+:meth:`Part.portal`; a bed somebody sleeps in and a bed of another color or
+of straw, which no part writes, are kept as found.
 
 Part of :mod:`heaton_voxel.craft.build.machines`.
 """
@@ -378,7 +401,7 @@ from ...style import FROM_PALETTE
 from .._common import _derived, _empty
 from .casing import rows as _role_rows
 
-__all__ = ["CROPS", "PART_KINDS", "Part", "SAPLINGS"]
+__all__ = ["BEDS", "CROPS", "PART_KINDS", "Part", "SAPLINGS"]
 
 #: Every kind of part, in the order :meth:`Circuit.describe` counts them.
 #: Append-only: a later phase adds a kind at the end.
@@ -397,7 +420,8 @@ PART_KINDS = ("block", "dust", "repeater", "torch", "lever", "button",
               "tnt",
               "stream", "bubbles",
               "lava", "turf",
-              "hive", "sapling")
+              "hive", "sapling",
+              "bed", "portal")
 
 #: What a torch stands or hangs on: the block below it, or one beside it.
 _TORCH_ON = ("down", "north", "south", "east", "west")
@@ -432,7 +456,10 @@ _FURNACE_KINDS = ("furnace", "smoker", "blast_furnace")
 _MODES = ("compare", "subtract")
 
 #: The game's own properties a part sets from its intent, refused as
-#: keywords so that no direction is ever given in the game's words.
+#: keywords so that no direction is ever given in the game's words -- but
+#: where the game's word is the intent itself: a villager's ``type=``, a
+#: bed's ``half=`` and a portal's ``axis=``, each an argument its own
+#: constructor names.
 _RAW = frozenset(("facing", "face", "axis", "rotation", "orientation",
                   "shape", "half", "hinge", "type", "attachment", "north",
                   "south", "east", "west", "up", "down"))
@@ -631,6 +658,16 @@ _TAKES = {
         "tree=, the tree it grows into",
         "a sapling stands on the block below it and has no side to aim",
         "tree="),
+    "bed": (
+        "head=, the side of its foot's cell the pillow lies on, half= and "
+        "color=",
+        "a bed's facing is the side of its foot's cell the pillow lies on, "
+        "which head= names for both halves alike, and its part is half=",
+        "head=, half= and color="),
+    "portal": (
+        "axis=, the way its sheet runs",
+        "a portal has no side to aim, and the way its sheet runs is axis=",
+        "axis="),
 }
 
 #: Each intent argument at the default a part's repr leaves out: the rest
@@ -671,6 +708,8 @@ _REST = {
     ("rail", "powered"): False,
     ("bubbles", "drag"): False,
     ("sapling", "tree"): "birch",
+    ("bed", "half"): "foot",
+    ("bed", "color"): "red",
 }
 
 #: The default of an intent argument :data:`_REST` names none for: equal
@@ -697,6 +736,8 @@ _PART_CLASSES = MappingProxyType({
     "CopperBulbBlock": "bulb",
     "NoteBlock": "note",
     "TntBlock": "tnt",
+    "AbstractBedBlock": "bed",
+    "NetherPortalBlock": "portal",
 })
 
 #: A trapdoor's own class: the blocks :meth:`Part.trapdoor` writes. Only by
@@ -938,6 +979,24 @@ SAPLINGS = MappingProxyType({
 #: Each tree's word by its sapling's block, the other way round.
 _SAPLING_TREES = MappingProxyType({tree.sapling: word
                                    for word, tree in SAPLINGS.items()})
+
+#: The beds :meth:`Part.bed` lays, by the word ``color=`` takes, each to its
+#: block: red alone, the one color villagers have slept in in a run of the
+#: game's, as :data:`SAPLINGS` is birch alone. A bed of any other color is no
+#: part's, and neither is the straw bed (``StrawBedBlock``), which has none.
+BEDS = MappingProxyType({"red": "minecraft:red_bed"})
+
+#: Each bed's color by its block, the other way round.
+_BED_COLORS = MappingProxyType({block: word for word, block in BEDS.items()})
+
+#: The two halves of a bed, as the game's ``part`` names them: the foot,
+#: which a bed is placed by, and the head, where the pillow lies.
+_BED_HALVES = ("foot", "head")
+
+#: The block :meth:`Part.portal` writes, and the two ways its sheet runs, as
+#: the game's ``axis`` names them: ``x`` east to west, ``z`` north to south.
+_PORTAL = "minecraft:nether_portal"
+_PORTAL_AXES = ("x", "z")
 
 #: The signal readers a later phase brings a part for, by a class in each
 #: one's chain: the part and the phase. A plain and a powered rail have
@@ -1285,8 +1344,12 @@ def _plain(state) -> str | None:
        (:func:`_weathering`), and a crop of :data:`CROPS` and a sapling of
        :data:`SAPLINGS`, by its id;
        a plain or a powered rail, by its id, sent to :meth:`Part.rail`,
-       TNT, by its class, sent to :meth:`Part.tnt`, and an activator or a
-       detector rail, by its id, refused as no rule here builds one yet;
+       TNT, by its class, sent to :meth:`Part.tnt`, a bed of any color or
+       of straw, by the class every bed has behind its own
+       (``AbstractBedBlock``), and a portal's cell, by its class, sent to
+       :meth:`Part.bed`, which says the colors it lays and that it lays
+       one with nobody in it, and :meth:`Part.portal`, and an activator or
+       a detector rail, by its id, refused as no rule here builds one yet;
     6. any other block that reads a signal (``family_of``), with the part
        and phase that bring one where one is planned;
     7. a signal source the game aims: one with a ``facing``, ``face``,
@@ -1338,6 +1401,12 @@ def _plain(state) -> str | None:
                 and state.canonical().properties.get("extended") == "true"):
             return ("a part writes a piston retracted, and its arm comes out "
                     "when it is powered: use Part.piston")
+        if part == "bed" and name not in _BED_COLORS:
+            return (f"use Part.bed, which lays a {_bed_colors_said()} bed and "
+                    f"no other")
+        if (part == "bed"
+                and state.canonical().properties.get("occupied") == "true"):
+            return "use Part.bed, which lays it with nobody in it"
         return f"use Part.{part}"
     if family_of(name) is not None:
         why = ("a block that reads a signal is a part with a rest rule; "
@@ -1368,6 +1437,11 @@ def _plain(state) -> str | None:
         return (f"it names {', '.join(named)}, which the circuit derives "
                 f"from its neighbors")
     return None
+
+
+def _bed_colors_said() -> str:
+    """The colors of :data:`BEDS`, in words."""
+    return " or ".join(BEDS)
 
 
 def _holds_any(items) -> bool:
@@ -1415,8 +1489,8 @@ class Part:
     :meth:`trapdoor`, :meth:`water`, :meth:`lectern`, :meth:`bulb`,
     :meth:`painting`, :meth:`note`, :meth:`crop`, :meth:`rail`,
     :meth:`villager`, :meth:`tnt`, :meth:`stream`, :meth:`bubbles`,
-    :meth:`lava`, :meth:`turf`, :meth:`hive` and :meth:`sapling` -- each
-    writing
+    :meth:`lava`, :meth:`turf`, :meth:`hive`, :meth:`sapling`, :meth:`bed`
+    and :meth:`portal` -- each writing
     exactly one cell, ``at``, a local ``(across, up, out)`` of the circuit,
     with one complete canonical state, or, for :meth:`frame`,
     :meth:`painting`, :meth:`cart` and :meth:`villager`, putting one entity
@@ -1466,8 +1540,8 @@ class Part:
                         "Part.trapdoor, Part.water, Part.lectern, "
                         "Part.bulb, Part.painting, Part.note, Part.crop, "
                         "Part.rail, Part.villager, Part.tnt, Part.stream, "
-                        "Part.bubbles, Part.lava, Part.turf, Part.hive or "
-                        "Part.sapling")
+                        "Part.bubbles, Part.lava, Part.turf, Part.hive, "
+                        "Part.sapling, Part.bed or Part.portal")
 
     def __setattr__(self, name, value):
         raise AttributeError("a Part is immutable")
@@ -1708,6 +1782,11 @@ class Part:
                     f"{self._contents.describe()}")
         if kind == "sapling":
             return f"{intent['tree']} sapling at {at}"
+        if kind == "bed":
+            return (f"{intent['color']} bed's {intent['half']} at {at}, head "
+                    f"{intent['head']}")
+        if kind == "portal":
+            return f"portal at {at} along {intent['axis']}"
         return f"{_bare(intent['state'])} at {at}, as found"
 
     def __repr__(self) -> str:
@@ -2845,6 +2924,67 @@ class Part:
         state = BlockState(SAPLINGS[tree].sapling, {"stage": "0"}).canonical()
         return _made("sapling", cell, state, {"tree": tree})
 
+    @classmethod
+    def bed(cls, at, *, head=_NEEDED, half: str = "foot",
+            color: str = "red", **raw) -> "Part":
+        """One half of a bed at ``at``: its ``half``, ``"foot"`` or
+        ``"head"``, of the bed whose pillow lies on the side ``head`` of its
+        foot's cell, one of the four compass words.
+
+        Both halves of one bed take the same ``head=``: a bed with its foot
+        at ``(0, 0, 4)`` and ``head="north"`` has its other half,
+        ``half="head"``, at ``(0, 0, 3)``. That side is the game's own
+        ``facing`` in both (the module docstring). ``color`` is a word of
+        :data:`BEDS`. A half is a plain block and holds nothing: no game
+        read here keeps a block entity for a bed. One half alone is what the
+        game takes away at its next update, so a circuit holds both.
+
+        Refused: a ``head`` that is no side of the four, a ``half`` that is
+        neither, a color the table lacks (``NBTError``); ``occupied=``,
+        since who sleeps in a bed is play and a part lays one empty, and any
+        other keyword, ``facing=`` and ``part=`` among them
+        (``TypeError``)."""
+        if "occupied" in raw:
+            raise TypeError("Part.bed takes no occupied=: a bed is laid with "
+                            "nobody in it, and who sleeps there is play")
+        _refuse_raw("bed", raw)
+        said = "the side of its foot's cell the pillow lies on"
+        _needed(head, "bed", "head", said)
+        cell = _cell(at, "a part's cell")
+        head = _side(head, "bed", "head", _FOUR, said)
+        half = _side(half, "bed", "half", _BED_HALVES,
+                     "which of a bed's two cells it is")
+        if not isinstance(color, str) or color not in BEDS:
+            raise NBTError(f"Part.bed's color is one of {', '.join(BEDS)} -- "
+                           f"a bed the game has been run with -- not "
+                           f"{color!r}")
+        state = BlockState(BEDS[color], {"facing": head, "occupied": "false",
+                                         "part": half}).canonical()
+        return _made("bed", cell, state,
+                     {"head": head, "half": half, "color": color})
+
+    @classmethod
+    def portal(cls, at, *, axis=_NEEDED, **raw) -> "Part":
+        """One cell of a lit nether portal at ``at``, its sheet running
+        along ``axis``: ``"x"``, east to west, or ``"z"``, north to south:
+        ``minecraft:nether_portal[axis=...]``.
+
+        A part knows one cell. The game makes air of a portal's cell at a
+        change on its plane unless a complete frame of obsidian stands round
+        the sheet (``NetherPortalBlock.updateShape``, javap 26.4.1), and
+        that frame is the rule's to lay.
+
+        Refused: an ``axis`` that is neither (``NBTError``), ``y`` among
+        them; and any other keyword, ``facing=`` among them
+        (``TypeError``)."""
+        _refuse_raw("portal", raw)
+        _needed(axis, "portal", "axis", "the way its sheet runs")
+        cell = _cell(at, "a part's cell")
+        axis = _side(axis, "portal", "axis", _PORTAL_AXES,
+                     "the way its sheet runs, east to west or north to south")
+        state = BlockState(_PORTAL, {"axis": axis}).canonical()
+        return _made("portal", cell, state, {"axis": axis})
+
 
 def _rail_joins(joins) -> tuple:
     """``joins``, two different sides of the compass, as a tuple, or the
@@ -3081,7 +3221,11 @@ def _named_part(cell, state: BlockState, classes) -> Part | None:
     TNT is :meth:`Part.tnt`, which writes it stable: an unstable one names
     a part that writes another state, and :func:`_inferred` keeps it as
     found. A bubble column is :meth:`Part.bubbles`, by its class,
-    ``BubbleColumnBlock``, at the drag it stands at."""
+    ``BubbleColumnBlock``, at the drag it stands at. A bed of a color of
+    :data:`BEDS` is :meth:`Part.bed`, by its id, and one somebody sleeps in
+    names a part that writes another state, which :func:`_inferred` keeps
+    as found; a bed of another color or of straw is no part's. A portal's
+    cell is :meth:`Part.portal`."""
     p = state.properties
     if "RepeaterBlock" in classes:
         return Part.repeater(cell, toward=OPPOSITE[p["facing"]],
@@ -3128,6 +3272,11 @@ def _named_part(cell, state: BlockState, classes) -> Part | None:
         return Part.tnt(cell)
     if _BUBBLE_CLASS in classes:
         return Part.bubbles(cell, drag=p["drag"] == "true")
+    if state.name in _BED_COLORS:
+        return Part.bed(cell, head=p["facing"], half=p["part"],
+                        color=_BED_COLORS[state.name])
+    if state.name == _PORTAL:
+        return Part.portal(cell, axis=p["axis"])
     return None
 
 
@@ -3335,6 +3484,12 @@ def _inferred(at, state, contents=None) -> Part:
         say which capture made it, so no stream is inferred: a circuit read
         off a world refuses it, and one read out of a schematic is a stream
         only where the schematic's intent names its capture.
+    10f. a half of a bed of a color of :data:`BEDS`, by its block id, with
+        nobody in it: :meth:`Part.bed`, its head the side it faces. One
+        ``occupied`` is kept as found, as a pressed button is, and so is a
+        bed of another color or of straw, which :meth:`Part.block` does not
+        take either.
+    10g. a portal's cell: :meth:`Part.portal` along its axis.
     11. a plain block (:func:`_plain`), once the properties a block update
         derives are left to the circuit: :meth:`Part.block`.
     12. anything else: :func:`_found`.

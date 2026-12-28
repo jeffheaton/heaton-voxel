@@ -941,20 +941,19 @@ class PlayTests(unittest.TestCase):
     """What the ninth group's runs taught the shipped play table: nothing."""
 
     def test_the_play_table_keeps_its_twenty_one_entries(self):
-        """``proven.PLAYED`` holds the twenty-one entries harness H1's
-        cascade left, nether wart's ``age`` among them, and every block the
-        two families' passing records played is in the table with what it
-        played: a dropper's ``triggered``, phase 2's, a lever's, a piston's
-        and a dust's. The cut wart's ``age`` is played by no record of the
-        group: the row's ripe plants are placed, grown and cut, and its
-        records keep no trace to show it. The later track's group 10 added a
-        twenty-second after it, the powered rail's ``powered``, and its
-        group 15 a twenty-third, the beehive's ``honey_level``, both of
-        which this pin sets aside."""
-        self.assertLessEqual({"minecraft:powered_rail", "minecraft:beehive"},
-                             group3.PLAYED_LATER)
-        self.assertEqual(len(set(proven.PLAYED) - {"minecraft:powered_rail",
-                                                   "minecraft:beehive"}), 21)
+        """``proven.PLAYED`` holds the twenty-one entries harness H1's cascade
+        left, nether wart's ``age`` among them, and every block the two
+        families' passing records played is in the table with what it played: a
+        dropper's ``triggered``, phase 2's, a lever's, a piston's and a dust's.
+        The cut wart's ``age`` is played by no record of the group: the row's
+        ripe plants are placed, grown and cut, and its records keep no trace to
+        show it. The later track's group 10 added a twenty-second after it, the
+        powered rail's ``powered``, its group 15 a twenty-third, the beehive's
+        ``honey_level``, and its group 17 a twenty-fourth, the red bed's
+        ``occupied``, all of which this pin sets aside."""
+        later = {"minecraft:powered_rail", "minecraft:beehive", "minecraft:red_bed"}
+        self.assertLessEqual(later, group3.PLAYED_LATER)
+        self.assertEqual(len(set(proven.PLAYED) - later), 21)
         self.assertEqual(set(proven.PLAYED),
                          group3.PLAYED_BEFORE | {group3.CANE} | group3.PLAYED_LATER)
         self.assertEqual(proven.PLAYED[WART], frozenset({"age"}))
@@ -979,12 +978,12 @@ class EarlierTests(unittest.TestCase):
         """The thirty-three families named before the group are the committed
         families but the group's two, the later track's group 10's two, its
         group 11's three, its group 12's two, its group 13's two, its group
-        14's three, its group 15's two and its group 16's two, each fixture
-        there and naming 26.4; their verdicts are the 1,564 over 437 the table
-        held after harness H1's cascade, each group's families adding what its
-        own pins count, no layout of theirs pinned by a family of the group;
-        and each of their verdicts is one its own family's fixture still
-        records."""
+        14's three, its group 15's two, its group 16's two and its group 17's
+        two, each fixture there and naming 26.4; their verdicts are the 1,564
+        over 437 the table held after harness H1's cascade, each group's
+        families adding what its own pins count, no layout of theirs pinned by
+        a family of the group; and each of their verdicts is one its own
+        family's fixture still records."""
         before = probe_tests.FAMILIES_BEFORE_GROUP9
         self.assertEqual(len(before), 33)
         self.assertEqual(before, set(probe_tests.FAMILIES) - set(FAMILIES)
@@ -994,7 +993,8 @@ class EarlierTests(unittest.TestCase):
                          - set(probe_tests.GROUP13_FAMILIES)
                          - set(probe_tests.GROUP14_FAMILIES)
                          - set(probe_tests.GROUP15_FAMILIES)
-                         - set(probe_tests.GROUP16_FAMILIES))
+                         - set(probe_tests.GROUP16_FAMILIES)
+                         - set(probe_tests.GROUP17_FAMILIES))
         families = probe_tests.shipped_families()
         self.assertLessEqual(set(probe_tests.FAMILIES), set(families))
         counted: dict = {}

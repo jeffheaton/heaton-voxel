@@ -579,18 +579,20 @@ def shipped(*parts: str):
 #: and its twin, and ``timbers``, TreeFarm on stone and its twin, which the
 #: later track's group 15 added; and ``grinders``, SpawnerGrinder on stone
 #: and its twin, and ``towers``, MobTower on stone and its twin, which the
-#: later track's group 16 added. The capture family, ``captures``, is no
-#: family of these: its fixture stands in ``fixtures/machines/captured/``,
-#: which :func:`shipped_families` does not list. A phase that vendors a
-#: family adds it here.
+#: later track's group 16 added; and ``ironworks``, IronFarm on stone and its
+#: twin, and ``portals``, PortalGoldFarm at 2, 3, 4 and 21 wide and its twin
+#: at 2, which the later track's group 17 added. The capture family,
+#: ``captures``, is no family of these: its fixture stands in
+#: ``fixtures/machines/captured/``, which :func:`shipped_families` does not
+#: list. A phase that vendors a family adds it here.
 FAMILIES = ("adders", "amenities", "apiaries", "bamboos", "bench", "bolts", "bombers",
             "bookkeys", "bubbles", "canes", "clocks", "cookers", "displays", "doors",
             "doors3", "doors4", "droppers", "elevators", "entrances", "fields",
             "flipflops", "flyers", "gourds", "grinders", "halls", "harvesters",
-            "itemways", "jebs", "lifts", "lights", "locks", "memories", "motion", "notes",
-            "paintings", "parts", "pens", "pistons", "rams", "sensors", "shears", "shows",
-            "smelters", "sorters", "stations", "stores", "streams", "timbers", "towers",
-            "unloads", "vaults")
+            "ironworks", "itemways", "jebs", "lifts", "lights", "locks", "memories",
+            "motion", "notes", "paintings", "parts", "pens", "pistons", "portals", "rams",
+            "sensors", "shears", "shows", "smelters", "sorters", "stations", "stores",
+            "streams", "timbers", "towers", "unloads", "vaults")
 
 #: The families the core set's first group vendored, and how many verdicts
 #: each added to the shipped table over how many layouts: ObserverTap's
@@ -1022,6 +1024,38 @@ def before_group16(found) -> bool:
     every family's named before it, :data:`FAMILIES_BEFORE_GROUP16`."""
     return {verdict.family for verdict in found} <= FAMILIES_BEFORE_GROUP16
 
+#: The families the later track's group 17 vendored, and how many verdicts
+#: each added to the shipped table over how many layouts, in eight frames
+#: each: IronFarm on stone, its ``golems`` and ``nights`` carried in one
+#: verdict a frame, and its twin; and PortalGoldFarm on stone at 2 wide,
+#: asked ``falls``, ``walks`` and ``spawns``, at 3 and 4, asked ``spawns``,
+#: at 21, asked ``walks`` and ``spawns``, and its twin at 2.
+#: ``tests/test_group17_runs.py`` holds each record.
+GROUP17_FAMILIES = {"ironworks": (16, 2), "portals": (40, 5)}
+
+#: The families vendored before group 17, written out as
+#: :data:`FAMILIES_BEFORE_GROUP16` is: those and group 16's two.
+FAMILIES_BEFORE_GROUP17 = frozenset({
+    "adders", "amenities", "apiaries", "bamboos", "bench", "bolts", "bombers",
+    "bookkeys", "bubbles", "canes", "clocks", "cookers", "displays", "doors", "doors3",
+    "doors4", "droppers", "elevators", "entrances", "fields", "flipflops", "flyers",
+    "gourds", "grinders", "halls", "harvesters", "itemways", "jebs", "lifts", "lights",
+    "locks", "memories", "motion", "notes", "paintings", "parts", "pens", "pistons",
+    "rams", "sensors", "shears", "shows", "smelters", "sorters", "stations", "stores",
+    "streams", "timbers", "towers", "unloads", "vaults"})
+
+#: The shipped table's size once group 17's families were vendored
+#: (``--family ironworks`` and ``portals``): the 2,076 verdicts over 501
+#: layouts group 16 left, and their 56 over 7. Fixed, as
+#: :data:`AFTER_GROUP16` is.
+AFTER_GROUP17 = (AFTER_GROUP16[0] + 56, AFTER_GROUP16[1] + 7)
+
+
+def before_group17(found) -> bool:
+    """Whether a pin's verdicts stood in the shipped table before group 17:
+    every family's named before it, :data:`FAMILIES_BEFORE_GROUP17`."""
+    return {verdict.family for verdict in found} <= FAMILIES_BEFORE_GROUP17
+
 #: The families whose records may say ``"stage": true`` -- a scenario a
 #: rule's ``stages()`` declares, stood one copy an execution at the ten
 #: interior classes of a layout with no dust though its layout is
@@ -1031,7 +1065,7 @@ def before_group16(found) -> bool:
 STAGED_FAMILIES = frozenset({"cookers", "shears", "towers"})
 
 #: The shipped table's size as it stands: the whole of ``proven.VERDICTS``.
-SHIPPED_VERDICTS, SHIPPED_LAYOUTS = AFTER_GROUP16
+SHIPPED_VERDICTS, SHIPPED_LAYOUTS = AFTER_GROUP17
 
 
 def shipped_families() -> dict:
@@ -9038,7 +9072,8 @@ class PinTests(unittest.TestCase):
                       | set(GROUP9_FAMILIES) | set(GROUP10_FAMILIES)
                       | set(GROUP11_FAMILIES) | set(GROUP12_FAMILIES)
                       | set(GROUP13_FAMILIES) | set(GROUP14_FAMILIES)
-                      | set(GROUP15_FAMILIES) | set(GROUP16_FAMILIES))
+                      | set(GROUP15_FAMILIES) | set(GROUP16_FAMILIES)
+                      | set(GROUP17_FAMILIES))
                    and not {v.rule for v in found} & set(GROUP3_BENCH_RULES)
                    and before_h1(found)}
         self.assertEqual((sum(len(found) for found in earlier.values()), len(earlier)),
@@ -9184,12 +9219,18 @@ class PinTests(unittest.TestCase):
              AFTER_GROUP15[1] + sum(n for _, n in GROUP16_FAMILIES.values())))
         self.assertEqual(AFTER_GROUP16, (2076, 501))
         self.assertEqual(
+            AFTER_GROUP17,
+            (AFTER_GROUP16[0] + sum(n for n, _ in GROUP17_FAMILIES.values()),
+             AFTER_GROUP16[1] + sum(n for _, n in GROUP17_FAMILIES.values())))
+        self.assertEqual(AFTER_GROUP17, (2132, 508))
+        self.assertEqual(
             (sum(len(found) for found in proven.VERDICTS.values()), len(proven.VERDICTS)),
-            AFTER_GROUP16)
+            AFTER_GROUP17)
         # What stood before group 9 is H1's cascade's table, before group 10
         # group 9's, before group 11 group 10's, before group 12 group 11's,
         # before group 13 group 12's, before group 14 group 13's, before
-        # group 15 group 14's, and before group 16 group 15's.
+        # group 15 group 14's, before group 16 group 15's, and before group
+        # 17 group 16's.
         before = {pin: found for pin, found in proven.VERDICTS.items()
                   if before_group9(found)}
         self.assertEqual((sum(len(found) for found in before.values()), len(before)),
@@ -9222,6 +9263,10 @@ class PinTests(unittest.TestCase):
                   if before_group16(found)}
         self.assertEqual((sum(len(found) for found in before.values()), len(before)),
                          AFTER_GROUP15)
+        before = {pin: found for pin, found in proven.VERDICTS.items()
+                  if before_group17(found)}
+        self.assertEqual((sum(len(found) for found in before.values()), len(before)),
+                         AFTER_GROUP16)
         self.assertEqual({v.rule for vs in proven.VERDICTS.values() for v in vs
                           if v.rule in GROUP3_BENCH_RULES}, set(GROUP3_BENCH_RULES))
         # H1's self-tests are every bench verdict but the twelve rules
@@ -9237,8 +9282,8 @@ class PinTests(unittest.TestCase):
                   if before_h1(found) and before_group9(found)}
         self.assertEqual((sum(len(found) for found in before.values()), len(before)),
                          AFTER_GROUP8)
-        self.assertEqual((SHIPPED_VERDICTS, SHIPPED_LAYOUTS), AFTER_GROUP16)
-        self.assertEqual((SHIPPED_VERDICTS, SHIPPED_LAYOUTS), (2076, 501))
+        self.assertEqual((SHIPPED_VERDICTS, SHIPPED_LAYOUTS), AFTER_GROUP17)
+        self.assertEqual((SHIPPED_VERDICTS, SHIPPED_LAYOUTS), (2132, 508))
         self.assertEqual((proven.GAME_VERSION, proven.DATA_VERSION), ("26.4.1", 5141))
 
     def test_the_shipped_table_names_the_third_groups_three_rules_at_26_4_1(self):
@@ -9335,7 +9380,8 @@ class PinTests(unittest.TestCase):
                       | set(GROUP9_FAMILIES) | set(GROUP10_FAMILIES)
                       | set(GROUP11_FAMILIES) | set(GROUP12_FAMILIES)
                       | set(GROUP13_FAMILIES) | set(GROUP14_FAMILIES)
-                      | set(GROUP15_FAMILIES) | set(GROUP16_FAMILIES))
+                      | set(GROUP15_FAMILIES) | set(GROUP16_FAMILIES)
+                      | set(GROUP17_FAMILIES))
                    and before_h1(found)}
         self.assertEqual((sum(len(found) for found in earlier.values()), len(earlier)),
                          BEFORE_GROUP4)
@@ -9414,7 +9460,7 @@ class PinTests(unittest.TestCase):
                       | set(GROUP10_FAMILIES) | set(GROUP11_FAMILIES)
                       | set(GROUP12_FAMILIES) | set(GROUP13_FAMILIES)
                       | set(GROUP14_FAMILIES) | set(GROUP15_FAMILIES)
-                      | set(GROUP16_FAMILIES))
+                      | set(GROUP16_FAMILIES) | set(GROUP17_FAMILIES))
                    and before_h1(found)}
         self.assertEqual((sum(len(found) for found in earlier.values()), len(earlier)),
                          BEFORE_GROUP5)
@@ -9561,12 +9607,11 @@ class PinTests(unittest.TestCase):
             AFTER_GROUP15,
             (AFTER_GROUP14[0] + sum(n for n, _ in GROUP15_FAMILIES.values()),
              AFTER_GROUP14[1] + sum(n for _, n in GROUP15_FAMILIES.values())))
-        # Group 16 the same way, over the families named before it; with
-        # its two, every family committed.
+        # Group 16 the same way, over the families named before it.
         self.assertEqual(FAMILIES_BEFORE_GROUP16,
                          FAMILIES_BEFORE_GROUP15 | set(GROUP15_FAMILIES))
         self.assertEqual(FAMILIES_BEFORE_GROUP16 & set(GROUP16_FAMILIES), set())
-        self.assertEqual(FAMILIES_BEFORE_GROUP16 | set(GROUP16_FAMILIES), set(FAMILIES))
+        self.assertLessEqual(FAMILIES_BEFORE_GROUP16 | set(GROUP16_FAMILIES), set(FAMILIES))
         self.assertLessEqual(STAGED_FAMILIES,
                              set(GROUP14_FAMILIES) | set(GROUP16_FAMILIES))
         earlier = {pin: found for pin, found in proven.VERDICTS.items()
@@ -9577,6 +9622,20 @@ class PinTests(unittest.TestCase):
             AFTER_GROUP16,
             (AFTER_GROUP15[0] + sum(n for n, _ in GROUP16_FAMILIES.values()),
              AFTER_GROUP15[1] + sum(n for _, n in GROUP16_FAMILIES.values())))
+        # Group 17 the same way, over the families named before it; with
+        # its two, every family committed. It stages nothing.
+        self.assertEqual(FAMILIES_BEFORE_GROUP17,
+                         FAMILIES_BEFORE_GROUP16 | set(GROUP16_FAMILIES))
+        self.assertEqual(FAMILIES_BEFORE_GROUP17 & set(GROUP17_FAMILIES), set())
+        self.assertEqual(FAMILIES_BEFORE_GROUP17 | set(GROUP17_FAMILIES), set(FAMILIES))
+        earlier = {pin: found for pin, found in proven.VERDICTS.items()
+                   if before_group17(found)}
+        self.assertEqual((sum(len(found) for found in earlier.values()), len(earlier)),
+                         AFTER_GROUP16)
+        self.assertEqual(
+            AFTER_GROUP17,
+            (AFTER_GROUP16[0] + sum(n for n, _ in GROUP17_FAMILIES.values()),
+             AFTER_GROUP16[1] + sum(n for _, n in GROUP17_FAMILIES.values())))
         self.assertEqual(
             (sum(len(found) for found in proven.VERDICTS.values()), len(proven.VERDICTS)),
             (SHIPPED_VERDICTS, SHIPPED_LAYOUTS))
@@ -9777,8 +9836,12 @@ class PinTests(unittest.TestCase):
         # and none that mark none: every record of ``grinders``, the
         # grinder's casing of the role ``course``, and of ``towers``, the
         # tower's of the role ``line``, every scenario and stage a record.
+        # Its group 17 adds 88 cased and none that mark none: every record
+        # of ``ironworks``, the pod's casing of the role ``course``, and of
+        # ``portals``, the tower's casing of the same, every scenario a
+        # record.
         self.assertEqual((carried[True], carried[False]),
-                         (1096 + 80 + 120 + 72 + 32 + 40 + 88 + 48 + 80,
+                         (1096 + 80 + 120 + 72 + 32 + 40 + 88 + 48 + 80 + 88,
                           477 + H1_BENCH[0] + 32 + 32 + 32 + 16))
 
     def test_every_records_travels_are_what_its_first_traces_poses_show(self):
@@ -9829,8 +9892,8 @@ class PinTests(unittest.TestCase):
         them, two a case -- and the family counts 0; the unload station and
         the storage hall read no pose. The later track's group 15's two
         read none either: the tree farm's pistons go out and back on one
-        pulse, so no still pose shows one out. Nor do its group 16's two,
-        which hold no piston."""
+        pulse, so no still pose shows one out. Nor do its group 16's two or
+        its group 17's, which hold no piston."""
         compiled = compiled_cases()
         counted: dict = {}
         untraced: dict = {}
@@ -9904,7 +9967,11 @@ class PinTests(unittest.TestCase):
         SpawnerGrinder's ``falls``, ``grinds_zombie`` and
         ``grinds_skeleton``, whose experience orbs and, in the last two,
         whose spawner are chance, and MobTower's three stages ``sweeps``,
-        ``noon`` and ``midnight``; their twins, a fail each, keep theirs."""
+        ``noon`` and ``midnight``; and of its group 17's farms, seventy-two
+        -- IronFarm's ``golems`` and ``nights`` and every scenario of
+        PortalGoldFarm at 2, 3, 4 and 21 wide -- whose golems and piglins
+        come, walk and drop by chance; their twins, a fail each, keep
+        theirs."""
         def bare(rule, verdict=None):
             key = (rule, "south", False, "rig")
             record = dict(shipped_case(shipped("parts.json"), *key[:3]),
@@ -9963,7 +10030,12 @@ class PinTests(unittest.TestCase):
             + [("cookers", "chicken_cooker", name) for name in ("cooks", "brood")]
             + [("grinders", "spawner_grinder", name)
                for name in ("falls", "grinds_skeleton", "grinds_zombie")]
-            + [("towers", "mob_tower", name) for name in ("midnight", "noon", "sweeps")])
+            + [("towers", "mob_tower", name) for name in ("midnight", "noon", "sweeps")]
+            + [("ironworks", "iron_farm", name) for name in ("golems", "nights")]
+            + [("portals", "portal_gold_farm_2", name)
+               for name in ("falls", "spawns", "walks")]
+            + [("portals", f"portal_gold_farm_{n}", "spawns") for n in (3, 4, 21)]
+            + [("portals", "portal_gold_farm_21", "walks")])
         # H1's self-tests whose pass is chance: a growth, a spawn, a
         # sample, a turning clock, a raid and a structure's start.
         h1 = [("bench", f"bench.{rule}", name) for rule, name in (

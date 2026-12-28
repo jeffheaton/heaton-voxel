@@ -275,7 +275,9 @@ class CircuitTests(Words, unittest.TestCase):
     """What a circuit holds of the two."""
 
     def test_the_two_kinds_are_appended(self):
-        self.assertEqual(PART_KINDS[-2:], ("hive", "sapling"))
+        self.assertEqual(PART_KINDS[-4:-2], ("hive", "sapling"))
+        self.assertEqual(PART_KINDS[-2:], ("bed", "portal"),
+                         "group 17's two, after them")
 
     def test_a_saplings_cell_grows_the_sapling_and_the_log(self):
         c = apiary()

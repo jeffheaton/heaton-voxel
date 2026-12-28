@@ -10,9 +10,11 @@ It names twenty-six entity types as well, and the same scan lets it
 name entities for those: :data:`RIDER`, :data:`HEN`, :data:`COW` and
 :data:`SHEEP`, whose spawn a scenario composes from the name, :data:`BEE`,
 which a rule's pens name, the seventeen monsters from :data:`ZOMBIE` to
-:data:`ZOMBIE_HORSE`, and the four a worked farm leaves about, :data:`BAT`,
-:data:`ARROW`, :data:`EXPERIENCE_ORB` and :data:`ITEM_ENTITY`, so no other
-hand-written machine file spells an entity's id.
+:data:`ZOMBIE_HORSE`, the four a worked farm leaves about, :data:`BAT`,
+:data:`ARROW`, :data:`EXPERIENCE_ORB` and :data:`ITEM_ENTITY`; and,
+since the iron farm and the portal, three more, :data:`VILLAGER`,
+:data:`IRON_GOLEM` and :data:`ZOMBIFIED_PIGLIN`, twenty-nine in all. So no
+other hand-written machine file spells an entity's id.
 
 * :data:`CARGO`, what HopperRun carries: an item that stacks to 64 and that
   no block shares its id with, so a count of it in a chest is items moved
@@ -122,6 +124,18 @@ hand-written machine file spells an entity's id.
   (``entities/zombie.json`` and ``entities/skeleton.json``, 26.4.1); and
   :data:`ZOMBIE_SPAWN_EGG` and :data:`SKELETON_SPAWN_EGG`, what its
   scenario sets a placed spawner's mob with.
+* :data:`VILLAGER`, the entity type IronFarm's room is penned for, whose
+  owner brings three; and :data:`IRON_GOLEM`, what they summon and its
+  catches hold.
+* :data:`IRON` and :data:`POPPY`, what that farm's chest gathers of a
+  golem: 3 to 5 iron ingots and 0 to 2 poppies
+  (``entities/iron_golem.json``, 26.4.1). The ingot is :data:`CARGO`'s id
+  under the name of what it is there, and a poppy shares its id with the
+  flower's block.
+* :data:`ZOMBIFIED_PIGLIN`, what PortalGoldFarm's portal makes and its
+  catches hold, by entity type; and :data:`GOLD_NUGGET`, what its chest
+  gathers of one beside :data:`ROTTEN_FLESH`, 0 or 1 of each where no
+  player struck it (``entities/zombified_piglin.json``, 26.4.1).
 
 Imports nothing. Part of :mod:`heaton_voxel.craft.build.machines`.
 """
@@ -130,14 +144,16 @@ __all__ = ["ARROW", "BAMBOO", "BAT", "BEE", "BEEF", "BOGGED", "BONE", "BOOK",
            "BUCKET", "CARGO", "CARROT", "CAVE_SPIDER", "COOKED_CHICKEN",
            "COUNTER", "COW", "CREEPER", "DISPENSED", "DROWNED", "EGG",
            "ENDERMAN", "EXPERIENCE_ORB", "FEATHER", "FILTER", "FRAMED",
-           "FROSTBITE", "FUEL", "HELD", "HEN", "HONEYCOMB", "HUSK",
-           "ITEM_ENTITY", "LEATHER", "PAINTING", "PARCHED", "POISONOUS_POTATO",
-           "POTATO", "RIDER", "ROCKET", "ROTTEN_FLESH", "SHEARS", "SHEEP",
-           "SKELETON", "SKELETON_SPAWN_EGG", "SLIME", "SMELTABLE", "SMELTED",
-           "SMELTS", "SORTED_FIRST", "SORTED_SECOND", "SORTED_THIRD", "SPIDER",
-           "STRAY", "STRAY_ELSE", "STRAY_SKELETON", "SULFUR_CUBE", "WART",
+           "FROSTBITE", "FUEL", "GOLD_NUGGET", "HELD", "HEN", "HONEYCOMB",
+           "HUSK", "IRON", "IRON_GOLEM", "ITEM_ENTITY", "LEATHER", "PAINTING",
+           "PARCHED", "POISONOUS_POTATO", "POPPY", "POTATO", "RIDER",
+           "ROCKET", "ROTTEN_FLESH", "SHEARS", "SHEEP", "SKELETON",
+           "SKELETON_SPAWN_EGG", "SLIME", "SMELTABLE", "SMELTED", "SMELTS",
+           "SORTED_FIRST", "SORTED_SECOND", "SORTED_THIRD", "SPIDER", "STRAY",
+           "STRAY_ELSE", "STRAY_SKELETON", "SULFUR_CUBE", "VILLAGER", "WART",
            "WATER_BUCKET", "WHEAT", "WHEAT_SEEDS", "WITCH", "WOOL", "ZOMBIE",
-           "ZOMBIE_HORSE", "ZOMBIE_SPAWN_EGG", "ZOMBIE_VILLAGER"]
+           "ZOMBIE_HORSE", "ZOMBIE_SPAWN_EGG", "ZOMBIE_VILLAGER",
+           "ZOMBIFIED_PIGLIN"]
 
 #: What HopperRun carries: stacks to 64, and no block shares its id.
 CARGO = "minecraft:iron_ingot"
@@ -356,3 +372,24 @@ ZOMBIE_SPAWN_EGG = "minecraft:zombie_spawn_egg"
 
 #: What sets a spawner's mob to a skeleton, used on it.
 SKELETON_SPAWN_EGG = "minecraft:skeleton_spawn_egg"
+
+#: The villager IronFarm's pens name and the owner brings, by entity type.
+VILLAGER = "minecraft:villager"
+
+#: The golem frightened villagers summon, by entity type: what IronFarm's
+#: catches hold.
+IRON_GOLEM = "minecraft:iron_golem"
+
+#: What an iron golem drops 3 to 5 of: an iron ingot, :data:`CARGO`'s id.
+IRON = "minecraft:iron_ingot"
+
+#: What an iron golem drops 0 to 2 of: a poppy, which shares its id with
+#: the flower's block.
+POPPY = "minecraft:poppy"
+
+#: What a portal makes in the overworld, by entity type: what
+#: PortalGoldFarm's catches hold.
+ZOMBIFIED_PIGLIN = "minecraft:zombified_piglin"
+
+#: What a zombified piglin drops 0 or 1 of: a gold nugget.
+GOLD_NUGGET = "minecraft:gold_nugget"

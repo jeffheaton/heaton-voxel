@@ -16,7 +16,9 @@ a fall, rule S -- the 9 cells under its cell empty in the nine columns
 round it, a static rule never run -- a charge only out of the reach of
 fire and lava, which prime one with no signal, and never a shelled
 circuit, the bench's form of one; a machine that needs a spawner only
-round one of a kind it names, which it leaves as it stands; and where a
+round one of a kind it names, which it leaves as it stands; one whose
+villagers summon golems only where the game's rule finds them no floor but
+its own, and that one and a portal in the overworld alone; and where a
 machine is a clock -- the signal model finds a loop in it, or it holds a
 detector -- its result
 names each chunk border it crosses, since the game's test server
@@ -107,12 +109,13 @@ from .._common import (AIR, HEAD_ROOM, _derived, _empty, _fluid_unlaid,
 from . import captured, proven
 from .circuit import (_PLACEHOLDER, HAND, Circuit, _holds_frame, _meets_frame,
                       _flight_start, _shapes, _spent_at)
-from .ecology import lava_faults, spawner_at, unwalled
+from .ecology import _GOLEM_ACROSS, _GOLEM_UP
+from .ecology import MONSTERS, golem_floors, lava_faults, spawner_at, unwalled
 from .parts import _CAPTURES_RUN as _PARTS_CAPTURES_RUN, _cell, _flag
 from .parts import _BITTEN, _LAVA_SOURCE, _turf_rests
 from .proof import (PROOF_LEVELS, proof_of, proof_subject, refuse_proof,
                     unit_fillings)
-from .stock import WATER_BUCKET
+from .stock import HEN, VILLAGER, WATER_BUCKET
 from .standing import _NEAR as _WITHIN_TWO
 from .standing import (_FRAMES, _TRAVELS, _TRIP_WORDS, _anothers, _as_ruled,
                        _at, _beings, _called, _conserved, _crops,
@@ -418,6 +421,10 @@ _FLOOD_ASPECT = ("the flood: where the water its dispensers lay runs, what "
 #: under in ``MachineResult.describe``'s ``checks made``.
 _BOX_CHECK = "the lava's box"
 
+#: The name check 5's golem zone (:func:`_golem_faults`) is listed under
+#: in ``MachineResult.describe``'s ``checks made``.
+_ZONE_CHECK = "where golems are summoned"
+
 #: What a machine result names, once, for a circuit holding lava
 #: (``Part.lava``), whatever its proof and never a fault: the box rule
 #: judges the plan as laid, and what a later hand does to it is not
@@ -440,6 +447,34 @@ _CATCH_ASPECT = ("the monsters its work brings: how many come, where its "
                  "water and its drop take them, and what is left alive at "
                  "the foot of it -- nothing here follows a mob, and the "
                  "proof line says whether the game has run it")
+
+#: What a machine result names in :data:`_PENS_ASPECT`'s place where a pen
+#: holds a villager or a monster (:func:`_keeps_mobs`), no animal.
+_KEPT_ASPECT = ("what the mobs in its pens do -- where they stand, whether "
+                "they sleep, what they fear and what comes for them: the "
+                "owner's stock, left as it stands and never held to anything")
+
+#: What a machine result names in :data:`_CATCH_ASPECT`'s place for a
+#: circuit that names what its catches hold (``Circuit.quarry``).
+_QUARRY_ASPECT = ("what its work brings into its catches, {kinds}: how many "
+                  "come, where its water and its drop take them, and what is "
+                  "left alive at the foot of it -- nothing here follows a "
+                  "mob, and the proof line says whether the game has run it")
+
+#: What a machine result names, once, for a circuit whose villagers summon
+#: golems (``Circuit.summons``), below ``run``, ``equivalent`` and
+#: ``tiled`` and never a fault: check 5 judges every floor one may be put
+#: on, and nothing here follows a villager's fear or its sleep.
+_SUMMONS_ASPECT = ("the summoning: whether its villagers see what they fear, "
+                   "whether they have slept, and when they bring a golem -- "
+                   "where one may stand is judged, and the proof line says "
+                   "the game has not run this layout")
+
+#: What a machine result names, once, for a circuit holding a portal, below
+#: ``run``, ``equivalent`` and ``tiled`` and never a fault.
+_PORTAL_ASPECT = ("the portal's spawns: when its cells make a piglin, and "
+                  "whether it walks off -- nothing here ticks a portal, and "
+                  "the proof line says the game has not run this layout")
 
 #: What a machine result names, once a spawner its circuit needs, whatever
 #: its proof and never a fault: what was read of it, and that nothing here
@@ -740,6 +775,144 @@ def _spawner_need(need) -> bool:
     writer judges by reading it (:func:`~.standing._spawner_faults`)."""
     return (isinstance(need, tuple) and len(need) == 2
             and need[0] == "spawner")
+
+
+def _golem_need(need) -> bool:
+    """Whether ``need`` is a cell a villager stands in from which no golem
+    may be summoned onto any floor but the circuit's own, ``("golems",
+    cell)`` (``Circuit.summons``), which the writer judges over the world
+    (:func:`_golem_faults`)."""
+    return (isinstance(need, tuple) and len(need) == 2
+            and need[0] == "golems")
+
+
+def _golem_faults(view, placed) -> tuple:
+    """``(faults, said)`` of the zone round the villagers of the placed
+    circuit ``placed``, read over ``view`` -- the world with the plan laid,
+    or as it stands -- by the game's rule of where a villager puts an iron
+    golem (:func:`~.ecology.golem_floors`), from every ``("golems", cell)``
+    need at once, and held to the circuit's own summons
+    (``world_summons()``) both ways.
+
+    ``faults``: one for each floor that is none of its summons, in cell
+    order, naming the cell a golem would stand in and the block under it;
+    one for each chunk a cell the rule asks for could not be read in; and,
+    where all of it was read, one where the world leaves it none of its own
+    floors, since no golem is then ever summoned. ``said``: one line where
+    the world takes some of them and leaves others, naming each and what
+    stands over it, never a fault, since golems then come less often and
+    nowhere else. Both empty for a circuit with no such need."""
+    cells = [need[1] for need in placed.world_needs() if _golem_need(need)]
+    if not cells:
+        return [], []
+    found = golem_floors(view, cells)
+    own = placed.world_summons()
+    faults = []
+    for cell in found.cells:
+        if cell in own:
+            continue
+        under = (cell[0], cell[1] - 1, cell[2])
+        faults.append(
+            f"a villager in its pens may summon an iron golem into {cell}, "
+            f"on {view.state(under)} at {under}, which is none of its "
+            f"summons: the game puts one on any whole floor within 8 blocks "
+            f"across and 6 up or down (Villager.spawnGolemIfNeeded), and it "
+            f"would stand there -- take that block out, lay glass or a "
+            f"bottom slab over it, or move the machine")
+    faults += found.unread
+    lost = [cell for cell in own if cell not in found.cells]
+    if found.unread or not lost:
+        return faults, []
+    named = "; ".join(f"{cell}, {_floor_lost(view, placed, cell, cells)}"
+                      for cell in lost)
+    if len(lost) == len(own):
+        return faults + [
+            f"no golem can be summoned: the world leaves its villagers none "
+            f"of the {_count(len(own), 'floor', 'floors')} it lays for one "
+            f"-- {named} -- so take out what stands there, or move the "
+            f"machine"], []
+    return faults, [
+        f"how often a golem comes: the world takes {len(lost)} of the "
+        f"{len(own)} floors it lays for one, so its villagers find one less "
+        f"often -- {named}"]
+
+
+def _floor_lost(view, placed, cell, villagers) -> str:
+    """What the world has over ``cell``, a summons of ``placed`` the game's
+    rule finds no floor at (:func:`_golem_faults`), in words: every block
+    over it that is not the machine's, up to where the rule looks from the
+    highest of the ``villagers``' cells it is in reach of, lowest first."""
+    x, y, z = cell
+    laid = placed.world_cells()
+    top = max([y + 2] + [at[1] + _GOLEM_UP for at in villagers
+                         if abs(at[0] - x) <= _GOLEM_ACROSS
+                         and abs(at[2] - z) <= _GOLEM_ACROSS])
+    over = []
+    for up in range(y + 1, top + 1):
+        state = view.state((x, up, z))
+        if (x, up, z) not in laid and state is not None and not _empty(state):
+            over.append(f"{state} at {(x, up, z)}")
+    if over:
+        return f"under {_listed(over)}"
+    if view.in_border(cell) is False:
+        return "past the world border"
+    return "which does not stand as its rule has it"
+
+
+def _portal_cells(placed) -> int:
+    """How many cells of a lit portal the circuit ``placed`` holds
+    (``Part.portal``)."""
+    return sum(part.kind == "portal" for part in placed.parts)
+
+
+def _dimension_faults(placed, dimension: str) -> list:
+    """Why the placed circuit ``placed`` does not work in ``dimension``:
+    one fault for a circuit whose villagers summon golems and one for a
+    circuit holding a portal, each in any dimension but the overworld; empty
+    there, and for any other circuit. A dimension a data pack adds has a type
+    of its own, which nothing here reads, so it is refused with the nether
+    and the end."""
+    faults = []
+    if dimension == _SKY_DIMENSION:
+        return faults
+    if placed.summons:
+        faults.append(
+            f"its villagers summon a golem only once they have slept, and "
+            f"nothing but the overworld's day and night sends them to bed: "
+            f"it would stand in {dimension}, and it is written in "
+            f"{_SKY_DIMENSION} alone")
+    if _portal_cells(placed):
+        faults.append(
+            f"its portal makes a piglin only where the dimension's type sets "
+            f"nether_portal_spawns_piglin (NetherPortalBlock.randomTick), "
+            f"which of the game's own only the overworld's do: it would "
+            f"stand in {dimension}, and it is written in {_SKY_DIMENSION} "
+            f"alone")
+    return faults
+
+
+def _dark_caught(placed) -> bool:
+    """Whether what the catches of ``placed`` hold comes to it of itself,
+    as the dark brings a monster: a circuit that catches, but for one that
+    names its quarry (``Circuit.quarry``) and makes it -- a portal's
+    piglins, or golems its villagers summon with no monster named beside
+    them."""
+    if not placed.catches:
+        return False
+    if not placed.quarry:
+        return True
+    if _portal_cells(placed):
+        return False
+    return (not placed.summons
+            or any(kind in MONSTERS for kind in placed.quarry))
+
+
+def _keeps_mobs(placed) -> bool:
+    """Whether a pen of ``placed`` holds what nobody calls an animal: a
+    villager, or a monster (``ecology.MONSTERS``, the chicken among them
+    aside)."""
+    return any(kind == VILLAGER or (kind in MONSTERS and kind != HEN)
+               for kind in placed.pens.values())
 
 
 def _fall_faults(view, needs) -> list:
@@ -1140,24 +1313,68 @@ _DROP_RULES = (
      "what dies in it gives no item and no experience",
      "LivingEntity.shouldDropLoot, dropExperience"),)
 
+#: What a circuit holding a portal asks besides (javap 26.4.1): whether what
+#: comes out of it goes after a turtle egg, a byte; and how many cells of a
+#: section tick at random each game tick, an int, 3 where the world keeps
+#: none and never below 0 (``GameRules``).
+_PORTAL_RULES = (
+    (_GRIEFING, "whether a piglin goes after a turtle egg",
+     "no piglin goes after a turtle egg, and none is drawn off its portal",
+     "RemoveBlockGoal.canUse"),)
+_TICK_SPEED = "{}:{}".format("minecraft", "random_tick_speed")
+_TICK_SPEED_DEFAULT = 3
+
+#: The cells of a section, among which its random ticks fall, and the die a
+#: portal's cell rolls at each: under the difficulty's own number, it makes
+#: a piglin (``NetherPortalBlock.randomTick``, javap 26.4.1).
+_SECTION_CELLS = 4096
+_PORTAL_DIE = 2000
+_DIFFICULTY_IDS = {"easy": 1, "normal": 2, "hard": 3}
+
 #: The difficulty that takes every monster out of the world
 #: (``Mob.checkDespawn``) and lets a spawner bring none
 #: (``BaseSpawner.serverTick``, javap 26.4.1).
 _PEACEFUL = "peaceful"
 
 
-def _spawn_rules(save, *, spawners: bool, catches: bool) -> tuple:
-    """``(refusals, said)`` for :meth:`MachineMixin.machine`'s check 4 over
-    a circuit that needs a spawner (``spawners``) or catches monsters
-    (``catches``), read as :func:`_herd_rules` reads its two; both empty for
-    a circuit that does neither, whose world's rules are not read.
+def _cramming_said(root, shown: str) -> str:
+    """What the world's ``max_entity_cramming`` does to the mobs that wait
+    in a farm, for ``MachineResult.unjudged``: said and never refused."""
+    value, absent = _game_rule(root, _CRAMMING, TagInt,
+                               "how many mobs may wait in one cell")
+    if value is not None and value <= 0:
+        return (f"the world's {_CRAMMING} is {value}, read from {shown} "
+                f"-- so no mob is ever crammed "
+                f"(LivingEntity.pushEntities asks it above 0), and what "
+                f"waits in its catches is never thinned")
+    opening = (f"the world's {_CRAMMING}: {absent}, so the game's "
+               f"default, {_CRAMMING_DEFAULT}, is taken" if value is None
+               else f"the world's {_CRAMMING} is {value}, read from {shown}")
+    most = _CRAMMING_DEFAULT if value is None else value
+    return (f"{opening} -- where more than {most} mobs meet some die "
+            f"of it, at random (LivingEntity.pushEntities), and give "
+            f"no experience, which nothing here runs")
 
-    With a spawner, the world's ``spawner_blocks_work``; with catches and no
-    spawner, ``spawn_mobs`` and ``spawn_monsters``; with either,
-    ``mob_drops`` -- each a byte, off one refusal, absent the game's
-    default, on -- then ``max_entity_cramming``, an int, said and never
-    refused, since what it decides is how many wait and not whether any
-    comes, and the difficulty as ``level.dat`` has it, peaceful one refusal.
+
+def _spawn_rules(save, *, spawners: bool, catches: bool,
+                 summons: bool = False, portal: int = 0) -> tuple:
+    """``(refusals, said)`` for :meth:`MachineMixin.machine`'s check 4 over
+    a circuit that needs a spawner (``spawners``), catches the monsters the
+    dark brings (``catches``, :func:`_dark_caught`), has villagers that
+    summon golems (``summons``) or holds ``portal`` cells of a lit portal,
+    read as :func:`_herd_rules` reads its two; both empty for a circuit that
+    does none, whose world's rules are not read.
+
+    With a spawner, the world's ``spawner_blocks_work``; with a portal, or
+    catches and no spawner, ``spawn_mobs`` and ``spawn_monsters``; with a
+    portal, ``mob_griefing``; with any, ``mob_drops`` -- each a byte, off one
+    refusal, absent the game's default, on. Then ``max_entity_cramming``, an
+    int, for all but summons alone, said and never refused, since what it
+    decides is how many wait and not whether any comes; the difficulty as
+    ``level.dat`` has it, for any, peaceful one refusal; and, with a portal,
+    ``random_tick_speed``, an int, refused at 0 or below, where no cell of it
+    ticks, and otherwise said with the piglins it gives at that difficulty,
+    by arithmetic.
     Each read is named in ``said`` for ``MachineResult.unjudged``. A file, a
     rule or a difficulty that does not read raises ``NBTError``, and so does
     a ``level.dat`` that holds no difficulty, for which no default is taken.
@@ -1165,10 +1382,15 @@ def _spawn_rules(save, *, spawners: bool, catches: bool) -> tuple:
     it is not read."""
     refusals: list = []
     said: list = []
-    if not (spawners or catches):
+    if not (spawners or catches or summons or portal):
         return refusals, said
     shown = "/".join(_GAME_RULES)
-    rules = ((_SPAWNER_RULES if spawners else _NATURAL_RULES) + _DROP_RULES)
+    rules = _SPAWNER_RULES if spawners else ()
+    if portal or (catches and not spawners):
+        rules += _NATURAL_RULES
+    if portal:
+        rules += _PORTAL_RULES
+    rules += _DROP_RULES
     for rule, decides, lost, where in rules:
         value, absent = _game_rule(save.path, rule, TagByte, decides)
         if absent is not None:
@@ -1182,32 +1404,49 @@ def _spawn_rules(save, *, spawners: bool, catches: bool) -> tuple:
             said.append(f"the world's {rule} is on, read from {shown} -- "
                         f"with it off {lost} ({where}), and nothing here "
                         f"runs either")
-    value, absent = _game_rule(save.path, _CRAMMING, TagInt,
-                               "how many mobs may wait in one cell")
-    if value is not None and value <= 0:
-        said.append(f"the world's {_CRAMMING} is {value}, read from {shown} "
-                    f"-- so no mob is ever crammed "
-                    f"(LivingEntity.pushEntities asks it above 0), and what "
-                    f"waits in its catches is never thinned")
-    else:
-        opening = (f"the world's {_CRAMMING}: {absent}, so the game's "
-                   f"default, {_CRAMMING_DEFAULT}, is taken" if value is None
-                   else f"the world's {_CRAMMING} is {value}, read from "
-                        f"{shown}")
-        most = _CRAMMING_DEFAULT if value is None else value
-        said.append(f"{opening} -- where more than {most} mobs meet some die "
-                    f"of it, at random (LivingEntity.pushEntities), and give "
-                    f"no experience, which nothing here runs")
+    if spawners or catches or portal:
+        said.append(_cramming_said(save.path, shown))
     difficulty = save.difficulty()
     if difficulty == _PEACEFUL:
-        refusals.append("the world's difficulty is peaceful, under which no "
-                        "monster stays (Mob.checkDespawn) and a spawner "
-                        "brings none (BaseSpawner.serverTick)")
+        lost = ""
+        if spawners or catches:
+            lost += " and a spawner brings none (BaseSpawner.serverTick)"
+        if summons:
+            lost += (", so what its villagers fear is taken away and they "
+                     "summon no golem (VillagerPanicTrigger)")
+        if portal:
+            lost += (", and a portal makes no piglin "
+                     "(NetherPortalBlock.randomTick)")
+        refusals.append(f"the world's difficulty is peaceful, under which no "
+                        f"monster stays (Mob.checkDespawn){lost}")
     else:
         said.append(f"the world's difficulty is {difficulty}, read from "
                     f"level.dat -- peaceful takes every monster out of the "
                     f"world (Mob.checkDespawn), and what this one does to "
                     f"its monsters nothing here runs")
+    if portal:
+        value, absent = _game_rule(save.path, _TICK_SPEED, TagInt,
+                                   "how often a cell of its portal ticks")
+        if value is not None and value <= 0:
+            refusals.append(f"the world's {_TICK_SPEED} is {value}, so no "
+                            f"cell of its portal ever ticks and it makes no "
+                            f"piglin (NetherPortalBlock.randomTick)")
+        else:
+            speed = _TICK_SPEED_DEFAULT if value is None else value
+            line = (f"the world's {_TICK_SPEED}: {absent}, so the game's "
+                    f"default, {speed}, is taken" if value is None
+                    else f"the world's {_TICK_SPEED} is {speed}, read from "
+                         f"{shown}")
+            if difficulty in _DIFFICULTY_IDS:
+                every = max(1, round(
+                    _SECTION_CELLS * _PORTAL_DIE
+                    / (portal * speed * _DIFFICULTY_IDS[difficulty])))
+                line += (f" -- its {portal} portal cells then make about one "
+                         f"piglin every {every:,} ticks at {difficulty}, "
+                         f"with a player near enough for spawning "
+                         f"(NetherPortalBlock.randomTick): arithmetic, which "
+                         f"nothing here runs")
+            said.append(line)
     return refusals, said
 
 
@@ -1847,14 +2086,19 @@ class MachineResult:
     standing in its pens (``Circuit.pens``) of the kind each holds, the
     owner's stock, each left as it stands and never held to anything; 0
     for a circuit with none. ``caught`` counts the monsters found standing
-    in its catches (``Circuit.catches``), one riding another counted with
-    its mount, and ``leavings`` the loose items, arrows, orbs of experience
-    and bats found in cells of its claim that stood already as its rule has
-    them: a farm at work, each left as it stands, and both 0 for a circuit
-    that catches nothing. For a circuit that needs a spawner or catches
+    in its catches (``Circuit.catches``) -- the kinds its ``quarry`` names
+    where it names some -- one riding another counted with its mount, and
+    ``leavings`` the loose items, arrows, orbs of experience and bats found
+    in cells of its claim that stood already as its rule has them: a farm at
+    work, each left as it stands, and both 0 for a circuit that catches
+    nothing. For a circuit that needs a spawner or catches
     monsters ``unjudged`` names the world's rules and difficulty it works
     by, as read, what was read of each spawner, and what its monsters do,
-    whatever the proof and never a fault. For a circuit holding lava
+    whatever the proof and never a fault; and so it does the rules and the
+    difficulty a circuit whose villagers summon golems, or one holding a
+    portal, works by, naming the summoning and the portal's spawns
+    themselves below ``run``, ``equivalent`` and ``tiled``, and at any proof
+    the summons the world stands over. For a circuit holding lava
     ``unjudged`` names
     what a later hand does to its box, and for one with pens what its
     animals do, and the world's ``max_entity_cramming`` for one penning
@@ -2010,13 +2254,17 @@ class MachineResult:
             lines.append(f"grown, left as they stand: {cells} holding what "
                          f"its rule lets grow there")
         if self.livestock:
-            animals = _count(self.livestock, "animal", "animals")
-            lines.append(f"livestock, left as they stand: {animals} in its "
+            kept = (_count(self.livestock, "mob", "mobs")
+                    if _keeps_mobs(self.circuit)
+                    else _count(self.livestock, "animal", "animals"))
+            lines.append(f"livestock, left as they stand: {kept} in its "
                          f"pens")
         if self.caught or self.leavings:
             said = []
             if self.caught:
-                said.append(_count(self.caught, "monster", "monsters")
+                said.append((_count(self.caught, "mob", "mobs")
+                             if self.circuit.quarry
+                             else _count(self.caught, "monster", "monsters"))
                             + " in its catches")
             if self.leavings:
                 said.append(_count(self.leavings, "leaving", "leavings")
@@ -2135,11 +2383,30 @@ class MachineMixin:
            never refused -- absent, unreadable and named the same way --
            and the difficulty ``level.dat`` has, named too, refused
            peaceful, and refused where ``level.dat`` holds none or one that
-           does not read, no default taken for it;
+           does not read, no default taken for it; and, in the same way,
+           for a circuit whose villagers summon golems
+           (``placed.world_summons()``) ``mob_drops`` and the difficulty,
+           and for one holding a portal (``Part.portal``) ``spawn_mobs``,
+           ``spawn_monsters``, ``mob_drops`` and ``mob_griefing``, each
+           refused off, ``max_entity_cramming``, said, the difficulty, and
+           ``random_tick_speed``, an int refused at 0 and otherwise said
+           with the piglins it gives by arithmetic -- a circuit that names
+           what its catches hold (``placed.quarry``) and makes it asking
+           nothing of what the dark brings (:func:`_dark_caught`);
         5. every state one the game has, every chunk it reaches -- an
            entity's cell among them -- generated and finished, every height
-           inside the world, as ``_commit`` refuses them; then, the chunks
-           read, the sky over each daylight detector
+           inside the world, as ``_commit`` refuses them; the overworld,
+           for a circuit whose villagers summon golems and for one holding a
+           portal, neither of which works in any other dimension
+           (:func:`_dimension_faults`); then, the chunks read, the zone
+           round each cell a villager stands in to summon a golem
+           (``("golems", cell)``, :func:`_golem_faults`): every floor the
+           game's rule finds one over the world with the plan laid one of
+           ``placed.world_summons()``, any other a fault naming it whatever
+           the proof, and so is a cell that cannot be read, and a world that
+           leaves it none of those; one that takes some is named in
+           ``unjudged`` with what stands over each; the sky over
+           each daylight detector
            (``placed.world_needs()``, :func:`_sky_faults`): the machine
            standing in the overworld -- any other dimension refused as not
            judged -- and every cell over the detector to the world's top
@@ -2282,7 +2549,8 @@ class MachineMixin:
            name. An animal standing in a pen (``placed.world_pens()``) of
            the kind it holds, the owner's stock, is left where it stands
            and counted (``MachineResult.livestock``); for a circuit that
-           catches monsters and no other, a monster in a catch is left and
+           catches monsters and no other, a monster in a catch, or one of
+           the kinds ``placed.quarry`` names in its place, is left and
            counted (``MachineResult.caught``), and so is a loose item, an
            arrow, an orb of experience or a bat in any cell of the claim
            that stands already as the rule has it
@@ -2559,11 +2827,13 @@ class MachineMixin:
             features += refusals
             ruled += said
         # A mob farm: whether what it works by comes at all, and leaves
-        # anything (group 16's facts 1, 5 and 7).
+        # anything (group 16's facts 1, 5 and 7, and group 17's 7 to 9).
         spawning = placed.world_spawners()
         try:
             refusals, said = _spawn_rules(self.save, spawners=bool(spawning),
-                                          catches=bool(placed.catches))
+                                          catches=_dark_caught(placed),
+                                          summons=bool(placed.summons),
+                                          portal=_portal_cells(placed))
         except NBTError as exc:
             raise Refused(f"{what} cannot be written: {exc}. Nothing was "
                           f"written", faults=[str(exc)]) from exc
@@ -2582,6 +2852,26 @@ class MachineMixin:
         reached = sorted(set(expects) | set(occupants), key=_yzx)
         if reached:
             self._reach([("set", cell, None) for cell in reached], what=what)
+        # The dimension its villagers or its portal work in, the overworld.
+        faults = _dimension_faults(
+            placed, self.save.dimension(self.dimension).name)
+        if faults:
+            raise Refused(f"{what} cannot be written where it stands: "
+                          f"{_first(faults)}. Nothing was written",
+                          faults=faults)
+        # Every floor a villager of it may summon a golem onto, its own and
+        # the world's, with the plan laid.
+        summoning = any(_golem_need(need) for need in placed.world_needs())
+        lost_floors: list = []
+        if summoning:
+            faults, lost_floors = _golem_faults(
+                PlanView.over(self.save, overlay={
+                    **{cell: _AIR for cell in volume}, **cells},
+                    dimension=self.dimension), placed)
+            if faults:
+                raise Refused(f"{what} cannot be written where it stands: "
+                              f"{_first(faults)}. Nothing was written",
+                              faults=faults)
         # The sky over each daylight detector, with the chunks read and the
         # plan laid: its own cells, and air in the volume it keeps clear.
         sky = tuple(need for need in placed.world_needs() if _sky_need(need))
@@ -2691,6 +2981,8 @@ class MachineMixin:
                               f"{_first(faults)}. Nothing was written",
                               faults=faults)
         checks.append("states, chunks and heights")
+        if summoning:
+            checks.append(_ZONE_CHECK)
         if sky:
             checks.append("the sky")
         if spawning:
@@ -2923,12 +3215,23 @@ class MachineMixin:
         if boxes:
             unjudged.append(_LAVA_ASPECT)
         if placed.pens:
-            unjudged.append(_PENS_ASPECT)
+            unjudged.append(_KEPT_ASPECT if _keeps_mobs(placed)
+                            else _PENS_ASPECT)
+        unjudged += lost_floors
+        if found.level not in _TRUSTED:
+            if placed.summons:
+                unjudged.append(_SUMMONS_ASPECT)
+            if _portal_cells(placed):
+                unjudged.append(_PORTAL_ASPECT)
         for cell in spawning:
             read = spawner_at(self.save, cell, dimension=self.dimension)
             unjudged.append(_SPAWNER_ASPECT.format(
                 cell=cell, whose=_anothers(read.mob), range=read.range))
-        if placed.catches:
+        if placed.quarry:
+            unjudged.append(_QUARRY_ASPECT.format(kinds=_listed(
+                kind.partition(":")[2].replace("_", " ")
+                for kind in placed.quarry)))
+        elif placed.catches:
             unjudged.append(_CATCH_ASPECT)
         return MachineResult(
             label, placed, written=len(occupied.written),
@@ -3005,13 +3308,13 @@ class MachineMixin:
         rest, its pistons retracted, so this is a guard -- and what it needs
         of where it stands, but the sky over a daylight detector, the light
         a farmland crop asks, the fall under a charge a flight spends and a
-        spawner that must already stand there, which check 5 judges
+        spawner that must already stand there and the floors a villager's
+        golem may be put on, which check 5 judges
         (:func:`_sky_faults`, :func:`_light_faults`, :func:`_fall_faults`,
-        :func:`~.standing._spawner_faults`), and the box round a lava
-        source, which check 11 judges (:func:`~.ecology.lava_faults`). A
-        piston is written, and its
-        strokes judged at
-        check 13. A block that keeps a block entity is
+        :func:`~.standing._spawner_faults`, :func:`_golem_faults`), and the
+        box round a lava source, which check 11 judges
+        (:func:`~.ecology.lava_faults`). A piston is written, and its
+        strokes judged at check 13. A block that keeps a block entity is
         written with it -- every one a circuit holds carries its part's
         contents (``world_block_entities()``) -- and an item frame or a
         minecart with the entity pastes (``world_entities()``)."""
@@ -3082,13 +3385,15 @@ class MachineMixin:
         # farmland crop asks (_light_faults) and the fall under a charge a
         # flight spends (_fall_faults, rule S) are judged at check 5, with
         # the chunks read, a spawner that must stand somewhere
-        # (_spawner_faults) with them, and a lava source's box
+        # (_spawner_faults) and the floors a golem may be summoned onto
+        # (_golem_faults) with them, and a lava source's box
         # (ecology.lava_faults) at check 11, over the whole plan; any other
         # need is not judged yet.
         needs = tuple(need for need in placed.needs
                       if not _sky_need(need) and not _light_need(need)
                       and not _fall_need(need) and not _box_need(need)
-                      and not _spawner_need(need))
+                      and not _spawner_need(need)
+                      and not _golem_need(need))
         if needs:
             faults.append(f"it needs {', '.join(str(need) for need in needs)} "
                           f"where it stands, which nothing here judges yet")
@@ -3439,7 +3744,8 @@ class MachineMixin:
         refused.
 
         Where ``placed``, the circuit these cells are of, catches monsters
-        (``world_catches()``), a monster standing in a catch is left and
+        (``world_catches()``), a monster standing in a catch -- one of its
+        ``quarry``, where it names what its catches hold -- is left and
         counted (``_Occupied.caught``), and so is a loose item, an arrow, an
         orb of experience or a bat in any cell of the claim that stands
         already as the rule has it (``_Occupied.leavings``,
@@ -4103,7 +4409,11 @@ class MachineMixin:
         box round each lava source is asked again (:func:`~.ecology.
         lava_faults`), each of its faults a fault of the machine, and so is
         each spawner its rule needs (:func:`~.standing._spawner_faults`): one
-        gone, or of another kind. A monster in a catch (``Circuit.catches``),
+        gone, or of another kind; and the zone round its villagers is asked
+        again (:func:`_golem_faults`), a floor somebody has laid in it since
+        a fault, and so the last of its own covered over, while one covered
+        and others left is returned as not judged, whatever the proof. A
+        monster in a catch (``Circuit.catches``),
         and what a worked farm leaves in a cell that stands as the rule has
         it, is the farm at work, never a stranger
         (:func:`~.standing._worked_beings`).
@@ -4351,6 +4661,8 @@ class MachineMixin:
         faults += lava_faults(view, [cell for need, cell in needs
                                      if _box_need((need, cell))])
         faults += _spawner_faults(placed, self.save, self.dimension)
+        found, lost_floors = _golem_faults(view, placed)
+        faults += found
         occupants = placed.world_entities()
         for cell in sorted(occupants):
             if cell in cells:
@@ -4392,7 +4704,7 @@ class MachineMixin:
                                      spill=record.spill)
         except Refused as refused:
             faults.append(f"its signals cannot be judged: {refused}")
-            return faults, [], not_at_rest
+            return faults, lost_floors, not_at_rest
         travel = frozenset([cell for name in moving
                             for cell in placed.world_stroke_cells(name)]
                            + (sorted(placed.claim()) if flying else []))
@@ -4408,10 +4720,10 @@ class MachineMixin:
         notes += [entry for entry in moves.unjudged
                   if not (said and entry.startswith(said))]
         if record.proof.level in _TRUSTED:
-            return faults, notes, not_at_rest
+            return faults, lost_floors + notes, not_at_rest
         faults += [f"not judged, and the game has not run this layout: "
                    f"{entry}" for entry in notes]
-        return faults, [], not_at_rest
+        return faults, lost_floors, not_at_rest
 
     @staticmethod
     def _machines_refused(machines, strict: bool) -> None:
@@ -4970,16 +5282,17 @@ def _water_aspects(placed, found) -> list:
     items net starts from, where the ride ends whether or not that cell
     holds water (a bubble lift's is a dry cell over its hopper) -- once a
     border and in order, ``x`` before ``z`` (:data:`_WATER_BORDER_ASPECT`).
-    Where the ride is a body's -- an ``entity_in`` port or catches, and no
-    items net -- both say what rides instead of an item
+    Where the ride is a body's -- an ``entity_in`` port or catches and no
+    items net, or a quarry named (``Circuit.quarry``) whatever its nets --
+    both say what rides instead of an item
     (:data:`_BODY_RIDE_ASPECT`, :data:`_BODY_BORDER_ASPECT`). Empty for any
     other circuit. Reads only the circuit."""
     if not any(part.kind in _SETTLED_KINDS for part in placed.parts):
         return []
-    body = ((bool(placed.catches)
-             or any(port.kind == "entity_in"
-                    for port in placed.ports.values()))
-            and not any(net.kind == "items" for net in placed.nets))
+    body = bool(placed.quarry) or (
+        (bool(placed.catches)
+         or any(port.kind == "entity_in" for port in placed.ports.values()))
+        and not any(net.kind == "items" for net in placed.nets))
     ride_words = _BODY_RIDE_ASPECT if body else _RIDE_ASPECT
     border_words = _BODY_BORDER_ASPECT if body else _WATER_BORDER_ASPECT
     said = [] if found.level in _TRUSTED else [ride_words]

@@ -589,13 +589,14 @@ class PlayTests(unittest.TestCase):
     staged pins they left alone."""
 
     def test_the_play_table_holds_twenty_three_entries_the_beehive_new(self):
-        """``proven.PLAYED`` holds the twenty-two entries group 14 left and
-        a twenty-third, the beehive's ``honey_level`` and nothing else of
-        it, which every passing station record played and
-        ``group3.PLAYED_LATER`` names; each record played :data:`PLAYS`'
-        and the rest of that the table already held; and no record of a
-        family before the group played a beehive."""
-        self.assertEqual(len(proven.PLAYED), 23)
+        """``proven.PLAYED`` holds the twenty-two entries group 14 left and a
+        twenty-third, the beehive's ``honey_level`` and nothing else of it,
+        which every passing station record played and ``group3.PLAYED_LATER``
+        names; each record played :data:`PLAYS`' and the rest of that the table
+        already held; and no record of a family before the group played a
+        beehive. The later track's group 17 added a twenty-fourth after it, the
+        red bed's ``occupied``, which this pin sets aside."""
+        self.assertEqual(len(set(proven.PLAYED) - {"minecraft:red_bed"}), 23)
         self.assertEqual(proven.PLAYED[HIVE], frozenset({"honey_level"}))
         self.assertIn(HIVE, group3.PLAYED_LATER)
         self.assertNotIn(HIVE, group3.PLAYED_BEFORE)
@@ -613,17 +614,20 @@ class PlayTests(unittest.TestCase):
 
     def test_the_classes_tilings_and_stages_stand_as_they_were(self):
         """``proven.CLASSES`` holds the two casing classes phase 3 opened,
-        ``proven.TILINGS`` the twenty-six tilings and ``proven.STAGED`` the
-        two pins group 14 left, none of them the group's: each rule ran in
-        one casing, at one size, with no stage. The later track's group 16
-        staged a third pin after them, the mob tower's, which this pin sets
+        ``proven.TILINGS`` the twenty-six tilings and ``proven.STAGED`` the two
+        pins group 14 left, none of them the group's: each rule ran in one
+        casing, at one size, with no stage. The later track's group 16 staged a
+        third pin after them, the mob tower's, and its group 17 added a
+        twenty-seventh tiling, the portal gold farm's, which this pin sets
         aside."""
         pins = {record["pin"] for _, record in records()}
         self.assertEqual(len(pins), LAYOUTS)
         members = {member for found in proven.CLASSES.values() for member in found.members}
         self.assertEqual((len(proven.CLASSES), members & pins), (2, set()))
-        tiled = {pin for tiling in proven.TILINGS.values() for _, pin in tiling.counts}
-        self.assertEqual((len(proven.TILINGS), tiled & pins), (TILINGS, set()))
+        later = set(vendored_by(probe_tests.GROUP17_FAMILIES))
+        tilings = [{pin for _, pin in tiling.counts} for tiling in proven.TILINGS.values()]
+        self.assertEqual((len([counted for counted in tilings if not counted & later]),
+                          set().union(*tilings) & pins), (TILINGS, set()))
         staged = set(proven.STAGED) - set(vendored_by(probe_tests.GROUP16_FAMILIES))
         self.assertEqual((len(staged), set(proven.STAGED) & pins), (2, set()))
         self.assertEqual({circuit.tiles for circuit in circuits().values()}, {None})
@@ -634,21 +638,23 @@ class EarlierTests(unittest.TestCase):
 
     def test_the_forty_seven_families_before_stand_as_they_were(self):
         """The forty-seven families named before the group are the committed
-        families but the group's two and the later track's group 16's two, each
-        fixture there and naming 26.4.1; their verdicts are the 2,012 over 493
-        the table held after group 14, each group's families adding what its
-        own pins count, no layout of theirs pinned by a family of the group;
-        and each family's fixture records exactly the verdicts the table holds
-        of it."""
+        families but the group's two, the later track's group 16's two and its
+        group 17's two, each fixture there and naming 26.4.1; their verdicts
+        are the 2,012 over 493 the table held after group 14, each group's
+        families adding what its own pins count, no layout of theirs pinned by
+        a family of the group; and each family's fixture records exactly the
+        verdicts the table holds of it."""
         before = probe_tests.FAMILIES_BEFORE_GROUP15
         self.assertEqual(len(before), 47)
         self.assertEqual(before, set(probe_tests.FAMILIES) - set(FAMILIES)
-                         - set(probe_tests.GROUP16_FAMILIES))
+                         - set(probe_tests.GROUP16_FAMILIES)
+                         - set(probe_tests.GROUP17_FAMILIES))
         self.assertEqual(size_of(vendored_by(before)), BEFORE)
         for pin, found in proven.VERDICTS.items():
             names = {verdict.family for verdict in found}
             self.assertTrue(names <= before or names <= set(FAMILIES)
-                            or names <= set(probe_tests.GROUP16_FAMILIES), pin)
+                            or names <= set(probe_tests.GROUP16_FAMILIES)
+                            or names <= set(probe_tests.GROUP17_FAMILIES), pin)
         for n in range(1, 15):
             for family, size in getattr(probe_tests, f"GROUP{n}_FAMILIES").items():
                 with self.subTest(group=n, family=family):

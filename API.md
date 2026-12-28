@@ -4662,8 +4662,9 @@ them:
    this is a guard (`it holds a piston's arm -- <where> -- and a machine is
    written at rest, its pistons retracted`) -- and a machine that needs
    something of where it stands, but the sky over a daylight detector,
-   the light a farmland crop asks, the fall under a charge a flight spends
-   and a spawner that must already stand there, which check 5 judges -- one
+   the light a farmland crop asks, the fall under a charge a flight spends,
+   a spawner that must already stand there and the floors a villager's golem
+   may be put on, which check 5 judges -- one
    `Refused` naming each. A piston is
    written, and its strokes judged at check 13; a machine that destroys what it
    reaches -- a circuit `destructive`, as one declaring a flight is (a
@@ -4721,20 +4722,34 @@ them:
    And, since the later track's sixteenth group, **the spawn rules and the
    difficulty a mob farm works by** (`_spawn_rules`), read only for a
    circuit that needs a spawner (`Circuit.spawners`) or catches monsters
-   (`Circuit.catches`). The rules, all of the same file:
+   (`Circuit.catches`), and, since its seventeenth group, for one whose
+   villagers summon golems (`Circuit.summons`) or that holds a portal
+   (`Part.portal`). The rules, all of the same file:
 
    | rule | asked of a circuit | off, or 0 or below |
    | --- | --- | --- |
    | `spawner_blocks_work`, a byte | that needs a spawner | refused: its spawner brings nothing (`BaseSpawner.serverTick`) |
-   | `spawn_mobs` and `spawn_monsters`, bytes | that catches monsters and needs no spawner | refused: no monster comes to it (`ServerLevel.isSpawningMonsters`) |
-   | `mob_drops`, a byte | of either kind | refused: what dies in it gives no item and no experience (`LivingEntity.shouldDropLoot`, `dropExperience`) |
-   | `max_entity_cramming`, an int | of either kind | said and never refused, unlike a pen of cows': it decides how many wait, not whether any comes |
+   | `spawn_mobs` and `spawn_monsters`, bytes | that catches monsters and needs no spawner, or that holds a portal | refused: no monster comes to it (`ServerLevel.isSpawningMonsters`) |
+   | `mob_griefing`, a byte | that holds a portal | refused: no piglin goes after a turtle egg, and none is drawn off its portal (`RemoveBlockGoal.canUse`) |
+   | `mob_drops`, a byte | of any of the four | refused: what dies in it gives no item and no experience (`LivingEntity.shouldDropLoot`, `dropExperience`) |
+   | `max_entity_cramming`, an int | of any of the four but one whose work is summoning alone, as an iron farm's is | said and never refused, unlike a pen of cows': it decides how many wait, not whether any comes |
+   | `random_tick_speed`, an int | that holds a portal | refused: no cell of its portal ever ticks (`NetherPortalBlock.randomTick`); above 0 it is said, with the rate it gives |
 
-   **A rule that is absent is the game's default**, on, or 24 for the
-   cramming, and one that does not read is refused, both as a herd's are.
+   A circuit that names what its catches hold (`Circuit.quarry`) and makes
+   it itself -- a portal's piglins, or golems its villagers summon with no
+   monster named beside them -- asks nothing of what the dark brings
+   (`mixin._dark_caught`), so an iron farm is written in a world whose
+   `spawn_monsters` is off. A portal's rate is arithmetic, said as such and
+   never run: `4,096 * 2,000 / (cells * speed * id)` ticks a piglin, `id` 1
+   on easy, 2 on normal and 3 on hard.
+
+   **A rule that is absent is the game's default**, on, 24 for the cramming
+   or 3 for the random ticks, and one that does not read is refused, both as a
+   herd's are.
    The difficulty is `save.difficulty()`'s, out of `level.dat`: peaceful is
-   refused, since no monster stays under it (`Mob.checkDespawn`) and a
-   spawner brings none, and **a difficulty that is absent is refused too**,
+   refused, since no monster stays under it (`Mob.checkDespawn`), a spawner
+   brings none, what a villager fears is gone and a portal makes no piglin,
+   and **a difficulty that is absent is refused too**,
    as one that does not read is, no default being taken for it. Each rule,
    read or absent, and the difficulty are named in `unjudged`. The game's
    `fall_damage` rule is about players alone, so it is not read;
@@ -4766,7 +4781,31 @@ them:
    zombie's or a skeleton's`, or `no spawner stands at (x, y, z): <state>
    does -- this machine is for ...`. The spawner itself is never written,
    cleared or claimed, and `unjudged` says what was read of each: its mob,
-   and how far from it a try is made;
+   and how far from it a try is made. And, since the later track's
+   seventeenth group, two things more. **The dimension**
+   (`mixin._dimension_faults`): a circuit whose villagers summon golems and
+   one holding a portal are each refused anywhere but the overworld, a
+   dimension a data pack adds among them, since nothing here reads its type.
+   Nothing but the overworld's day and night sends a villager to bed, and one
+   that has not slept summons no golem; and a portal makes a piglin only
+   where the dimension's type sets `nether_portal_spawns_piglin`, which of
+   the game's own only the overworld's do. **The golem zone**
+   (`mixin._golem_faults`, `where golems are summoned` in the checks made),
+   for a circuit with a `("golems", cell)` need, one for each cell it pens a
+   villager in: every floor the game may put an iron golem on from any of
+   those cells (`ecology.golem_floors`), over the world with the plan laid,
+   must be one of the circuit's own `summons`. Each that is not is one fault
+   whatever `overwrite=` and the proof say, naming the cell and the block:
+   `a villager in its pens may summon an iron golem into (x, y, z), on
+   <block> at (x, y - 1, z), which is none of its summons: ... take that
+   block out, lay glass or a bottom slab over it, or move the machine`; and
+   so is a chunk the rule asks for that cannot be read. A world that leaves
+   the circuit **none** of its own floors, a roof laid close over it, is
+   refused too, since no golem is then ever summoned; one that takes some of
+   them is written, with one line in `unjudged` at any proof, `how often a
+   golem comes: the world takes 4 of the 16 floors it lays for one, so its
+   villagers find one less often -- ...`, naming each and what stands over
+   it;
 6. versions, every fault in one refusal, in this order: every chunk its
    cells, its volume and its entities stand in, written or not, and every
    entity chunk it writes an entity into, no newer than `level.dat`, each
@@ -4865,7 +4904,12 @@ them:
    over itself. A monster in any other cell is refused as before, and so is
    a leaving in a cell this call writes, clears or stands an entity in,
    since it may be something somebody dropped. The surroundings rule (check
-   12) takes both for the machine's own. And a turf's cell (`Part.turf`)
+   12) takes both for the machine's own. Where the circuit names what its
+   catches hold (`Circuit.quarry`, the later track's seventeenth group) those
+   kinds stand in a monster's place, so a golem in an iron farm's sluice is
+   the farm at work and a zombie there is not; and its villagers and its
+   zombie are stock in their pens, as an animal is. And a turf's cell
+   (`Part.turf`)
    found dirt is at rest and laid again as grass;
 10. what the plan would leave that the game will not keep (`_audit_plan`);
 11. water the plan would let out (`_contain_plan`), but into the cells
@@ -5135,10 +5179,10 @@ machine the session wrote again, and lists what a later write did to one.
 | `.flights` | where a flying machine's engine stood at the write (`standing.flight_poses`): `("rest", 0)`, or `(flight name, k)` for an engine found `k` cycles along a flight and left as it stands -- told apart by `k`, 0 only at rest, since a flight may be named `"rest"` -- and empty for a circuit declaring no flight; `describe()` says `flights: at rest` or `flights: the engine stands <k> blocks out along '<name>', left as it stands` |
 | `.carts` | where each track's cart stood at the write (`Circuit.tracks`), `((cell, how), ...)` in its tracks' order, `how` one of `"written"` (none was on the track, and the rule's was written at its stop, `cell`), `"left at its stop"` and `"left at its other stop"` (`cell` the stop it rests in), and empty for a circuit with no track; a cart mid-trip -- between its stops, moving, or carrying a passenger -- or two on one track refused the write |
 | `.grown` | how many cells it found holding what its rule lets grow there (`Circuit.grows`) and left as they stand: a cane over a farm's first, a fruit in a stem's sweep, an attached stem in its stem's cell, a tree's trunk and leaves, its log or next stage in its sapling's cell; counted nowhere else, and 0 for a circuit that grows nothing |
-| `.livestock` | how many animals it found standing in its pens (`Circuit.pens`) of the kind each holds -- the owner's stock, each left as it stands and never held to anything -- and 0 for a circuit with none; `describe()` says `livestock, left as they stand: <n> animals in its pens` where there are any. For a circuit with pens `unjudged` names what its animals do, and for one holding lava what a later hand does to its box, whatever the proof and never a fault |
-| `.caught` | how many monsters (`ecology.MONSTERS`) it found standing in its catches (`Circuit.catches`), each left as it stands and never held to anything, one riding another counted with its mount; 0 for a circuit that catches nothing |
-| `.leavings` | how many loose items, arrows, orbs of experience and bats (`ecology.LEAVINGS`) it found in cells of its claim that stood already as its rule has them, each left as it stands; 0 for a circuit that catches nothing. Where either counts any, `describe()` says `at work, left as they stand: <n> monsters in its catches and <m> leavings -- items, arrows, orbs or bats -- in its claim`, naming only the one that does. For a circuit that catches monsters `unjudged` names what they do -- how many come, where its water and its drop take them, what is left alive at the foot -- and, for one that needs a spawner or catches monsters, the world's rules and difficulty as check 4 read them and each spawner as check 5 did, whatever the proof and never a fault |
-| `.unjudged` | `"<cell or aspect>: <why>"` for everything the static checks read and did not judge -- never empty: what a control powers inside the machine beyond its declared nets is not judged until phase 4; where it holds a hopper, a dropper or a dispenser, where items go outside its declared item nets and when a hopper moves them; where it holds an entity, what its entities do once the game loads them; where it holds a piston, what a stroke does to whatever stands in its way that is no block -- a player, a mob, a cart, an item -- and the order strokes fire in; where it holds a daylight detector, the detector's cell -- its power is the sky's -- and what the sky and the clock give it, rain and thunder reading as dusk; where it is a clock -- a loop the model finds among its cells, or a daylight detector -- each chunk border the box of its cells crosses (`it crosses the chunk border x=<16k>: ...`); where it flies, what starts each travel, each chunk border its cells and flight volume cross, and entities and a rider (check 13); each hand port nobody walks to (check 14); where it has a track, each chunk border its rails cross (`it crosses the chunk border x=<16k> along its track: ...`, opened as a clock's is, so `examples/lamp_switch.crossings` reads it) and a cart a player logged out riding, which the game saves with the player and the writer cannot see; where it has a stall, what each villager offers -- no trade is run -- and what comes for its villagers, a baby zombie through a gap a block high, a zombie siege and a raid; each of the last four whatever the proof and never a fault; where it holds a `Part.stream` or a `Part.bubbles`, below `run`, `equivalent` and `tiled`, the ride -- what its water carries from where an item is put in to the hopper, and when -- and at every proof, never a fault, each chunk border the box of its water cells and of the cell over each hopper an items net starts from crosses (`it crosses the chunk border x=<16k> in its water: ...`, opened as a clock's is, so `examples/lamp_switch.crossings` reads it), since an item stops where a chunk does not tick entities -- and, since the later track's thirteenth group, where the ride is a body's, a circuit with no items net and an `entity_in` port, as `BubbleElevator` is, or, since the sixteenth, catches, both in a body's words: `the ride: what its water carries from one opening to the other, and when -- nothing here follows a body in water, and the proof line says the game has not run this layout`, and each border's line, opened as before, saying `what rides it stops where a chunk nobody is near does not tick entities -- a player's own chunks tick -- so a ride across it by anything else is not judged`; where a dispenser holds a water bucket (`stock.WATER_BUCKET`), below `run`, `equivalent` and `tiled` and once, `the flood: where the water its dispensers lay runs, what it breaks and carries, and that they take it back -- nothing here fires a dispenser`; and `declared nets: none` only for a circuit holding a signal source or a `power_in` port that declares no net, since one with nothing to drive a net has none to declare |
+| `.livestock` | how many animals it found standing in its pens (`Circuit.pens`) of the kind each holds -- the owner's stock, each left as it stands and never held to anything -- and 0 for a circuit with none; `describe()` says `livestock, left as they stand: <n> animals in its pens` where there are any, and `mobs` for `animals` where a pen holds a villager or a monster. For a circuit with pens `unjudged` names what its animals do, and for one holding lava what a later hand does to its box, whatever the proof and never a fault |
+| `.caught` | how many monsters (`ecology.MONSTERS`), or of the kinds `Circuit.quarry` names where it names some, it found standing in its catches (`Circuit.catches`), each left as it stands and never held to anything, one riding another counted with its mount; 0 for a circuit that catches nothing |
+| `.leavings` | how many loose items, arrows, orbs of experience and bats (`ecology.LEAVINGS`) it found in cells of its claim that stood already as its rule has them, each left as it stands; 0 for a circuit that catches nothing. Where either counts any, `describe()` says `at work, left as they stand: <n> monsters in its catches and <m> leavings -- items, arrows, orbs or bats -- in its claim`, naming only the one that does, and `mobs` for `monsters` where the circuit names its quarry. For a circuit that catches monsters `unjudged` names what they do -- how many come, where its water and its drop take them, what is left alive at the foot -- and, for one that needs a spawner or catches monsters, the world's rules and difficulty as check 4 read them and each spawner as check 5 did, whatever the proof and never a fault. For one that names its quarry it names those kinds instead, `what its work brings into its catches, iron golem: how many come, ...`, and so for one whose villagers summon golems or that holds a portal the rules and the difficulty check 4 read |
+| `.unjudged` | `"<cell or aspect>: <why>"` for everything the static checks read and did not judge -- never empty: what a control powers inside the machine beyond its declared nets is not judged until phase 4; where it holds a hopper, a dropper or a dispenser, where items go outside its declared item nets and when a hopper moves them; where it holds an entity, what its entities do once the game loads them; where it holds a piston, what a stroke does to whatever stands in its way that is no block -- a player, a mob, a cart, an item -- and the order strokes fire in; where it holds a daylight detector, the detector's cell -- its power is the sky's -- and what the sky and the clock give it, rain and thunder reading as dusk; where it is a clock -- a loop the model finds among its cells, or a daylight detector -- each chunk border the box of its cells crosses (`it crosses the chunk border x=<16k>: ...`); where it flies, what starts each travel, each chunk border its cells and flight volume cross, and entities and a rider (check 13); each hand port nobody walks to (check 14); where it has a track, each chunk border its rails cross (`it crosses the chunk border x=<16k> along its track: ...`, opened as a clock's is, so `examples/lamp_switch.crossings` reads it) and a cart a player logged out riding, which the game saves with the player and the writer cannot see; where it has a stall, what each villager offers -- no trade is run -- and what comes for its villagers, a baby zombie through a gap a block high, a zombie siege and a raid; each of the last four whatever the proof and never a fault; where it holds a `Part.stream` or a `Part.bubbles`, below `run`, `equivalent` and `tiled`, the ride -- what its water carries from where an item is put in to the hopper, and when -- and at every proof, never a fault, each chunk border the box of its water cells and of the cell over each hopper an items net starts from crosses (`it crosses the chunk border x=<16k> in its water: ...`, opened as a clock's is, so `examples/lamp_switch.crossings` reads it), since an item stops where a chunk does not tick entities -- and, since the later track's thirteenth group, where the ride is a body's, a circuit with no items net and an `entity_in` port, as `BubbleElevator` is, or, since the sixteenth, catches, or, since the seventeenth, a quarry named, whatever its nets, both in a body's words: `the ride: what its water carries from one opening to the other, and when -- nothing here follows a body in water, and the proof line says the game has not run this layout`, and each border's line, opened as before, saying `what rides it stops where a chunk nobody is near does not tick entities -- a player's own chunks tick -- so a ride across it by anything else is not judged`; where a dispenser holds a water bucket (`stock.WATER_BUCKET`), below `run`, `equivalent` and `tiled` and once, `the flood: where the water its dispensers lay runs, what it breaks and carries, and that they take it back -- nothing here fires a dispenser`; below those levels and once each, for a circuit whose villagers summon golems `the summoning: whether its villagers see what they fear, whether they have slept, and when they bring a golem -- where one may stand is judged, and the proof line says the game has not run this layout`, and for one holding a portal `the portal's spawns: when its cells make a piglin, and whether it walks off -- nothing here ticks a portal, and ...`; and `declared nets: none` only for a circuit holding a signal source or a `power_in` port that declares no net, since one with nothing to drive a net has none to declare |
 | `.reach` / `.pasted` | the walk to its controls and back (None where nothing was walked); the lower tier's result of each paste, in the order written |
 | `.describe()` | the result one fact a line: what was written, left and cleared, what was taken, what its blocks hold and what stands in it (`block entities written: N; entities written: M (K already standing)`, where it holds either, and a `kept as they stood: ...` line for each of `kept` and `unread` that counts any), for a circuit holding a piston how its strokes stood (`strokes: deck at rest`, `deck out, left as it stands`, or `none declared`), where it left any grown cell `grown, left as they stand: N cells holding what its rule lets grow there`, the proof and, where the Builder was handed any, the verdict files read for it (`verdicts: the shipped table and <file>`), and, for each chunk the machine's block entities stand in at another DataVersion than the verdicts' game, whether the newest game's own chunk fixer turned every case of their kinds read there into its own (`contents_facts.carried`), which says nothing of the chunk's blocks and leaves the proof as it is, the checks made, that the proof line says whether the game has run the machine, and what was not judged |
 
@@ -5148,8 +5192,11 @@ but for what a block update derives, cells that stood already as they may
 stand in play, each block entity and entity it wrote holding what its
 rule's holds, no entity in its claim that its rule does not hold -- but a
 monster in a catch and a worked farm's leavings, as check 9 reads them --
-each spawner its rule needs still standing, of a kind it names, the
-volume empty, and the signals by the same signal check with the cells the
+each spawner its rule needs still standing, of a kind it names, no floor
+laid since where its villagers would summon a golem onto it and some of its
+own floors left (one covered over with others left is an entry of
+`machines_unjudged`, whatever the proof), the volume empty, and the signals by
+the same signal check with the cells the
 write excused. Each fault goes in `BuildFinish.machines`
 (`"machine '<name>': <fault>"`) -- an item a later write of the session
 put on a LampSwitch's line is `"machine '<name>': (<x>, <y>, <z>): a
@@ -5366,6 +5413,7 @@ it:
 | what an entity holds | no | typed equal: `Occupant.read` at its entity chunk's DataVersion, a frame's `Rotation` and a cart's play state read as the game rewrites them -- but never a stall's villager, which is at rest whatever it holds, its type, profession, level and trades never compared, nor a cart carrying a passenger, which gives only its mid-trip line and is not held to its occupant | its stored compound, `UUID` aside, its rendering | typed equal where the machine wrote it; not asked where it stood already |
 | an entity in its claim the rule does not hold, but a monster in a catch and a worked farm's leavings (check 9) | no | a complaint | a fault | a fault |
 | the spawner in each cell `Circuit.spawners` names, of a kind it names | yes | yes | yes | yes |
+| the floors its villagers may summon a golem onto (`Circuit.summons`), over the world | no | no | no | yes |
 
 A session never runs the game, so what it wrote stands exactly until
 another write moves it; play moves items only in the game, which is why
@@ -5790,11 +5838,11 @@ on `craft` too.
 | module | what it holds |
 | --- | --- |
 | `layout` | the layout text every verdict is pinned to, and its digest |
-| `parts` | `Part`, one cell named by what it does, and `PART_KINDS`; `CROPS` and `SAPLINGS`, the plants `Part.crop` and `Part.sapling` lay |
+| `parts` | `Part`, one cell named by what it does, and `PART_KINDS`; `CROPS` and `SAPLINGS`, the plants `Part.crop` and `Part.sapling` lay, and `BEDS`, the beds `Part.bed` does |
 | `casing` | the roles a casing plays, and whether a block fits one: the one home of a casing's fitness |
 | `circuit` | `Circuit` and its `Port`, `Net` (`NET_KINDS`), `Stroke`, `Flight` and provenance values; `casing_class`, `casing_members` |
-| `stock` | the item ids the rules and rigs carry, and the entity types they name: `RIDER`, the rider of BubbleElevator's scenario, `HEN`, `COW` and `SHEEP`, the livestock, `BEE`, which HoneyStation's pens name, and the monsters and leavings of a mob farm; the one hand-written machine file that names them |
-| `ecology` | what a machine asks of the lava and the mobs round it: `lava_faults` and `unwalled`, a `Part.lava`'s box; `spawner_at` and its `Spawner`, the spawner a circuit needs; `MONSTERS` and `LEAVINGS`, what a farm's catches hold and what it leaves about |
+| `stock` | the item ids the rules and rigs carry, and the entity types they name: `RIDER`, the rider of BubbleElevator's scenario, `HEN`, `COW` and `SHEEP`, the livestock, `BEE`, which HoneyStation's pens name, the monsters and leavings of a mob farm, and `VILLAGER`, `IRON_GOLEM` and `ZOMBIFIED_PIGLIN`, who live or die in the seventeenth group's two; the one hand-written machine file that names them |
+| `ecology` | what a machine asks of the lava and the mobs round it: `lava_faults` and `unwalled`, a `Part.lava`'s box; `spawner_at` and its `Spawner`, the spawner a circuit needs; `MONSTERS` and `LEAVINGS`, what a farm's catches hold and what it leaves about; `golem_floors` and its `GolemFloors`, every cell a villager may summon an iron golem into, with `GOLEM_REFUSES`; and `PORTAL_FRAME`, what a portal stands in |
 | `analog` | the comparator's arithmetic as a machine is built on it |
 | `catalog` | every machine the plan was asked for, and each written rule's entry |
 | `rigs` | each part's rig, and the twin built to fail beside it |
@@ -5913,6 +5961,8 @@ property keyword -- `facing=`, `face=`, `axis=`, `rotation=`,
 | `Part.turf(at)` | turf, `minecraft:grass_block[snowy=false]`, the grass a sheep bites, with no side to aim and no intent. A sheep's bite turns it to the other block of its pair, `minecraft:dirt` (`EatBlockGoal`, javap 26.4.1), and the grass round it grows it back (`SpreadingSnowyBlock.randomTick`), so its cell found as dirt is the turf bitten, at rest -- as a crop's cell found empty is the plant cut -- which `verify(at_rest=True)` and `finish()`'s `machines_not_at_rest` say in one line, `bitten: <cell> is dirt, where its rule lays grass`, and the writer lays again as grass. A part knows one cell: the light that regrows it and what stands round it are the rule's to lay. A grass block laid by `Part.block` is bitten all the same, since the game asks the block alone, but the circuit does not know it as turf, so its cell found dirt is no rest. A schematic names turf as `Turf` (below); a circuit holding turf reads the world's `mob_griefing` at the writer's check 4. Refused: `snowy=` and any other keyword, `facing=` among them (`TypeError`). It meets the game in `ShearStation`, no rig of its own |
 | `Part.hive(at, *, front)` | `minecraft:beehive[facing=<front>, honey_level=0]` holding the empty beehive's block entity (`Contents.empty("minecraft:beehive")`), `front` one of the four sides: the side its bees fly in and out by, which is the game's own `facing`, and whose cell a rule keeps clear. Its words are `beehive at (0, 1, 3) front south, empty`. It is laid empty and at level 0, and no argument names either: the bees are the owner's to bring, and a hive they live in reads as the empty one (`Contents.read`), so the writer leaves it standing with its bees, byte for byte. Its `honey_level` changes as a bee comes home and as shears cut it (`BeehiveBlock`, javap 26.4.1), and is play to the writer and `verify` (`proven.PLAYED`, since the family `apiaries`' run of 2026-12-23). No rest rule judges a beehive, so a circuit holding one is refused at `proof="static"`. Read back, a beehive at level 0 is this part, whatever bees are in it, and one at any other level is refused, never kept as found; a bee nest, the same class, is no part's, and `Part.block` refuses it naming this one. Refused: `front` left out, `honey_level=`, `facing=` and any other keyword (`TypeError`), and a `front` that is no side of the four (`NBTError`). It meets the game in `HoneyStation`, no rig of its own |
 | `Part.sapling(at, tree="birch")` | a sapling that grows into `tree`, a word of `parts.SAPLINGS`: `minecraft:birch_sapling[stage=0]`. `SAPLINGS` maps each word to its `sapling`, `log`, `leaves` and `soil`, block ids -- the soil the block a rule plants it on, one the tree does not turn to dirt -- and its `trunk`, the fewest and the most logs it stands, the one in the sapling's cell among them; it holds one tree, `"birch"`: `minecraft:birch_sapling`, `minecraft:birch_log`, `minecraft:birch_leaves`, `minecraft:coarse_dirt`, `(5, 7)`. A sapling stands to its tree as a crop to its plant: **its cell grows the sapling, at any stage, and the tree's log without being told** (`Circuit.grows`), and holding the log or the sapling's next stage it is grown and left as it stands; **found empty, the tree felled, it is at rest**, said `cut: <cell> is empty, where its rule plants minecraft:birch_sapling`, and the writer plants it again. A part knows one cell: the soil under it, the room the tree asks round it, its light, and what may stand in the cells its trunk and leaves reach and wherever a rule pushes the logs are the rule's to lay and to name, by `Circuit(grows=)`. It declares no light need, since a sapling survives in the dark and only its growth asks for light (`SaplingBlock.randomTick`, javap 26.4.1). Its words are `birch sapling at (0, 0, 0)`. Read back, a birch sapling at stage 0 is this part and one at stage 1 is kept as found; `Part.block` refuses a birch sapling naming this part, and any other sapling is a plain block, one whose tree no rule here fells. Refused: a tree the table lacks (`NBTError`), and `stage=` and any other keyword, `facing=` among them (`TypeError`). It meets the game in `TreeFarm`, no rig of its own |
+| `Part.bed(at, *, head, half="foot", color="red")` | one half of a bed, `minecraft:red_bed[facing=<head>,occupied=false,part=<half>]`: `head`, one of the four sides, is the side of the foot's cell the pillow lies on, the same word for both halves, which is the game's own `facing`. A bed is two cells and a part is one, so a rule lays two, and a circuit is refused as it is made where a half has no other half of its bed where the bed says it is ("A bed whole, and a portal framed", below), since the game takes a lone half away at its next update (`AbstractBedBlock.updateShape`, javap 26.4.1). **It keeps no block entity**: 26.4.1 has none for a bed, so it is two plain blocks. `parts.BEDS` is the colors a part lays, `red` alone, and another is refused saying so. Who sleeps in it is the game's to say and is play: `occupied` changed under a villager in the family `ironworks`' run of 2026-12-27 (`proven.PLAYED`), so a bed somebody lies in is the bed laid, and is left. Read off a world by `Circuit.read`, a red bed is this part, empty, whoever is in it; one of another color, or of straw, is refused. Refused: `head` left out, `facing=`, `part=`, `occupied=` and any other keyword (`TypeError`), and a `head`, a `half` or a `color` that is none it takes (`NBTError`). It meets the game in `IronFarm`, no rig of its own |
+| `Part.portal(at, *, axis)` | one cell of a lit nether portal, `minecraft:nether_portal[axis=<axis>]`: `axis` `"x"` or `"z"`, the way its sheet runs, across or out in a rule's own terms, turned with the frame. A portal written so is lit, since the block is the light: nothing is struck. The game keeps a cell only while the whole sheet stands in its frame (`NetherPortalBlock.updateShape`), so a circuit is refused as it is made unless each sheet is one whole rectangle in obsidian of its own (below). **It is a portal, not a picture of one**: whoever stands in it goes to the nether, and in the overworld its cells make zombified piglins (`NetherPortalBlock.randomTick`). Read back, a portal's cell is this part at the axis it stands at. Refused: `axis` left out, `facing=` and any other keyword (`TypeError`), and any other axis, `"y"` among them (`NBTError`). It meets the game in `PortalGoldFarm`, no rig of its own |
 
 `on=` is the block a part stands or hangs on. `handle=` is which way a lever
 or button on a floor or ceiling lies, north when left out (its block's own
@@ -5952,7 +6002,9 @@ piston, a travel in progress; a block a contents part writes, sent
 to that part by the block's own class (a hopper to `Part.hopper`, a smoker
 to `Part.furnace`, a beehive to `Part.hive`); a trapped chest, whose part
 comes with M4; a bee nest, a beehive's class and no part's; or any other,
-a block no part writes yet; a state that holds fluid, a waterlogged one
+a block no part writes yet; a half of a bed, by its class
+(`AbstractBedBlock`), sent to `Part.bed`, and a portal's cell to
+`Part.portal`; a state that holds fluid, a waterlogged one
 included -- still water, a source, sent to `Part.water`, a bubble column
 sent to `Part.bubbles`, and lava, flowing water (which runs, and is play,
 but where the game settled it in a capture, `Part.stream`) and every other
@@ -5998,7 +6050,11 @@ of the torchflower crop, which is no crop of the table, and it and the
 pitcher crop stay what they were. A sapling of `parts.SAPLINGS`, by its
 block id, reads back as `Part.sapling` at stage 0, and is kept as found at
 its next stage; and a beehive reads back as `Part.hive` at `honey_level` 0,
-whatever bees are in it, and is refused at any other. A plain or a powered
+whatever bees are in it, and is refused at any other. A half of a red bed reads
+back as `Part.bed`
+where nobody sleeps in it and is kept as found where somebody does, which
+`Circuit.read` then reads as the bed, empty, refusing a bed of any other
+color; and a portal's cell reads back as `Part.portal`. A plain or a powered
 rail, by its block
 id, lying flat and dry, reads back as `Part.rail` joining the two sides its
 shape names, a powered one at the `powered` it stands at; a sloping rail,
@@ -6017,7 +6073,8 @@ to infer: a level alone does not say which capture made it, so
 "barrel", "furnace", "comparator", "frame", "cart", "piston", "slime",
 "honey", "observer", "detector", "trapdoor", "water", "lectern", "bulb",
 "painting", "note", "crop", "rail", "villager", "tnt", "stream",
-"bubbles", "lava", "turf", "hive", "sapling")`, append-only. A part
+"bubbles", "lava", "turf", "hive", "sapling", "bed", "portal")`,
+append-only. A part
 has `.kind`, `.at`, `.cells` (`{at: state}`,
 empty for an entity part), `.casing`, `.role` (the casing role named, None
 for `casing=True`, for no casing and for every other kind), `.intent` (as
@@ -6301,7 +6358,11 @@ cell over every rail. A circuit's **pens**, `Circuit(..., pens={cell:
 entity type})`, are the cells where the owner's own animals of a kind may
 stand -- a mob no layout holds -- each a cell the circuit puts a block in
 or keeps clear, its kind an entity type by its id and no kind a part puts
-in a circuit; `.pens` gives them read-only in cell order. Pens are
+in a circuit -- but, since the later track's seventeenth group, a villager,
+in a circuit that lays no `Part.villager`: a stall is for one that stays in
+one cell and a pen for those that walk a room, and a circuit with both is
+refused, since nothing could say whose was whose; `.pens` gives them read-only
+in cell order. Pens are
 intent, as growth is: no digest reads them, and a schematic carries them
 as `Pens` only where a circuit declares some. The writer leaves an animal
 of its pen's kind standing in its pen as it stands and counts it
@@ -6321,7 +6382,8 @@ already stand and the kinds of mob it may be of: a need and never a part,
 since no part lays a spawner and nothing here writes one. `Circuit(...,
 catches=cells)` names the cells the machine's own work brings monsters into,
 each a cell it keeps clear, lays as water or a stream, or a hopper's, whose
-bowl a mob stands in. `.spawners` gives the first read-only in cell order,
+bowl a mob stands in, or, since the seventeenth group, a portal's. `.spawners`
+gives the first read-only in cell order,
 its kinds whole ids, and `.catches` the second, a tuple in cell order;
 `world_spawners()` and `world_catches()` are the same in world cells. **Both
 are intent**, as pens are: no layout, placed or class text reads them, so a
@@ -6336,11 +6398,56 @@ Refused (`NBTError`): spawners that are no mapping; a spawner cell the
 circuit lays, stands an entity in or keeps clear, since a spawner is the
 world's; one named twice, one with no kind, a kind named twice and a kind
 that is no entity type; and a catch named twice, or one that is none of the
-three sorts of cell. A bare string for a cell's kinds, or a kind that is no
+sorts of cell above. A bare string for a cell's kinds, or a kind that is no
 text, is a `TypeError`. `describe()` says both: `needs a spawner:` with a
 line a cell, `zombie or skeleton at (4, 25, 4)`, and `catches: 435 cells
 monsters are brought into`. What the writer reads of them is checks 4, 5 and
 9; what `verify` and `finish()` hold is "Circuit.verify", below.
+
+**A quarry, and where golems are summoned** (the later track's seventeenth
+group), two intents beside those. `Circuit(..., quarry=kinds)` names what its
+catches hold in place of `ecology.MONSTERS`, entity types in the order given:
+an iron farm's golems, a portal's piglins and the chickens they may ride. It
+is refused on a circuit that catches nothing. `Circuit(..., summons=cells)`
+is for a circuit that pens villagers: the feet cells they may summon an iron
+golem into, **held to the game's rule as the circuit is made**. Over its own
+cells alone, everything it does not lay read as air, they must be exactly
+what `ecology.golem_floors` finds, so a cell named that the rule does not give
+is refused, and one it gives that is not named -- a wall top nobody thought
+of -- is refused by its cell, saying to name it or lay glass or a bottom slab
+under it. What the world adds round it is the writer's, at each `("golems",
+cell)` need (check 5). `.quarry` and `.summons` give them, `world_summons()`
+the second in world cells. Both are intent, as catches are: no digest reads
+them, a schematic carries them as `Quarry` and `Summons` only where a circuit
+declares some, and they turn, move and join as the rest does. A join holds
+what any member's catches hold, `MONSTERS` among them where one member
+catches and names no quarry beside one that does, and its summons are asked
+again over the whole, so a member whose blocks give another's villagers a
+floor is refused. `describe()` says `catches: 184 cells iron_golem is brought
+into` and `summons: 16 cells its villagers may summon a golem into`.
+
+`golem_floors(view, cells)`, imported from `machines.ecology`, is
+`Villager.spawnGolemIfNeeded` (javap 26.4.1) asked of every column it might
+draw rather than the ten it does: from each villager's cell, 8 blocks each
+way inside the world's border, scanning down from 6 over to 6 under for the
+first solid block, or powder snow, that is none of `GOLEM_REFUSES` -- glass
+and its panes, leaves, the ices, glowstone, a sea lantern, a beacon, a
+conduit, a cobweb, a cactus, TNT -- with air or a liquid over it, and then
+the golem's own footing there: a whole top face, and room to spawn in the
+two cells over the feet, water in the feet cell allowed and lava not
+(`IronGolem.checkSpawnObstruction`). A first block that fails the second half
+ends its column, since the game looks no lower. It gives a
+`GolemFloors(cells, unread)`. **It asks nothing of the blocks round the
+golem**, 1.4 wide, since the game does not, so a wall top and a floor against
+a wall are both floors; nor of who stands there already, so it reports a
+floor the game would sometimes pass over and never misses one.
+
+**A bed whole, and a portal framed.** Held over the circuit's own cells as it
+is made. Each half of a bed has its other half, of its block and facing its
+way, on the side the bed says. Each sheet of portal cells is one whole
+rectangle of one axis, 2 to 21 wide and 3 to 21 high, in a frame of the
+circuit's own `PORTAL_FRAME`, obsidian, its four corners among it: the game
+asks nothing of the corners (`PortalShape`), so this is stricter than it.
 
 **Tiles: the copies of one unit a rule is made of.** `tiles=Tiles(count,
 step, unit, tail=(), items=())` declares a rule a row of `count` copies of
@@ -6462,9 +6569,11 @@ thirteenth group, `("light", cell)` for each crop whose soil is farmland
 its own cell before its soil (`CropBlock.canSurvive`), all in cell order,
 a cell's needs by kind, and local cells, and, since the later track's
 sixteenth group, `("spawner", cell)` for each cell of `spawners` (below),
-which the writer's check 5 judges; `()` for a circuit holding no
-detector, no farmland crop and no lava, spending no charge and needing no
-spawner. A light need is a
+which the writer's check 5 judges, and, since its seventeenth, `("golems",
+cell)` for each cell a circuit that declares `summons` pens a villager in,
+judged there too; `()` for a circuit holding no detector, no farmland crop
+and no lava, spending no charge, needing no spawner and declaring no
+summons. A light need is a
 kind of its own, never the detector's `sky`: nothing about it is the
 sky's or the clock's to give, and nether wart, on soul sand, asks no light
 and needs nothing, and neither does a sapling, which survives in the dark.
@@ -6666,7 +6775,8 @@ x)` order of its cell) only where the circuit holds a `Part.stream`, and
 z, x)` order) only where the circuit holds a `Part.turf`, and `Pens`
 (`{Pos, Kind}` a pen) only where it declares some, and `Spawners` (`{Pos,
 Kinds}` a spawner cell) and `Catches` (cells, as `Turf`'s) only where it
-declares those, so the schematic of a circuit with none of them is the NBT
+declares those, and `Quarry` (entity types) and `Summons` (cells) only where
+it declares those, so the schematic of a circuit with none of them is the NBT
 it always was -- payload digests in `tests/test_circuit.py` hold it so, each
 a sha256 of the uncompressed NBT, since the gzip around it moves with the
 Python version that wrote it. **A flying machine keeps its flights through a
@@ -6995,10 +7105,17 @@ below). The later track's sixteenth group adds two, each in a family of its
 own, one size with no tiling, its one sample the rule with no keyword:
 `RuleEntry("SpawnerGrinder", "grinder", "grinders", ((),), "Y", ("spawner XP
 farm",))` and `RuleEntry("MobTower", "mobtower", "towers", ((),), "Y",
-("dark-room platforms",))` ("The spawner and the tower", below). Every row
-of the four groups names its class, so `ANSWERS` gains nothing. `RULES`
-holds fifty-two entries, and they answer forty-two of the catalog's fifty
-rows. `rule_class(entry)` and
+("dark-room platforms",))` ("The spawner and the tower", below). The later
+track's seventeenth group adds two, each in a family of its own:
+`RuleEntry("IronFarm", "ironfarm", "ironworks", ((),), "Y", ("iron
+farm",))`, one size with no tiling, its one sample the rule with no keyword;
+and `RuleEntry("PortalGoldFarm", "goldfarm", "portals", ...)`, its samples
+widths 2, 3, 4 and 21 on `minecraft:stone`, at depth `F (tiled)`, `("gold
+farm",)`, the overworld form of its row, whose `NetherGoldFarm` is not
+written ("The iron farm and the portal", below). Every row of the five
+groups names its class, so `ANSWERS` gains nothing. `RULES` holds fifty-four
+entries, and they answer forty-four of the catalog's fifty rows.
+`rule_class(entry)` and
 `samples(entry)` reach a rule's module only when asked. A value among a
 sample's keyword arguments may be an `Own(name)`, a value its rule holds
 as a class attribute -- `("tune", Own("SAMPLE"))` builds the sample with
@@ -7139,7 +7256,7 @@ dispensers hold at rest and once they have fired, and `WHEAT`,
 `WHEAT_SEEDS`, `CARROT`, `POTATO` and `POISONOUS_POTATO` what its chest
 gathers -- the items, never the crops' own block ids, wheat's excepted,
 whose item and crop share their id. The module holds item ids, one a
-name, and twenty-six entity types, and of the hand-written machine files
+name, and twenty-nine entity types, and of the hand-written machine files
 `tests/test_block_ids.py` lets `stock.py` alone name an entity. `RIDER`, a
 pig, is what BubbleElevator's `ride` composes its spawn's tag from. Since
 the later track's fourteenth group it names three more, `HEN`,
@@ -7167,6 +7284,13 @@ a farm leaves, `ITEM_ENTITY`, `ARROW`, `EXPERIENCE_ORB` and `BAT`; and the
 items `ROTTEN_FLESH` and `BONE`, 0 to 2 a mob
 (`entities/zombie.json`, `skeleton.json`, 26.4.1), and `ZOMBIE_SPAWN_EGG`
 and `SKELETON_SPAWN_EGG`, which a scenario's player uses on a spawner.
+Since the seventeenth it names three more: `VILLAGER` and `IRON_GOLEM`, who
+live and die in an iron farm, and `ZOMBIFIED_PIGLIN`, what a portal makes;
+and the items `IRON`, the iron ingot, 3 to 5 a golem, and `POPPY`, 0 to 2
+(`entities/iron_golem.json`, 26.4.1), and `GOLD_NUGGET`, which a zombified
+piglin leaves half the time, as it does `ROTTEN_FLESH`
+(`entities/zombified_piglin.json`), its rare ingot wanting a player's
+kill.
 The trio as a tuple is `ItemSorter.SAMPLE`, and the filter's custom name
 `ItemSorter.FILTER_NAME`.
 
@@ -7747,9 +7871,9 @@ Tiling(counts, placed, fillings)}`, "The tiled path", below), written
 wherever a record carries a tiling. As it ships -- written on 2026-12-22
 by `python tools/probe_machines.py --version 26.4.1 --all --heap 24G`,
 which ran all forty families at 26.4.1, 1,340,041 bytes, and recomposed
-since by the later track's thirteenth to sixteenth groups' runs, to
-1,479,553 bytes (below) -- it names 26.4.1 at DataVersion 5141 and holds
-2,076 verdicts over 501 layouts. The `--all`'s 1,900 over 479 are 26.4's
+since by the later track's thirteenth to seventeenth groups' runs, to
+1,518,008 bytes (below) -- it names 26.4.1 at DataVersion 5141 and holds
+2,132 verdicts over 508 layouts. The `--all`'s 1,900 over 479 are 26.4's
 verdicts over 26.4's layouts with every outcome and measure as it was: only
 the game, the seamed residues, which each run plans anew, and what is chance
 moved -- eleven NightLights twins' first failure at `midnight` and five
@@ -7802,16 +7926,21 @@ group's, `--family apiaries` to 1,438,987 bytes and `--family timbers` to
 2026-12-24 by the sixteenth group's, `--family grinders` to 1,464,822 bytes
 and 2,060 verdicts over 499 layouts and `--family towers --heap 24G` to
 1,479,553 and 2,076 over 501, 16 over 2 each, `STAGED` three pins, the mob
-tower's new, and none of the 2,044 moved under them.
-`PLAYED` holds twenty-three entries, a note
+tower's new, and none of the 2,044 moved under them; and on 2026-12-27 by
+the seventeenth group's, `--family ironworks` to 1,490,608 bytes and 2,092
+verdicts over 503 layouts and `--family portals` to 1,518,008 and 2,132 over
+508, 16 over 2 and 40 over 5, and none of the 2,076 moved under them.
+`PLAYED` holds twenty-four entries, a note
 block's `powered` and a dispenser's `triggered` the eighth group's, nether
 wart's `age` H1's, from `bench.grow_until_state`, a powered rail's
-`powered` the tenth group's, and a beehive's `honey_level` the fifteenth
-group's, from the family `apiaries`, `CLASSES` two classes and `TILINGS`
-twenty-six tilings, the elevator's, the bolt's, the bamboo farm's, the
+`powered` the tenth group's, a beehive's `honey_level` the fifteenth
+group's, from the family `apiaries`, and a red bed's `occupied` the
+seventeenth's, from `ironworks`, `CLASSES` two classes and `TILINGS`
+twenty-seven tilings, the elevator's, the bolt's, the bamboo farm's, the
 lift's, the row's, the cart station's, the librarian row's, the unloading
 station's, the storage hall's, the bomber's, the item stream's, the
-bubble lift's and the bubble elevator's the last. The runs of the fourth,
+bubble lift's, the bubble elevator's and the portal gold farm's the last. The
+runs of the fourth,
 fifth and sixth groups, at 26.3,
 are recorded under each rule below. As the core
 set's third group shipped it -- written on 2026-12-01 by `python
@@ -8210,7 +8339,8 @@ hung there by its `block_pos` -- holding, with `at_rest=True`, what the
 rule's holds (`Occupant.read`, what the game rewrites read as it reads it);
 and with `at_rest=True` an entity standing in the claim that the rule does
 not hold is a complaint, but, for a circuit that catches monsters, a monster
-in a catch and what a worked farm leaves in a cell that stands as the rule
+in a catch -- or one of its quarry, where it names one -- and what a worked
+farm leaves in a cell that stands as the rule
 has it, of which nothing is said in either mode. Play moves items, so with `at_rest=False` what a
 block entity or an entity holds is not compared ("What a machine holds",
 above, has the table). `block_entities` (`{cell: TagCompound}`) and
@@ -13416,11 +13546,16 @@ settled over 40. The cases: the stream's sources at 1, 2 and 3 units and
 its twin's (`item_stream_<n>_sources`, `item_stream_1_twin_sources`), and
 the lift's at rises 3, 4 and 5 and its twin's (`bubble_lift_<rise>_capture`,
 `bubble_lift_3_twin_capture`), each in eight frames, each to pass: 64.
-`CAPTURE_RULES` has gained two rules since, `("cooker", "ChickenCooker")`,
+`CAPTURE_RULES` has gained four rules since, `("cooker", "ChickenCooker")`,
 whose trough is one flow cell (the fourteenth group), and `("grinder",
 "SpawnerGrinder")`, whose **sump**, the room's water and its trench, is 70
 cells of flow, ten at each level 1 to 7, settled over 120 (the sixteenth):
-one case each in eight frames, so 80 cases and six units.
+one case each in eight frames, so 80 cases and six units; and, with the
+seventeenth, `("ironfarm", "IronFarm")`, whose **sluice** is four lanes of a
+source and seven flows, 28 cells of flow and no tiling, one case, and
+`("goldfarm", "PortalGoldFarm")`, whose **race** is its sheet at 1, 2 and 3
+lanes, seven flows a lane, three cases of one tiling, all settled over 120:
+112 cases and eight units.
 
 **Gate 10**, on every case of the family: it passes leaving one trace;
 its `settled` snapshot differs from the layout as placed only in cells
@@ -13455,9 +13590,10 @@ UNITS = {
 `UNITS[digest]` is `(rule, step, counts, {cell: state text})`: the rule's
 class name, its sources circuit's tiles' step (None where it declares
 none), the counts its captures were settled at, and every cell the water
-changed at the least of them, in the rule's own cells. It holds six units,
-the cooker's trough and the grinder's sump each under its own rule below,
-and four here: the stream's, eight cells at step `(7, 1, 0)` at counts 1, 2
+changed at the least of them, in the rule's own cells. It holds eight units,
+the cooker's trough, the grinder's sump, the iron farm's sluice and the
+portal farm's race each under its own rule below, and four here: the stream's,
+eight cells at step `(7, 1, 0)` at counts 1, 2
 and 3 -- its fall at level 8 and its flows 7 down to 1 -- and its twin's,
 eight with no tiles; the lift's at step `(0, 1, 0)` at counts 1, 2 and 3,
 and its twin's, each four cells, the three columns of rise 3 (`drag=false`,
@@ -13468,8 +13604,8 @@ the unit's flow cell alone, since its columns are `Part.bubbles`.
 captures` runs alone and first: `--all` does not run it, and it is not
 asked the family fixtures' game and driver before its launch, since it
 composes none of them. Every run that compiles a rule of `CAPTURE_RULES`
--- `--all`, `--family streams`, `bubbles`, `cookers` and `grinders`, their
-`--rule`s -- is
+-- `--all`, `--family streams`, `bubbles`, `cookers`, `grinders`,
+`ironworks` and `portals`, their `--rule`s -- is
 refused before any launch unless the capture fixture names its game,
 driver and protocol and `captured.GAME` its game, in words that say to
 run `--family captures` first (`capture_reader_faults`); a vendoring
@@ -15216,6 +15352,288 @@ and every mob and drop has a UUID of its own.
 `tests/test_group16_seeded.py` holds the world and its command with no game,
 and `tests/test_group16_runs.py` judges the vendored file again over the
 world `dungeon_world` makes now, by what the command asked.
+
+### The iron farm and the portal: the later track's seventeenth group
+
+```python
+from heaton_voxel.craft.build.machines import IronFarm, PortalGoldFarm
+
+farm = IronFarm()                       # stone; one size
+placed = farm.at(x, y, z)               # y the ground its floor course takes
+print(placed.describe())                # 435 blocks, its pens and its summons
+farm.stock()                            # the three villagers and the zombie
+gold = PortalGoldFarm(21)               # a portal 21 wide; 2 to 21
+gold.interval(3)                        # 3096 ticks a piglin, on average
+```
+
+Two machines that live on what the game makes of the world round them: a
+villager's fear of a zombie, which brings an iron golem, and a lit portal,
+which brings a zombified piglin. Neither holds redstone, so neither is
+positional, no scenario is a stage, and a verdict covers every site. Neither
+layout holds a mob: the iron farm's four are the owner's, brought by
+`examples/iron_farm.py` or by hand, and its golems, like the portal's
+piglins, are what its catches hold. **Both work in the overworld alone**, and
+the writer refuses either anywhere else (check 5, above). The catalog's
+"gold farm" row is answered by its overworld form; the `NetherGoldFarm` it
+also names is not written.
+
+What the group added under them is above, each in its place: `Part.bed` and
+`Part.portal`; `Circuit(quarry=, summons=)`, villagers in a pen and the
+`("golems", cell)` need; `ecology.golem_floors`; the writer's check 4 for a
+circuit that summons or holds a portal, and at check 5 the dimension and the
+golem zone.
+
+#### `IronFarm`
+
+`IronFarm(casing="minecraft:stone")` (`machines/ironfarm.py`, family
+`ironworks`), the catalog's "iron farm": 435 blocks in a box 6 by 16 by 12,
+`(-1, -1, -1)` to `(4, 14, 10)`, one size with no tiling, facing south as
+designed. From the ground up:
+
+* **the chest** at `(-1, 0, 9)`, its front west, stood at from `(-2, -1, 9)`,
+  fed by eight hoppers under the kill;
+* **the kill**, 4 across and 2 out: a golem dropped down the shaft at
+  `(0..3, 4..13, 8..9)` lands on the hoppers with the lava about its body,
+  eight sources of `Part.lava` at up 3 held up by eight dead tube coral wall
+  fans, which have no collision and which lava does not enter, so what it
+  drops at its feet goes into the hoppers under the lava and never burns;
+* **the room**, `(0..3, 8..9, 3..6)`, three red beds and the pen of three
+  villagers, lit by four glowstone, and north of it the zombie's cell at
+  `(1, 8, 0)`, seen through a slot one wide at eye height;
+* **the platform** over the room, `(0..3, 10, 0..7)`, a sheet of water run
+  over it by four sources (the captured **sluice**, `Part.stream`s of unit
+  `db63c5c09ce6`), its two middle lanes on the casing and its outer two on
+  glass, so the game finds 16 floors for a golem there and nowhere else
+  (`summons`), and each golem is washed south off its edge into the shaft;
+* **a glass roof** at up 14 over the chamber and its walls both.
+
+**How it works** (javap 26.4.1). A villager that sees the zombie panics, and
+at each hundredth game tick of its panic asks for a golem
+(`VillagerPanicTrigger`, `Villager.spawnGolemIfNeeded`): it wants three
+villagers near, itself among them, who have each **slept within the last
+24,000 ticks** and had no golem for 599, and then makes ten tries, each at a
+random column within 8 blocks, of which 16 in 289 can take one. So it gives
+iron for as long as its three keep sleeping, and mostly by day. A golem leaves
+3 to 5 iron ingots and up to 2 poppies.
+
+**The room must let them calm down.** A villager comes out of its panic only
+once what it fears is more than 6 blocks off or out of its memory
+(`VillagerCalmDown`, `SAFE_DISTANCE_FROM_DANGER`), and one still in its panic
+does not go to bed. 13 of the room's 16 floor columns are within six blocks
+of the zombie, and it is seen only through a slot one wide, so a villager that
+walks the room passes out of its sight as often as into it. None may be held
+there.
+
+**The casing** is of role `course`. Refused: one of the two bubble column
+tags, one that is no full solid block, one the golem's rule passes over
+(`GOLEM_REFUSES`), one lava lights, blue ice, the two redstone ores, which a
+step lights, and one that falls. The twin (`IronFarm.twin()`) is the farm with
+its slot's first cell of casing, so nobody sees the zombie: no static check
+refuses it, and the game fails it at `made`.
+
+**Scenarios.** Every one spawns its own three villagers and its zombie, the
+zombie with no AI.
+
+| scenario | what it asks | what it proves |
+| --- | --- | --- |
+| `golems` | villagers stored as rested; three glass blocks of the scenario's own, `WATCH`, holding the first at the slot; `made`, a golem on the platform within 2,000 ticks; `first`, 3 iron in the chest within 4,000 and `second`, 6 within 8,000; the villagers and the zombie `kept` | the summoning, the water, the kill and the hoppers, **of a pod with a watcher penned in sight of the zombie, which the rule does not lay** and nobody should |
+| `nights` | plain villagers who have never slept, the clock run from 12000 through two nights (`turning`); `slept`, each stored as having slept, at 24000; `day3`, a golem within 60,000 ticks of clock 48600; `iron`, 3 in the chest within 2,400 more | **the pod as written**, its villagers walking, sleeping and frightened as they are in a world |
+
+So the two are read together: `golems` says how fast the machine is once a
+villager looks, and `nights` that the villagers of the farm as laid do look,
+do calm down, do sleep in the beds and do it again the next day. `nights`
+asks no rate, since a day may bring no golem ("The runs", below).
+
+**Proof**: `run` on stone at every site. In another casing it is written at
+`proof="static"` alone, its water, lava, hoppers and golem floors judged and
+the summoning named not judged.
+
+`describe()` and `use()` say what the runs do not promise. The rates are
+**development runs'** of the pod as laid, by day with its villagers just
+rested: the first three ingots half a minute after they were spawned at the
+median and six and a half at the slowest, and six in about four minutes at
+the median and ten at the slowest. Through whole days about one in forty, 3
+of 120, gave no golem at all. And they say: a fourth bed or a job site within
+48 blocks may draw a villager away; claimed beds are a village, so a siege or
+a raid may come for it; peaceful takes the zombie, and the iron with it; and
+the ground within 8 blocks of the room must stay as it was, since a block
+laid there is a floor for a golem.
+
+`stock()` gives who the owner brings, each `(local cell, entity type, SNBT)`:
+the three villagers, at `KEPT_AT`, and the zombie in its cell, with no AI,
+since one that walks would leave the slot. They have never slept, and count
+from their first night, or at once where a session gives them `LAST_SLEPT`.
+
+#### `PortalGoldFarm`
+
+`PortalGoldFarm(width=21, casing="minecraft:stone")` (`machines/goldfarm.py`,
+family `portals`), the catalog's "gold farm" in its overworld form: a lit
+portal whose zombified piglins walk off its beam after a turtle egg, onto a
+sheet of water that carries them off its edge to their deaths over a row of
+hoppers.
+
+**The fall.** The sheet stands at up 25 (`DROP`), on a bed whose top is 24
+blocks over a hopper's rim, so what steps off its edge falls 24 blocks, a
+little more into the hopper's bowl. The game gives a fall
+`floor(fall + 1e-6 - 3)` damage (`LivingEntity.calculateFallDamage`, javap
+26.4.1), so that one is 21, and a zombified piglin of 20 health dies of it.
+The twin's sheet stands at up 23 (`TWIN_DROP`), a fall of 22 blocks and 19
+damage, which leaves each one alive with 1 health.
+
+**The layout** is the width and two across, 50 up and 13 out: 459 blocks at
+2 wide, 3,176 at 21, the portal always 21 high. Its box's low corner is `(-1,
+-1, -1)`. Up its south face: a row of hoppers at `(0..W-1, 0, 9)` into a chest
+at `(W, 0, 9)`, its front east, stood at from `(W + 1, -1, 9)`; the slot what
+falls comes down; the sheet, `(0..W-1, 25, 1..8)`, a source and seven flows a
+lane (the captured **race**, unit `ec4646fbd06e`); and at the north end the
+portal's cells, `(0..W-1, 27..47, 0)`, in obsidian, its corners among it. The
+turtle egg stands at `(0, 26, 10)`, across the sheet from the portal, with
+air over it.
+
+**The egg is what empties the portal.** Every zombie, a zombified piglin
+among them, goes for a turtle egg up to 23 blocks off across and from 4 under
+it to 2 over (`MoveToBlockGoal.findNearestBlock`), and the one way toward this
+one is off the beam onto the water; so from the far end of a portal 21 wide,
+the widest the game keeps, it is still in reach. It wants the world's
+`mob_griefing` on and the two cells over the egg empty.
+
+**The rate is arithmetic, and so is `interval(speed)`**: `4,096 * 1,000 /
+(cells * speed)` ticks a piglin at normal difficulty, about 3,100 at 21 wide
+at the game's own `random_tick_speed` of 3 and 9,300 at 1, with a player near
+enough for spawning. Each leaves a gold nugget half the time and rotten flesh
+half the time, and never an ingot, which wants a player's kill. What lives
+through the fall waits in the hoppers, sealed in: a piglin riding a chicken,
+about one in 400, and a leader of more than 20 health.
+
+**The casing** is of role `course`. Refused: one of a bubble column tag, one
+that does not close every face, one with a `waterlogged` property, blue ice
+and brittle ice, obsidian, which the portal's frame would take for its own,
+and one that falls.
+
+**The tiling** is one lane, its count the width less one, at step `(1, 0,
+0)`.
+
+| scenario | widths | what it asks |
+| --- | --- | --- |
+| `falls` | 2, and the twin | 24 piglins with no free will set on the sheet: all `dead` within 600 ticks, and 200 on their gold and flesh counted in the chest |
+| `walks` | 2, 21 | six with their goals, stood in the portal's columns **furthest from the egg**, `PortalCooldown` 300: all `dead` within 3,000, the farm as it was |
+| `spawns` | 2, 3, 4, 21 | a player stood on the tower's roof and the portal given random ticks (`Grow`, 600, 400, 300 and 60 ticks, about 25 piglins each): 1,200 on no more than 2 alive (`few`) and a nugget in the chest |
+
+**Proof**: `run` on stone at 2, 3, 4 and 21 wide, `tiled` at 5 to 20, each at
+every site. In another casing it is written at `proof="static"` alone, the
+portal's spawns and the ride named not judged.
+
+#### The runs
+
+On 2026-12-27, through the game lock, at 26.4.1 on the frozen driver
+(`65a6f7373fb8`), used as frozen and nothing queued for it, the steward's
+digests of the tree before and after each run finding only the files that run
+writes changed; the development runs wrote nothing (`tools/README.md` has
+each, with its time):
+
+* **`--family captures`**, 173 s: 112 cases, the six committed units byte for
+  byte and two more, the sluice, 28 flows, and the race, seven a lane at 1, 2
+  and 3 lanes, every flow of both settled by tick 35; `gate 10: 112 captures,
+  8 units`; `captures.json`, 1,333,518 bytes, and `captured.py`, 8,583.
+* **`--family ironworks`**, 191 s: 24 cases, 10 copies each, both scenarios in
+  every copy of every frame and the twin in none, no golem in 2,000 ticks;
+  `gate 9: 24 cases contained, 0 tripped as built`;
+  `fixtures/machines/ironworks.json`, 1,746,689 bytes.
+* **`--family portals`**, 186 s: 64 cases, 10 copies each, every rule case in
+  every copy and the twin in none, its 24 piglins all alive at 1 health in
+  each; `gate 9: 64 cases contained, 0 tripped as built`;
+  `fixtures/machines/portals.json`, 542,406 bytes.
+
+Over the 80 copies of each scenario: in `golems` the first golem came 39 to
+546 ticks in (median 105), three ingots at 361 to 932 (498) and six at 1,252
+to 2,887 (about 1,590); in `nights` all 240 villagers slept, a golem came
+within 11,669 ticks of clock 48600 (median 1,850), and the chest already held
+4 to 41 iron by then (median 19.5). `falls` had every piglin dead at 178 in
+every copy; `walks` had its six dead at 232 to 395 ticks at 2 wide and 349 to
+452 at 21, one tick a frame; and of 320 copies of `spawns` 305 left no piglin
+alive and 15 left one, beside the chicken it rode.
+
+`proven.py` came out at 1,518,008 bytes: 2,132 verdicts over 508 layouts, the
+2,076 before them each as it was, `ironworks`' 16 over 2 and `portals`' 40
+over 5; `PLAYED` twenty-four entries, a red bed's `occupied` new; `TILINGS`
+twenty-seven, the portal's new, at counts 1, 2, 3 and 20; and `CLASSES` and
+`STAGED` as they were.
+
+#### The examples
+
+Both lay their machine through `lamp_switch.lay`, `--at` the column of the
+machine's local `(0, 0, 0)` and `--y` the floor block under it, with no
+`--proof`: stone is written at `run`, or `tiled` for a portal of 5 to 20
+wide, and any other `--casing` at `proof="static"`, as each then says in its
+first line. A second session names `--y`, the low corner of the box the first
+printed, and a `--name` no session over it has used; with no `--y` each
+refuses in its own words, exit 2 and nothing written, naming the floor.
+
+* **`examples/iron_farm.py <world> --at X Z [--y Y] [--facing F]
+  [--mirrored] [--casing ID] [--empty] [--name N] [--write]`**, worksite
+  `iron-farm`. It lays the farm **stocked**: its session brings what its pens
+  lack of three villagers, each typed by the biome at its own feet, and a
+  zombie with no AI, and stores each villager as having slept at the save's
+  own game time, `Data.Time` of its `level.dat`, so it may summon from the
+  first load. A `Time` that does not read refuses the session, and `--empty`
+  brings nobody. Its first line ends `the zombie is real: never open its
+  cell`, and after the result it says whom it brought, or `brought nobody: 3
+  villagers and 1 zombie stand in its pens already, left as they stand`.
+* **`examples/portal_gold_farm.py <world> --at X Z [--y Y] [--width 21]
+  [--facing F] [--mirrored] [--casing ID] [--name N] [--write]`**, worksite
+  `portal-gold-farm`. Its first line says that **its portal is real, and
+  sealed in**: whoever breaks into the tower and stands in it goes to the
+  nether. After the result it gives a command to try it without waiting on
+  chance, `/summon minecraft:zombified_piglin <x> <y> <z>
+  {PortalCooldown:300}` at the portal's corner furthest from the egg, and the
+  world's `random_tick_speed` with the rate it gives. The command itself is
+  the owner's hand test and has not been run here: `walks` spawned its six
+  piglins in that corner's cell and those beside it, with that cooldown,
+  through the driver. The example never writes a game rule.
+
+**`examples/iron_farm.py`** reads the world as it stands before anything is
+opened, and one of the things it refuses in its own words, exit 2 and nothing
+written, stocked or `--empty`, is **a bed, a bell or a villager of the world's
+within 64 blocks (`REACH`) of the farm's box, or inside that box and no part
+of the farm**: the farm's villagers may take that bed or that bell for
+theirs, or that villager one of theirs, and a farm whose three do not all
+sleep in it gives no iron.
+
+* Outside the box each is named by block and cell and how far off it is;
+  inside it, `inside the farm's own box and no part of it`. A bed is counted
+  once, by its head, and a straw bed, which is no villager's, not at all.
+* The farm's own are the beds in the cells it lays them in and whoever stands
+  in its villagers' pens, so a second session over a farm with its three in
+  their room is not refused for them. Anything else in the box is the
+  world's: a bed or a bell under its room, in a cell the farm neither lays
+  nor claims and so one the writer says nothing of, and a villager in none of
+  the pens, one of the farm's own that got out of its room among them.
+* A chunk of that reach the game never generated holds none, and how many
+  there are is said after the result, since a village the game puts there may
+  be in reach. One that is there and cannot be read refuses the session.
+
+`tests/test_group17_examples.py` lays both at `--at 8 8` over the 26.4.1
+stone scene: the iron farm stocked, empty and over itself, and the portal 21
+wide at `run` and 6 at `tiled`.
+
+#### In place: the foundry's world
+
+`python tools/bench_machine.py --make-foundry DIR` writes, by
+`Builder.machine` in a copy of `fixtures/v26_4_1/`, the iron farm at `run` and
+portal farms 3 wide at `run` and 6 at `tiled`, and no mob, and prints the
+`--seeded` command that works them (`tools/README.md`). It spawns the zombie
+and three plain villagers, keeps two nights and days by setting the clock, and
+at the read `iron_kept` counts the four in their pens and 3 to 400 iron in the
+chest, then takes them away; and it stands twelve piglins in each portal's
+columns furthest from the egg and 3,000 ticks on finds none alive, a nugget
+or more in each chest and every portal cell and egg as stored. Its vendoring
+run on 2026-12-27 took one launch, the server 27.9 s, every count, block and
+entity asked holding, 38 iron ingots and 9 poppies in the iron farm's chest
+and 8 and 7 nuggets in the portals', and wrote
+`fixtures/machines/seeded/foundry.json`, 299,733 bytes, 53 events and 12
+snapshots. Another run writes other bytes, since when a golem comes is chance.
+`tests/test_group17_seeded.py` holds the world and its command with no game,
+and `tests/test_group17_runs.py` judges the vendored file again.
 
 ## `heaton_voxel.craft.contents` — items, and what a block or an entity holds
 
