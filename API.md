@@ -1036,6 +1036,24 @@ the former absence of a file. A dimension `create_chunks` made from nothing
 stays known to the save, holding no chunk. A save that refuses every write --
 one in the layout before 26.1 -- records nothing, and still refuses `save()`.
 
+`save.edit_player_position(x, y, z, keep_motion=False)`
+(`EditPlayerPosition` in C#) moves the player and returns a record already
+completed, holding the player's file alone:
+
+```python
+record = save.edit_player_position(100.5, 70, -20.5)
+record.undo()        # the player is back; every loaded chunk is untouched
+```
+
+Undoing or redoing it opens no region file and leaves loaded chunks, cached
+block accessors and pending edits as they stand, where a `begin_edit()` record
+captures every file the open save holds. `record.player_only` (`PlayerOnly`)
+tells the two apart, so a viewer knows it need not redraw terrain. It is an
+edit of its own: inside a `begin_edit()` scope it is refused as a nested edit,
+and `set_player_position` is the call to use there. It moves the player
+within the dimension they are in, and a save that refuses every write refuses
+this one.
+
 ---
 
 ## `heaton_voxel.schem` — schematics: Sponge, vanilla structures, Litematica
