@@ -138,6 +138,8 @@ of that version.
 - **0.1.0**, 2026-11-08: the first, to both registries.
 - **1.0.1**, 2026-12-13: Minecraft 26.4, at the app's version. The first
   with a release page, carrying the app's zips.
+- **1.1.0**, 2026-12-29: Minecraft 26.4.1, entity, inventory and block
+  detail editing, twenty more machines, and the Craft skill.
 
 The Unity app takes the C# library as a DLL built from a checkout, not from
 NuGet, and carries the same version. Its `tools/update_library.py` is how a
