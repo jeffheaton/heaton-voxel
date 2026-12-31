@@ -1351,9 +1351,9 @@ class TiledTests(unittest.TestCase):
                         ("sort", "overflow"), None,
                         f"the game ran this tiling {turn} at 1, 2 and 3 "
                         f"units, at all 256 hash classes (this site's is "
-                        f"{index}), and its scenarios sort and overflow came "
-                        f"out as the rule says at each; this count, 4, did "
-                        f"not run", ""))
+                        f"{index}), and its scenario sort came out as the "
+                        f"rule says at each, and overflow at 2 and 3 units; "
+                        f"this count, 4, did not run", ""))
                     self.assertTrue(proof.at_least("tiled"))
                     self.assertTrue(proof.at_least("model"))
                     self.assertFalse(proof.at_least("equivalent"))
@@ -1371,9 +1371,46 @@ class TiledTests(unittest.TestCase):
                     "the game ran this tiling facing south at 1, 2 and 3 "
                     "units, at every site alike, since it holds no dust and "
                     "no piston, whose updates go in an order a site's "
-                    "position fixes, and its scenarios sort and overflow "
-                    "came out as the rule says at each; this count, 4, did "
-                    "not run"))
+                    "position fixes, and its scenario sort came out as the "
+                    "rule says at each, and overflow at 2 and 3 units; this "
+                    "count, 4, did not run"))
+
+    def test_t8_says_each_scenario_at_the_counts_that_ran_it(self):
+        """A rule may ask one count what it does not ask another, and the
+        answer says no more than that: until 2026-12-31 it said every
+        scenario of any count came out "at each"."""
+        for asked, said in (
+                ((("sort",), ("sort",), ("sort",)),
+                 "its scenario sort came out as the rule says at each"),
+                ((("sort", "full"),) * 3,
+                 "its scenarios sort and full came out as the rule says at "
+                 "each"),
+                ((("falls", "spawns", "walks"), ("spawns",), ("spawns",)),
+                 "its scenarios falls and walks came out as the rule says "
+                 "at 1 unit, and spawns at each"),
+                ((("toggle",), ("work",), ("work",)),
+                 "its scenario toggle came out as the rule says at 1 unit, "
+                 "and work at 2 and 3 units"),
+                ((("lift",), ("lift", "restart"), ("lift",)),
+                 "its scenario lift came out as the rule says at each, and "
+                 "restart at 2 units"),
+                ((("a",), ("b",), ("c",)),
+                 "its scenario a came out as the rule says at 1 unit, and b "
+                 "at 2 units, and c at 3 units")):
+            with self.subTest(asked=asked):
+                table = {pin: tuple(v._replace(
+                    scenarios=names,
+                    scenario_digests=("e" * 64,) * len(names))
+                    for v in entries)
+                    for (pin, entries), names in zip(
+                        counts_table().items(), asked)}
+                proof = self.look(table, self.tilings(),
+                                  reference=site_of(137))
+                self.assertEqual((proof.level, proof.reason), ("tiled", ""))
+                self.assertIn(f", and {said}; this count, 4, did not run",
+                              proof.why)
+                self.assertEqual(proof.scenarios, tuple(dict.fromkeys(
+                    name for names in asked for name in names)))
 
     def test_t1_a_count_that_failed_here_stands_nothing_on_it(self):
         failing = tuple(

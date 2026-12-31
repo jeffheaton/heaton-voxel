@@ -8204,9 +8204,10 @@ this turn and hand, and the first of these answers:
   the class its units hold differs: `equivalent`;
 - t8. otherwise `tiled`; for a cane farm of four columns facing south,
   `tiled, 26.4.1: the game ran this tiling facing south at 1, 2 and 3
-  units, at all 256 hash classes (this site's is 3), and its scenarios
-  harvest and staggered came out as the rule says at each; this count, 4,
-  did not run`, and for a sorter of a fourth kind the item class said too
+  units, at all 256 hash classes (this site's is 3), and its scenario
+  harvest came out as the rule says at each, and staggered at 2 and 3
+  units; this count, 4, did not run`, each scenario said at the counts that
+  ran it, and for a sorter of a fourth kind the item class said too
   (`no unit that passed held minecraft:copper_ingot, which its units hold,
   and 3 fillings of the item class passed`).
 

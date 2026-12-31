@@ -379,6 +379,27 @@ def _scenarios(names) -> str:
     return f"its scenarios {_listed(names)}" if names else "its scenarios"
 
 
+def _came_out(passes) -> str:
+    """What a tiling's passes, one for each of :data:`TILED_COUNTS` in its
+    order, showed: ``its scenarios falls and walks came out as the rule says
+    at 1 unit, and spawns at each``. A rule may ask one count what it does
+    not ask another, so each scenario is said at the counts that ran it."""
+    ran: dict = {}
+    for name in dict.fromkeys(name for v in passes for name in v.scenarios):
+        at = tuple(count for count, v in zip(TILED_COUNTS, passes)
+                   if name in v.scenarios)
+        ran.setdefault(at, []).append(name)
+    said = []
+    for at, names in ran.items():
+        where = ("each" if at == TILED_COUNTS else
+                 f"{_listed([str(n) for n in at])} "
+                 f"{'unit' if at == (1,) else 'units'}")
+        said.append(f"{_scenarios(names)} came out as the rule says at "
+                    f"{where}" if not said else f"{_listed(names)} at {where}")
+    return ", and ".join(said) or "its scenarios came out as the rule says " \
+        "at each"
+
+
 def _text(value, what: str) -> str:
     if not isinstance(value, str) or not value:
         raise NBTError(f"{what} is a layout digest, the hex text of its "
@@ -1027,7 +1048,6 @@ def proof_of(digest, *, facing, mirrored, placed, reference, size,
                  f"units hold, and {len(known)} fillings of the "
                  f"{_ITEM_CLASS} passed" if new else "")
         where = _where(positional, proven.ALL_CLASSES, (), site)
-        said = _scenarios(names)
         own = ran.get(count)
         if own is not None and covers(own, reference, size):
             there = _where(own.positional, own.classes, own.seams, site)
@@ -1052,8 +1072,8 @@ def proof_of(digest, *, facing, mirrored, placed, reference, size,
             itself = f"this count, {count}, did not run"
         return proof("tiled", (
             f"the game ran this tiling {turn} at {counted} units, {where}, "
-            f"and {said} came out as the rule says at each; "
-            f"{itself}{extra}"), "", ran=len(union), scenarios=names)
+            f"and {_came_out(passes)}; {itself}{extra}"), "", ran=len(union),
+            scenarios=names)
 
     found = exact()
     if found.level == "run":
