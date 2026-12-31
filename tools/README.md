@@ -4297,6 +4297,37 @@ kind's empty entity read, a chicken's and a cow's holding the game's
 `sound_variant`, every committed answer as it stood. It wrote
 `fixtures/contents.json`, 307,318 bytes, and `contents_facts.py`, 21,402.
 
+## The machines as schematics: `make_machine_pack.py`
+
+Writes the machine catalog for somebody who does not use Python: one Sponge
+`.schem` a machine, for the Heaton Voxel app's **Import…**, and
+`Machines.html`, one page that needs nothing else, saying of each what it
+does, how to work it, what to keep in mind and how many rows of it go into
+the ground, beside a drawing with its controls marked.
+
+```bash
+python tools/make_machine_pack.py dist/HeatonVoxel-machines --zip
+python tools/make_machine_pack.py --check
+```
+
+Each file is `Circuit.to_schematic` of a layout the game ran in all eight
+turns and hands, stamped at the verdicts' own DataVersion, so a world older
+than that refuses it. The iron farm's alone holds more than its rule lays:
+its three villagers and its zombie. `Bomber` and `SpawnerGrinder` have no
+file, and the guide says why: a paste makes none of `Builder.machine`'s
+checks of the site, and those two are nothing without them.
+
+`--check` pastes every file into a scratch world in each of the eight, by its
+low corner as the app does, and holds what stands to `Circuit.verify`: 55
+files, 440 pastes, about 8 s. On 2026-12-31 the same 440 were made through
+the app's own `HeatonVoxel.dll` and read back the same, with nothing among
+them the game would not keep, and four of those pastes, turned and flipped,
+were worked in the test server: the trading hall, the iron farm, the storage
+hall and the 3x3 door.
+
+A new rule needs an entry in `PACK` or a reason in `LEFT_OUT`;
+`tests/test_machine_pack.py` fails until it has one.
+
 ## Reference builds
 
 `roman_city/`, `secret_lab/`, `park/`, `lake/`, `frozen_lake/`,
