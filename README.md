@@ -12,6 +12,10 @@
 **Read and edit Minecraft Java Edition worlds from Python, or from C# and
 Unity.**
 
+*Looking for an app instead? [Heaton Voxel for Mac and
+Windows](https://www.heatonresearch.com/voxel/) is free and built on this
+library. [Downloads are below](#the-app).*
+
 Open a save, read any block, change it, and write the world back the way the
 game would have made it: a door placed as two halves, a fence joined to its
 neighbors, a stair set in water waterlogged. Move builds in and out as
@@ -48,6 +52,28 @@ that would run out of its basin, before it writes a block.
 
 It reads worlds as far back as Minecraft 1.13 and writes the current format,
 1.18 and later. Java Edition only: Bedrock worlds are a different format.
+
+## The app
+
+Heaton Voxel is a free desktop app built on this library, for exploring and
+editing worlds without writing code. Fly through a world or read its map,
+search it for any block, mob or item, then build, reshape the terrain, and
+edit mobs, inventories and NBT. It has undo for every edit, and it backs up
+each file before a save replaces it.
+
+| | Direct download | Store | Runs on |
+| --- | --- | --- | --- |
+| **Mac** | [HeatonVoxel-macos.zip](https://github.com/jeffheaton/heaton-voxel/releases/latest/download/HeatonVoxel-macos.zip) | [Mac App Store](https://apps.apple.com/us/app/heaton-voxel/id6833107573) | macOS 12 or later, Apple silicon and Intel |
+| **Windows** | [HeatonVoxel-windows.zip](https://github.com/jeffheaton/heaton-voxel/releases/latest/download/HeatonVoxel-windows.zip) | [Microsoft Store](https://apps.microsoft.com/detail/9MX57XRGM1Z9) | Windows 10 version 2004 or later, 64-bit |
+
+The direct downloads are always the latest version: unzip one and run it. The
+Mac app is notarized and the Windows one is signed. [Every
+release](https://github.com/jeffheaton/heaton-voxel/releases) lists what
+changed.
+
+The app edits worlds saved by Minecraft 26.1 or later. Older worlds, back to
+1.13, open read-only, and so does a world from a newer Minecraft than the app
+knows. It has no account, no network access and no analytics.
 
 ## Heaton Voxel Craft for Claude Code and Codex
 
