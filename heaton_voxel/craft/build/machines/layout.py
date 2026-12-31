@@ -104,6 +104,7 @@ whose digest is ``3b724ae2...c64479ff``.
 
 from __future__ import annotations
 
+import functools
 import hashlib
 
 from ....blocks import AIR_BLOCKS, BlockState
@@ -137,9 +138,16 @@ _NO_TAIL = frozenset(chr(code) for code in (*range(0x20), *range(0x7F, 0xA0),
                                              0x2028, 0x2029))
 
 
-def state_text(state: BlockState) -> str:
-    """``state`` as a layout line writes it: ``str(state.canonical())``."""
+@functools.lru_cache(maxsize=1 << 15)
+def _state_text(state: BlockState) -> str:
     return str(state.canonical())
+
+
+def state_text(state: BlockState) -> str:
+    """``state`` as a layout line writes it: ``str(state.canonical())``,
+    worked out once a state, since a layout of a thousand cells is a dozen
+    states and each of its digests writes every cell."""
+    return _state_text(state)
 
 
 def _cell(cell, what: str = "a layout cell") -> tuple[int, int, int]:

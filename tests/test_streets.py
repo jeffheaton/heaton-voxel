@@ -46,12 +46,16 @@ SECTION = StreetSection(5, 2)
 
 
 def hills(save):
-    """Ground that climbs a block every six columns along x and z."""
-    for x in range(-64, 64):
-        for z in range(-64, 64):
+    """Ground that climbs a block every six columns along x and z, laid a
+    patch of one height at a time and each chunk kept open to the end: a
+    fill a column, its chunk packed away after each, was most of what this
+    file took."""
+    for x in range(-64, 64, 6):
+        for z in range(-64, 64, 6):
             rise = (x + 64) // 6 + (z + 64) // 6
             if rise:
-                save.fill((x, GROUND + 1, z), (x, GROUND + rise, z), STONE)
+                save.fill((x, GROUND + 1, z), (min(x + 5, 63), GROUND + rise, min(z + 5, 63)),
+                          STONE, keep_loaded=True)
 
 
 class World(unittest.TestCase):

@@ -100,6 +100,7 @@ from heaton_voxel.craft.build.machines.catalog import (  # noqa: E402
     Unproven,
 )
 from heaton_voxel.nbt import NBTError  # noqa: E402
+from tests import machine_records  # noqa: E402
 
 #: The plan's catalog of requested machines ("Catalog: every requested
 #: machine"), verbatim as it was drawn up on 2026-11-22: the one copy of the
@@ -5370,9 +5371,9 @@ def _probe():
 def _compiled() -> tuple:
     """Every catalog case as the probe compiles it -- each entry's samples'
     ``cases()`` in all eight frames, in the entry's own family -- once a
-    process, since a case is immutable."""
-    probe = _probe()
-    return probe.catalog_cases(probe.catalog_entries())
+    process for every module that reads them
+    (``machine_records.catalog_cases``)."""
+    return machine_records.catalog_cases()
 
 
 def _case_key(case) -> tuple:

@@ -1982,7 +1982,7 @@ def _structure_size(case) -> tuple:
     """The size of a copy's structure: the case's layout and its margin. A
     case hands out a copy of its layout at each read, so a caller reads
     this once per case, not once per copy."""
-    width, height, length = case.layout.size
+    width, height, length = case.layout_size
     return (width + 2 * MARGIN, height + 2 * MARGIN, length + 2 * MARGIN)
 
 
@@ -2749,7 +2749,7 @@ def plan_launch(cases, launch, *, repeats, reach, classes=None, seams=SEAMS,
         environment = environments[case.id]
         dimension = case.scenario.plan.dimension
         test = CopiesCase(id=case.id, structure=with_margin(case.layout),
-                          steps=protocol_steps(case.scenario, size=case.layout.size),
+                          steps=protocol_steps(case.scenario, size=case.layout_size),
                           runs=runs,
                           environment=environment,
                           dimension=None if dimension == OVERWORLD else dimension,
@@ -2810,7 +2810,7 @@ def biome_past_box(case) -> bool:
     a fill of a box a step names, any corner of it outside ``(0, 0, 0)`` to
     the layout's size less one. A ``Biome`` with no corners fills the
     layout's own box."""
-    size = case.layout.size
+    size = case.layout_size
     for step in case.scenario.steps:
         if isinstance(step, Biome) and step.low is not None:
             for corner in (step.low, step.high):
@@ -5881,7 +5881,7 @@ def _footprint_faults(case, what, trace, size) -> list:
     in the structure's margin layer, each in ``(y, z, x)`` order."""
     low = tuple(r - 1 for r in case.reference)
     high = tuple(r + n for r, n in zip(case.reference, case.size))
-    inner = case.layout.size
+    inner = case.layout_size
     names = [step.name for step in case.scenario.steps if isinstance(step, Snapshot)]
     faults = []
     for name in names:
@@ -7031,7 +7031,7 @@ def capture_cells(case, trace) -> tuple:
         return {}, [f"gate 10: {what} took no {CAPTURE_SNAPSHOT!r} snapshot"]
     settled = _box_states(snapshot, size)
     placed = _placed_states(case, None, size)
-    layout = case.layout.size
+    layout = case.layout_size
     changed, faults = {}, []
     for cell in sorted(settled, key=_yzx):
         now = settled[cell]

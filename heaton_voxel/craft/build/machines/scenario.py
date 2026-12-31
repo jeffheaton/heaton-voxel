@@ -4735,6 +4735,9 @@ class Case:
     mirrored = property(lambda self: self._mirrored)
     pin = property(lambda self: self._pin)
     layout = property(lambda self: _copy(self._layout))
+    #: The size of :attr:`layout`, ``(width, height, length)``, without the
+    #: copy a read of the layout itself makes.
+    layout_size = property(lambda self: self._layout.size)
     placed = property(lambda self: self._placed)
     local = property(lambda self: self._local)
     scenario = property(lambda self: self._scenario)

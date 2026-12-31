@@ -114,7 +114,8 @@ contract they code against; `fixtures/` holds vendored real game data.
 ## Verifying
 
 ```bash
-python -m unittest discover -s tests                               # ~3 min
+python tools/run_tests.py                                          # the whole suite, a file at a time on several processes, ~1 min
+python -m unittest discover -s tests                               # the same tests in one process, 6 min
 python -m heaton_voxel nbt <file.mca> --verify --check             # byte-exact round trip
 MINECRAFT_SAVE=~/path/to/world python -m unittest discover -s tests # also hit a real save
 python -m venv /tmp/mypy && /tmp/mypy/bin/pip install mypy && /tmp/mypy/bin/mypy  # types
@@ -155,7 +156,7 @@ same day), which a caller's checker reads as they are. The world mixins share
 `MinecraftSave`'s own state through `world/_state.py`, a class that declares it
 for the checker and is empty at run time.
 
-The suite is 11,207 tests, 2 of them skipped from Python 3.13 on and 4
+The suite is 11,226 tests, 2 of them skipped from Python 3.13 on and 4
 before it, where the two that hold the device table to `ntpath.isreserved`
 skip: phase 2's `6af1d6b` held 4,779, the commits after it added 6 for
 copper bars, 10 for a structure's entities and riders and 34 for worksite
@@ -218,7 +219,9 @@ with the group's own files over it, on 2026-12-27), which made 10,911, and
 the undo of a player move of `c2b7a56` and the skill's preview of `1410944`
 added 2 each, which made 10,915. The later track's seventeenth group, the
 iron farm and the portal, added 292 (over `git archive 1410944` and the
-checkout, the same day), which made 11,207.
+checkout, the same day), which made 11,207, and the machine pack
+(`tools/make_machine_pack.py`), the test runner and the tiled line's own test
+added 19 (2026-12-31), which made 11,226.
 `6af1d6b`'s 4,779 took 190.7 s by unittest's own
 clock, measured on 2026-11-28 on 18 cores beside `4739fa6`'s 3,711 tests at
 182.9 s, the best matched of seven pairs run alternately under a runner that also
@@ -245,6 +248,16 @@ parsed out of its script for each of 500 trials (`tests/test_geometry.py`'s
 built once and copied, and a memo is held to what it stands in for:
 `MakeSaveTests` to the library's own write, directories, bytes and modes,
 and `FixtureReadingTests` to the expansion uncached.
+
+Unittest's `discover` loads a test file as `test_x`, and another file's `from
+tests.test_x import ...` loads it again as `tests.test_x`, so a memo kept in a
+test file is kept twice. Until 2026-12-31 one run compiled the catalog's 2,104
+cases up to four times, judged the vendored records twice and parsed all 70 MB
+of them afresh for each test that asked. They are in
+`tests/machine_records.py` now, which no runner collects and so has one name;
+what several test files share goes there, or beside `machine_scene.py`, never
+in a `test_` file. `tools/run_tests.py` is the same suite on several
+processes, a file whole in one of them.
 
 Phase 1 of the machine program added 993 tests, whose own test modules took
 10.2 s of that 184.4 s against the 13 s it was given: 1b's 2.2 (1.9 run

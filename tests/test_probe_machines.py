@@ -72,6 +72,10 @@ from heaton_voxel.nbt import NBTError, TagCompound, TagInt, TagIntArray, TagList
 from heaton_voxel.schem import Schematic
 from heaton_voxel.schem.support import _shift_entity
 from heaton_voxel.snbt import parse_snbt, to_snbt
+from tests import machine_records
+from tests.machine_records import (  # noqa: F401 -- read from here by the group modules
+    MACHINES, SELF_TESTS, VendoredJudgment, casing_classes, committed, compiled_cases,
+    family_fixture, vendored_judgment)
 from tests.test_machine_words import scan_source, unexcused
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -109,8 +113,6 @@ HEADER = {"game": "26.4.1", "data_version": 5141,
           "features": ["trade_rebalance", "vanilla"],
           "disabled": ["minecart_improvements", "redstone_experiments"],
           "bench": "b" * 64, "protocol": 2}
-
-SELF_TESTS = pm.self_tests()
 
 
 def bench(rule: str, facing: str = "south", mirrored: bool = False):
@@ -501,19 +503,11 @@ def game_saved(name: str, origin, cell, uuid) -> dict:
 # -- what the game answered: the committed fixtures and the canned run -------
 
 #: The committed family fixtures, and the canned run.
-MACHINES = os.path.join(_ROOT, "fixtures", "machines")
 CANNED = os.path.join(MACHINES, "canned")
 #: The trace every copy of ``bench.lamp_line`` facing south left, the
 #: 2,720 ``bench.json`` counts and the canned run's four alike, and the
 #: hand-built copy too.
 GOLDEN = "c630df4ecfebaa42c9ac809e8d79f595b44487d6319b34c693e9906af94f360d"
-
-
-@functools.lru_cache(maxsize=None)
-def committed(path: str) -> bytes:
-    """A committed file's bytes, read once per module."""
-    with open(path, "rb") as handle:
-        return handle.read()
 
 
 def shipped(*parts: str):
@@ -1072,9 +1066,11 @@ def shipped_families() -> dict:
     """``{family: fixture}`` for every committed family fixture, each of
     :data:`FAMILIES` among them: a family gone fails the test that asked,
     never shortens its loop, since nothing reads a fixture's absence as a
-    pass (D7)."""
-    found = {name[:-len(".json")]: shipped(name) for name in sorted(os.listdir(MACHINES))
-             if name.endswith(".json")}
+    pass (D7). Each is the process's one parse of it
+    (``machine_records.family_fixture``), to be read and never changed;
+    :func:`shipped` parses a fixture a test may change."""
+    found = {name[:-len(".json")]: family_fixture(name[:-len(".json")])
+             for name in sorted(os.listdir(MACHINES)) if name.endswith(".json")}
     missing = [family for family in FAMILIES if family not in found]
     if missing:
         raise AssertionError(f"fixtures/machines/ holds no {', '.join(missing)}.json: "
@@ -1086,276 +1082,6 @@ def shipped_case(data, rule, facing="south", mirrored=False) -> dict:
     """A family fixture's record of one case."""
     return next(case for case in data["cases"]
                 if (case["rule"], case["facing"], case["mirrored"]) == (rule, facing, mirrored))
-
-
-# -- the vendored records, judged again once a process ----------------------
-
-
-@functools.lru_cache(maxsize=None)
-def compiled_cases():
-    """Every case the code compiles now -- the bench's self-tests, the part
-    rigs, the piston rigs, and each catalog rule's cases in all eight
-    frames -- by ``(rule, facing, mirrored, scenario name)``: compiled once
-    a process, since a case is immutable -- every read of its layout is a
-    fresh copy, so no reader can change the layout another reads -- and
-    read as one by :class:`PinTests`, by ``tests/test_item_runs.py`` and by
-    ``tests/test_motion_runs.py``."""
-    return MappingProxyType({(case.rule, case.facing, case.mirrored, case.local.name): case
-                             for case in SELF_TESTS + pm.rig_cases()
-                             + pm.rig_cases(family=pm.MOTION)
-                             + pm.catalog_cases(pm.catalog_entries())})
-
-
-@functools.lru_cache(maxsize=None)
-def casing_classes() -> MappingProxyType:
-    """``{(rule, facing, mirrored): (class, placed_class) or None}`` for
-    every circuit the code compiles now -- the part rigs and the piston
-    rigs facing south, each catalog rule's cases in all eight frames --
-    worked out here from the circuits themselves and not from what the
-    probe kept of them: the unturned circuit's ``class_digest()`` and the
-    turned one's ``placed_class_digest()`` where the circuit marks any
-    casing cell, and None where it marks none. The bench's self-tests are
-    layouts with no circuit, so none of theirs is here, and each reads as
-    marking no casing cell."""
-    found: dict = {}
-
-    def add(rule, circuit, frames):
-        for facing, mirrored in frames:
-            if not getattr(circuit, "casing", None):
-                found[(rule, facing, mirrored)] = None
-                continue
-            turned = circuit.turned(Frame((0, 0, 0), facing, mirrored=mirrored))
-            found[(rule, facing, mirrored)] = (circuit.class_digest(),
-                                               turned.placed_class_digest())
-
-    rigs = pm._module("rigs")
-    for rig in rigs.cases() + rigs.motion_cases():
-        add(rig.id, rig.circuit, (("south", False),))
-    catalog = pm._module("catalog")
-    for entry in catalog.RULES:
-        for instance in catalog.samples(entry):
-            for rule, circuit, _, _ in instance.cases():
-                add(rule, circuit, FRAMES)
-    return MappingProxyType(found)
-
-
-@functools.lru_cache(maxsize=None)
-def _judged_family(family: str) -> dict:
-    """``fixtures/machines/<family>.json`` parsed once a process, for
-    :func:`vendored_judgment` alone, which hands none of it out but the
-    traces it judged, to be read."""
-    return json.loads(committed(os.path.join(MACHINES, f"{family}.json")).decode("utf-8"))
-
-
-def _measured(outcomes, deterministic: bool) -> tuple:
-    """``(measures, spread)`` as a record keeps them of ``outcomes``, one a
-    kept trace: the one trace's measures and no spread; or of several, each
-    measure every trace gave alike, and every measure's least and most,
-    None for a least no trace measured and for a most some trace did not
-    (``probe_machines.verdict_of``)."""
-    if deterministic:
-        return dict(outcomes[0].measures), None
-    measures, spread = {}, {}
-    for name in sorted({name for outcome in outcomes for name in outcome.measures}):
-        values = [outcome.measures.get(name) for outcome in outcomes]
-        if all(value == values[0] for value in values):
-            measures[name] = values[0]
-        whole = [value for value in values if value is not None]
-        spread[name] = [min(whole) if whole else None,
-                        None if None in values or not whole else max(whole)]
-    return measures, spread
-
-
-class VendoredJudgment(NamedTuple):
-    """One record of a family fixture, judged again from the traces it
-    keeps (:func:`vendored_judgment`): in the shape
-    ``tools/bench_machine.py``'s ``compare`` reads the game's judgment in
-    (``groups``, ``traces``), with what each trace, judged, says. A record
-    that keeps no trace -- a pass whose copies may differ by chance, which
-    left several and kept none -- is judged of nothing: its groups,
-    outcomes, digests and traces are empty. :meth:`traced` lets it by, so a
-    reader walking every record's outcomes passes over it, and every
-    property below refuses it by name, since what such a pass did is in its
-    record alone and a count of none would read as a pass that showed
-    nothing. Its traces and its outcomes' measures are the memo's, shared
-    by every reader: read them, never change them."""
-
-    #: The family the record is of, and its key: ``(rule, facing,
-    #: mirrored, scenario name)``.
-    family: str
-    key: tuple
-    #: The case the code compiles now for the record.
-    case: object
-    #: A ``probe_machines.Group`` for each trace the record keeps, in the
-    #: record's order -- its groups, or its one trace standing for every
-    #: copy at the sites the record names: the trace's digest as the record
-    #: names it, the copies it stands for and the classes and seams they
-    #: stood at, as the record says, and whether they held, as the trace
-    #: judged again says. Empty where it keeps no trace: a pass that may
-    #: differ by chance.
-    groups: tuple
-    #: Each kept trace judged against the case, a
-    #: ``probe_machines.Outcome``, one a group.
-    outcomes: tuple
-    #: Each kept trace's digest taken again of the trace itself, one a
-    #: group, so what was judged is known to be the trace the record names.
-    digests: tuple
-    #: The kept traces, by the digest the record names each by.
-    traces: MappingProxyType
-    #: The verdict the record gives, as the fixture holds it.
-    recorded: str
-
-    def traced(self) -> VendoredJudgment:
-        """Itself, where its record keeps a trace, and where it keeps none
-        because it is a pass whose copies may differ by chance -- the
-        record a pass and its case one ``probe_machines.deterministic_required``
-        lets leave several traces, the one record the probe writes with
-        none (DaylightClock's ``dusk`` and ``dawn``, whose detector's beat
-        falls where the launch's game time puts it). Such a record is judged
-        of nothing: its outcomes are none, so a reader walking every
-        record's outcomes passes over it, and what it did is in its record
-        alone (``played``, ``measures``, ``spread``), while every property
-        below still refuses it by name (:meth:`_kept`). Any other record
-        that keeps no trace -- a fail, or a case every copy of which must
-        leave one trace -- is an ``AssertionError`` naming the record, since
-        the probe writes neither."""
-        if self.groups:
-            return self
-        if self.recorded == "pass" and not pm.deterministic_required(self.case):
-            return self
-        raise AssertionError(
-            f"fixtures/machines/{self.family}.json keeps no trace of {self.key}, "
-            f"a {self.recorded} the probe writes with one: only a pass whose copies "
-            f"may differ by chance keeps none")
-
-    def _kept(self) -> VendoredJudgment:
-        """Itself, where its record keeps a trace. Where it keeps none, an
-        ``AssertionError`` naming the record, which every property below
-        raises: nothing of it can be judged again of a trace, and a count of
-        none or a table of nothing would read as a pass that showed
-        nothing."""
-        if not self.traced().groups:
-            raise AssertionError(
-                f"fixtures/machines/{self.family}.json keeps no trace of {self.key}, "
-                f"a pass whose copies may differ by chance: what it did is in its "
-                f"record alone, and nothing of it can be judged again of a trace")
-        return self
-
-    @property
-    def deterministic(self) -> bool:
-        """Whether its copies left one trace."""
-        return len(self._kept().groups) == 1
-
-    @property
-    def copies(self) -> int:
-        """The copies its kept traces stand for."""
-        return sum(group.copies for group in self._kept().groups)
-
-    @property
-    def held(self) -> int:
-        """How many of its copies held, as their traces judged say."""
-        return sum(group.copies for group in self._kept().groups if group.held)
-
-    @property
-    def verdict(self) -> str:
-        """The verdict its traces give, as ``probe_machines.verdict_of``
-        gives one: a fail where some copy did not hold; a pass where every
-        copy held and left one trace, or the case may differ by chance;
-        ``varies`` otherwise."""
-        if not all(outcome.held for outcome in self._kept().outcomes):
-            return "fail"
-        if self.deterministic or not pm.deterministic_required(self.case):
-            return "pass"
-        return "varies"
-
-    @property
-    def measures(self) -> dict:
-        """Its measures as its record keeps them (:func:`_measured`)."""
-        return _measured(self._kept().outcomes, self.deterministic)[0]
-
-    @property
-    def spread(self) -> dict | None:
-        """Its measures' spread as its record keeps it, None for one
-        trace (:func:`_measured`)."""
-        return _measured(self._kept().outcomes, self.deterministic)[1]
-
-    @property
-    def wake_changes(self) -> int:
-        """The most cells any of its wakes changed."""
-        return max(outcome.wake_changes for outcome in self._kept().outcomes)
-
-    @property
-    def played(self) -> dict:
-        """``{block: [property, ...]}``: what its traces show changing after
-        the wake, the build's own properties left out."""
-        return pm._by_block(pair for outcome in self._kept().outcomes
-                            for pair in outcome.played)
-
-    @property
-    def build_changes(self) -> dict:
-        """``{block: [property, ...]}``: the build's own properties its
-        traces show changing after the wake."""
-        return pm._by_block(pair for outcome in self._kept().outcomes
-                            for pair in outcome.build_changes)
-
-
-@functools.lru_cache(maxsize=None)
-def vendored_judgment(family: str, rule: str, facing: str, mirrored: bool,
-                      scenario_name: str) -> VendoredJudgment:
-    """The record of ``(rule, facing, mirrored, scenario_name)`` in
-    ``fixtures/machines/<family>.json``, judged again from the traces it
-    keeps against the case the code compiles now for it
-    (:func:`compiled_cases`): once a process, so :class:`PinTests` and
-    ``tests/test_item_runs.py`` read one judgment of each record. No record
-    is taken on the strength of a digest: each trace it names is judged,
-    and its digest taken again of what was judged (``digests``), for the
-    caller to hold equal. A record that keeps no trace, a pass that may
-    differ by chance, comes back judged of nothing, which
-    :meth:`VendoredJudgment.traced` lets by and every property that would
-    read a trace refuses by name.
-    A key the family holds no record of, or two, a record no case the code
-    compiles now answers, and a trace the fixture does not hold are each an
-    ``AssertionError`` naming it."""
-    data = _judged_family(family)
-    key = (rule, facing, mirrored, scenario_name)
-    found = [record for record in data["cases"]
-             if (record["rule"], record["facing"], record["mirrored"],
-                 record["scenario_name"]) == key]
-    if len(found) != 1:
-        raise AssertionError(f"fixtures/machines/{family}.json holds {len(found)} "
-                             f"records of {key}, and a case is recorded once")
-    record, = found
-    case = compiled_cases().get(key)
-    if case is None:
-        raise AssertionError(f"fixtures/machines/{family}.json records {key}, and no "
-                             f"case the code compiles now is it")
-    every = frozenset(range(256))
-
-    def sites(classes) -> frozenset:
-        return every if classes == "all" else frozenset(classes)
-
-    if record["groups"]:
-        kept = [(group["trace"], group["copies"], sites(group["classes"]),
-                 frozenset(group["seams"]),
-                 tuple(tuple(execution) for execution in group["executions"]))
-                for group in record["groups"]]
-    elif record["trace"] is not None:
-        kept = [(record["trace"], record["runs"]["copies"], sites(record["classes"]),
-                 frozenset(record["seams"]), ())]
-    else:
-        kept = []
-    missing = [digest for digest, *_ in kept if digest not in data["traces"]]
-    if missing:
-        raise AssertionError(f"fixtures/machines/{family}.json records {key} with the "
-                             f"trace {missing[0][:12]}..., which the fixture does not hold")
-    traces = {digest: data["traces"][digest] for digest, *_ in kept}
-    outcomes = tuple(pm._outcome(case, traces[digest], digest, None) for digest, *_ in kept)
-    groups = tuple(pm.Group(digest, copies, classes, seams, executions, outcome.held)
-                   for (digest, copies, classes, seams, executions), outcome
-                   in zip(kept, outcomes))
-    digests = tuple(pm.trace_digest(traces[digest]) for digest, *_ in kept)
-    return VendoredJudgment(family, key, case, groups, outcomes, digests,
-                            MappingProxyType(traces), record["verdict"])
 
 
 @functools.lru_cache(maxsize=None)
@@ -9978,7 +9704,7 @@ class PinTests(unittest.TestCase):
                           trace=None, groups=None, deterministic=False)
             if verdict is not None:
                 record["verdict"] = verdict
-            with mock.patch.object(sys.modules[__name__], "_judged_family",
+            with mock.patch.object(machine_records, "family_fixture",
                                    return_value={"cases": [record], "traces": {}}):
                 return key, vendored_judgment.__wrapped__("parts", *key)
 
@@ -10012,7 +9738,7 @@ class PinTests(unittest.TestCase):
         self.assertIs(twin.traced(), twin)
         untraced = sorted(
             (family, record["rule"], record["scenario_name"])
-            for family in FAMILIES for record in _judged_family(family)["cases"]
+            for family in FAMILIES for record in family_fixture(family)["cases"]
             if record["trace"] is None and not record["groups"])
         farms = sorted(
             [("canes", f"cane_farm_{n}", "harvest") for n in (1, 2, 3)]

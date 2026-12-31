@@ -7559,7 +7559,8 @@ buckets a hash class speaks for.
 A **case** is one layout at one turn and hand, asked one scenario: `Case`
 holds its `rule`, `family`, `facing`, `mirrored`, `pin` (the digest of the
 **unturned** layout, the verdict's key), `layout` (the **turned** layout that
-runs, a fresh copy at every read), `placed` (that layout's digest), `local`
+runs, a fresh copy at every read; `layout_size` is its size without the
+copy), `placed` (that layout's digest), `local`
 (the scenario as written) and `scenario` (compiled into the layout's cells),
 and `expect` (`pass`, `fail`, or for the bench alone `varies`).
 `compile_cases(rule, family, layout, scenarios, *, origin=(0, 0, 0),

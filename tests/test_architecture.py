@@ -436,8 +436,9 @@ class MachineImportTests(unittest.TestCase):
 
     def test_the_layout_text_and_the_verdict_table_are_leaves(self):
         self.assertLessEqual(self.imports("layout.py"),
-                             {"__future__", "hashlib", "heaton_voxel.blocks",
-                              "heaton_voxel.nbt", "heaton_voxel.schem.structure"})
+                             {"__future__", "functools", "hashlib",
+                              "heaton_voxel.blocks", "heaton_voxel.nbt",
+                              "heaton_voxel.schem.structure"})
         self.assertLessEqual(self.imports("proven.py"), {"__future__", "typing"})
 
     def test_the_scenarios_and_verdicts_stand_apart_from_the_world_checks(self):

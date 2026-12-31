@@ -56,6 +56,17 @@ an unfamiliar client only demonstrates that it can read these older saves.
    expanded release matrix and asks the game to read both sets of edits.
    Add `--check` to detect stale outputs without replacing project files.
 
+## Running the tests: `run_tests.py`
+
+`python tools/run_tests.py` runs what `python -m unittest discover -s tests`
+runs, a test file at a time on several processes: about a minute against six
+to eight (2026-12-31, 18 cores, 8 processes). `-j` says how many processes,
+`--slowest 20` which files took longest, and names run those files alone. A
+file is run whole in one process, and the files that read the machine records
+share a few of the processes, since each that reads them compiles every
+catalog case. It exits 1 on a failure, on a process that died, naming the
+file it was running, and on a file that ran no test.
+
 ## Library tooling
 
 These write or check files this repo commits. Most of them ask the game

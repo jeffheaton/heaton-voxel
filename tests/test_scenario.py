@@ -692,6 +692,7 @@ class CaseTests(unittest.TestCase):
         for case in cases:
             with self.subTest(frame=(case.facing, case.mirrored)):
                 self.assertEqual(case.placed, sc.schematic_digest(case.layout))
+                self.assertEqual(case.layout_size, case.layout.size)
                 self.assertEqual((case.rule, case.family, case.expect),
                                  ("bench.lamp_line", "bench", "pass"))
                 self.assertEqual(case.local, toggle())

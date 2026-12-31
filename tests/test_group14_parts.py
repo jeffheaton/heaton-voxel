@@ -62,6 +62,7 @@ from heaton_voxel.craft.errors import Refused  # noqa: E402
 from heaton_voxel.craft.geometry import Frame  # noqa: E402
 from heaton_voxel.nbt import (NBTError, TagCompound, TagIntArray,  # noqa: E402
                               TagList, TagString, TAG_COMPOUND)
+from tests import machine_records  # noqa: E402
 from tests.machine_scene import MachineSceneCase  # noqa: E402
 
 LAVA = "minecraft:lava[level=0]"
@@ -749,7 +750,7 @@ class CommittedPinTests(unittest.TestCase):
     def setUpClass(cls):
         import probe_machines as pm
         with contextlib.redirect_stdout(io.StringIO()):
-            cls.cases = (pm.catalog_cases()
+            cls.cases = (machine_records.catalog_cases()
                          + pm.rig_cases(family=pm.PARTS)
                          + pm.rig_cases(family="motion")
                          + pm.self_tests())
