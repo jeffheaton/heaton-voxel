@@ -685,6 +685,23 @@ item's life (:data:`FOUNDRY_LAST_WAIT`), as the grove's does. No sameness is
 asked: each box's chest fills. This is the command
 ``fixtures/machines/seeded/foundry.json`` is vendored by.
 
+**Making the ALUs' world** (``--make-alu DIR``, :func:`alu_world`): a copy
+of ``fixtures/v26_4_1/`` with finished air chunks made where it has none
+(:data:`ALU_PADDING`), and the arithmetic unit twice, written by
+``Builder.machine`` in air, one over the other: 8 bits wide at ``run`` and 5
+bits wide, which no record of the game holds, at ``tiled``, each laid
+adding. The printed command (:func:`alu_command`, :func:`alu_steps`) sets
+each to the sums, differences and bitwise answers of :data:`ALU_SETTINGS` in
+turn and back to its rest, every lever of a setting a ``--then use`` with no
+wait between, so all are thrown in one tick; reads every lamp the rule's own
+``settle`` after (``--expect``), the answer's, the carry's and the zero's;
+and holds both machines whole at ``last`` as at ``first`` (``--same``,
+``--box-ends``). The 5-bit one is what asks the tiling's arithmetic of the
+game at a width its family did not run. The steps are replayed through
+``logic.turnoffs`` before they are printed, and refused where a torch would
+burn out. This is the command ``fixtures/machines/seeded/alu.json`` is
+vendored by.
+
 Usage::
 
     python tools/bench_machine.py <world> --box X0 Y0 Z0 X1 Y1 Z1 \\
@@ -731,6 +748,7 @@ Usage::
     python tools/bench_machine.py --make-grove DIR
     python tools/bench_machine.py --make-dungeon DIR
     python tools/bench_machine.py --make-foundry DIR
+    python tools/bench_machine.py --make-alu DIR
 
 Exit 0: every scenario held in every copy and the model agrees with the game
 where it judges (seeded: nothing found); 1: a disagreement (its reproduction
@@ -742,8 +760,8 @@ nothing judged (``--make-seeded``, ``--make-slices``, ``--make-machines``,
 ``--make-passages``, ``--make-memories``, ``--make-lifts``,
 ``--make-shows``, ``--make-harvests``, ``--make-stalls``, ``--make-cargo``,
 ``--make-streams``, ``--make-floods``, ``--make-herds``, ``--make-grove``,
-``--make-dungeon``, ``--make-foundry``: a directory that is there and holds
-something, or a refusal while the world was made).
+``--make-dungeon``, ``--make-foundry``, ``--make-alu``: a directory that is
+there and holds something, or a refusal while the world was made).
 
 Development tooling, as the probes beside it: it needs the game installed,
 and nothing in the test suite or the package runs it; ``--quick`` (one
@@ -778,13 +796,14 @@ from heaton_voxel.craft import Builder, contents_facts, iteminfo, redstone  # no
 from heaton_voxel.craft._plan import PlanView  # noqa: E402
 from heaton_voxel.craft.blockinfo import check_state, is_block  # noqa: E402
 from heaton_voxel.craft.block_facts import classes_of  # noqa: E402
-from heaton_voxel.craft.build.machines import catalog, proven  # noqa: E402
+from heaton_voxel.craft.build.machines import catalog, logic, proven  # noqa: E402
 from heaton_voxel.craft.build.machines import scenario as sc  # noqa: E402
 from heaton_voxel.craft.build.machines import stock  # noqa: E402
 from heaton_voxel.craft.build.machines.circuit import Circuit  # noqa: E402
 from heaton_voxel.craft.build.machines.amenities import LampSwitch  # noqa: E402
 from heaton_voxel.craft.build.machines.adders import (  # noqa: E402
     shown as calculator_shown)
+from heaton_voxel.craft.build.machines.alu import Alu  # noqa: E402
 from heaton_voxel.craft.build.machines.bookkey import BookKey  # noqa: E402
 from heaton_voxel.craft.build.machines.bubbles import BubbleLift  # noqa: E402
 from heaton_voxel.craft.build.machines.droppers import DropperElevator  # noqa: E402
@@ -10862,6 +10881,227 @@ def foundry_command(directory, made) -> str:
 
 
 # --------------------------------------------------------------------------
+# The ALUs' world: an arithmetic unit at a width the game ran and at one it
+# did not
+# --------------------------------------------------------------------------
+
+#: Where each machine of the ALUs' world stands, by label, in the order
+#: written and worked: the floor block under its back west corner. The
+#: narrower floats over the wider, four rows of air between them, both in the
+#: chunks of air :data:`ALU_PADDING` makes at z 16..31, so every cell of a box
+#: the machine does not write is air. Neither holds dust or a piston, so a
+#: verdict covers every site.
+ALU_AT = (("alu of 8", (-496, 72, 16)),
+          ("alu of 5", (-496, 82, 16)))
+#: How wide each is, by label: 8 bits, which the catalog samples, and 5,
+#: which it does not, so that one stands on the tiling.
+ALU_BITS = {"alu of 8": 8, "alu of 5": 5}
+#: The proof each machine is written at, by label.
+ALU_LEVELS = {"alu of 8": "run", "alu of 5": "tiled"}
+#: The finished air chunks the ALUs' world is given where the fixture has
+#: none: x -32..-26, z 0..2, so each machine has a stored chunk round the
+#: chunks it stands in, all in the region ``r.-1.0``, the one file the run
+#: seeds.
+ALU_PADDING = ((-512, 0, 0), (-401, 0, 47))
+#: The prefix of the reads each machine's settings take, by label.
+ALU_PREFIXES = {"alu of 8": "alu8", "alu of 5": "alu5"}
+#: What each machine is set to in turn, by label: a function of
+#: ``Alu.FUNCTIONS`` and its two numbers. At 8 bits a plain sum, a carry the
+#: whole way, a borrow the whole way, and the two numbers that share no bit
+#: under each bitwise function; at 5 the same carry and borrow and one
+#: exclusive or. Then each goes back to its rest.
+ALU_SETTINGS = {
+    "alu of 8": (("add", 100, 55), ("add", 255, 1), ("subtract", 0, 1),
+                 ("and", 170, 85), ("or", 170, 85), ("xor", 170, 85)),
+    "alu of 5": (("add", 31, 1), ("subtract", 0, 1), ("xor", 21, 10))}
+#: Where the ALUs' seeded run is vendored, from the repository's root.
+ALU_VENDOR = "fixtures/machines/seeded/alu.json"
+
+
+def alu_rule(label: str) -> tuple:
+    """``(entry, rule)``: the catalog's entry for ``Alu``, and the unit
+    ``label`` writes, :data:`ALU_BITS` wide on stone. Refused
+    (``NBTError``): a catalog with no entry for it."""
+    entry = next((entry for entry in catalog.RULES if entry.rule == Alu.__name__), None)
+    if entry is None:
+        raise NBTError(f"the catalog has no entry for {Alu.__name__}, which the ALUs' "
+                       f"world writes as its {label}")
+    return entry, Alu(ALU_BITS[label])
+
+
+def alu_world(directory) -> dict:
+    """The ALUs' world, made in ``directory``, which must not be there or
+    must be an empty directory (``NBTError`` otherwise):
+    ``fixtures/v26_4_1/``'s ``level.dat`` and region, finished air chunks
+    made where it has none (:data:`ALU_PADDING`), and saved; then, loaded
+    afresh, each unit of :data:`ALU_AT` -- its rule of :func:`alu_rule` --
+    written by ``Builder.machine`` at the default ``proof=`` on its floor
+    block, unturned, under its label (``name=``), its walk left out (the walk
+    to the levers is the hand test's question); the session finished, and
+    saved.
+
+    Gives ``{label: machine}`` in :data:`ALU_AT` order, each machine a dict:
+    ``label``, ``rule``, ``family`` its catalog family, ``placed`` the placed
+    circuit, ``result`` the writer's result, ``box`` the placed circuit's
+    box, ``read`` the box round its lamps, which the run reads at every read,
+    its whole box only at ``first`` and ``last``, and ``cells`` the world
+    cells its seeded run names: ``levers`` and ``lamps``, each ``{name:
+    cell}`` in the rule's order.
+
+    Refused as the writer refuses and, as an ``NBTError``, before anything is
+    written: a machine whose box overlaps the other's, reaches a chunk the
+    copy does not store or holds anything but air there
+    (:func:`_check_sites`); then a machine written at another level than
+    :data:`ALU_LEVELS` names, naming the family to vendor; and anything
+    ``finish()`` found: a block the game will not keep, a machine fault, one
+    not at rest, and any finding it left not judged, since the static checks
+    judge a unit whole. A refusal leaves what was made before it in
+    ``directory``, and no machine saved."""
+    fault = _not_new(directory, "the ALUs' world")
+    if fault is not None:
+        raise NBTError(fault)
+    rules = {label: alu_rule(label) for label, _ in ALU_AT}
+    planned = [(label, at, rules[label][1].at(*at)) for label, at in ALU_AT]
+    region = os.path.join(directory, "dimensions", "minecraft", "overworld", "region")
+    os.makedirs(region)
+    shutil.copyfile(os.path.join(_MODERN, "level.dat"),
+                    os.path.join(directory, "level.dat"))
+    shutil.copyfile(os.path.join(_MODERN, "r.-1.0.mca"),
+                    os.path.join(region, "r.-1.0.mca"))
+    save = MinecraftSave.load(directory)
+    save.create_chunks(*ALU_PADDING, dimension=OVERWORLD)
+    save.save()
+    save = MinecraftSave.load(directory)
+    _check_sites(save, planned, "the ALUs' world")
+    b = Builder(save, dimension=OVERWORLD)
+    made = {}
+    for label, _, placed in planned:
+        entry, rule = rules[label]
+        result = b.machine(placed, walk=False, name=label)
+        wanted = ALU_LEVELS[label]
+        if result.proof.level != wanted:
+            raise NBTError(f"the {label} machine was written at {result.proof}, and the "
+                           f"ALUs' seeded run asks it of the game only written at "
+                           f"{wanted}: vendor its family first (python "
+                           f"tools/probe_machines.py --version {proven.GAME_VERSION} "
+                           f"--family {entry.family})")
+        cells = {role: {name: placed.world_cell(cell) for name, cell in named.items()}
+                 for role, named in (("levers", rule.levers), ("lamps", rule.lamps))}
+        made[label] = {"label": label, "rule": rule, "family": entry.family,
+                       "placed": placed, "result": result, "box": placed.box(),
+                       "read": _lamps_box(tuple(cells["lamps"].values())),
+                       "cells": cells}
+    finished = b.finish()
+    found = [*(f"the game will not keep {fault}" for fault in finished.unsupported),
+             *(f"a machine fault: {fault}" for fault in finished.machines),
+             *(f"not at rest: {fault}" for fault in finished.machines_not_at_rest),
+             *(f"not judged: {fault}" for fault in finished.machines_unjudged)]
+    if found:
+        raise NBTError("finish() found what an ALUs' world must not hold: "
+                       + "; ".join(str(line) for line in found))
+    save.save()
+    return made
+
+
+def _alu_settings(machine) -> list:
+    """``[(thrown, lit), ...]`` of ``machine``'s run: for each of its
+    :data:`ALU_SETTINGS` and then its rest, as it is laid, the levers that
+    differ from the setting before, by name in the rule's order, and
+    ``{lamp: bool}`` the rule says the setting shows (``Alu.shown``)."""
+    rule, states = machine["rule"], machine["placed"].world_cells()
+    levers = machine["cells"]["levers"]
+    rest = before = frozenset(name for name, cell in levers.items()
+                              if states[cell].properties["powered"] == "true")
+    asked = [rule.setting(*setting) for setting in ALU_SETTINGS[machine["label"]]]
+    found = []
+    for on in asked + [rest]:
+        a, b = (sum(1 << bit for bit in range(rule.bits) if f"{number}{bit}" in on)
+                for number in "ab")
+        shown = rule.shown(a, b, sub="sub" in on, carry="carry" in on,
+                           xor="xor" in on, and_="and" in on)
+        lit = {f"r{bit}": bool(shown.answer >> bit & 1) for bit in range(rule.bits)}
+        lit.update(carry=shown.carry, zero=shown.zero)
+        found.append(([name for name in levers if name in on ^ before], lit))
+        before = on
+    return found
+
+
+def _alu_burnout(machine, settings) -> None:
+    """Refuse (``NBTError``) ``settings``, :func:`_alu_settings`' of
+    ``machine``, where ``logic.turnoffs`` replays them to a torch going out
+    often enough to burn out, or to a read before every lamp has settled."""
+    rule, label = machine["rule"], machine["label"]
+    wait = rule.settle(rule.bits)
+    counted = logic.turnoffs(rule.circuit(),
+                             [([rule.levers[name] for name in thrown], wait)
+                              for thrown, _ in settings])
+    if counted.worst >= logic.BURNOUT:
+        raise NBTError(f"the {label}'s run puts a torch out {counted.worst} times in "
+                       f"{logic.BURNOUT_TICKS} ticks, and the game burns one out at "
+                       f"{logic.BURNOUT}")
+    if counted.unsettled:
+        raise NBTError(f"the {label}'s run reads its lamps {wait} ticks after setting "
+                       f"{counted.unsettled[0] + 1}, before they have settled")
+
+
+def alu_steps(made) -> tuple:
+    """``(then, expects, same)`` of the ALUs' run, each machine of
+    :data:`ALU_AT` worked in turn: for each of its :data:`ALU_SETTINGS` and
+    then its rest, every lever that differs used, one ``--then use`` after
+    another with no wait between, so the driver throws them in one tick;
+    ``Alu.settle`` of its width waited, the rule's own; and every lamp read
+    as the rule says the setting shows, under its :data:`ALU_PREFIXES` and
+    the setting's number; then every box held to ``first`` at ``last``, each
+    machine whole. Every read between asks the lamps alone, which lie in the
+    box :func:`alu_world` names ``read``. Refused (``NBTError``): a machine
+    turned or mirrored, and steps that would burn out a torch or read a lamp
+    too soon (:func:`_alu_burnout`)."""
+    then, expects = [], []
+    for label, _ in ALU_AT:
+        machine = made[label]
+        _unturned(label, machine["placed"])
+        rule, cells = machine["rule"], machine["cells"]
+        settings = _alu_settings(machine)
+        _alu_burnout(machine, settings)
+        for count, (thrown, lit) in enumerate(settings, 1):
+            name = f"{ALU_PREFIXES[label]}_{count}"
+            then += [("use", cells["levers"][lever]) for lever in thrown]
+            then += [("wait", rule.settle(rule.bits)), ("read", name)]
+            expects += [(name, cells["lamps"][lamp],
+                         _lamp_text(machine, cells["lamps"][lamp], on))
+                        for lamp, on in lit.items()]
+    boxes, ends = alu_boxes(made)
+    return then, expects, [("first", "last", box) for box in boxes + ends]
+
+
+def alu_boxes(made) -> tuple:
+    """``(boxes, ends)`` of the ALUs' run: the box round each machine's lamps,
+    read at every read, in :data:`ALU_AT` order, and each machine's whole
+    box, read only at ``first`` and ``last`` (``--box-ends``)."""
+    return ([made[label]["read"] for label, _ in ALU_AT],
+            [made[label]["box"] for label, _ in ALU_AT])
+
+
+def alu_command(directory, made) -> str:
+    """The ``--seeded`` command of the ALUs' run over the world in
+    ``directory`` (:func:`alu_world` gave ``made``): the boxes of
+    :func:`alu_boxes`; the steps of :func:`alu_steps` with their expectations
+    and sameness; a last wait of :data:`SEEDED_WAIT`; vendored at
+    :data:`ALU_VENDOR`. Every wait is the rule's own figure, none a vendored
+    measure, and the driver is asked nothing new."""
+    then, expects, same = alu_steps(made)
+    boxes, ends = alu_boxes(made)
+    words = _then_words(then)
+    words += ["--wait", SEEDED_WAIT]
+    for name, cell, text in expects:
+        words += ["--expect", name, *cell, text]
+    for name, other, (low, high) in same:
+        words += ["--same", name, other, *low, *high]
+    words += ["--vendor", ALU_VENDOR]
+    return _seeded_command(directory, boxes, *words, ends=ends)
+
+
+# --------------------------------------------------------------------------
 # The command line
 # --------------------------------------------------------------------------
 #
@@ -11093,6 +11333,12 @@ def _parser() -> argparse.ArgumentParser:
                              "villagers through two nights and counts its iron, and "
                              "walks twelve piglins off each of the two portal gold "
                              "farms' beams and counts their gold in place")
+    parser.add_argument("--make-alu", metavar="DIR",
+                        help="make the ALUs' world in DIR, a new directory, and "
+                             "print the --seeded command that sets the two "
+                             "arithmetic units, 8 bits wide and 5, to sums, "
+                             "differences and bitwise answers and reads every lamp "
+                             "in place")
     parser.add_argument("--make-stalls", metavar="DIR",
                         help="make the stalls' world in DIR, a new directory, and "
                              "print the --seeded command that sends the two cart "
@@ -12774,6 +13020,51 @@ def run_make_foundry(args, parser) -> int:
     return 0
 
 
+def run_make_alu(args, parser) -> int:
+    """``--make-alu DIR``: the ALUs' world made in ``DIR``
+    (:func:`alu_world`), each machine's whole box, the box round its lamps
+    and what its run sets it to printed, and the ``--seeded`` command that
+    works both in place (:func:`alu_command`), from the repository's root.
+    It goes with no other mode or option."""
+    for action in parser._actions:
+        if action.dest in ("help", "make_alu"):
+            continue
+        if getattr(args, action.dest) != parser.get_default(action.dest):
+            given = (action.dest if not action.option_strings
+                     else action.option_strings[0])
+            parser.error(f"--make-alu makes a world and goes with nothing else, "
+                         f"not {given}")
+    directory = args.make_alu
+    fault = _not_new(directory, "the ALUs' world")
+    if fault is not None:
+        return _refused([fault])
+    try:
+        made = alu_world(directory)
+        command = alu_command(directory, made)
+    except (NBTError, Refused) as error:
+        print(f"refused: {error}")
+        print(f"what was made before the refusal is in {directory}; nothing "
+              f"else written")
+        return 2
+    levels = ", ".join(f"the {label} at {made[label]['result'].proof.level}"
+                       for label, _ in ALU_AT)
+    print(f"made the ALUs' world in {directory}: {levels}; finish() found "
+          f"nothing and left nothing not judged")
+    for label, _ in ALU_AT:
+        machine = made[label]
+        rule = machine["rule"]
+        whole, lamps = (" ".join(str(v) for v in (*low, *high))
+                        for low, high in (machine["box"], machine["read"]))
+        asked = ", ".join(f"{function} {a} {b}"
+                          for function, a, b in ALU_SETTINGS[label])
+        print(f"  the {label}: --box-ends {whole}; its lamps --box {lamps}; set to "
+              f"{asked} and back to its rest, every lamp read "
+              f"{rule.settle(rule.bits)} ticks after each")
+    print("run it in the game's test server, from the repository's root:")
+    print(f"  {command}")
+    return 0
+
+
 def run_seeded(args, parser) -> int:
     """``--seeded``: the world's files seeded into the test world, every box
     read back in place (:func:`seeded_case`), and the result held by
@@ -13156,6 +13447,8 @@ def main(argv=None) -> int:
         return run_make_dungeon(args, parser)
     if args.make_foundry is not None:
         return run_make_foundry(args, parser)
+    if args.make_alu is not None:
+        return run_make_alu(args, parser)
     if args.seeded:
         return run_seeded(args, parser)
     _check_arguments(args, parser)

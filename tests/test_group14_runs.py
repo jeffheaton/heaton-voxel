@@ -878,12 +878,13 @@ class PlayTests(unittest.TestCase):
         none of the group's: the cooker and the station ran in one casing; and
         ``proven.TILINGS`` the twenty-six group 13 left, none pinned by the
         group, whose rules are of fixed size. The later track's group 17 added
-        a twenty-seventh, the portal gold farm's, which this pin sets aside."""
+        a twenty-seventh, the portal gold farm's, and its group 18 a
+        twenty-eighth, the arithmetic unit's, which this pin sets aside."""
         self.assertEqual(len(proven.CLASSES), 2)
         members = {member for found in proven.CLASSES.values() for member in found.members}
         pins = {record["pin"] for family in FAMILIES for record in raw(family)}
         self.assertEqual(members & pins, set())
-        later = set(probe_tests.GROUP17_FAMILIES)
+        later = set(probe_tests.GROUP17_FAMILIES) | set(probe_tests.GROUP18_FAMILIES)
         self.assertEqual(len([tiling for tiling in proven.TILINGS.values()
                               if not families_of(tiling) & later]), TILINGS)
         for tiling in proven.TILINGS.values():
@@ -899,18 +900,19 @@ class EarlierTests(unittest.TestCase):
     def test_the_forty_four_families_before_stand_as_they_were(self):
         """The forty-four families named before the group are the committed
         families but the group's three, the later track's group 15's two, its
-        group 16's two and its group 17's two, each fixture there and naming
-        26.4.1; their verdicts are the 1,964 over 487 the table held after
-        group 13, each group's families adding what its own pins count, no
-        layout of theirs pinned by a family of the group; none of their records
-        is a stage; and each of their verdicts is one its own family's fixture
-        still records."""
+        group 16's two, its group 17's two and its group 18's one, each fixture
+        there and naming 26.4.1; their verdicts are the 1,964 over 487 the
+        table held after group 13, each group's families adding what its own
+        pins count, no layout of theirs pinned by a family of the group; none
+        of their records is a stage; and each of their verdicts is one its own
+        family's fixture still records."""
         before = probe_tests.FAMILIES_BEFORE_GROUP14
         self.assertEqual(len(before), 44)
         self.assertEqual(before, set(probe_tests.FAMILIES) - set(FAMILIES)
                          - set(probe_tests.GROUP15_FAMILIES)
                          - set(probe_tests.GROUP16_FAMILIES)
-                         - set(probe_tests.GROUP17_FAMILIES))
+                         - set(probe_tests.GROUP17_FAMILIES)
+                         - set(probe_tests.GROUP18_FAMILIES))
         families = probe_tests.shipped_families()
         self.assertLessEqual(set(probe_tests.FAMILIES), set(families))
         counted: dict = {}
@@ -925,7 +927,8 @@ class EarlierTests(unittest.TestCase):
                 self.assertLessEqual(names, set(FAMILIES)
                                      | set(probe_tests.GROUP15_FAMILIES)
                                      | set(probe_tests.GROUP16_FAMILIES)
-                                     | set(probe_tests.GROUP17_FAMILIES), pin)
+                                     | set(probe_tests.GROUP17_FAMILIES)
+                                     | set(probe_tests.GROUP18_FAMILIES), pin)
         self.assertEqual((sum(n for n, _ in counted.values()),
                           len({pin for _, pins in counted.values() for pin in pins})), BEFORE)
         for groups in (probe_tests.GROUP1_FAMILIES, probe_tests.GROUP2_FAMILIES,

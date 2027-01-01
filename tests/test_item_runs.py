@@ -339,7 +339,12 @@ STAYS_PRESSED = 20
 #: and ``portals``, hold no redstone, so nothing locks a hopper of either,
 #: and neither holds a dropper or a button; their passing records keep no
 #: trace, what their golems and piglins do being chance, and are let by,
-#: judged of nothing (``tests/test_group17_runs.py``).
+#: judged of nothing (``tests/test_group17_runs.py``). The eighteenth
+#: group's, ``alus``, is walked too and shows none of the three: the
+#: arithmetic unit holds no hopper, dropper or button, and each of its
+#: passing records keeps the one trace its copies left, which shows a
+#: lever's ``powered`` and a lamp's ``lit`` played, both of which the table
+#: already held (``tests/test_group18_runs.py``).
 TAUGHT = {
     ("minecraft:hopper", "enabled"): frozenset(
         {("part_hopper_locked", "south", False)}

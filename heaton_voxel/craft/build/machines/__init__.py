@@ -45,7 +45,8 @@ the tree farm of its fifteenth, :class:`HoneyStation` and
 :class:`TreeFarm`, and the spawner grinder and the mob tower of its
 sixteenth, :class:`SpawnerGrinder` and :class:`MobTower`, and the iron farm
 and the portal gold farm of its seventeenth, :class:`IronFarm` and
-:class:`PortalGoldFarm`)
+:class:`PortalGoldFarm`, and the arithmetic unit of its eighteenth,
+:class:`Alu`)
 and the proof levels -- are
 exported from here; the rest is imported from its module:
 
@@ -166,6 +167,13 @@ exported from here; the rest is imported from its module:
 * ``goldfarm`` -- a lit portal whose zombified piglins walk off its beam
   after a turtle egg and fall to their deaths over hoppers and a chest:
   ``PortalGoldFarm``.
+* ``alu`` -- an arithmetic unit, two numbers on levers added, subtracted or
+  combined bit by bit as four more levers say, the answer on lamps with a
+  carry and a zero beside it, and no dust in it: ``Alu``.
+* ``logic`` -- logic with no dust, and no rule in it: a reader of drawn
+  levels into parts, ``deck``; the faults such a layout can hold,
+  ``faults``; its slowest way, ``longest``; what a player sees from a
+  stand, ``sight``; and how often each torch goes out, ``turnoffs``.
 
 Where each design came from
 ---------------------------
@@ -829,10 +837,23 @@ Where each design came from
 |                        | from the family ``captures``; fixture              |
 |                        | ``fixtures/machines/portals.json``                 |
 +------------------------+----------------------------------------------------+
+| ``Alu``                | a ripple adder by generate and kill, subtraction   |
+|                        | by inverting one number and carrying in 1, and a   |
+|                        | bitwise unit that gates the adder's own terms are  |
+|                        | the standard mechanisms (the game's                |
+|                        | ``ComparatorBlock``, ``RepeaterBlock``,            |
+|                        | ``RedstoneTorchBlock``, ``LeverBlock``), no grid   |
+|                        | copied; ours: no dust in it, the slice of nine     |
+|                        | subtracting comparators on three levels, found by  |
+|                        | a search over one slice, laid once a bit between a |
+|                        | head and a tail; fixture                           |
+|                        | ``fixtures/machines/alus.json``                    |
++------------------------+----------------------------------------------------+
 """
 
-from . import catalog  # noqa: F401
+from . import catalog, logic  # noqa: F401
 from .adders import Calculator  # noqa: F401
+from .alu import Alu  # noqa: F401
 from .amenities import LampSwitch, NightLights, SwitchedLights  # noqa: F401
 from .apiary import HoneyStation  # noqa: F401
 from .bamboo import BambooFarm  # noqa: F401
@@ -888,7 +909,7 @@ from .timber import TreeFarm  # noqa: F401
 from .timing import DaylightClock, RepeaterClock  # noqa: F401
 from .unload import UnloadStation  # noqa: F401
 
-__all__ = ["BambooFarm", "Bomber", "BookKey", "BubbleElevator",
+__all__ = ["Alu", "BambooFarm", "Bomber", "BookKey", "BubbleElevator",
            "BubbleLift", "Calculator",
            "CaneFarm",
            "CartStation", "ChickenCooker", "Circuit",
@@ -915,4 +936,5 @@ __all__ = ["BambooFarm", "Bomber", "BookKey", "BubbleElevator",
            "TradingHall", "TreeFarm", "UnloadStation",
            "VOLUMES",
            "VaultDoor", "WaterHarvestField",
-           "casing_class", "casing_members", "catalog", "played", "proof_of"]
+           "casing_class", "casing_members", "catalog", "logic", "played",
+           "proof_of"]

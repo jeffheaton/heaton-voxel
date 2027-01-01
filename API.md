@@ -5862,6 +5862,7 @@ on `craft` too.
 | `stock` | the item ids the rules and rigs carry, and the entity types they name: `RIDER`, the rider of BubbleElevator's scenario, `HEN`, `COW` and `SHEEP`, the livestock, `BEE`, which HoneyStation's pens name, the monsters and leavings of a mob farm, and `VILLAGER`, `IRON_GOLEM` and `ZOMBIFIED_PIGLIN`, who live or die in the seventeenth group's two; the one hand-written machine file that names them |
 | `ecology` | what a machine asks of the lava and the mobs round it: `lava_faults` and `unwalled`, a `Part.lava`'s box; `spawner_at` and its `Spawner`, the spawner a circuit needs; `MONSTERS` and `LEAVINGS`, what a farm's catches hold and what it leaves about; `golem_floors` and its `GolemFloors`, every cell a villager may summon an iron golem into, with `GOLEM_REFUSES`; and `PORTAL_FRAME`, what a portal stands in |
 | `analog` | the comparator's arithmetic as a machine is built on it |
+| `logic` | logic with no dust, and no rule in it: `deck`, a level of a layout read out of rows of glyphs (`GLYPHS`); `faults`, what breaks the rules such a layout keeps; `longest`, its slowest way; `sight`, what a player sees from a stand; and `turnoffs`, how often each torch goes out ("An arithmetic unit", below) |
 | `catalog` | every machine the plan was asked for, and each written rule's entry |
 | `rigs` | each part's rig, and the twin built to fail beside it |
 | `scenario` | the steps the game is asked, cases, hash classes and the verdict lookup; it reads no world and imports none of the world checks |
@@ -7130,9 +7131,14 @@ farm",))`, one size with no tiling, its one sample the rule with no keyword;
 and `RuleEntry("PortalGoldFarm", "goldfarm", "portals", ...)`, its samples
 widths 2, 3, 4 and 21 on `minecraft:stone`, at depth `F (tiled)`, `("gold
 farm",)`, the overworld form of its row, whose `NetherGoldFarm` is not
-written ("The iron farm and the portal", below). Every row of the five
-groups names its class, so `ANSWERS` gains nothing. `RULES` holds fifty-four
-entries, and they answer forty-four of the catalog's fifty rows.
+written ("The iron farm and the portal", below). The later track's
+eighteenth group adds one, in a family of its own: `RuleEntry("Alu", "alu",
+"alus", ...)`, its samples 1, 2, 3 and 8 bits on `minecraft:stone`, at depth
+`F (tiled)`, `("ALU, redstone computer",)`, the first of its row's two rules:
+the `Computer` the row also names is not written, so the row is half open
+("An arithmetic unit", below). Every row of the six groups names its class,
+so `ANSWERS` gains nothing. `RULES` holds fifty-five entries, and they answer
+forty-five of the catalog's fifty rows, that half-open one among them.
 `rule_class(entry)` and
 `samples(entry)` reach a rule's module only when asked. A value among a
 sample's keyword arguments may be an `Own(name)`, a value its rule holds
@@ -7890,9 +7896,9 @@ Tiling(counts, placed, fillings)}`, "The tiled path", below), written
 wherever a record carries a tiling. As it ships -- written on 2026-12-22
 by `python tools/probe_machines.py --version 26.4.1 --all --heap 24G`,
 which ran all forty families at 26.4.1, 1,340,041 bytes, and recomposed
-since by the later track's thirteenth to seventeenth groups' runs, to
-1,518,008 bytes (below) -- it names 26.4.1 at DataVersion 5141 and holds
-2,132 verdicts over 508 layouts. The `--all`'s 1,900 over 479 are 26.4's
+since by the later track's thirteenth to eighteenth groups' runs, to
+1,542,204 bytes (below) -- it names 26.4.1 at DataVersion 5141 and holds
+2,172 verdicts over 513 layouts. The `--all`'s 1,900 over 479 are 26.4's
 verdicts over 26.4's layouts with every outcome and measure as it was: only
 the game, the seamed residues, which each run plans anew, and what is chance
 moved -- eleven NightLights twins' first failure at `midnight` and five
@@ -7948,18 +7954,20 @@ and 2,060 verdicts over 499 layouts and `--family towers --heap 24G` to
 tower's new, and none of the 2,044 moved under them; and on 2026-12-27 by
 the seventeenth group's, `--family ironworks` to 1,490,608 bytes and 2,092
 verdicts over 503 layouts and `--family portals` to 1,518,008 and 2,132 over
-508, 16 over 2 and 40 over 5, and none of the 2,076 moved under them.
+508, 16 over 2 and 40 over 5, and none of the 2,076 moved under them; and on
+2026-12-31 by the eighteenth group's, `--family alus` to 1,542,204 and 2,172
+over 513, 40 over 5, and none of the 2,132 moved under it.
 `PLAYED` holds twenty-four entries, a note
 block's `powered` and a dispenser's `triggered` the eighth group's, nether
 wart's `age` H1's, from `bench.grow_until_state`, a powered rail's
 `powered` the tenth group's, a beehive's `honey_level` the fifteenth
 group's, from the family `apiaries`, and a red bed's `occupied` the
 seventeenth's, from `ironworks`, `CLASSES` two classes and `TILINGS`
-twenty-seven tilings, the elevator's, the bolt's, the bamboo farm's, the
+twenty-eight tilings, the elevator's, the bolt's, the bamboo farm's, the
 lift's, the row's, the cart station's, the librarian row's, the unloading
 station's, the storage hall's, the bomber's, the item stream's, the
-bubble lift's, the bubble elevator's and the portal gold farm's the last. The
-runs of the fourth,
+bubble lift's, the bubble elevator's, the portal gold farm's and the
+arithmetic unit's the last. The runs of the fourth,
 fifth and sixth groups, at 26.3,
 are recorded under each rule below. As the core
 set's third group shipped it -- written on 2026-12-01 by `python
@@ -15654,6 +15662,252 @@ and 8 and 7 nuggets in the portals', and wrote
 snapshots. Another run writes other bytes, since when a golem comes is chance.
 `tests/test_group17_seeded.py` holds the world and its command with no game,
 and `tests/test_group17_runs.py` judges the vendored file again.
+
+### An arithmetic unit: the later track's eighteenth group
+
+```python
+from heaton_voxel.craft.build.machines import Alu, logic
+
+unit = Alu(8)                           # stone; 1 to 8 bits
+placed = unit.at(x, y, z)               # y the ground its floor course takes
+unit.shown(100, 55)                     # Shown(answer=155, carry=False, zero=False)
+unit.shown(5, 3, sub=True)              # Shown(answer=2, carry=True, zero=False)
+unit.setting("or", 240, 60)             # the levers on, by name
+Alu.settle(8)                           # 132 ticks from the last lever to every lamp
+logic.faults(unit.circuit(), outputs=taps, feeds=lamps)  # () with both declared
+```
+
+`taps` and `lamps` in the last line are the caller's: the cells meant to hand a
+torch's power on, and each lamp's feeds, `{lamp's cell: cells}`. Called without
+them, `logic.faults` names every tap and every lamp's feed of this unit, which
+is sound, as a `"tap"` or a `"lamp"` fault, since none has been declared;
+`tests/test_alu.py` declares them all and finds nothing.
+
+One rule, `Alu`, and the module it is drawn with, `logic`, both on
+`heaton_voxel.craft.build.machines`. `Alu` is the first half of the catalog's
+"ALU, redstone computer" row; the `Computer` the row also names is not
+written. There is no redstone dust and no piston in it, so no case of it is
+positional and a verdict covers every site.
+
+#### `logic`: a layout with no dust
+
+Five functions, each reading parts alone, no world and no game. Where a
+layout is asked for, a `Circuit`, some `Part`s or a mapping whose values are
+parts will do, and every cell is the circuit's own.
+
+| name | what it gives |
+| --- | --- |
+| `logic.deck(rows, at=(0, 0, 0), *, casing="minecraft:stone", role="line")` | one level of a layout read out of rows of glyphs, a tuple of `Part`s: each row a string, one `out` further south than the one before, its characters running east. `GLYPHS` names them: `#` a casing block, `^v><` repeaters by the way they send, `nsew` subtracting comparators, `o` a standing torch, `udrl` wall torches, `5` a floor lever and `8264` wall levers, `%` a lamp, and for each but the block another character, lit or on, since a layout is drawn as it is written and nothing here settles one; `.` and a space are empty. A character that is no glyph is an `NBTError` naming its cell |
+| `logic.faults(parts, *, outputs=(), feeds=None)` | what breaks the rules such a layout keeps, a tuple of `Fault(kind, cell, reason)`, empty where nothing does. The kinds, `FAULTS`: `positional`, dust or a piston; `footing`, a diode with no rigid top under it, or a torch or a lever with nothing to hold it; `lock`, a diode facing into a repeater's side; `side`, anything the game reads at a comparator's side but a diode facing in; `tap`, a block over a torch, which powers it, that is not among `outputs`; `lamp`, something beside a lamp that could light it and is not among its `feeds`, `{lamp: cells}`; and `declared`, a declaration that says nothing. It says nothing of what the layout computes |
+| `logic.longest(circuit, sources, sinks)` | the slowest way from any cell of `sources` to one of `sinks`, `Longest(ticks, elements, path)`, by the parts' own delays. With every repeater at delay 1, which is how `deck` draws them, nothing takes longer once the sources change in one tick; a slower repeater can hold a blink past it, by up to `2 * delay - 2` ticks. `SETTLED_ELEMENTS`, 63, is the most elements the static settle follows |
+| `logic.sight(circuit, stand, cell)` | whether a player whose floor block is `stand` sees the block at `cell` past the circuit's own full blocks, from an eye 1.62 over it; what the world stands round it is not read |
+| `logic.turnoffs(circuit, script)` | how often each torch goes out at most in any `BURNOUT_TICKS`, 60, game ticks over `script`, a sequence of `(levers thrown in one tick, ticks waited)`: `Turnoffs(most, unsettled)`, whose `worst` is the largest. `BURNOUT`, 8, burns a torch out. A replay by the parts' delays, held to the static settle where it stands still: a model and never the game |
+
+`longest` and `turnoffs` follow repeaters, comparators, torches, levers,
+lamps and plain blocks, and refuse any other part, a locked repeater and a
+loop on the way. `tests/test_logic.py` settles each idiom the module's
+docstring states and shows each fault caught.
+
+#### `Alu`
+
+`Alu(bits=8, casing="minecraft:stone")` (`machines/alu.py`, family `alus`):
+two numbers of `bits` bits on levers, four function levers, the answer on a
+lamp a bit, and a carry lamp and a zero lamp. A unit is `230 bits + 127`
+blocks in a box `7 bits + 10` across, 6 up and 16 out, 357 blocks at 1 bit and
+1,967 at 8, its low corner `(0, -1, 0)`, facing south as designed.
+
+| function | levers on | answer | carry lamp |
+| --- | --- | --- | --- |
+| `add`, as laid | `carry` `xor` | `a + b`, its low `bits` bits | the carry out |
+| `subtract` | `sub` `carry` `xor` | `a - b`, its low `bits` bits | lit where `a >= b`: no borrow |
+| `xor` | `xor` | `a xor b` | dark |
+| `or` | `and` `xor` | `a or b` | dark |
+| `and` | `and` | `a and b` | dark |
+| `none` | none | 0 | dark |
+
+The other ten settings are defined too: `shown(a, b, sub=False, carry=True,
+xor=True, and_=False)` answers every one as plain arithmetic, a
+`Shown(answer, carry, zero)`, its defaults the rest's, and the game ran all
+sixteen at 1 bit. `sub` with `xor` is "a and b alike", `sub` with `and` "a and
+not b", and all three "a or not b". The zero lamp is lit while every answer
+lamp is dark. `FUNCTIONS` holds the table, and `setting(function, a, b)` the
+names of the levers on.
+
+**It is laid adding**, its `carry` and `xor` levers written on, the one rule
+of the catalog laid with a lever on. With every lever off no one lever lights
+a lamp, and the static check, which throws one source at a time, would find no
+net of it reached.
+
+**Where things are.** The operator stands on the ground along the south edge.
+Bit 0 is at the right, so a number reads as it is written. The `a` levers are
+the upper row and the `b` levers the lower, each `b` two columns right of its
+own `a`, a block lower and a block back, and both are worked from the floor
+block in front of the `a`; from straight in front of a `b` a block hides it.
+The answer lamps are over the `a` levers, the carry lamp beyond the highest
+and the zero lamp under that, and past bit 0 are `sub`, `and`, `xor` and
+`carry`, from the numbers outward. `levers`, `stands`, `lamps` and `doorstep`
+give the local cells, and `passage(placed, save)` walks from the doorstep to
+every stand and back. Mirrored, its numbers read backward, so the example has
+no `--mirrored`.
+
+**The mechanism.** A slice a bit, nine comparators in subtract mode, each its
+rear and neither side: two make `b` inverted while `sub` is on, two say
+whether this bit makes a carry or ends one, two gate those by `xor` and
+`and`, one is the carry chain and two the exclusive or that is the answer. The
+function lines, the carry chain and the zero chain run slice to slice, and a
+signal changes height only by a torch. A carry crosses a slice in 8 ticks.
+
+**How long it takes.** `Alu.longest(bits)`, `62 + 8 bits` ticks, is the
+slowest way from a lever to a lamp, and `Alu.settle(bits)`, 6 more, when every
+lamp shows a setting for good, counted from one tick in which its levers
+change together: 76 at 1 bit and 132, under seven seconds, at 8. Before it a
+lamp may show a wrong bit.
+
+**The casing** is of role `line`. Refused: a block that conducts nothing and
+one a comparator reads an analog signal of, a Mix and a Material.
+
+**For another machine**, `inputs()` names the cells that stand in for each
+lever, `Drive(on, off)`: those that must hold a strongly powered block while
+the lever would be on, and those that must while it would be off, each of
+these with a wall torch hung on it in the lever's place. A number's lever is
+two cells and either alone is half the signal. `outputs()` names the strongly
+powered block behind each lamp, its top free for a torch, `zero`'s powered
+while the answer is **not** zero. There is no carry in, and two units are not
+chained.
+
+**Nets** are `r<i>` from `a<i>`, `carry` from `sub` and `zero` from `a0`,
+all judged by the static check. **The tiling** is one slice, its count the
+width. **The twin** (`Alu.twin()`) has bit 0's result block of glass:
+`unreached` names `r0` and `zero`, so no proof writes it, and the game fails
+it at `twin_read()`, the first read that asks `r0` lit.
+
+| scenario | widths | what it asks |
+| --- | --- | --- |
+| `table` | 1, 2, 3, and the twin at 1 | 64, 88 and 160 settings: at 1 bit every one of its levers' sixty-four; at 2 every pair of numbers under add, subtract, XOR, OR and AND; at 3 every pair added and subtracted and eight pairs under each of the other three. `scenarios(exhaustive=True)` is the 3-bit walk over all sixty-four under each, which the game has not run |
+| `vectors` | 8 | 29 directed pairs under the five functions, a carry the whole way and carries started and ended part way among them |
+
+Each opens with a wake that must change nothing, then every `a` lever on and
+`b0` thrown, the carry lamp timed as `ripple` and the zero lamp as `zero`;
+every lever of a setting is thrown in one tick and every lamp read a settle
+after; and it ends at the rest, every cell and comparator as at first.
+
+#### `Alu`: how wide it is built
+
+`Alu(bits)` is 1 to `Alu.MOST` bits wide, and **`MOST` is 8**. It is worked
+out from the parts and not chosen: the slowest way from a lever to a lamp, from
+`sub` by bit 0's carry and down the chain to the zero lamp, passes `31 + 4 bits`
+repeaters, comparators and torches, and the static check follows 63 of them
+(`logic.SETTLED_ELEMENTS`). At 8 bits that is 63; at 9 it would be 67, so 9 is
+refused, an `NBTError` naming 8 and why. Two units are not chained by this
+rule.
+
+| width | what its proof rests on, on stone |
+| --- | --- |
+| 1, 2, 3 and 8 bits (`Alu.SAMPLES`) | the family's own cases, one scenario a width: `run` |
+| 4, 5, 6 and 7 bits | no case of their own, only the one tiling those four are counts of: `tiled` |
+
+So the widest unit is a `run` width, and nothing is `tiled` past it. In
+another casing every width is for `proof="static"`, whose check judges every
+net the unit declares. `tests/test_alu.py`'s `LengthTests` hold 8 to the
+parts, and `tests/test_group18_runs.py`'s `WidthTests` hold which widths have
+cases and that all eight are one tiling.
+
+#### `Alu`: how often its torches go out
+
+A redstone torch that goes out 8 times in 60 game ticks (`logic.BURNOUT`,
+`logic.BURNOUT_TICKS`) burns out, and stays dark for 160. When many levers of
+an `Alu` change in one tick, each bit's blink reaches the zero lamp's torch 8
+ticks after the next one's, so the wider the unit the more often that torch
+can go out. `logic.turnoffs` counts it by the parts' own delays, a model and
+never the game, and its counts are three, not one:
+
+| what is thrown | the most one torch goes out in 60 ticks |
+| --- | --- |
+| the unit's own scenarios, at 1, 2, 3 and 8 bits | 4, in `vectors` at 8 bits |
+| a change between two settings of the six named `FUNCTIONS` at 8 bits, each thrown in one tick once the last had settled | 6, the most **met** in a search over a million such changes: a search, not a proof |
+| at 8 bits, from `and`, `carry` and `xor` all on and both numbers 0, a setting no name stands for, every `a` and `b` lever on in one tick | 8, in 56 ticks: the torch burns out |
+
+So 4 is what the scenarios do and no bound on the unit, and neither is 6. The
+last row leaves the zero lamp dark for 8 seconds whatever the answer. A hand,
+which throws one lever at a time, does not do it, though it can burn a torch
+by working one lever many times in a second, which `describe()` warns of; a
+machine that drives the unit must never pass through that setting so.
+`tests/test_alu.py`'s `BurnoutTests` hold every scenario under 8 with every
+step settled, the changes that gave 6, and the one that gives 8.
+
+#### The runs
+
+On 2026-12-31, through the game lock, at 26.4.1 on the frozen driver
+(`65a6f7373fb8`), used as frozen and nothing queued for it, the development
+runs writing nothing (`tools/README.md` has each): **`--family alus`**, 109 s:
+40 cases, 10 copies each, the unit right at every read in every copy of every
+frame, one trace a case and every wake 0, though two of its levers are stored
+on; and its twin in none, failing at the read after its `a` lever is on.
+`fixtures/machines/alus.json`, 7,882,494 bytes.
+
+| bits | `ripple` | `zero` |
+| --- | --- | --- |
+| 1 | 42 | 56 |
+| 2 | 50 | 64 |
+| 3 | 58 | 72 |
+| 8 | 98 | 112 |
+
+Each is the tick `Alu.arithmetic(bits)` works out from the parts, `34 + 8
+bits` and `48 + 8 bits` after `b0`, in every copy. `proven.py` came out at
+1,542,204 bytes: 2,172 verdicts over 513 layouts, the 2,132 before them each
+as it was, `alus`' 40 over 5; `TILINGS` twenty-eight, the unit's new, at
+counts 1, 2, 3 and 8; and `PLAYED`, `CLASSES` and `STAGED` as they were.
+
+#### The example: a second session over a unit
+
+`examples/alu.py <world> --at X Z [--y Y] [--bits 8] [--facing south]
+[--casing minecraft:stone] [--name alu] [--write]` lays one unit, and its last
+line says what a second session over it names: the same `--at`, `--y`, the low
+corner of the box the first line printed, the unit's own `--bits`, `--facing`
+and `--casing` where they are not the defaults, and another `--name`, since
+under the first one's it finds its own saved build as drift and is refused.
+
+* **`--y` may be left out** over a unit laid on the ground at `--at`. No cell
+  of a unit of any width stands in the column `--at` names, so the ground there
+  is the unit's floor still, and the session finds every cell standing and
+  writes none.
+* **Its levers must stand as they were laid**, `carry` and `xor` alone on. The
+  writer judges the unit's nets from how its levers stand, so over a unit in
+  use it would refuse with "would not be wired as its rule says", though
+  nothing is wrong with it. The example refuses first, exit 2 and nothing
+  written, naming each lever to turn back and the wait before running it
+  again.
+* **A session that would lay another unit into the one that stands is
+  refused**, exit 2 and nothing written, before its worksite is opened, in the
+  example's own words: `an arithmetic unit laid before stands at --at, ...`,
+  naming the `--y`, `--bits`, `--facing` and `--casing` to lay it over itself.
+  With no `--y` that is any unit standing at `--at` on another floor, or of
+  another width, turn or casing, its floor looked for within 8 blocks of the
+  ground (`REACH`). With a `--y` it is one that shares a cell with the unit
+  asked for; one that shares none, behind it and facing away, is the writer's
+  to judge.
+* **The casing counts.** Over a unit on andesite a session that leaves
+  `--casing` out asks for stone, and is refused; the writer alone would lay
+  every casing cell again. The casing of the unit that stands is read as what
+  most of its casing cells hold, so a block somebody swapped in one is not
+  taken for it.
+
+`tests/test_group18_examples.py` holds each of these.
+
+#### In place: the ALUs' world
+
+`python tools/bench_machine.py --make-alu DIR` writes, by `Builder.machine`
+in a copy of `fixtures/v26_4_1/`, a unit 8 bits wide at `run` and one 5 bits
+wide, which no record of the game holds, at `tiled`, each laid adding, and
+prints the `--seeded` command that works them (`tools/README.md`): sums,
+differences and bitwise answers, every lever of a setting with no wait
+between, and every lamp read `Alu.settle` ticks after. The game's record is
+`fixtures/machines/seeded/alu.json`, 210,356 bytes, 113 events and 30
+snapshots: its run on 2026-12-31 took one launch, the server 5.4 s, its 98
+`--expect` and 4 `--same` holding. It keeps no ticks, so that the levers of
+a setting go in one tick rests on the driver's step loop and on a development
+run's raw events, and no test holds it. `tests/test_group18_seeded.py` holds
+the world and its command with no game, and judges that record again.
 
 ## `heaton_voxel.craft.contents` — items, and what a block or an entity holds
 

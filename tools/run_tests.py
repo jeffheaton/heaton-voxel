@@ -39,7 +39,8 @@ _TESTS = os.path.join(_ROOT, "tests")
 #: at the end. Only an order: a name that is gone costs nothing, and one
 #: missing here costs seconds.
 SLOW_FIRST = ("test_design", "test_city", "test_streets", "test_machine_catalog",
-              "test_probe_machines", "test_bench_machine", "test_examples",
+              "test_probe_machines", "test_group18_examples", "test_group18_seeded",
+              "test_alu", "test_group18_runs", "test_bench_machine", "test_examples",
               "test_group10_runs", "test_probe_redstone", "test_group16_examples",
               "test_build", "test_seven_segment", "test_group17_examples")
 

@@ -10,6 +10,7 @@ turns, in seconds, and is the tool's own.
 
 from __future__ import annotations
 
+import math
 import os
 import re
 import sys
@@ -23,6 +24,7 @@ for _path in (_ROOT, os.path.join(_ROOT, "tools")):
 
 import make_machine_pack as pack  # noqa: E402
 from heaton_voxel.craft.build.machines import catalog, proven  # noqa: E402
+from heaton_voxel.craft.build.machines.alu import FUNCTIONS, Alu  # noqa: E402
 from heaton_voxel.craft.build.machines.scenario import FRAMES  # noqa: E402
 from heaton_voxel.nbt import NBTError  # noqa: E402
 from heaton_voxel.schem import Schematic  # noqa: E402
@@ -68,9 +70,93 @@ class PackTests(unittest.TestCase):
 
     def test_only_what_reads_backward_is_kept_from_a_flip(self):
         self.assertEqual({e.rule for e in pack.PACK if not e.flips},
-                         {"Calculator", "SevenSegment"})
+                         {"Alu", "Calculator", "SevenSegment"})
         for e in pack.PACK:
             self.assertEqual("do not flip" in e.care, not e.flips, e.title)
+
+    def test_the_arithmetic_unit_is_worked_as_its_text_says(self):
+        """Its words are written by hand, so each is held to the rule: the
+        seconds to wait, the levers as built and for each function, which
+        levers are one bit, and where its two other lamps are. As the file
+        stands its front faces south, so a player's right is east."""
+        e = entry("Arithmetic unit")
+        unit = e.made()
+        self.assertEqual(unit, Alu(8))
+        words = ("no", "one", "two", "three", "four", "five", "six", "seven",
+                 "eight", "nine", "ten")
+        self.assertIn(f"wait {words[math.ceil(unit.settle(8) / 20)]} seconds",
+                      e.use)
+
+        levers, lamps = unit.levers, unit.lamps
+        self.assertEqual(sorted(FUNCTIONS["subtract"] + ("and",),
+                                key=lambda name: levers[name][0]),
+                         list(pack._LINES))
+        self.assertGreater(min(levers[name][0] for name in pack._LINES),
+                           max(levers[f"b{bit}"][0] for bit in range(8)))
+        self.assertIn("The four levers at the right end choose what it does, "
+                      "as the table below says; as built it adds.", e.use)
+        blocks = unit.circuit().blocks
+        self.assertEqual({name for name, cell in levers.items()
+                          if blocks[cell].properties["powered"] == "true"},
+                         set(FUNCTIONS["add"]))
+
+        self.assertIn("the lower lever to its right is the same bit of the "
+                      "second. Use the lower one from in front of the upper "
+                      "one.", e.use)
+        rows = sorted(range(8), key=lambda bit: levers[f"a{bit}"][0])
+        self.assertEqual(rows, list(range(7, -1, -1)))
+        for bit in range(8):
+            a, b = levers[f"a{bit}"], levers[f"b{bit}"]
+            self.assertLess(b[1], a[1])
+            self.assertGreater(b[0], a[0])
+            self.assertEqual(unit.stands[f"a{bit}"], unit.stands[f"b{bit}"])
+            self.assertEqual(lamps[f"r{bit}"][0], a[0])
+            if bit:
+                self.assertLess(b[0], levers[f"a{bit - 1}"][0])
+        self.assertLess(max(lamps["carry"][0], lamps["zero"][0]),
+                        levers["a7"][0])
+        self.assertEqual(lamps["carry"][0], lamps["zero"][0])
+        self.assertGreater(lamps["carry"][1], lamps["zero"][1])
+
+        self.assertIn("The carry lamp lights when a sum passes 255, and for "
+                      "a subtraction unless the second number is the larger. "
+                      "The zero lamp is lit while the answer is 0.", e.use)
+        for a, b in ((5, 3), (3, 5), (4, 4), (0, 255), (255, 0), (255, 1),
+                     (200, 55), (200, 56), (0, 0)):
+            added, taken = (unit.shown(a, b, **dict.fromkeys(
+                FUNCTIONS[name], True)) for name in ("add", "subtract"))
+            self.assertEqual((added.carry, added.zero),
+                             (a + b > 255, (a + b) % 256 == 0), (a, b))
+            self.assertEqual((taken.carry, taken.zero),
+                             (not b > a, a == b), (a, b))
+
+    def test_the_arithmetic_units_map_says_what_its_rule_does(self):
+        """Every lever and lamp is drawn once, each answer lamp with its
+        worth over its own pair, and the table has the rule's functions, a
+        lever on where the rule has it on. No other machine has a map."""
+        text = pack.controls(entry("Arithmetic unit"))
+        self.assertEqual(text.count('class="one"'), 8 + 1)
+        self.assertEqual(text.count('class="two"'), 8 + 1)
+        self.assertEqual(text.count('class="many"'), 4 + 4)
+        self.assertEqual(text.count('class="lamp"'), 10 + 1)
+        worth = {int(said): float(x) for x, said in re.findall(
+            r'<text x="([\d.]+)" y="69" class="m k">(\d+)</text>', text)}
+        self.assertEqual(sorted(worth), [1 << bit for bit in range(8)])
+        self.assertEqual(sorted(worth, key=worth.get), sorted(worth)[::-1])
+
+        rows = dict(re.findall(r"<tr><th>([^<]+)</th>(.*?)</tr>", text))
+        self.assertEqual(re.findall(r"<th>(\w+)</th>",
+                                    text.split("<table>")[1].split("</tr>")[0]),
+                         list(pack._LINES))
+        self.assertEqual({name for name, _ in pack._FUNCTIONS},
+                         {name for name in FUNCTIONS if FUNCTIONS[name]})
+        for name, said in pack._FUNCTIONS:
+            cells = re.findall(r"<td>(?:<b>)?(on|off)", rows[said])
+            self.assertEqual({line for line, cell in zip(pack._LINES, cells)
+                              if cell == "on"}, set(FUNCTIONS[name]), name)
+        for e in pack.PACK:
+            if e.rule != "Alu":
+                self.assertEqual(pack.controls(e), "", e.title)
 
     def test_the_iron_farm_comes_with_its_villagers_and_its_zombie(self):
         schematic = pack.schematic_of(entry("Iron farm"))

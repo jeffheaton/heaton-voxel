@@ -894,6 +894,27 @@ the clock. Its flows are captured water too, the race the family
 on stone, at ``tiled`` at any width between, and in another casing at
 ``proof="static"``, the spawns, the walk and the fall named not judged.
 
+The later track's group 18 adds ``Alu``, in the module ``alu`` and the
+family ``alus``, which answers "ALU, redstone computer" by the first of the
+two rules its row names: two numbers of ``bits`` bits on levers, four
+function levers that make it add, subtract or combine them bit by bit, the
+answer on a lamp a bit, and a carry and a zero lamp. The row's other rule,
+``Computer``, is not written and stays open, so the row is half answered.
+The row names it, so :data:`ANSWERS` gains nothing for it: its row names its
+class. It is built as a tiling of one slice a bit, so its entry's depth is
+``"F (tiled)"`` where the row keeps the plan's "F"; its samples are the
+rule's :attr:`~.alu.Alu.SAMPLES`, 1, 2, 3 and 8 bits, each cased in stone: 8
+is the widest it is built, :attr:`~.alu.Alu.MOST`, and a run sample, and 4
+to 7 are ``tiled``. Each sample's cases are the rule's own ``cases()``: at
+1, 2 and 3 bits the unit asked ``table``, at 8 ``vectors``, one scenario a
+width; and at 1 bit alone its twin, bit 0's result block of glass, asked the
+same ``table``, which fails at the first read that asks ``r0`` lit. It holds
+no dust and no piston, so no case of it is positional: one copy an
+execution, and a verdict covers every site. None is a stage, sets the clock
+or plans an entity. Its cells are ones the static model judges, so its nets
+are judged: it is written at ``run`` at those four widths on stone, at
+``tiled`` between them, and in another casing at ``proof="static"``.
+
 :data:`ANSWERS` is where a written rule answers a row that writes it under
 another name: :data:`CATALOG` is the plan's text and does not move, so a
 class a row does not name says there which of the row's expressions it is,
@@ -1349,6 +1370,11 @@ RULES = (
               tuple((("width", width), ("casing", "minecraft:stone"))
                     for width in (2, 3, 4, 21)), "F (tiled)",
               ("gold farm",)),
+    # The row's first rule; its Computer is not written and stays open.
+    RuleEntry("Alu", "alu", "alus",
+              tuple((("bits", bits), ("casing", "minecraft:stone"))
+                    for bits in (1, 2, 3, 8)), "F (tiled)",
+              ("ALU, redstone computer",)),
 )
 
 #: A written rule's class where a row of the plan writes it under another

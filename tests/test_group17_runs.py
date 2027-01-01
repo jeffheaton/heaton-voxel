@@ -935,18 +935,21 @@ class EarlierTests(unittest.TestCase):
 
     def test_the_fifty_one_families_before_stand_as_they_were(self):
         """The fifty-one families named before the group are the committed
-        families but the group's two, each fixture there and naming 26.4.1;
-        their verdicts are the 2,076 over 501 the table held after group 16,
-        each group's families adding what its own pins count, no layout of
-        theirs pinned by a family of the group; and each family's fixture
-        records exactly the verdicts the table holds of it."""
+        families but the group's two and the later track's group 18's one, each
+        fixture there and naming 26.4.1; their verdicts are the 2,076 over 501
+        the table held after group 16, each group's families adding what its
+        own pins count, no layout of theirs pinned by a family of the group;
+        and each family's fixture records exactly the verdicts the table holds
+        of it."""
         before = probe_tests.FAMILIES_BEFORE_GROUP17
         self.assertEqual(len(before), 51)
-        self.assertEqual(before, set(probe_tests.FAMILIES) - set(FAMILIES))
+        self.assertEqual(before, set(probe_tests.FAMILIES) - set(FAMILIES)
+                         - set(probe_tests.GROUP18_FAMILIES))
         self.assertEqual(size_of(vendored_by(before)), BEFORE)
         for pin, found in proven.VERDICTS.items():
             names = {verdict.family for verdict in found}
-            self.assertTrue(names <= before or names <= set(FAMILIES), pin)
+            self.assertTrue(names <= before or names <= set(FAMILIES)
+                            or names <= set(probe_tests.GROUP18_FAMILIES), pin)
         for n in range(1, 17):
             for family, size in getattr(probe_tests, f"GROUP{n}_FAMILIES").items():
                 with self.subTest(group=n, family=family):

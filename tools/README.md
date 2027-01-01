@@ -750,9 +750,9 @@ StorageHall`, `--rule Bomber`, and its twelfth, `--rule ItemStream` and
 WaterHarvestField`, its fourteenth, `--rule ChickenCooker`, `--rule
 CrammingPen` and `--rule ShearStation`, its fifteenth, `--rule
 HoneyStation` and `--rule TreeFarm`, its sixteenth, `--rule
-SpawnerGrinder` and `--rule MobTower`, and its seventeenth, `--rule
-IronFarm` and `--rule
-PortalGoldFarm`), or every case whose rule id is NAME (a part or
+SpawnerGrinder` and `--rule MobTower`, its seventeenth, `--rule
+IronFarm` and `--rule PortalGoldFarm`, and its eighteenth, `--rule
+Alu`), or every case whose rule id is NAME (a part or
 piston rig, `bench.lamp_line`, `lamp_switch`), `--facing` and `--mirrored`
 narrowing its frames; `--family` of a catalog family runs that family
 (`adders`, `amenities`, `bamboos`, `canes`, `bolts`, `bookkeys`, `clocks`,
@@ -764,8 +764,8 @@ narrowing its frames; `--family` of a catalog family runs that family
 `bubbles`, `stores`, `streams` and `unloads`, its thirteenth's
 `elevators` and `fields`, its fourteenth's `cookers`, `pens` and
 `shears`, its fifteenth's `apiaries` and `timbers`, its sixteenth's
-`grinders` and `towers`, and its seventeenth's `ironworks` and `portals`),
-vendoring it alone where it
+`grinders` and `towers`, its seventeenth's `ironworks` and `portals`, and
+its eighteenth's `alus`), vendoring it alone where it
 is not a development run: it composes `proven.py` from every committed
 fixture with the family it ran, and gate 5 meets no committed record for a
 new family, so `--family doors` and `--family sorters` each wrote their
@@ -823,7 +823,9 @@ theirs, leaving the forty-nine before them byte for byte, since the
 sixteenth group did too, and on 2026-12-27 `--family captures` again, for
 the iron farm's sluice and the portal farm's race, then `--family ironworks`
 and `--family portals`, in that order, theirs, leaving the fifty-one before
-them byte for byte, since the seventeenth group did as well. **A driver
+them byte for byte, since the seventeenth group did as well, and on
+2026-12-31 `--family alus`, its own, leaving the fifty-three before it byte
+for byte, since the eighteenth did too. **A driver
 change is vendored in that order**: `--family` cannot vendor until every
 other fixture names the driver it runs (`prelaunch_faults`), so after a
 change to `Bench.java` the committed families go first, together, by
@@ -1359,6 +1361,14 @@ health is not, while the sweep takes every keyed entity that is not
 has run. Over the ten copies of a frame it took 10 such piglins in 15 of the
 16 frames and 20 in the other, 21 wide east mirrored, and beside them only
 loose items.
+**The family `alus`**, the later track's eighteenth group's, is Alu, the
+arithmetic unit, on stone at 1, 2 and 3 bits, asked `table`, and at 8, asked
+`vectors`, and its twin at 1, asked `table`: 40 cases in eight turns and
+hands, a tiling whose count is the width. It holds no dust and no piston, so
+none is positional, one copy an execution and ten in all; none is a stage or
+plans an entity, and every rule case must leave one trace. Every lever of a
+setting is a `Use` with no wait between, so all go in one tick, and every
+lamp is read at the tick the rule's `settle` ends and never in a window.
 
 Before any launch it refuses a case the protocol cannot run -- a layout
 brought in at another DataVersion than the running game's; a layout holding
@@ -1966,6 +1976,19 @@ wrote nothing.
 | `--family portals` | 186 s | two launches of 84.0 s and 81.3 s under bounds of 1,908 s and 1,905 s, 15 batches each, 1,074 and 1,000 chunks: 64 cases, 10 copies each, `falls`, `walks` and `spawns` 10 of 10 in every frame they ran in, `dead` 178 for `falls` and 232 to 452 for `walks`, one piglin left alive on its chicken in 15 of `spawns`' 320 copies and none in the rest, and its twin 0, failing at `dead`, all 24 piglins alive at 1 health in every copy; `gate 9: 64 cases contained, 0 tripped as built`; wrote `fixtures/machines/portals.json` (542,406 bytes) and `proven.py`, 1,518,008 bytes |
 | `bench_machine.py --make-foundry`, then its `--seeded` with `--vendor` | 0.7 s, and 28.59 s, the server 27.9 s | the world made, `finish()` finding nothing and leaving nothing not judged; then one launch, 3 boxes over 1 region file, 41 steps after no puts and a wait of 6,040 ticks, its 4 `--entities-in`, 3 `--holds-between` and 191 `--expect` holding; wrote `fixtures/machines/seeded/foundry.json`, 299,733 bytes, 53 events and 12 snapshots |
 
+The later track's eighteenth group's runs, on 2026-12-31, each through the
+game lock at `--version 26.4.1` on the frozen driver (`65a6f7373fb8`), used
+as frozen and nothing queued for it: `--family alus` as development runs,
+twice with `--quick` and twice with `--launches 1`, then whole, and the
+arithmetic units' seeded run; the development runs wrote nothing.
+
+| run | took | what ran |
+| --- | --- | --- |
+| `--family alus --quick`, twice | 22 s each | one launch, the server 15.5 and 15.2 s, 1 batch, 392 chunks: 40 cases, 1 copy each, the unit passing at 1, 2, 3 and 8 bits and the twin failing in every frame; nothing written |
+| `--family alus --launches 1`, twice | 53 and 62 s | one launch, the server 46.0 and 54.6 s, 5 batches, 1,417 chunks: 40 cases, 5 copies each, as above; nothing written |
+| `--family alus` | 109 s | two launches of 51.5 s and 47.6 s under bounds of 1,868 s and 1,862 s, 5 batches each, 1,417 and 1,205 chunks, at a load of 5 to 8: 40 cases, 10 copies each, the unit 10 of 10 in every frame, one trace a case and every wake 0, `ripple` 42, 50, 58 and 98 and `zero` 56, 64, 72 and 112 at 1, 2, 3 and 8 bits, and its twin 0, its `ripple` 42 and its zero lamp never going dark; wrote `fixtures/machines/alus.json` (7,882,494 bytes) and `proven.py`, 1,542,204 bytes: 2,172 verdicts over 513 layouts, the 2,132 before the group each as it was, `TILINGS` twenty-eight |
+| `bench_machine.py --make-alu`, then its `--seeded` with `--vendor` | 11.9 s, and 6.00 s, the server 5.4 s | the world made, `finish()` finding nothing and leaving nothing not judged; then one launch, 4 boxes, 2 of them read only first and last, over 1 region file, 96 steps after no puts and a wait of 20 ticks, its 98 `--expect` and 4 `--same` holding; wrote `fixtures/machines/seeded/alu.json`, 210,356 bytes, 113 events and 30 snapshots |
+
 ### `bench_machine.py`
 
 ```bash
@@ -2013,6 +2036,7 @@ python tools/bench_machine.py --make-herds DIR
 python tools/bench_machine.py --make-grove DIR
 python tools/bench_machine.py --make-dungeon DIR
 python tools/bench_machine.py --make-foundry DIR
+python tools/bench_machine.py --make-alu DIR
 ```
 
 The shipped verdict table holds the layouts `probe_machines.py` vendored. A
@@ -3330,13 +3354,64 @@ at width 3 and 7 at width 6, one draw and not six. Its `--vendor` is
 a world made afresh, took one launch, the server 27.9 s and 28.59 s for the
 whole command, as asked and holding alike, 38 iron ingots and 9 poppies at
 `iron_kept` and the same 8 and 7 nuggets, and wrote 299,733 bytes.
+`--make-alu DIR` (`alu_world(directory)`) makes a copy of
+`fixtures/v26_4_1/` with finished air chunks where it has none
+(`ALU_PADDING`), and writes, by `Builder.machine` at the default `proof=`, in
+air and one over the other (`ALU_AT`), the later track's eighteenth group's
+arithmetic unit twice: 8 bits wide at `run`, and 5 bits wide, which the
+catalog does not sample, at `tiled`, each laid adding. Neither holds dust or
+a piston, so a verdict covers every site and no class is asked. The command
+it prints (`alu_command`, `alu_steps`) sets the 8-bit one to 100 + 55, 255 +
+1, 0 - 1, and 170 and 85 under AND, OR and XOR, then back to its rest; and
+the 5-bit one to 31 + 1, 0 - 1 and 21 XOR 10 and back (`ALU_SETTINGS`),
+eleven settings with the two returns to rest. Every lever a setting changes
+is a `--then use` with no wait between two of them; the rule's own `settle`
+is waited, 132 ticks at 8 bits and 108 at 5, and every lamp is read, the
+answer's, the carry's and the zero's (`--expect`). Each machine is read whole
+only at `first` and `last` (`--box-ends`), and its lamps' box at every read,
+and all four boxes are held at `last` as at `first` (`--same`). So the 5-bit
+one is what asks the tiling's arithmetic of the game at a width its family
+did not run. Before the command is printed its steps are replayed through
+`logic.turnoffs`, and refused where a torch would go out often enough to burn
+out or a read would come before the lamps settle. The
+driver is asked nothing new.
+
+**That every lever of a setting goes in one tick is not in the vendored
+record, and no suite test holds it.** A seeded record keeps no ticks
+(`seeded_record` drops each event's and each snapshot's `tick`, so that two
+runs that did the same write one file). What the suite holds is that the
+command puts no wait between two levers of a setting, and that the record
+pulls them in that order. That steps with no wait between them run in one
+tick is the driver's step loop (`Run.pump` in `tools/gametest/Bench.java`,
+which stops only at a wait), and the raw events of a development run on
+2026-12-31, read under `--keep`, showed it: every `pull_abs` of a setting at
+one tick, 8, 9, 9, 11, 1, 1 and 9 of them at the 8-bit one's seven settings
+and 6, 6, 8 and 6 at the 5-bit one's four, its lamps read 132 or 108 ticks
+after.
+
+The command that makes the world took 11.9 s, `finish()` finding nothing and
+leaving nothing not judged. That development run, its `--vendor` sent to
+scratch, took one launch, the server 5.5 s and 6.10 s for the whole command:
+4 boxes, 2 of them read only first and last, over the one region file it
+seeded, 96 steps after no puts and a last wait of 20 ticks, every one of its
+98 `--expect` and 4 `--same` holding, 113 events and 30 snapshots. Two
+development runs before it that evening took the server 5.9 and 6.9 s.
+The vendoring run that night, over a world made afresh in 11.9 s, took the
+server 5.4 s and 6.00 s for the whole command, as asked and holding alike.
+Nothing in it is chance, and all four wrote the same 210,356 bytes. Its
+`--vendor` is `fixtures/machines/seeded/alu.json`, judged by
+`tests/test_group18_seeded.py` with the world and the command, which needs no
+game. The module makes this world once, and its 22 tests took 16 to 24 s run
+alone over that evening's runs, not the 4 s the group's design planned.
+
 `--make-seeded` and `--make-slices` go with no other mode, and never with a
 world argument that exists and is not empty; `--make-machines`,
 `--make-clocks`, `--make-doors`, `--make-farms`, `--make-flyers`,
 `--make-passages`, `--make-memories`, `--make-lifts`, `--make-shows`,
 `--make-harvests`, `--make-stalls`, `--make-cargo`, `--make-streams`,
-`--make-floods`, `--make-herds`, `--make-grove`, `--make-dungeon` and
-`--make-foundry` go with nothing else at all, a world argument included.
+`--make-floods`, `--make-herds`, `--make-grove`, `--make-dungeon`,
+`--make-foundry` and `--make-alu` go with nothing else at all, a world
+argument included.
 
 **Exit** 0: every case passed, the model agrees with the game wherever it
 judges, and every case `--record` was asked for is written; a dry run that
@@ -3344,8 +3419,8 @@ read and planned; seeded, nothing found; `--make-seeded`, `--make-slices`,
 `--make-machines`, `--make-clocks`, `--make-doors`, `--make-farms`,
 `--make-flyers`, `--make-passages`, `--make-memories`, `--make-lifts`, `--make-shows`,
 `--make-harvests`, `--make-stalls`, `--make-cargo`, `--make-streams`,
-`--make-floods`, `--make-herds`, `--make-grove`, `--make-dungeon` or
-`--make-foundry`, the world made. 1: a case whose verdict is not a
+`--make-floods`, `--make-herds`, `--make-grove`, `--make-dungeon`,
+`--make-foundry` or `--make-alu`, the world made. 1: a case whose verdict is not a
 pass, a disagreement (its reproduction written), a fault gate 8 found, or a
 case `--record` did not write; seeded, what `seeded_faults` found, nothing
 vendored. 2: refused, no bench file written -- before anything is run; on a
@@ -3355,8 +3430,8 @@ after the run, as above; `--make-seeded`, `--make-slices`,
 `--make-flyers`, `--make-passages`, `--make-memories`, `--make-lifts`,
 `--make-shows`, `--make-harvests`, `--make-stalls`, `--make-cargo`,
 `--make-streams`, `--make-floods`, `--make-herds`, `--make-grove`,
-`--make-dungeon` or `--make-foundry`, a directory that is there and holds
-something, or a
+`--make-dungeon`, `--make-foundry` or `--make-alu`, a directory that is
+there and holds something, or a
 refusal while the world was made, the partial world named, and for `--make-machines`,
 `--make-clocks`, `--make-doors`, `--make-farms` and `--make-stalls` a world made whose
 `--seeded` command could not be printed, as above.
@@ -4329,9 +4404,10 @@ file, and the guide says why: a paste makes none of `Builder.machine`'s
 checks of the site, and those two are nothing without them.
 
 `--check` pastes every file into a scratch world in each of the eight, by its
-low corner as the app does, and holds what stands to `Circuit.verify`: 55
-files, 440 pastes, about 8 s. On 2026-12-31 the same 440 were made through
-the app's own `HeatonVoxel.dll` and read back the same, with nothing among
+low corner as the app does, and holds what stands to `Circuit.verify`: 56
+files, 448 pastes, about 10 s. On 2026-12-31, before the arithmetic unit
+joined it, the pack was 55 files, and its 440 pastes were made through the
+app's own `HeatonVoxel.dll` too and read back the same, with nothing among
 them the game would not keep, and four of those pastes, turned and flipped,
 were worked in the test server: the trading hall, the iron farm, the storage
 hall and the 3x3 door.

@@ -3590,11 +3590,14 @@ SEEDED_RESULT = os.path.join(SEEDED_DIR, "hopper_run.json")
 #: ``dungeon.json`` (``bm.DUNGEON_VENDOR``), the run of the world
 #: ``bm.dungeon_world`` makes, by ``tests/test_group16_runs.py``'s
 #: ``SeededDungeonTests``, which never compares it whole: each zombie's
-#: UUID, where it stands and the flesh it leaves are chance, and
+#: UUID, where it stands and the flesh it leaves are chance,
 #: ``foundry.json`` (``bm.FOUNDRY_VENDOR``), the run of the world
 #: ``bm.foundry_world`` makes, by ``tests/test_group17_runs.py``'s
 #: ``SeededFoundryTests``, which never compares it whole: when a golem is
-#: summoned, what each drops and where the villagers stand are chance.
+#: summoned, what each drops and where the villagers stand are chance, and
+#: ``alu.json`` (``bm.ALU_VENDOR``), the run of the world ``bm.alu_world``
+#: makes, by ``tests/test_group18_seeded.py``'s ``VendoredAluTests``, whose
+#: every lamp, lever and comparator is a settled one.
 SEEDED_FILES = (os.path.basename(SEEDED_RESULT), os.path.basename(bm.AWAY_VENDOR),
                 os.path.basename(bm.SLICES_VENDOR), os.path.basename(bm.MACHINES_VENDOR),
                 os.path.basename(bm.CLOCKS_VENDOR), os.path.basename(bm.DOORS_VENDOR),
@@ -3611,7 +3614,8 @@ SEEDED_FILES = (os.path.basename(SEEDED_RESULT), os.path.basename(bm.AWAY_VENDOR
                 os.path.basename(bm.HERDS_VENDOR),
                 os.path.basename(bm.GROVE_VENDOR),
                 os.path.basename(bm.DUNGEON_VENDOR),
-                os.path.basename(bm.FOUNDRY_VENDOR))
+                os.path.basename(bm.FOUNDRY_VENDOR),
+                os.path.basename(bm.ALU_VENDOR))
 #: What a chunk stores of a block entity beside what the block entity saves
 #: of itself, which is all the driver's snapshot holds of one
 #: (``saveWithoutMetadata``): its id and cell, which

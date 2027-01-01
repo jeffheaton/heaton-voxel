@@ -72,6 +72,7 @@ from heaton_voxel.craft.build.machines.parts import Part  # noqa: E402
 from heaton_voxel.craft.build.machines.scenario import (  # noqa: E402
     Biome,
     Delay,
+    Plan,
     Scenario,
     SetTime,
     Snapshot,
@@ -4965,7 +4966,7 @@ class RuleEntryTests(unittest.TestCase):
         doc = " ".join(catalog.__doc__.split())
         start = doc.index("The later track's group 17 adds ``IronFarm``")
         middle = doc.index("The same group adds ``PortalGoldFarm``")
-        end = doc.index(":data:`ANSWERS` is where a written rule")
+        end = doc.index("The later track's group 18")
         self.assertLess(doc.index("The same group adds ``MobTower``"), start)
         for text, said in (
                 (doc[start:middle], (
@@ -5005,6 +5006,191 @@ class RuleEntryTests(unittest.TestCase):
             self.assertEqual(
                 text.count(":data:`ANSWERS` gains nothing for it: its row "
                            "names its class"), 1)
+
+    #: The later track's group 18 (its design, section 5.1): the arithmetic
+    #: unit in the module ``alu`` and the family ``alus``, at 1, 2, 3 and 8
+    #: bits.
+    ALUS = RuleEntry(
+        "Alu", "alu", "alus",
+        tuple((("bits", bits), ("casing", "minecraft:stone"))
+              for bits in (1, 2, 3, 8)), "F (tiled)",
+        ("ALU, redstone computer",))
+
+    #: The sha256 of ``repr`` of the fifty-four entries that stood before the
+    #: eighteenth group, read off 6815b3e's catalog.
+    BEFORE_GROUP_18 = ("b566d6e23bd41e2b789e3a0ca021edda"
+                       "081a272cd85f241f68f36f292548bdcd")
+
+    def test_the_eighteenth_group_makes_55_entries_and_45_rows(self):
+        """The fifty-four entries before the arithmetic unit are as they
+        stood at 6815b3e, samples and all; the unit follows them, and with
+        it the entries answer forty-five of the plan's fifty rows, where
+        they answered forty-four before. The row it answers names a second
+        rule, ``Computer``, which no entry is."""
+        import hashlib
+
+        self.assertEqual(
+            hashlib.sha256(repr(RULES[:54]).encode()).hexdigest(),
+            self.BEFORE_GROUP_18)
+        self.assertEqual(RULES[54:55], (self.ALUS,))
+        for count, answered in ((54, 44), (55, 45)):
+            with self.subTest(entries=count):
+                self.assertEqual(
+                    len({requested for entry in RULES[:count]
+                         for requested in entry.requested}), answered)
+        self.assertNotIn("Computer", {entry.rule for entry in RULES})
+
+    def test_the_arithmetic_unit_entry(self):
+        """In a family no other entry writes to, answering a row that names
+        it, so :data:`ANSWERS` gains nothing; the row is as the plan wrote
+        it. It is built tiled, at "F (tiled)". Its samples are the rule's
+        own :attr:`SAMPLES`, cased in stone, the last the widest it is
+        built."""
+        from heaton_voxel.craft.build.machines.alu import Alu
+
+        entry, requested = self.ALUS, "ALU, redstone computer"
+        self.assertEqual([found for found in RULES
+                          if found.rule == "Alu" or found.family == "alus"
+                          or requested in found.requested], [entry])
+        self.assertNotIn("Alu", ANSWERS)
+        self.assertIs(rule_class(entry), Alu)
+        self.assertEqual(row("Alu"), CatalogRow(
+            CATEGORIES[4], requested, ("Alu", "Computer"), ("M8",), "F",
+            "megaproject"))
+        self.assertEqual(row("Computer"), row("Alu"))
+        self.assertEqual(Alu.SAMPLES, (1, 2, 3, 8))
+        self.assertEqual(Alu.MOST, 8)
+        self.assertEqual(samples(entry),
+                         tuple(Alu(bits, casing="minecraft:stone")
+                               for bits in Alu.SAMPLES))
+
+    def test_the_arithmetic_unit_cases_take_the_rules_own(self):
+        """What the probe runs of the unit is each width's own ``cases()``:
+        ``table`` at 1, 2 and 3 bits and ``vectors`` at 8 to pass, and at 1
+        alone the twin, its result block glass, to fail the same ``table``.
+        Each width is a tiling of one unit, its count the bits, and the twin
+        none."""
+        asked = {1: "table", 2: "table", 3: "table", 8: "vectors"}
+        units = set()
+        entry, = [found for found in RULES if found.rule == "Alu"]
+        for sample in samples(entry):
+            bits = sample.bits
+            with self.subTest(bits=bits):
+                expected = [(f"alu_{bits}", "pass", (asked[bits],))]
+                if bits == 1:
+                    expected.append(("alu_1_twin", "fail", ("table",)))
+                made = sample.cases()
+                self.assertEqual(
+                    [(case, expect, tuple(found.name for found in scenarios))
+                     for case, _, scenarios, expect in made], expected)
+                self.assertFalse(hasattr(sample, "stages"))
+                for _, _, scenarios, _ in made:
+                    self.assertEqual(scenarios, sample.scenarios())
+                _, circuit, _, _ = made[0]
+                self.assertEqual(circuit.layout_digest(),
+                                 sample.circuit().layout_digest())
+                self.assertEqual(circuit.tiles.count, bits)
+                units.add(circuit.tiling_digest())
+                for _, twin, _, _ in made[1:]:
+                    self.assertEqual(twin.layout_digest(),
+                                     sample.twin().layout_digest())
+                    self.assertIsNone(twin.tiles)
+        self.assertEqual(len(units), 1)
+
+    def test_the_arithmetic_unit_is_40_cases_over_5_layouts(self):
+        """Planned as ``--family alus --dry-run`` plans it, in each of a
+        run's two launches of five repeats: 40 cases in eight frames, 32 to
+        pass and 8 to fail, over five layouts that no case of another family
+        pins. None is positional, so every execution is one copy; none is a
+        stage, stands a player, sets the clock or plans an entity, and none
+        is alone in its batch for what it asks. Nothing is launched."""
+        probe = _probe()
+        compiled = _compiled()
+        ours = [case for case in compiled if case.family == "alus"]
+        self.assertEqual(
+            Counter((case.rule, case.local.name, case.expect)
+                    for case in ours),
+            {("alu_1", "table", "pass"): 8,
+             ("alu_1_twin", "table", "fail"): 8,
+             ("alu_2", "table", "pass"): 8,
+             ("alu_3", "table", "pass"): 8,
+             ("alu_8", "vectors", "pass"): 8})
+        pins = {case.pin for case in ours}
+        self.assertEqual((len(ours), len(pins)), (40, 5))
+        self.assertEqual(pins & {case.pin for case in compiled
+                                 if case.family != "alus"}, set())
+        self.assertEqual(len({(case.facing, case.mirrored)
+                              for case in ours}), 8)
+        self.assertFalse(any(case.positional for case in ours))
+        self.assertFalse(any(probe.is_stage(case) for case in ours))
+        self.assertFalse(any(probe._alone(case) for case in ours))
+        self.assertFalse(any(case.scenario.players for case in ours))
+        self.assertEqual({case.plan for case in ours}, {Plan()})
+        self.assertEqual(probe.stage_faults(ours), [])
+        for launch in (1, 2):
+            with self.subTest(launch=launch):
+                _, plan = probe.plan_launch(
+                    ours, launch, repeats=5, reach=probe.PLAYER_REACH,
+                    classes=None, seams=16)
+                self.assertEqual(len(plan["cases"]), 40)
+                self.assertEqual(
+                    Counter(len(run) for planned in plan["cases"].values()
+                            for run in planned.runs), {1: 200})
+
+    def test_the_package_exports_the_arithmetic_unit_and_logic(self):
+        """The machines package imports the arithmetic unit and exports it,
+        and with it the module ``logic`` it is drawn with, which holds no
+        rule, so no entry reaches it; the package's docstring lists both."""
+        from heaton_voxel.craft.build.machines import alu, logic
+
+        doc = " ".join(machines.__doc__.split())
+        self.assertIn("Alu", machines.__all__)
+        self.assertIs(machines.Alu, alu.Alu)
+        self.assertRegex(doc, r"\* ``alu`` -- [^*]*``Alu``")
+        self.assertIn("the arithmetic unit of its eighteenth, :class:`Alu`",
+                      doc)
+        self.assertIn("logic", machines.__all__)
+        self.assertIs(machines.logic, logic)
+        self.assertNotIn("logic", {entry.module for entry in RULES})
+        listed = re.search(r"\* ``logic`` -- [^*]*", doc).group(0)
+        for name in ("deck", "faults", "longest", "sight", "turnoffs"):
+            with self.subTest(name=name):
+                self.assertTrue(callable(getattr(logic, name)))
+                self.assertIn(f"``{name}``", listed)
+
+    def test_the_module_docstring_says_what_the_eighteenth_group_answers(
+            self):
+        """What the arithmetic unit answers and that the row's computer
+        stays open, its samples, that its cases are the rule's own, what its
+        twin is and where it fails, that none is positional, at what proof
+        it is written, and that ANSWERS gains nothing for it."""
+        doc = " ".join(catalog.__doc__.split())
+        start = doc.index("The later track's group 18 adds ``Alu``")
+        end = doc.index(":data:`ANSWERS` is where a written rule")
+        self.assertLess(doc.index("The same group adds ``PortalGoldFarm``"),
+                        start)
+        text = doc[start:end]
+        for words in (
+                "in the module ``alu`` and the family ``alus``, which "
+                'answers "ALU, redstone computer" by the first of the two '
+                "rules its row names",
+                "``Computer``, is not written and stays open, so the row is "
+                "half answered",
+                "a tiling of one slice a bit, so its entry's depth is "
+                "``\"F (tiled)\"``",
+                "1, 2, 3 and 8 bits, each cased in stone",
+                "and 4 to 7 are ``tiled``",
+                "Each sample's cases are the rule's own ``cases()``",
+                "bit 0's result block of glass, asked the same ``table``, "
+                "which fails at the first read that asks ``r0`` lit",
+                "no case of it is positional: one copy an execution, and a "
+                "verdict covers every site",
+                "in another casing at ``proof=\"static\"``"):
+            with self.subTest(words=words):
+                self.assertIn(words, text)
+        self.assertEqual(
+            text.count(":data:`ANSWERS` gains nothing for it: its row "
+                       "names its class"), 1)
 
     def test_a_request_an_entry_answers_names_its_rule(self):
         """Each request an entry says it answers is a row of the catalog

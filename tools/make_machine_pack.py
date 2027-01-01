@@ -44,6 +44,7 @@ sys.path.insert(0, _ROOT)
 
 from heaton_voxel.craft.build import machines  # noqa: E402
 from heaton_voxel.craft.build.machines import catalog, proven  # noqa: E402
+from heaton_voxel.craft.build.machines.alu import FUNCTIONS  # noqa: E402
 from heaton_voxel.craft.build.machines.proof import (  # noqa: E402
     proof_of, unit_fillings)
 from heaton_voxel.craft.geometry import Frame  # noqa: E402
@@ -446,6 +447,19 @@ PACK = (
           "them one at a time, a second apart.",
           "Turn it as you like, but do not flip it: the digits would read "
           "backward.", flips=False),
+    Entry("Arithmetic unit", LOGIC, "Alu",
+          "Adds, subtracts, and combines two numbers from 0 to 255 bit by "
+          "bit, on eight lamps.",
+          "Each upper lever is a bit of the first number, and the lower "
+          "lever to its right is the same bit of the second. Use the lower "
+          "one from in front of the upper one. The four levers at the right "
+          "end choose what it does, as the table below says; as built it "
+          "adds. Set both numbers, wait seven seconds and read the lamps. "
+          "The carry lamp lights when a sum passes 255, and for a "
+          "subtraction unless the second number is the larger. The zero "
+          "lamp is lit while the answer is 0.",
+          "Turn it as you like, but do not flip it: the numbers would read "
+          "backward.", options={"bits": 8}, flips=False),
 
     # -- music and fireworks ----------------------------------------------
     Entry("Note block tune", SHOWS, "NoteSequencer",
@@ -771,9 +785,98 @@ article svg{width:100%;height:auto;max-height:300px}
 .facts{color:var(--soft);font-size:14px;margin-bottom:10px}
 .facts b{color:var(--mark)}
 .care{border-left:3px solid var(--mark);padding-left:12px}
+.map{grid-column:1/-1;overflow-x:auto}
+article .map svg{min-width:640px;max-height:none}
+.map text{fill:var(--ink);font-size:14px}
+.map .b{font-weight:600}
+.map .m{text-anchor:middle}
+.map .e{text-anchor:end}
+.map text.k{fill:#412402}
+.map .lamp{fill:#fac775;stroke:#854f0b}
+.map .one{fill:#5dcaa5;stroke:#0f6e56}
+.map .two{fill:#afa9ec;stroke:#534ab7}
+.map .many{fill:var(--page);stroke:var(--mark)}
+.map table{border-collapse:collapse;margin-top:12px}
+.map th,.map td{padding:4px 18px 4px 0;text-align:left;
+border-bottom:1px solid var(--line)}
 code{font:14px ui-monospace,Menlo,Consolas,monospace}
 @media (max-width:720px){article{grid-template-columns:1fr}}
 """
+
+
+#: The arithmetic unit's function levers from its left, and its functions as
+#: the guide's table lists them, by the rule's own names for them.
+_LINES = ("sub", "and", "xor", "carry")
+_FUNCTIONS = (("add", "Add"), ("subtract", "Subtract"), ("and", "AND"),
+              ("or", "OR"), ("xor", "XOR"))
+
+
+def controls(entry: Entry) -> str:
+    """Where an arithmetic unit's levers and lamps are, and what each setting
+    of its function levers does: drawn at the cells the rule gives them, from
+    the front, where its lamps face you. Empty for every other machine, whose
+    picture is enough."""
+    if entry.rule != "Alu":
+        return ""
+    unit = entry.made()
+    step, left = 14.6, 22.0
+
+    def across(cell) -> float:
+        return left + cell[0] * step
+
+    out = ['<svg viewBox="0 0 1000 330" role="img"><title>Where its levers '
+           'and lamps are</title>',
+           '<text x="22" y="22" class="b">From the front</text>']
+
+    def lamp(x: float, y: float, said: str) -> None:
+        out.append(f'<circle cx="{x:.1f}" cy="{y}" r="17" class="lamp"/>'
+                   f'<text x="{x:.1f}" y="{y + 5}" class="m k">{said}</text>')
+
+    def lever(x: float, y: float, kind: str) -> None:
+        out.append(f'<rect x="{x - 7:.1f}" y="{y - 9}" width="14" '
+                   f'height="18" rx="3" class="{kind}"/>')
+
+    for bit in range(unit.bits):
+        lamp(across(unit.lamps[f"r{bit}"]), 64, str(1 << bit))
+        lever(across(unit.levers[f"a{bit}"]), 104, "one")
+        lever(across(unit.levers[f"b{bit}"]), 130, "two")
+    for name, y in (("carry", 64), ("zero", 104)):
+        x = across(unit.lamps[name])
+        out.append(f'<circle cx="{x:.1f}" cy="{y}" r="12" class="lamp"/>'
+                   f'<text x="{x + 18:.1f}" y="{y + 5}">{name}</text>')
+    for name in _LINES:
+        lever(across(unit.levers[name]), 117, "many")
+    out += [f'<text x="{across(unit.levers["carry"]) + 7:.1f}" y="156" '
+            f'class="e">function levers</text>',
+            '<rect x="22" y="186" width="14" height="18" rx="3" '
+            'class="one"/><text x="44" y="200">first number</text>',
+            '<rect x="22" y="214" width="14" height="18" rx="3" '
+            'class="two"/><text x="44" y="228">second number</text>',
+            '<circle cx="29" cy="253" r="9" class="lamp"/>'
+            '<text x="44" y="258">answer</text>',
+            '<text x="520" y="186" class="b">The function levers, from '
+            'above</text>']
+    low = min(unit.levers[name][0] for name in _LINES)
+    back = min(unit.levers[name][2] for name in _LINES)
+    laid = FUNCTIONS["add"]
+    for name in _LINES:
+        x, _, z = unit.levers[name]
+        x, y = 520 + (x - low) * 92, 200 + (z - back) * 50
+        out.append(f'<rect x="{x}" y="{y}" width="84" height="42" rx="4" '
+                   f'class="many"/><text x="{x + 42}" y="{y + 18}" '
+                   f'class="m b">{name}</text><text x="{x + 42}" '
+                   f'y="{y + 35}" class="m">'
+                   f'{"on" if name in laid else "off"} as built</text>')
+    out.append('<text x="750" y="316" class="m">you stand on this side'
+               '</text></svg>')
+    rows = "".join(
+        f"<tr><th>{said}</th>" + "".join(
+            f"<td>{'<b>on</b>' if name in FUNCTIONS[function] else 'off'}"
+            f"</td>" for name in _LINES) + "</tr>"
+        for function, said in _FUNCTIONS)
+    heads = "".join(f"<th>{name}</th>" for name in _LINES)
+    return (f'<div class="map">{"".join(out)}<table><tr><th></th>{heads}'
+            f"</tr>{rows}</table></div>")
 
 
 def _depth(rows: int, hangs: bool) -> str:
@@ -833,7 +936,8 @@ def guide() -> str:
                 f"<p>{html.escape(entry.does)}</p>"
                 f"<p>{html.escape(entry.use)}</p>"
                 + (f"<p class=\"care\">{html.escape(entry.care)}</p>"
-                   if entry.care else "") + "</div></article>")
+                   if entry.care else "") + f"</div>{controls(entry)}"
+                "</article>")
     out.append("<h2>Not included</h2><ul>")
     out += [f"<li><b>{html.escape(_plain(rule))}.</b> {html.escape(why)} "
             f"The Python library builds it.</li>"
@@ -907,11 +1011,18 @@ def check(out=print) -> int:
     with tempfile.TemporaryDirectory() as parent:
         master = os.path.join(parent, "master")
         machine_scene.build(master, DATA_VERSION)
-        for entry in PACK:
+        # Air past the scene's own ground, for a machine longer than it.
+        save = MinecraftSave.load(master)
+        files = [(entry, schematic_of(entry)) for entry in PACK]
+        end = -5 + max(size for _, schematic in files
+                       for size in schematic.size)
+        save.create_chunks((-4, 0, -4), (end, 0, end))
+        save.save()
+        for entry, schematic in files:
             folder = os.path.join(parent, "pack")
             os.makedirs(folder, exist_ok=True)
             path = os.path.join(folder, entry.file)
-            schematic_of(entry).save(path)
+            schematic.save(path)
             floor = machine_scene.FLOOR + 1 - rows_in_the_ground(
                 entry.circuit())
             wrong = []
