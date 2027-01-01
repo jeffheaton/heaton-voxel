@@ -1,0 +1,10 @@
+/build/
+*.jar
+*.pcap*
+.env*
+/secrets/
+/captures/
+/servers/
+/logs/
+eula.txt
+server.properties

@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "source": "synthetic",
+  "dimension": "test:course",
+  "bounds": [-16, 32],
+  "chunks": [[-1, 0, "known", [-1, 0]], [0, 0, "known", [-1, 0]], [1, 0, "unloaded", []]],
+  "player": {"position": [-1.5, 0, 0.5], "yaw": -90, "pitch": 0, "health": 20, "hunger": 18, "on_ground": true},
+  "inventory": {"session": 1, "container": 0, "revision": 4, "hotbar": 0, "slots": [null, ["minecraft:oak_log", 1], null, null, null, null, null, null, null]},
+  "entities": [[7, 1, "minecraft:item", [2.5, 0, 0.5]]],
+  "columns": [
+    [-2, 0, -1, ["stone", "air", "air", "air"]],
+    [-1, 0, -1, ["stone", "air", "air", "air"]],
+    [0, 0, -1, ["stone", "stone", "air", "air", "air"]],
+    [1, 0, -1, ["stone", "air", "air", "air"]],
+    [2, 0, -1, ["stone", "air", "air", "air"]],
+    [3, 0, -1, ["lava", "air", "air"]],
+    [1, 1, -1, ["stone", "air", "stone"]]
+  ],
+  "collision_cases": [
+    {"feet": [-1, 0, 0], "expected": "clear"},
+    {"feet": [0, 0, 0], "expected": "blocked"},
+    {"feet": [0, 1, 0], "expected": "clear"},
+    {"feet": [1, 0, 1], "expected": "blocked"},
+    {"feet": [3, 0, 0], "expected": "hazard"},
+    {"feet": [4, 0, 0], "expected": "unknown"}
+  ]
+}

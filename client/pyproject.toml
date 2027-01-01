@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "heaton-voxel-client"
+version = "0.1.0.dev0"
+description = "Offline contract preview for the optional Heaton Voxel player client"
+requires-python = ">=3.10"
+readme = "README.md"
+license = "Apache-2.0"
+dependencies = []
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["heaton_voxel_client", "heaton_voxel_client.*"]
+
+[tool.setuptools.package-data]
+heaton_voxel_client = ["py.typed"]
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+files = ["src/heaton_voxel_client", "harness.py"]

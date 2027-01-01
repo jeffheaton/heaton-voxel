@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "source": "synthetic",
+  "policy": "protocol",
+  "release": "26.4.1",
+  "protocol": 779,
+  "events": [
+    {"sequence": 1, "at_ms": 0, "state": "status", "direction": "serverbound", "id": 0, "hex": "", "expected": {"name": "minecraft:status_request", "fields": {}}},
+    {"sequence": 2, "at_ms": 5, "state": "status", "direction": "serverbound", "id": 1, "hex": "0102030405060708", "expected": {"name": "minecraft:ping_request", "fields": {"time": 72623859790382856}}},
+    {"sequence": 3, "at_ms": 21, "state": "status", "direction": "clientbound", "id": 1, "hex": "0102030405060708", "expected": {"name": "minecraft:pong_response", "fields": {"time": 72623859790382856}}},
+    {"sequence": 4, "at_ms": 21, "state": "status", "direction": "clientbound", "id": 1, "hex": "fffffffffffffffe", "expected": {"name": "minecraft:pong_response", "fields": {"time": -2}}}
+  ]
+}
